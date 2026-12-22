@@ -609,6 +609,7 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 		}
 		caller = guard.Caller{Authenticated: true, User: user}
 	}
+	caller.Name = req.From().DisplayName
 	offer, err := sdp.Parse(req.Body())
 	if err != nil {
 		c.respond(req, tx, 488, "Not Acceptable Here")

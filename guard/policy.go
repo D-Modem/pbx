@@ -54,6 +54,7 @@ var (
 type Caller struct {
 	Authenticated bool   // the caller passed SIP digest authentication
 	User          string // the SIP user name, for the logs
+	Name          string // the caller ID name (the SIP display name); empty if none
 	Trunk         string // the trunk that the call came in on; empty if none
 	Context       string // the dialplan context of the call; empty for the default (core.Dialplan)
 }

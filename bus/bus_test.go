@@ -13,8 +13,9 @@ import (
 // roundTrip writes each message and reads it back.
 func TestRoundTrip(t *testing.T) {
 	msgs := []Message{
-		&Hello{Role: RoleWorker, Caps: 3, Name: "dmodem-worker 1.0"},
-		&Open{Format: media.G711a20, Mode: media.ModeData, App: "modem", Args: "bbs"},
+		&Hello{Role: RoleWorker, Caps: 3, Name: "dmodem-worker 1.0", Apps: "modem fax"},
+		&Open{Format: media.G711a20, Mode: media.ModeData, App: "modem", Args: "bbs",
+			Caller: "201", CallerName: "Front desk", Dialled: "9920"},
 		&Audio{Seq: 65535, Timestamp: 160, Payload: []byte{0x00, 0x55, 0xd5, 0xff}},
 		&Event{Kind: EventConnect, Text: "CONNECT 52000/31200 V.92"},
 		&Close{Cause: 16, Reason: "normal clearing"},
@@ -43,6 +44,25 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if _, _, err := r.Next(); err != io.EOF {
 		t.Fatalf("after the last message: %v, want EOF", err)
+	}
+}
+
+// TestVersion1Bodies checks that bodies without the fields after
+// version 1 parse, with empty strings for those fields.
+func TestVersion1Bodies(t *testing.T) {
+	var h Hello
+	if err := h.parseBody([]byte{2, 0, 0, 0, 0, 0, 1, 'w'}); err != nil || h.Name != "w" || h.Apps != "" {
+		t.Fatalf("Hello: %+v, %v", h, err)
+	}
+	full := (&Open{Format: media.G711u20, App: "fax", Args: "p"}).appendBody(nil)
+	v1 := full[:len(full)-6] // without the three empty strings
+	var o Open
+	if err := o.parseBody(v1); err != nil || o.App != "fax" || o.Args != "p" || o.Caller != "" {
+		t.Fatalf("Open: %+v, %v", o, err)
+	}
+	// A field that starts but ends early is an error.
+	if err := o.parseBody(append(v1, 0, 5, 'x')); !errors.Is(err, ErrShort) {
+		t.Fatalf("a cut field: %v, want ErrShort", err)
 	}
 }
 

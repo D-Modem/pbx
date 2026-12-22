@@ -31,7 +31,7 @@ type Config struct {
 }
 
 // ErrNoWorker tells that no worker is connected.
-var ErrNoWorker = errors.New("app.worker: no worker is connected")
+var ErrNoWorker = errors.New("app.worker: no worker for the application is connected")
 
 // App is the worker application. It listens on the bus socket and
 // keeps the connected workers.
@@ -101,12 +101,18 @@ func (a *App) accept() {
 	}
 }
 
-// pick returns the connected worker with the fewest calls.
-func (a *App) pick() (*conn, error) {
+// pick returns the connected worker with the fewest calls that has an
+// application.
+//
+//   - app: the application, for example "modem".
+func (a *App) pick(app string) (*conn, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var best *conn
 	for c := range a.workers {
+		if !c.takes(app) {
+			continue
+		}
 		if best == nil || c.load() < best.load() {
 			best = c
 		}
@@ -120,6 +126,9 @@ func (a *App) pick() (*conn, error) {
 // Run answers the call in data mode and connects it to a worker until
 // one side ends the call.
 //
+// Open also gives the worker the caller ID, the caller ID name and the
+// dialled number (module.Dialled).
+//
 //   - call: the call.
 //   - args: args[0] is what the worker does, for example "modem". The
 //     other arguments go to the worker as one string, for example the
@@ -128,7 +137,7 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if len(args) == 0 {
 		return errors.New("app.worker: no worker application")
 	}
-	c, err := a.pick()
+	c, err := a.pick(args[0])
 	if err != nil {
 		return errors.Join(err, call.Hangup(ctx, 34)) // no circuit available
 	}
@@ -142,9 +151,11 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	id := a.nextID.Add(1)
 	wc := c.open(id, ep.Format())
 	defer c.release(id)
+	caller := call.Caller()
 	err = c.w.Write(id, &bus.Open{
 		Format: ep.Format(), Mode: media.ModeData,
 		App: args[0], Args: strings.Join(args[1:], " "),
+		Caller: caller.User, CallerName: caller.Name, Dialled: module.Dialled(ctx),
 	})
 	if err != nil {
 		return err

@@ -25,7 +25,7 @@ same dependency versions as the host.
 
 | Path | Contents |
 | --- | --- |
-| `module/` | The module registry, the capability interfaces and the lifecycle (`Load`, `Close`) |
+| `module/` | The module registry, the capability interfaces, the lifecycle (`Load`, `Close`) and the call context (`Dialled`) |
 | `bus/` | The media bus protocol between the core and worker processes |
 | `store/` | The database: dialects, the schema, the migrations ([store.md](store.md)) |
 | `store/<driver>/` | One package for each database driver |

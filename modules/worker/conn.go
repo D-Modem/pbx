@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -24,6 +26,7 @@ type conn struct {
 	w    *bus.Writer
 	log  *slog.Logger
 	name string
+	apps []string // the applications of the worker; empty takes all
 
 	mu    sync.Mutex
 	calls map[uint32]*workerCall
@@ -48,8 +51,14 @@ func (c *conn) handshake() error {
 	if !ok || h.Role != bus.RoleWorker {
 		return fmt.Errorf("the first message is %v, not a worker Hello", m)
 	}
-	c.name = h.Name
+	c.name, c.apps = h.Name, strings.Fields(h.Apps)
 	return nil
+}
+
+// takes tells if the worker has an application. A worker that did not
+// list its applications takes all of them.
+func (c *conn) takes(app string) bool {
+	return len(c.apps) == 0 || slices.Contains(c.apps, app)
 }
 
 // load returns the number of calls on the connection.
