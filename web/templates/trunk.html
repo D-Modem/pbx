@@ -32,6 +32,8 @@
   <label for="max_calls">Calls at a time</label><input id="max_calls" name="max_calls" value="{{if .MaxCalls}}{{.MaxCalls}}{{end}}" inputmode="numeric" placeholder="no limit">
   <label for="max_calls_hour">Calls in one hour</label><input id="max_calls_hour" name="max_calls_hour" value="{{if .MaxCallsHour}}{{.MaxCallsHour}}{{end}}" inputmode="numeric" placeholder="no limit">
   <label for="max_spend_day">Spend in one day</label><input id="max_spend_day" name="max_spend_day" value="{{if .MaxSpendDay}}{{.MaxSpendDay}}{{end}}" inputmode="numeric" placeholder="no limit">
+  <label for="context">Context</label><input id="context" name="context" value="{{.Context}}" class="mono" placeholder="incoming">
+  <p class="hint">The dialplan context of calls from this trunk. Empty: incoming.</p>
   <p class="hint">In 1/1000 of the currency.</p>
   <label for="modem_safe">Modem safe</label><input id="modem_safe" name="modem_safe" type="checkbox" {{if .ModemSafe}}checked{{end}}>
   <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}>

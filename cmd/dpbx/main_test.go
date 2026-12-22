@@ -152,7 +152,7 @@ func TestApply(t *testing.T) {
 	}
 	var fc fakeChannel
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := apply(context.Background(), &fc, dp, func() (*fileConfig, error) { return next, nil }, log); err != nil {
+	if err := apply(context.Background(), &fc, dp, core.NewSwitch(log), func() (*fileConfig, error) { return next, nil }, log); err != nil {
 		t.Fatal(err)
 	}
 	if fc.users["205"] != "pw" || fc.trunks["pstn"].Host != "192.0.2.1" {
@@ -163,7 +163,7 @@ func TestApply(t *testing.T) {
 	}
 
 	bad := &fileConfig{SIP: []byte(`{"user": {}}`)}
-	if err := apply(context.Background(), &fc, dp, func() (*fileConfig, error) { return bad, nil }, log); err == nil {
+	if err := apply(context.Background(), &fc, dp, core.NewSwitch(log), func() (*fileConfig, error) { return bad, nil }, log); err == nil {
 		t.Error("no error for an unknown field")
 	}
 }

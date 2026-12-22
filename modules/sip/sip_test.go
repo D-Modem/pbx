@@ -17,6 +17,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	_ "github.com/D-Modem/pbx/modules/auth"
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	"github.com/D-Modem/pbx/rtp"
@@ -37,6 +38,18 @@ var testRoutes = map[string]core.Target{
 	"_1NXXNXXXXXX": {App: "app.dial", Args: []string{"sip:+${EXTEN}@itsp", "5"}},
 }
 
+// testDirectory is a module.Directory for the tests.
+type testDirectory map[string]module.Credentials
+
+// Credentials returns the credentials of a user.
+func (d testDirectory) Credentials(user string) (module.Credentials, bool) {
+	c, ok := d[user]
+	return c, ok
+}
+
+// testLogins are the keypad PINs of the tests.
+var testLogins = testDirectory{"201": {PIN: "4321"}}
+
 // startPBX loads channel.sip on a free loopback port with testRoutes.
 func startPBX(t *testing.T, cfg Config) *Channel {
 	t.Helper()
@@ -54,6 +67,7 @@ func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context
 	}
 	ch := m.(*Channel)
 	sw.AddChannel(ch)
+	sw.SetDirectory(testLogins)
 	dp, err := core.NewDialplanContexts(contexts, func(id string) module.Host { return sw.Host(id, nil) })
 	if err != nil {
 		t.Fatal(err)
@@ -298,4 +312,62 @@ func TestCallTrustedContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	dlg.Bye(context.Background())
+}
+
+// TestCallJailLogin is the full jail flow: an anonymous caller dials
+// 600, keys the user and the PIN as RFC 4733 events, and then reaches
+// the data echo of 600 in the local context.
+func TestCallJailLogin(t *testing.T) {
+	ch := startPBXContexts(t, Config{Users: map[string]string{"201": "secret"}, Anonymous: "jail"}, map[string]core.Context{
+		core.ContextLocal: {Routes: testRoutes},
+		"jail":            {Routes: map[string]core.Target{"_X.": {App: "app.auth", Args: []string{"local", "${EXTEN}", "data"}}}},
+	})
+	dlg, m, err := dataCall(t, ch, newPhone(t, "stranger", nil), "600", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlg.Bye(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Wait for the first beep, then key the user and the PIN.
+	f, err := m.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Release()
+	for i, k := range []byte("201#4321#") {
+		code, _ := media.EventCode(k)
+		for range 3 { // the end packet three times, as a phone sends it
+			ev := media.NewFrame(media.G711u20, 0)
+			ev.Event, ev.Seq, ev.Timestamp = true, uint16(i), uint32(i*800)
+			ev.Payload = media.Event{Code: code, End: true, Duration: 800}.Append(ev.Payload)
+			if err := m.WriteFrame(ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// After the log-in, 600 echoes data frames bit-exact.
+	want := make([]byte, 160)
+	for i := range want {
+		want[i] = byte(i)
+	}
+	for seq := uint16(100); ; seq++ {
+		out := media.NewFrame(media.G711u20, len(want))
+		copy(out.Payload, want)
+		out.Seq, out.Timestamp = seq, uint32(seq)*160
+		if err := m.WriteFrame(ctx, out); err != nil {
+			t.Fatal(err)
+		}
+		f, err := m.ReadFrame(ctx)
+		if err != nil {
+			t.Fatalf("no echo after the log-in: %v", err)
+		}
+		same := string(f.Payload) == string(want)
+		f.Release()
+		if same {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

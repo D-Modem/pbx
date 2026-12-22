@@ -89,6 +89,14 @@ var Migrations = []Migration{
 	{Version: 2, Name: "generic trunks", SQL: func(d *Dialect) []string {
 		return addColumns(d, "pbx_trunks", trunkColumns2)
 	}},
+	{Version: 3, Name: "log-in PINs and contexts", SQL: func(d *Dialect) []string {
+		return append(addColumns(d, "pbx_extensions", []Column{
+			{Name: "pin", Type: TypeString, Null: true},         // a fixed PIN for app.auth and voicemail
+			{Name: "totp_secret", Type: TypeString, Null: true}, // the base32 secret of a time-based PIN
+		}), addColumns(d, "pbx_trunks", []Column{
+			{Name: "context", Type: TypeString, Null: true}, // the dialplan context of incoming calls; NULL is "incoming"
+		})...)
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column

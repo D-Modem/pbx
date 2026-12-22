@@ -97,6 +97,23 @@ type Switch interface {
 	Dial(ctx context.Context, target string, opts DialOptions) (Leg, error)
 }
 
+// Credentials are the secrets that a user keys on the phone keypad to
+// log in, for example in app.auth or for voicemail.
+type Credentials struct {
+	PIN  string `json:"pin"`  // a fixed PIN of digits; empty for none
+	TOTP string `json:"totp"` // the base32 secret of a time-based PIN (package otp); empty for none
+}
+
+// Directory finds the credentials of users. The core gives a host that
+// implements it to all apps.
+type Directory interface {
+	// Credentials returns the credentials of a user, and false if the
+	// user is not known.
+	//
+	//   - user: the number of the user, for example "201".
+	Credentials(user string) (Credentials, bool)
+}
+
 // Router sends an incoming call to its destination. The core
 // implements it; a channel driver calls it for each new call.
 type Router interface {

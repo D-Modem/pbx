@@ -1,0 +1,22 @@
+{
+  "sip": {
+    "users": { "201": "change-me-201", "202": "change-me-202" },
+    "anonymous": "jail"
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "30"] }
+  },
+  "contexts": {
+    "jail": {
+      "routes": {
+        "600": { "app": "app.echo" },
+        "_X.": { "app": "app.auth", "args": ["local", "${EXTEN}"] }
+      }
+    }
+  },
+  "logins": {
+    "201": { "pin": "4321" },
+    "202": { "pin": "8765", "totp": "JBSWY3DPEHPK3PXP" }
+  }
+}

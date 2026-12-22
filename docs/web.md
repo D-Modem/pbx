@@ -35,16 +35,16 @@ stop.
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
-| Extensions | The SIP users: number, name, SIP user name and password, device profile |
+| Extensions | The SIP users: number, name, SIP user name and password, device profile, and the log-in PINs. "Make a new secret" makes a time-based PIN. Open the extension again to see the secret and the link that adds it to an authenticator app. |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
-| Routes | The routes for calls from users and from outside ([dialplan.md](dialplan.md#incoming-routes)) |
+| Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
 
 When you save, D-PBX applies the change as for `SIGHUP`
 ([store.md](store.md#configuration-in-the-database)). If D-PBX cannot
 apply it, the page shows the error. The change stays in the database,
 and the old configuration stays in use until you correct the error.
 
-A password field that you leave empty keeps the password that the
+A password or PIN field that you leave empty keeps the value that the
 database has.
 
 ## Security

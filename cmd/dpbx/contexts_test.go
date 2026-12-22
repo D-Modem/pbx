@@ -1,9 +1,11 @@
 package main
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/store"
 )
 
@@ -37,4 +39,41 @@ func TestDialplanContexts(t *testing.T) {
 	if _, err := core.NewDialplanContexts(cs, nil); err != nil {
 		t.Error(err)
 	}
+}
+
+// TestLogins checks the merge of the store PINs and the check of the
+// logins.
+func TestLogins(t *testing.T) {
+	cfg := &fileConfig{Logins: map[string]module.Credentials{"201": {PIN: "1111"}}}
+	mergeLogins(cfg, []store.Extension{{Number: "202", PIN: "2222", TOTP: "GEZDGNBV"}, {Number: "203"}})
+	if len(cfg.Logins) != 2 || cfg.Logins["202"].TOTP != "GEZDGNBV" {
+		t.Errorf("logins %+v", cfg.Logins)
+	}
+	if err := checkLogins(cfg.Logins); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []module.Credentials{{PIN: "12a4"}, {TOTP: "not base32!"}} {
+		if checkLogins(map[string]module.Credentials{"1": bad}) == nil {
+			t.Errorf("no error for %+v", bad)
+		}
+	}
+}
+
+// TestJailExample loads examples/dpbx-jail.json and builds its
+// dialplan.
+func TestJailExample(t *testing.T) {
+	cfg, err := readConfig("../../examples/dpbx-jail.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLogins(cfg.Logins); err != nil {
+		t.Fatal(err)
+	}
+	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	sw.SetDirectory(directory(cfg.Logins))
+	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	dp.Close()
 }

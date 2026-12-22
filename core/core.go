@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 
 	"github.com/D-Modem/pbx/module"
 )
@@ -15,6 +16,7 @@ import (
 type Switch struct {
 	log      *slog.Logger
 	channels map[string]module.Channel // by scheme
+	dir      atomic.Pointer[module.Directory]
 }
 
 // NewSwitch makes a switch with no channels.
@@ -40,7 +42,24 @@ func (s *Switch) Dial(ctx context.Context, target string, opts module.DialOption
 	return ch.Dial(ctx, target, opts)
 }
 
-// Host returns the host of one module instance.
+// SetDirectory sets where the hosts find the credentials of users. It
+// is safe while calls run, so that a reload can change the users.
+//
+//   - d: the directory; nil for none.
+func (s *Switch) SetDirectory(d module.Directory) { s.dir.Store(&d) }
+
+// Credentials returns the credentials of a user from the directory.
+//
+//   - user: the number of the user.
+func (s *Switch) Credentials(user string) (module.Credentials, bool) {
+	if d := s.dir.Load(); d != nil && *d != nil {
+		return (*d).Credentials(user)
+	}
+	return module.Credentials{}, false
+}
+
+// Host returns the host of one module instance. The host implements
+// module.Switch and module.Directory.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -66,6 +85,9 @@ func (h *host) Decode(v any) error {
 	}
 	return h.decode(v)
 }
+
+// Credentials returns the credentials of a user (module.Directory).
+func (h *host) Credentials(user string) (module.Credentials, bool) { return h.sw.Credentials(user) }
 
 // Dial makes an outgoing leg.
 func (h *host) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {

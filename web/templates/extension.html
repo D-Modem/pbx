@@ -10,6 +10,16 @@
   <label for="sip_secret">SIP password</label><input id="sip_secret" name="sip_secret" type="password" autocomplete="new-password" {{if $.New}}required{{end}}>
   {{if not $.New}}<p class="hint">Empty: no change.</p>{{end}}
   <label for="profile">Device profile</label><input id="profile" name="profile" value="{{.Profile}}" placeholder="cisco-vg204">
+  <label for="pin">Log-in PIN</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="new-password">
+  <p class="hint">Digits for app.auth. {{if .PIN}}Empty: no change. <label><input type="checkbox" name="clear_pin"> Remove the PIN</label>{{else}}Empty: no PIN.{{end}}</p>
+  <label for="totp">Time-based PIN</label>
+  <select id="totp" name="totp">
+    <option value="">{{if .TOTP}}Keep the secret{{else}}None{{end}}</option>
+    <option value="new">Make a new secret</option>
+    {{if .TOTP}}<option value="remove">Remove the secret</option>{{end}}
+  </select>
+  {{if and .TOTP (not $.New)}}<p class="hint">Secret <span class="mono">{{.TOTP}}</span>. <a href="{{otpLink .Number .TOTP}}">Add to an authenticator app</a>. With a PIN too, the caller keys the PIN and then the 6 digits of the app.</p>
+  {{else}}<p class="hint">After you save a new secret, open this extension again to see it.</p>{{end}}
   <label for="modem_safe">Modem safe</label><input id="modem_safe" name="modem_safe" type="checkbox" {{if .ModemSafe}}checked{{end}}>
   <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}>
   <div class="buttons"><button class="primary">Save</button><a href="/extensions">Cancel</a></div>
