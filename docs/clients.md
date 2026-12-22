@@ -153,7 +153,8 @@ number of log-ins, and the phone numbers. On the page you can:
 - Add or remove a phone number.
 
 Select a name to see the page of the client: the account, the usage of
-the last 30 days (sessions, time and bytes) and the last 20 sessions.
+the last 30 days (sessions, time and bytes), the use today and this
+month with the limits, and the last 20 sessions.
 
 ## Sessions in progress
 
@@ -178,3 +179,30 @@ they can run on different computers. A row with no update for 30
 seconds is not on the page: its process stopped with no clean end, or
 cannot get to the database. D-PBX removes such a row after one day.
 If the database fails during a call, the call continues.
+
+## Client portal
+
+Set `"portal": true` in the `"web"` object ([web.md](web.md)) to let
+the clients see their own account. A client goes to `/me` on the GUI
+and logs in with the user name and the password of the BBS. The page
+shows:
+
+- The access level, the date of the account and the last log-in to the
+  BBS.
+- The phone numbers of the client (see [Caller ID](#caller-id)).
+- The sessions in progress.
+- The use today and this month, with the limits and what is left, from
+  `limits` in the `"ppp"` object.
+- The last 20 sessions.
+
+A client can remove a phone number. A client cannot add a number,
+because a number of a different person would give the calls of that
+person to the client. Only the sysop adds numbers, on the clients page.
+
+A locked account cannot log in. When you lock an account, the access of
+the client stops at the next page load.
+
+If the GUI is on a network that the clients can get to, do the steps
+in [web.md](web.md#security) first. The administrator pages are on the
+same address: keep a long administrator password.
+

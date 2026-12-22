@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -70,7 +71,42 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 type clientDetail struct {
 	Client   *clients.Client
 	Month    clients.Usage // the last 30 days
+	Now      usageNow
 	Sessions []clients.Session
+}
+
+// usageNow is the use of a client today and this month, with its limit
+// and what is left. A field of Limit that is 0 is no limit.
+type usageNow struct {
+	Today        clients.Usage
+	MonthBytes   int64 // in both directions, this calendar month
+	Limit        clients.Limit
+	SessionsLeft int
+	TimeLeft     time.Duration
+	BytesLeft    int64
+}
+
+// usage returns the use of a client today and this month. The day and
+// the month are the same as for the limits of "dpbx -ppp".
+//
+//   - c: the client.
+func (s *Server) usage(ctx context.Context, c *clients.Client) (usageNow, error) {
+	now := time.Now()
+	y, m, d := now.Date()
+	u := usageNow{Limit: s.deps.Limits.For(c)}
+	var err error
+	if u.Today, err = s.deps.Clients.Usage(ctx, c.Name, time.Date(y, m, d, 0, 0, 0, 0, now.Location())); err != nil {
+		return u, err
+	}
+	month, err := s.deps.Clients.Usage(ctx, c.Name, time.Date(y, m, 1, 0, 0, 0, 0, now.Location()))
+	if err != nil {
+		return u, err
+	}
+	u.MonthBytes = month.BytesIn + month.BytesOut
+	u.SessionsLeft = max(u.Limit.SessionsDay-u.Today.Sessions, 0)
+	u.TimeLeft = max(time.Duration(u.Limit.MinutesDay)*time.Minute-u.Today.Time, 0)
+	u.BytesLeft = max(u.Limit.MBMonth*1_000_000-u.MonthBytes, 0)
+	return u, nil
 }
 
 // clientPage shows one client with its usage of the last 30 days and
@@ -86,6 +122,9 @@ func (s *Server) clientPage(w http.ResponseWriter, r *http.Request) {
 	v := clientDetail{Client: c}
 	if err == nil {
 		v.Month, err = s.deps.Clients.Usage(ctx, c.Name, time.Now().AddDate(0, 0, -30))
+	}
+	if err == nil {
+		v.Now, err = s.usage(ctx, c)
 	}
 	if err == nil {
 		v.Sessions, err = s.deps.Clients.Sessions(ctx, c.Name, 20)

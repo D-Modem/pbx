@@ -28,6 +28,7 @@ stop.
 | `user` | `admin` | The administrator user name |
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
+| `portal` | false | Open the client portal at `/me` ([clients.md](clients.md#client-portal)). It needs the `users` table of the BBS. |
 
 ## Pages
 
@@ -73,6 +74,10 @@ The GUI has these protections:
   only the GUI's own files, and they cannot show in a frame on a
   different site.
 - **Output.** The templates escape all values from the database.
+- **Client portal.** A client session has its own key and its own
+  cookie (`dpbx_client`, path `/me`). A client session cannot open
+  the administrator pages, and the administrator session cannot open
+  the portal. The portal has its own list of failed logins.
 
 The SIP passwords are in the database as plain text, because SIP
 digest authentication needs them ([store.md](store.md)). The GUI does

@@ -16,20 +16,7 @@
 {{end}}
 <h2>The last 30 days</h2>
 <p>{{$v.Month.Sessions}} sessions, {{dur $v.Month.Time}}, {{bytes $v.Month.BytesIn}} from the client, {{bytes $v.Month.BytesOut}} to the client.</p>
+{{template "limits" $v.Now}}
 <h2>Sessions</h2>
-<table>
-  <thead><tr><th>Start (UTC)</th><th>Time</th><th>Type</th><th>Caller</th><th>Line</th><th>Address</th><th>From the client</th><th>To the client</th></tr></thead>
-  <tbody>
-  {{range $v.Sessions}}
-    <tr>
-      <td>{{.Started.Format "2006-01-02 15:04"}}</td><td>{{dur .Duration}}</td><td>{{.Protocol}}</td>
-      <td class="mono">{{.Caller}}</td>
-      <td>{{.Rate}}{{if .Modulation}} {{.Modulation}}{{end}}{{if .Link}} {{.Link}}{{end}}</td>
-      <td class="mono">{{.Address}}</td><td>{{bytes .BytesIn}}</td><td>{{bytes .BytesOut}}</td>
-    </tr>
-  {{else}}
-    <tr><td colspan="8">No sessions.</td></tr>
-  {{end}}
-  </tbody>
-</table>
+{{template "sessions" $v.Sessions}}
 {{end}}
