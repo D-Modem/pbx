@@ -1,0 +1,92 @@
+# Modem: real modem calls through D-PBX. Two D-Modem softmodems
+# (dmodemd from the D-Modem nightly release) register with dpbx, and one
+# calls the other through app.dial in V.90, V.34, V.32bis and V.22bis.
+# Each call must connect and move random data in the two directions
+# with no errors, and D-PBX must lose no RTP packets.
+#
+# On a pull request it runs only when the call path changes. On main it
+# runs on each push and each night, so a change in D-Modem shows too.
+name: Modem
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'cmd/dpbx/**'
+      - 'core/**'
+      - 'media/**'
+      - 'module/**'
+      - 'modules/**'
+      - 'rtp/**'
+      - 'sdp/**'
+      - 'guard/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/modem-*'
+      - '.github/workflows/modem.yml'
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modem-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build dpbx
+        run: go build -o "$RUNNER_TEMP/dpbx" ./cmd/dpbx
+
+      - name: Find the D-Modem nightly
+        id: dmodem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download nightly -R D-Modem/D-Modem -p SHA256SUMS -D "$RUNNER_TEMP"
+          sum=$(awk '$2 == "dmodem-linux-x86_64.tar.gz" {print $1}' "$RUNNER_TEMP/SHA256SUMS")
+          test -n "$sum"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+      - name: Cache dmodemd
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/dmodem
+          key: dmodem-${{ steps.dmodem.outputs.sha256 }}
+      - name: Download dmodemd
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release download nightly -R D-Modem/D-Modem -p dmodem-linux-x86_64.tar.gz
+          echo "${{ steps.dmodem.outputs.sha256 }}  dmodem-linux-x86_64.tar.gz" | sha256sum -c -
+          mkdir -p dmodem
+          tar -xzf dmodem-linux-x86_64.tar.gz -C dmodem --strip-components=1
+
+      - name: Modem calls
+        run: |
+          {
+            echo '### Modem calls through D-PBX'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          sudo scripts/modem-ci.sh "$RUNNER_TEMP/dpbx" "$RUNNER_TEMP/dmodem/dmodemd" "$RUNNER_TEMP/logs" \
+            auto:16384 V34:16384 V32B:8192 V22B:2048 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: modem-logs
+          path: ${{ runner.temp }}/logs
