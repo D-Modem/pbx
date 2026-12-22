@@ -53,15 +53,18 @@ func main() {
 		if err == nil {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-			var check func(user, password string) bool
-			var closeDB func()
+			var cl *dirClients
 			if cfg.PPP != nil && cfg.PPP.Clients {
-				check, closeDB, err = clientCheck(ctx, cfg.Store, log)
+				cl, err = openPPPClients(ctx, cfg.Store, log)
 			}
 			if err == nil {
-				err = runPPP(ctx, cfg.PPP, check, os.Stdin, os.Stdout, log)
-				if closeDB != nil {
-					closeDB()
+				var pc pppClients // a nil *dirClients must be a nil interface
+				if cl != nil {
+					pc = cl
+				}
+				err = runPPP(ctx, cfg.PPP, pc, os.Stdin, os.Stdout, log)
+				if cl != nil {
+					cl.Close()
 				}
 			}
 			stop()

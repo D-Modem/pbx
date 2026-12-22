@@ -4,7 +4,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/D-Modem/pbx/clients"
 )
@@ -24,6 +26,7 @@ func (s *Server) clientRoutes() {
 		return
 	}
 	s.mux.HandleFunc("GET /clients", s.auth(s.clientList))
+	s.mux.HandleFunc("GET /clients/{name}", s.auth(s.clientPage))
 	s.mux.HandleFunc("POST /clients/{name}/lock", s.auth(s.clientLock))
 	s.mux.HandleFunc("POST /clients/{name}/numbers", s.auth(s.clientNumber(true)))
 	s.mux.HandleFunc("POST /clients/{name}/numbers/delete", s.auth(s.clientNumber(false)))
@@ -61,6 +64,38 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Items = v
 	s.render(w, r, "clients", p)
+}
+
+// clientDetail is the data of the page of one client.
+type clientDetail struct {
+	Client   *clients.Client
+	Month    clients.Usage // the last 30 days
+	Sessions []clients.Session
+}
+
+// clientPage shows one client with its usage of the last 30 days and
+// its last 20 sessions.
+func (s *Server) clientPage(w http.ResponseWriter, r *http.Request) {
+	ctx, name := r.Context(), r.PathValue("name")
+	c, err := s.deps.Clients.Get(ctx, name)
+	if errors.Is(err, clients.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	p := page{Title: "Clients"}
+	v := clientDetail{Client: c}
+	if err == nil {
+		v.Month, err = s.deps.Clients.Usage(ctx, c.Name, time.Now().AddDate(0, 0, -30))
+	}
+	if err == nil {
+		v.Sessions, err = s.deps.Clients.Sessions(ctx, c.Name, 20)
+	}
+	if err != nil {
+		s.deps.Log.Error("web: client", "client", name, "err", err)
+		p.Error = "The client directory is not available: " + err.Error()
+	}
+	p.Item = v
+	s.render(w, r, "client", p)
 }
 
 // clientMatch tells if a client has q in its name or in a number. The
@@ -121,3 +156,20 @@ func (s *Server) clientDone(w http.ResponseWriter, r *http.Request, done string,
 	}
 	http.Redirect(w, r, "/clients?"+q.Encode(), http.StatusSeeOther)
 }
+
+// byteSize returns a number of bytes for people, for example "1.5 MB".
+func byteSize(n int64) string {
+	const unit = 1000
+	if n < unit {
+		return strconv.FormatInt(n, 10) + " B"
+	}
+	f, i := float64(n), 0
+	for f >= unit && i < 4 {
+		f /= unit
+		i++
+	}
+	return strconv.FormatFloat(f, 'f', 1, 64) + " " + [...]string{"", "kB", "MB", "GB", "TB"}[i]
+}
+
+// duration returns a time in whole seconds, for example "1h2m3s".
+func duration(d time.Duration) string { return d.Round(time.Second).String() }

@@ -48,7 +48,7 @@ same dependency versions as the host.
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
-| `clients/` | The client directory: the users table of the BBS, password checks, locks and the phone numbers of the clients ([clients.md](clients.md)) |
+| `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers and the usage history of the clients ([clients.md](clients.md)) |
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |

@@ -16,7 +16,7 @@
   <tbody>
   {{range $v.Clients}}
     <tr>
-      <td class="mono">{{.Name}}{{if .Sysop}} (sysop){{end}}</td>
+      <td class="mono"><a href="/clients/{{.Name}}">{{.Name}}</a>{{if .Sysop}} (sysop){{end}}</td>
       <td>{{if .Locked}}Locked{{else if .External}}Menu log-in only{{else}}Active{{end}}</td>
       <td>{{.Level}}</td>
       <td>{{if .LastLogin.IsZero}}Never{{else}}{{.LastLogin.Format "2006-01-02 15:04"}}{{end}}</td>

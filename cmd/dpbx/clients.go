@@ -40,24 +40,50 @@ func openClients(ctx context.Context, sc *storeConfig) (*clients.Directory, *sto
 	return nil, nil, err
 }
 
-// clientCheck returns the PAP check of "dpbx -ppp" with the "clients"
-// setting, and the function that closes the database.
+// dirClients is the client directory of "dpbx -ppp" (pppClients).
+type dirClients struct {
+	ctx context.Context
+	d   *clients.Directory
+	st  *store.Store
+	log *slog.Logger
+}
+
+// openPPPClients opens the client directory for "dpbx -ppp" with the
+// "clients" setting. Close it after the call.
 //
 //   - sc: the "store" object.
-//   - log: the logger; a failed check is logged with its reason.
-func clientCheck(ctx context.Context, sc *storeConfig, log *slog.Logger) (func(user, password string) bool, func(), error) {
+//   - log: the logger; the errors of the database go to it.
+func openPPPClients(ctx context.Context, sc *storeConfig, log *slog.Logger) (*dirClients, error) {
 	d, st, err := openClients(ctx, sc)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	check := func(user, password string) bool {
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		_, err := d.Check(ctx, user, password)
-		if err != nil && !errors.Is(err, clients.ErrLogin) {
-			log.Error("ppp: client directory", "user", user, "err", err)
-		}
-		return err == nil
-	}
-	return check, func() { st.Close() }, nil
+	return &dirClients{ctx: ctx, d: d, st: st, log: log}, nil
 }
+
+// Check checks the PAP password of a client. A wrong password is
+// false; an error of the database is false and goes to the log.
+func (c *dirClients) Check(user, password string) bool {
+	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
+	defer cancel()
+	_, err := c.d.Check(ctx, user, password)
+	if err != nil && !errors.Is(err, clients.ErrLogin) {
+		c.log.Error("ppp: client directory", "user", user, "err", err)
+	}
+	return err == nil
+}
+
+// Record keeps a session in the usage history. An error goes to the
+// log: the session ended already.
+func (c *dirClients) Record(s clients.Session) {
+	// The call context can be done (the caller hung up): the record
+	// gets its own time.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), 10*time.Second)
+	defer cancel()
+	if err := c.d.AddSession(ctx, s); err != nil {
+		c.log.Error("ppp: usage history", "user", s.Client, "err", err)
+	}
+}
+
+// Close closes the database.
+func (c *dirClients) Close() error { return c.st.Close() }

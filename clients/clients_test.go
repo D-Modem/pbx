@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -147,5 +148,39 @@ func BenchmarkCheck(b *testing.B) {
 		if _, err := d.Check(ctx, "Sydney", "pw"); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestSessions(t *testing.T) {
+	st, tenant := testStore(t, true)
+	ctx := context.Background()
+	d, err := Open(ctx, st, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 20, 20, 0, 0, 0, time.UTC)
+	for i := range 3 {
+		start := t0.Add(time.Duration(i) * time.Hour)
+		s := Session{Client: "Sydney", Protocol: "ppp", Started: start, Ended: start.Add(10 * time.Minute), BytesIn: 100, BytesOut: 1000}
+		if i == 2 {
+			s.Caller, s.Address, s.Rate, s.Modulation, s.Link = "+15551234567", "10.77.0.10", "56000/41333", "V.92", "LAPM/V.42bis"
+		}
+		if err := d.AddSession(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := d.Sessions(ctx, "Sydney", 2)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("sessions: %v, %v", got, err)
+	}
+	if s := got[0]; s.Rate != "56000/41333" || s.Modulation != "V.92" || s.Caller != "+15551234567" || s.Duration() != 10*time.Minute || !s.Started.Equal(t0.Add(2*time.Hour)) {
+		t.Errorf("newest session: %+v", s)
+	}
+	if got[1].Rate != "" || got[1].Address != "" {
+		t.Errorf("NULL columns: %+v", got[1])
+	}
+	u, err := d.Usage(ctx, "Sydney", t0.Add(30*time.Minute))
+	if err != nil || u.Sessions != 2 || u.Time != 20*time.Minute || u.BytesIn != 200 || u.BytesOut != 2000 {
+		t.Errorf("usage: %+v, %v", u, err)
 	}
 }
