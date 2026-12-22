@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/D-Modem/pbx/clients"
@@ -42,35 +43,67 @@ func openClients(ctx context.Context, sc *storeConfig) (*clients.Directory, *sto
 
 // dirClients is the client directory of "dpbx -ppp" (pppClients).
 type dirClients struct {
-	ctx context.Context
-	d   *clients.Directory
-	st  *store.Store
-	log *slog.Logger
+	ctx    context.Context
+	d      *clients.Directory
+	st     *store.Store
+	log    *slog.Logger
+	limits *clients.Limits // nil for no limits
+
+	mu    sync.Mutex
+	allow map[string]clients.Allowance // by the user that Check accepted
 }
 
 // openPPPClients opens the client directory for "dpbx -ppp" with the
 // "clients" setting. Close it after the call.
 //
 //   - sc: the "store" object.
+//   - limits: the limits of the clients; nil for none.
 //   - log: the logger; the errors of the database go to it.
-func openPPPClients(ctx context.Context, sc *storeConfig, log *slog.Logger) (*dirClients, error) {
+func openPPPClients(ctx context.Context, sc *storeConfig, limits *clients.Limits, log *slog.Logger) (*dirClients, error) {
 	d, st, err := openClients(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	return &dirClients{ctx: ctx, d: d, st: st, log: log}, nil
+	return &dirClients{ctx: ctx, d: d, st: st, log: log, limits: limits, allow: map[string]clients.Allowance{}}, nil
 }
 
 // Check checks the PAP password of a client. A wrong password is
 // false; an error of the database is false and goes to the log.
+//
+// A client who used all of a limit cannot log in.
 func (c *dirClients) Check(user, password string) bool {
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 	defer cancel()
-	_, err := c.d.Check(ctx, user, password)
-	if err != nil && !errors.Is(err, clients.ErrLogin) {
-		c.log.Error("ppp: client directory", "user", user, "err", err)
+	cl, err := c.d.Check(ctx, user, password)
+	if err != nil {
+		if !errors.Is(err, clients.ErrLogin) {
+			c.log.Error("ppp: client directory", "user", user, "err", err)
+		}
+		return false
 	}
-	return err == nil
+	a, err := c.d.Allowance(ctx, cl.Name, c.limits.For(cl), time.Now())
+	if err != nil {
+		if errors.Is(err, clients.ErrLimit) {
+			c.log.Info("ppp: the client cannot log in", "user", cl.Name, "reason", err)
+		} else {
+			c.log.Error("ppp: usage history", "user", cl.Name, "err", err)
+		}
+		return false
+	}
+	c.mu.Lock()
+	c.allow[user] = a
+	c.mu.Unlock()
+	return true
+}
+
+// Allowance returns what a client that Check accepted can use in the
+// session.
+//
+//   - user: the PAP user name.
+func (c *dirClients) Allowance(user string) clients.Allowance {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.allow[user]
 }
 
 // Record keeps a session in the usage history. An error goes to the

@@ -136,6 +136,7 @@ Other benchmarks:
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |
+| Client limit check at log-in, SQLite, 1,000 sessions in the history (`./clients`) | 1.1 ms | 3,910 |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call
@@ -145,6 +146,10 @@ call.
 The time of a client password check is almost all bcrypt. At the cost
 of the BBS (12), one check takes about 0.25 s. This is correct for a
 password hash: it makes a guess slow.
+
+The limit check at log-in reads the sessions of today and of this
+month. It is small compared to the password check, so the sums stay in
+Go and the SQL stays the same for all databases.
 
 ## Build and test
 

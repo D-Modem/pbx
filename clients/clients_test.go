@@ -184,3 +184,82 @@ func TestSessions(t *testing.T) {
 		t.Errorf("usage: %+v, %v", u, err)
 	}
 }
+
+func TestLimitsFor(t *testing.T) {
+	l := &Limits{
+		Default: Limit{MinutesDay: 30},
+		Levels:  []LevelLimit{{MinLevel: 50, Limit: Limit{MinutesDay: 120}}, {MinLevel: 100, Limit: Limit{}}},
+		Users:   map[string]Limit{"vip": {SessionsDay: 99}},
+	}
+	for _, tc := range []struct {
+		c    Client
+		want Limit
+	}{
+		{Client{Name: "new", Level: 20}, Limit{MinutesDay: 30}},
+		{Client{Name: "member", Level: 60}, Limit{MinutesDay: 120}},
+		{Client{Name: "staff", Level: 150}, Limit{}},
+		{Client{Name: "vip", Level: 20}, Limit{SessionsDay: 99}},
+		{Client{Name: "sysop", Level: 20, Sysop: true}, Limit{}},
+	} {
+		if got := l.For(&tc.c); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.c.Name, got, tc.want)
+		}
+	}
+	if got := (*Limits)(nil).For(&Client{}); got != (Limit{}) {
+		t.Errorf("nil limits: %+v", got)
+	}
+}
+
+func TestAllowance(t *testing.T) {
+	st, tenant := testStore(t, true)
+	ctx := context.Background()
+	d, err := Open(ctx, st, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC)
+	add := func(start time.Time, d2 time.Duration, bytes int64) {
+		if err := d.AddSession(ctx, Session{Client: "Sydney", Protocol: "ppp", Started: start, Ended: start.Add(d2), BytesIn: bytes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(now.Add(-24*time.Hour), time.Hour, 50_000_000) // yesterday: counts for the month only
+	add(now.Add(-2*time.Hour), 20*time.Minute, 10_000_000)
+
+	a, err := d.Allowance(ctx, "Sydney", Limit{MinutesDay: 30, MBMonth: 100}, now)
+	if err != nil || !a.HasTime || a.Time != 10*time.Minute || !a.HasBytes || a.Bytes != 40_000_000 {
+		t.Fatalf("allowance: %+v, %v", a, err)
+	}
+	if a, err := d.Allowance(ctx, "Sydney", Limit{}, now); err != nil || a.HasTime || a.HasBytes {
+		t.Errorf("no limit: %+v, %v", a, err)
+	}
+	for _, lim := range []Limit{{MinutesDay: 20}, {SessionsDay: 1}, {MBMonth: 60}} {
+		if _, err := d.Allowance(ctx, "Sydney", lim, now); !errors.Is(err, ErrLimit) {
+			t.Errorf("%+v: %v, want ErrLimit", lim, err)
+		}
+	}
+}
+
+// BenchmarkAllowance measures the limit check at log-in with 1,000
+// sessions in the usage history.
+func BenchmarkAllowance(b *testing.B) {
+	st, tenant := testStore(b, true)
+	ctx := context.Background()
+	d, err := Open(ctx, st, tenant)
+	if err != nil {
+		b.Fatal(err)
+	}
+	now := time.Now()
+	for i := range 1000 {
+		start := now.Add(-time.Duration(i) * time.Hour)
+		if err := d.AddSession(ctx, Session{Client: "Sydney", Protocol: "ppp", Started: start, Ended: start.Add(time.Minute), BytesIn: 1000}); err != nil {
+			b.Fatal(err)
+		}
+	}
+	lim := Limit{MinutesDay: 60, SessionsDay: 100, MBMonth: 1000}
+	for b.Loop() {
+		if _, err := d.Allowance(ctx, "Sydney", lim, now); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

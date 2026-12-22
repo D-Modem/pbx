@@ -44,6 +44,8 @@ type pppConfig struct {
 	// the database in "store" (clients.md). It needs auth "pap": the
 	// BBS keeps only password hashes. Users stays first.
 	Clients bool `json:"clients"`
+	// Limits are the time and data limits of the clients; nil for none.
+	Limits *clients.Limits `json:"limits"`
 }
 
 // pppSettings is a checked pppConfig.
@@ -154,7 +156,16 @@ func runPPP(ctx context.Context, cfg *pppConfig, cl pppClients, in, out *os.File
 	defer lease.Release()
 	log = log.With("caller", lease.Addr)
 
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	n := &tunNet{ctx: ctx, s: s, log: log}
+	if cl != nil {
+		n.onUp = func(l *ppp.Link) {
+			if a := cl.Allowance(l.User()); a.HasTime || a.HasBytes {
+				go enforce(ctx, l, a, stop, 5*time.Second, log)
+			}
+		}
+	}
 	err = ppp.Serve(ctx, struct {
 		io.Reader
 		io.Writer
@@ -178,6 +189,46 @@ type pppClients interface {
 	Check(user, password string) bool
 	// Record keeps a session in the usage history.
 	Record(s clients.Session)
+	// Allowance returns what a client that Check accepted can use.
+	Allowance(user string) clients.Allowance
+}
+
+// enforce ends the session when the client has used its allowance: the
+// time, or the bytes in both directions. It returns when ctx ends.
+//
+//   - l: the link, after IP went up.
+//   - a: the allowance of the client.
+//   - stop: ends the session.
+//   - every: how often to compare the bytes with the allowance.
+func enforce(ctx context.Context, l *ppp.Link, a clients.Allowance, stop context.CancelFunc, every time.Duration, log *slog.Logger) {
+	var timeUp <-chan time.Time
+	if a.HasTime {
+		t := time.NewTimer(a.Time)
+		defer t.Stop()
+		timeUp = t.C
+	}
+	var tick <-chan time.Time
+	if a.HasBytes {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		tick = t.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timeUp:
+			log.Info("ppp: the client used the time of today; the session ends", "user", l.User())
+			stop()
+			return
+		case <-tick:
+			if int64(l.BytesIn.Load()+l.BytesOut.Load()) >= a.Bytes {
+				log.Info("ppp: the client used the data of this month; the session ends", "user", l.User())
+				stop()
+				return
+			}
+		}
+	}
 }
 
 // check returns the PAP check of cl, or nil if cl is nil.
@@ -212,18 +263,23 @@ type tunNet struct {
 	dev  *tun.Device
 	done chan struct{} // closed when Forward returns
 
-	link    *ppp.Link // the link after IP went up; nil before
-	started time.Time // when IP went up
+	link    *ppp.Link         // the link after IP went up; nil before
+	started time.Time         // when IP went up
+	onUp    func(l *ppp.Link) // runs once when IP goes up; nil for none
 }
 
 // up opens the interface and starts the copy. It runs in the link
 // goroutine, so it does not wait.
 func (n *tunNet) up(l *ppp.Link) {
 	n.mu.Lock()
-	if n.link == nil {
+	first := n.link == nil
+	if first {
 		n.link, n.started = l, time.Now()
 	}
 	n.mu.Unlock()
+	if first && n.onUp != nil {
+		n.onUp(l)
+	}
 	dev, err := tun.Open(tun.Config{Name: n.s.iface, Local: l.Local(), Remote: l.Remote(), MTU: n.s.mtu})
 	if err != nil {
 		n.log.Error("ppp: no interface for the caller", "err", err)

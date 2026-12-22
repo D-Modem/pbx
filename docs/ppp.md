@@ -56,6 +56,7 @@ routes the packets of the caller, as for `pppd`.
 | `lock_dir` | `/run/dpbx/ppp` | The lock files of the pool |
 | `users` | | The user names and passwords. `auth` `none` needs none. |
 | `clients` | false | Also let the users of the BBS log in, and record each session in the usage history ([clients.md](clients.md)). It needs `auth` `pap` and the `"store"` object. |
+| `limits` | none | The time and data limits of the clients ([clients.md](clients.md#time-and-data-limits)). |
 
 Each modem call runs its own `dpbx -ppp` process. The pool has one lock
 file for each address. A process keeps the lock of its address while

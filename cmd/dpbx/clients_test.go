@@ -42,7 +42,7 @@ func TestClientCheck(t *testing.T) {
 	}
 	st.Close()
 
-	cl, err := openPPPClients(ctx, sc, slog.New(slog.DiscardHandler))
+	cl, err := openPPPClients(ctx, sc, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,61 @@ func TestClientCheck(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Rate != "56000/41333" || got[0].Link != "LAPM/V.42bis" || got[0].Protocol != "ppp" {
 		t.Fatalf("sessions: %+v, %v", got, err)
 	}
+
+	// The limits refuse a client who used them, and give the rest.
+	cl.ctx = ctx
+	cl.limits = &clients.Limits{Default: clients.Limit{SessionsDay: 1}}
+	if cl.Check("caller", "secret") {
+		t.Error("the check accepts a client over the session limit")
+	}
+	cl.limits = &clients.Limits{Default: clients.Limit{MinutesDay: 10}}
+	if !cl.Check("caller", "secret") {
+		t.Fatal("the check refuses a client under the limit")
+	}
+	if a := cl.Allowance("caller"); !a.HasTime || a.Time > 9*time.Minute || a.Time < 8*time.Minute {
+		t.Errorf("allowance: %+v", a)
+	}
 }
+
+// TestEnforce checks that a session ends when the client used its
+// time or its data.
+func TestEnforce(t *testing.T) {
+	cl := &fakeClients{}
+	log := slog.New(slog.DiscardHandler)
+	for name, a := range map[string]clients.Allowance{
+		"time":  {Time: 20 * time.Millisecond, HasTime: true},
+		"bytes": {Bytes: 1, HasBytes: true},
+	} {
+		l := upLink(t, cl)
+		l.BytesIn.Add(10)
+		ctx, stop := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { enforce(ctx, l, a, stop, 10*time.Millisecond, log); close(done) }()
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: the session did not end", name)
+		}
+		<-done
+	}
+
+	// With bytes left, the session continues.
+	l := upLink(t, cl)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	ended := false
+	enforce(ctx, l, clients.Allowance{Bytes: 1 << 30, HasBytes: true}, func() { ended = true }, 10*time.Millisecond, log)
+	if ended {
+		t.Error("the session ended with bytes left")
+	}
+}
+
+// fakeClients accepts the user "caller" with the password "secret".
+type fakeClients struct{}
+
+func (fakeClients) Check(user, pw string) bool         { return user == "caller" && pw == "secret" }
+func (fakeClients) Record(clients.Session)             {}
+func (fakeClients) Allowance(string) clients.Allowance { return clients.Allowance{} }
 
 // upLink brings up a PPP link with the PAP check of cl and the user
 // "caller", and returns the server side.
