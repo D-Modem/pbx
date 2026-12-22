@@ -464,6 +464,32 @@ func TestClients(t *testing.T) {
 	if res, _ := c.Get(srv.URL + "/clients/nobody"); res.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown client: %s", res.Status)
 	}
+	// The online page: a session, a disconnect, and a disconnect with a
+	// lock.
+	ctx := context.Background()
+	id, err := dir.GoOnline(ctx, clients.Session{Client: "newcaller", Caller: "5551234", Protocol: "ppp", Started: time.Now().Add(-time.Minute)}, "pbx1", 77)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := get("/online"); !strings.Contains(p, "newcaller</a>") || !strings.Contains(p, "pbx1:77") || !strings.Contains(p, "Disconnect and lock") {
+		t.Errorf("online page:\n%s", p)
+	}
+	if loc := post("/online/"+strconv.FormatInt(id, 10)+"/kick", url.Values{"client": {"newcaller"}, "lock": {"1"}}); !strings.Contains(loc, "done=banned") {
+		t.Errorf("kick: %s", loc)
+	}
+	if kick, err := dir.Beat(ctx, id, 0, 0); err != nil || !kick {
+		t.Errorf("the process does not see the kick: %v, %v", kick, err)
+	}
+	if p := get("/clients?show=pending"); !strings.Contains(p, "newcaller") {
+		t.Error("the kick with a lock did not lock the account")
+	}
+	if p := get("/online"); !strings.Contains(p, "Ending") {
+		t.Errorf("online page after the kick:\n%s", p)
+	}
+	if loc := post("/online/99999/kick", url.Values{}); !strings.Contains(loc, "error=") {
+		t.Errorf("kick of no session: %s", loc)
+	}
+
 	// A POST without the CSRF token fails.
 	res, _ := c.PostForm(srv.URL+"/clients/Sydney/lock", url.Values{"locked": {"1"}})
 	body(t, res)

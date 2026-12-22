@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -66,6 +67,21 @@ func TestClientCheck(t *testing.T) {
 		t.Fatalf("sessions: %+v, %v", got, err)
 	}
 
+	// The online list.
+	cl.ctx = ctx
+	s := n.session(time.Time{})
+	id := cl.GoOnline(s)
+	if id == 0 || cl.Beat(id, 1, 2) {
+		t.Fatalf("online: id %d", id)
+	}
+	if list, err := cl.d.ListOnline(ctx, clients.OnlineStale); err != nil || len(list) != 1 || list[0].PID != os.Getpid() {
+		t.Fatalf("online list: %+v, %v", list, err)
+	}
+	if err := cl.d.Kick(ctx, id); err != nil || !cl.Beat(id, 1, 2) {
+		t.Errorf("kick: %v", err)
+	}
+	cl.GoOffline(id)
+
 	// The limits refuse a client who used them, and give the rest.
 	cl.ctx = ctx
 	cl.limits = &clients.Limits{Default: clients.Limit{SessionsDay: 1}}
@@ -94,7 +110,7 @@ func TestEnforce(t *testing.T) {
 		l.BytesIn.Add(10)
 		ctx, stop := context.WithCancel(context.Background())
 		done := make(chan struct{})
-		go func() { enforce(ctx, l, a, stop, 10*time.Millisecond, log); close(done) }()
+		go func() { enforce(ctx, l, a, nil, stop, 10*time.Millisecond, log); close(done) }()
 		select {
 		case <-ctx.Done():
 		case <-time.After(5 * time.Second):
@@ -108,9 +124,18 @@ func TestEnforce(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	ended := false
-	enforce(ctx, l, clients.Allowance{Bytes: 1 << 30, HasBytes: true}, func() { ended = true }, 10*time.Millisecond, log)
-	if ended {
-		t.Error("the session ended with bytes left")
+	beats := 0
+	enforce(ctx, l, clients.Allowance{Bytes: 1 << 30, HasBytes: true}, func() bool { beats++; return false }, func() { ended = true }, 10*time.Millisecond, log)
+	if ended || beats == 0 {
+		t.Errorf("the session ended with bytes left (%v), or no beat (%d)", ended, beats)
+	}
+
+	// A sysop ends the session.
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	enforce(ctx, l, clients.Allowance{}, func() bool { return true }, stop, 10*time.Millisecond, log)
+	if ctx.Err() == nil {
+		t.Error("a kick did not end the session")
 	}
 }
 
@@ -120,6 +145,9 @@ type fakeClients struct{}
 func (fakeClients) Check(user, pw string) bool         { return user == "caller" && pw == "secret" }
 func (fakeClients) Record(clients.Session)             {}
 func (fakeClients) Allowance(string) clients.Allowance { return clients.Allowance{} }
+func (fakeClients) GoOnline(clients.Session) int64     { return 0 }
+func (fakeClients) Beat(int64, int64, int64) bool      { return false }
+func (fakeClients) GoOffline(int64)                    {}
 
 // upLink brings up a PPP link with the PAP check of cl and the user
 // "caller", and returns the server side.

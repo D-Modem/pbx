@@ -48,7 +48,7 @@ same dependency versions as the host.
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
-| `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers and the usage history of the clients ([clients.md](clients.md)) |
+| `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
@@ -137,6 +137,7 @@ Other benchmarks:
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |
 | Client limit check at log-in, SQLite, 1,000 sessions in the history (`./clients`) | 1.1 ms | 3,910 |
+| Online list update of one `dpbx -ppp` process, SQLite, 100 sessions online (`./clients`) | 27 µs | 21 |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -115,6 +116,50 @@ func (c *dirClients) Record(s clients.Session) {
 	defer cancel()
 	if err := c.d.AddSession(ctx, s); err != nil {
 		c.log.Error("ppp: usage history", "user", s.Client, "err", err)
+	}
+}
+
+// GoOnline adds the session to the list of the sessions in progress,
+// and returns its ID. It returns 0 if the database fails; the session
+// then continues but is not in the list.
+//
+//   - s: the session, with no end.
+func (c *dirClients) GoOnline(s clients.Session) int64 {
+	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
+	defer cancel()
+	host, _ := os.Hostname()
+	id, err := c.d.GoOnline(ctx, s, host, os.Getpid())
+	if err != nil {
+		c.log.Error("ppp: online list", "user", s.Client, "err", err)
+		return 0
+	}
+	return id
+}
+
+// Beat updates the session in progress and tells if a sysop asked to
+// end it. A database error does not end the session.
+//
+//   - id: the ID from GoOnline.
+//   - in, out: the bytes from and to the caller.
+func (c *dirClients) Beat(id, in, out int64) bool {
+	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
+	defer cancel()
+	kick, err := c.d.Beat(ctx, id, in, out)
+	if err != nil && ctx.Err() == nil {
+		c.log.Error("ppp: online list", "id", id, "err", err)
+	}
+	return kick
+}
+
+// GoOffline removes the session from the list of the sessions in
+// progress.
+//
+//   - id: the ID from GoOnline.
+func (c *dirClients) GoOffline(id int64) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), 10*time.Second)
+	defer cancel()
+	if err := c.d.GoOffline(ctx, id); err != nil {
+		c.log.Error("ppp: online list", "id", id, "err", err)
 	}
 }
 

@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$csrf := .CSRF}}{{$v := .Items}}
+<h1>Online</h1>
+<p class="hint">The dial-up sessions in progress. Each <span class="mono">dpbx -ppp</span> process updates its row every 5 seconds. The page loads again every 5 seconds.</p>
+<table>
+  <thead><tr><th>Client</th><th>Caller ID</th><th>Address</th><th>Line</th><th>Time</th><th>From the client</th><th>To the client</th><th>Process</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.Sessions}}
+    <tr>
+      <td class="mono"><a href="/clients/{{.Client}}">{{.Client}}</a></td>
+      <td class="mono">{{.Caller}}</td>
+      <td class="mono">{{.Address}}</td>
+      <td>{{.Rate}} {{.Modulation}}</td>
+      <td>{{dur ($v.Now.Sub .Started)}}</td>
+      <td>{{bytes .BytesIn}}</td>
+      <td>{{bytes .BytesOut}}</td>
+      <td class="mono">{{.Host}}:{{.PID}}</td>
+      <td>
+        {{if .Kick}}Ending{{else}}
+        <form class="inline" method="post" action="/online/{{.ID}}/kick"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Disconnect</button></form>
+        <form class="inline" method="post" action="/online/{{.ID}}/kick"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="client" value="{{.Client}}"><input type="hidden" name="lock" value="1"><button class="danger">Disconnect and lock</button></form>
+        {{end}}
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="9">No sessions in progress.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

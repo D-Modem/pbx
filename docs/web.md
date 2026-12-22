@@ -39,6 +39,7 @@ stop.
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
 | Clients | The users of the BBS: unlock sign-ups, lock accounts, add phone numbers ([clients.md](clients.md)). The page is there only if the database has the `users` table of the BBS. |
+| Online | The dial-up sessions in progress: disconnect a client, or disconnect and lock the account ([clients.md](clients.md#sessions-in-progress)). The page loads again every 5 seconds. It is there only with the Clients page. |
 
 When you save, D-PBX applies the change as for `SIGHUP`
 ([store.md](store.md#configuration-in-the-database)). If D-PBX cannot

@@ -159,11 +159,15 @@ func runPPP(ctx context.Context, cfg *pppConfig, cl pppClients, in, out *os.File
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	n := &tunNet{ctx: ctx, s: s, log: log}
+	var onlineID int64
 	if cl != nil {
 		n.onUp = func(l *ppp.Link) {
-			if a := cl.Allowance(l.User()); a.HasTime || a.HasBytes {
-				go enforce(ctx, l, a, stop, 5*time.Second, log)
+			onlineID = cl.GoOnline(n.session(time.Time{}))
+			var beat func() bool
+			if id := onlineID; id != 0 {
+				beat = func() bool { return cl.Beat(id, int64(l.BytesIn.Load()), int64(l.BytesOut.Load())) }
 			}
+			go enforce(ctx, l, cl.Allowance(l.User()), beat, stop, beatEvery, log)
 		}
 	}
 	err = ppp.Serve(ctx, struct {
@@ -178,6 +182,9 @@ func runPPP(ctx context.Context, cfg *pppConfig, cl pppClients, in, out *os.File
 	})
 	n.down(nil)
 	if cl != nil && n.link != nil {
+		if onlineID != 0 {
+			cl.GoOffline(onlineID)
+		}
 		cl.Record(n.session(time.Now()))
 	}
 	return err
@@ -191,16 +198,31 @@ type pppClients interface {
 	Record(s clients.Session)
 	// Allowance returns what a client that Check accepted can use.
 	Allowance(user string) clients.Allowance
+	// GoOnline adds the session to the online list and returns its ID,
+	// or 0 if it is not in the list.
+	GoOnline(s clients.Session) int64
+	// Beat updates the session in the online list, and tells if a
+	// sysop asked to end it.
+	Beat(id, in, out int64) bool
+	// GoOffline removes the session from the online list.
+	GoOffline(id int64)
 }
 
-// enforce ends the session when the client has used its allowance: the
-// time, or the bytes in both directions. It returns when ctx ends.
+// beatEvery is how often "dpbx -ppp" updates the online list and
+// compares the bytes with the allowance.
+const beatEvery = 5 * time.Second
+
+// enforce ends the session when the client has used its allowance (the
+// time, or the bytes in both directions), or when a sysop asks for it.
+// It returns when ctx ends.
 //
 //   - l: the link, after IP went up.
 //   - a: the allowance of the client.
+//   - beat: updates the online list and tells if a sysop asked to end
+//     the session; nil for none.
 //   - stop: ends the session.
-//   - every: how often to compare the bytes with the allowance.
-func enforce(ctx context.Context, l *ppp.Link, a clients.Allowance, stop context.CancelFunc, every time.Duration, log *slog.Logger) {
+//   - every: how often to call beat and compare the bytes.
+func enforce(ctx context.Context, l *ppp.Link, a clients.Allowance, beat func() bool, stop context.CancelFunc, every time.Duration, log *slog.Logger) {
 	var timeUp <-chan time.Time
 	if a.HasTime {
 		t := time.NewTimer(a.Time)
@@ -208,7 +230,7 @@ func enforce(ctx context.Context, l *ppp.Link, a clients.Allowance, stop context
 		timeUp = t.C
 	}
 	var tick <-chan time.Time
-	if a.HasBytes {
+	if a.HasBytes || beat != nil {
 		t := time.NewTicker(every)
 		defer t.Stop()
 		tick = t.C
@@ -222,7 +244,12 @@ func enforce(ctx context.Context, l *ppp.Link, a clients.Allowance, stop context
 			stop()
 			return
 		case <-tick:
-			if int64(l.BytesIn.Load()+l.BytesOut.Load()) >= a.Bytes {
+			if beat != nil && beat() {
+				log.Info("ppp: a sysop ended the session", "user", l.User())
+				stop()
+				return
+			}
+			if a.HasBytes && int64(l.BytesIn.Load()+l.BytesOut.Load()) >= a.Bytes {
 				log.Info("ppp: the client used the data of this month; the session ends", "user", l.User())
 				stop()
 				return
