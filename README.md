@@ -41,7 +41,8 @@ or Lua can make menus and checks. The users of the D-Modem BBS are
 the clients of D-PBX: one account works for the BBS and for dial-up.
 Each client can have limits of time and data, and the sysop can see
 who is online and disconnect a caller. The clients can see their own
-use on a web page. Voicemail comes later.
+use on a web page. A RADIUS server lets other dial-up and network
+equipment use the same accounts. Voicemail comes later.
 
 ## More information
 
