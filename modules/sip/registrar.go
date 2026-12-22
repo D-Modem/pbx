@@ -1,0 +1,66 @@
+package sip
+
+import (
+	"sync"
+	"time"
+)
+
+// Binding is the current address of a registered user.
+type Binding struct {
+	Contact string    // the Contact URI from the REGISTER
+	Source  string    // the address that the REGISTER came from, for NAT
+	Expires time.Time // when the binding ends
+}
+
+// registrar keeps one binding for each user. A new REGISTER replaces
+// the old binding. A phone or ATA has one line for each user, so one
+// binding is enough for the test hardware.
+type registrar struct {
+	mu       sync.RWMutex
+	bindings map[string]Binding
+	now      func() time.Time
+}
+
+// newRegistrar makes an empty registrar.
+func newRegistrar() *registrar {
+	return &registrar{bindings: make(map[string]Binding), now: time.Now}
+}
+
+// set adds or replaces the binding of a user. An expiry of 0 removes it.
+//
+//   - user: the SIP user.
+//   - b: the binding; Expires is not used.
+//   - expires: how long the binding lasts.
+func (r *registrar) set(user string, b Binding, expires time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if expires <= 0 {
+		delete(r.bindings, user)
+		return
+	}
+	b.Expires = r.now().Add(expires)
+	r.bindings[user] = b
+}
+
+// get returns the binding of a user, if it did not expire.
+func (r *registrar) get(user string) (Binding, bool) {
+	r.mu.RLock()
+	b, ok := r.bindings[user]
+	r.mu.RUnlock()
+	if !ok || r.now().After(b.Expires) {
+		return Binding{}, false
+	}
+	return b, true
+}
+
+// prune removes the expired bindings.
+func (r *registrar) prune() {
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for u, b := range r.bindings {
+		if now.After(b.Expires) {
+			delete(r.bindings, u)
+		}
+	}
+}

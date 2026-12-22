@@ -29,11 +29,14 @@ same dependency versions as the host.
 | `bus/` | The media bus protocol between the core and worker processes |
 | `store/` | The database: dialects, the schema, the migrations ([store.md](store.md)) |
 | `store/<driver>/` | One package for each database driver |
-| `rtp/` | RTP packets and the receive statistics: loss, jitter, reorder, drift ([debugging.md](debugging.md)) |
+| `rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
+| `sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
+| `core/` | The dialplan: it routes incoming calls to apps |
 | `pcap/` | The per-call packet capture writer |
 | `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
+| `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
 
@@ -96,6 +99,13 @@ approximately 0.24 CPU seconds each second, or 6% of 4 cores. The
 benchmark has no 20 ms pacing. Thus, it measures the CPU cost and not
 the delay. The phase 1 gate also measures the delay of each frame
 (p99.9) under load.
+
+Other benchmarks:
+
+| Benchmark | Time | Allocations |
+| --- | --- | --- |
+| RTP session: one write and one read on loopback (`./rtp`) | 6.5 µs | 0 |
+| SIP digest check, for each INVITE or REGISTER (`./modules/sip`) | 7 µs | 86 |
 
 ## Build and test
 

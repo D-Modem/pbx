@@ -1,0 +1,248 @@
+// Package sdp reads and writes the small part of SDP (RFC 4566) that
+// D-PBX needs: one audio stream, its address and port, its codecs, the
+// packet time and the direction. Offer and answer follow RFC 3264.
+package sdp
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/D-Modem/pbx/media"
+)
+
+// Codec is one payload type in an SDP media line.
+type Codec struct {
+	PT   uint8  // the RTP payload type
+	Name string // the encoding name, for example "PCMU"
+	Rate int    // the clock rate
+}
+
+// The codecs that D-PBX knows, with their usual payload types.
+var (
+	PCMU           = Codec{PT: 0, Name: "PCMU", Rate: 8000}
+	PCMA           = Codec{PT: 8, Name: "PCMA", Rate: 8000}
+	Clearmode      = Codec{PT: 97, Name: "CLEARMODE", Rate: 8000}
+	TelephoneEvent = Codec{PT: 101, Name: "telephone-event", Rate: 8000}
+)
+
+// MediaCodec returns the media.Codec of an SDP codec, or
+// media.CodecUnknown.
+func (c Codec) MediaCodec() media.Codec {
+	switch strings.ToUpper(c.Name) {
+	case "PCMU":
+		return media.CodecPCMU
+	case "PCMA":
+		return media.CodecPCMA
+	case "CLEARMODE":
+		return media.CodecClearmode
+	}
+	return media.CodecUnknown
+}
+
+// Session is one SDP description with one audio stream.
+type Session struct {
+	Origin   string         // the user name in the o= line
+	ID       uint64         // the session ID and version in the o= line
+	Addr     netip.AddrPort // the address and port of the audio
+	Codecs   []Codec        // in order of preference
+	Ptime    time.Duration  // 0 if not given
+	SendRecv string         // "sendrecv", "sendonly", "recvonly" or "inactive"
+}
+
+// ErrNoAudio tells that an SDP has no usable audio stream.
+var ErrNoAudio = errors.New("sdp: no audio stream")
+
+// Parse reads an SDP. It uses the first m=audio line with a port that
+// is not 0, and ignores all other media.
+//
+//   - b: the SDP body.
+func Parse(b []byte) (*Session, error) {
+	s := &Session{SendRecv: "sendrecv"}
+	var sessAddr, mediaAddr netip.Addr
+	inAudio, found := false, false
+	byPT := map[uint8]int{} // payload type to index in Codecs
+
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimRight(line, "\r\n")
+		if len(line) < 2 || line[1] != '=' {
+			continue
+		}
+		key, val := line[0], line[2:]
+		switch key {
+		case 'o':
+			f := strings.Fields(val)
+			if len(f) >= 3 {
+				s.Origin = f[0]
+				s.ID, _ = strconv.ParseUint(f[1], 10, 64)
+			}
+		case 'c':
+			a, err := parseConn(val)
+			if err != nil {
+				return nil, err
+			}
+			if inAudio {
+				mediaAddr = a
+			} else if !found {
+				sessAddr = a
+			}
+		case 'm':
+			if found {
+				inAudio = false
+				continue // only the first audio stream
+			}
+			f := strings.Fields(val)
+			if len(f) < 4 || f[0] != "audio" || f[1] == "0" {
+				inAudio = false
+				continue
+			}
+			port, err := strconv.ParseUint(f[1], 10, 16)
+			if err != nil {
+				return nil, fmt.Errorf("sdp: bad port %q", f[1])
+			}
+			inAudio, found = true, true
+			s.Addr = netip.AddrPortFrom(netip.Addr{}, uint16(port))
+			for _, p := range f[3:] {
+				pt, err := strconv.ParseUint(p, 10, 7)
+				if err != nil {
+					continue
+				}
+				byPT[uint8(pt)] = len(s.Codecs)
+				s.Codecs = append(s.Codecs, staticCodec(uint8(pt)))
+			}
+		case 'a':
+			if !inAudio && found {
+				continue
+			}
+			name, arg, _ := strings.Cut(val, ":")
+			switch name {
+			case "rtpmap":
+				pt, enc, ok := strings.Cut(arg, " ")
+				n, err := strconv.ParseUint(pt, 10, 7)
+				if !ok || err != nil {
+					continue
+				}
+				if i, ok := byPT[uint8(n)]; ok {
+					encName, rate, _ := strings.Cut(enc, "/")
+					s.Codecs[i].Name = encName
+					s.Codecs[i].Rate, _ = strconv.Atoi(strings.SplitN(rate, "/", 2)[0])
+				}
+			case "ptime":
+				if ms, err := strconv.ParseFloat(arg, 64); err == nil {
+					s.Ptime = time.Duration(ms * float64(time.Millisecond))
+				}
+			case "sendrecv", "sendonly", "recvonly", "inactive":
+				s.SendRecv = name
+			}
+		}
+	}
+	if !found {
+		return nil, ErrNoAudio
+	}
+	addr := mediaAddr
+	if !addr.IsValid() {
+		addr = sessAddr
+	}
+	if !addr.IsValid() {
+		return nil, fmt.Errorf("%w: no c= line", ErrNoAudio)
+	}
+	s.Addr = netip.AddrPortFrom(addr, s.Addr.Port())
+	return s, nil
+}
+
+// parseConn reads the value of a c= line: "IN IP4 192.0.2.1".
+func parseConn(val string) (netip.Addr, error) {
+	f := strings.Fields(val)
+	if len(f) < 3 || f[0] != "IN" {
+		return netip.Addr{}, fmt.Errorf("sdp: bad c= line %q", val)
+	}
+	a, err := netip.ParseAddr(strings.SplitN(f[2], "/", 2)[0])
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("sdp: c= line: %w", err)
+	}
+	return a, nil
+}
+
+// staticCodec returns the codec of a static payload type (RFC 3551),
+// or a codec with only the payload type.
+func staticCodec(pt uint8) Codec {
+	switch pt {
+	case 0:
+		return PCMU
+	case 8:
+		return PCMA
+	}
+	return Codec{PT: pt}
+}
+
+// Answer selects the codecs of an answer to an offer.
+//
+//   - offer: the parsed offer.
+//   - prefer: the codecs that D-PBX accepts, in its order of preference.
+//     For a modem call, use one G.711 law only.
+//
+// It returns the first offered codec that is in prefer (RFC 3264: the
+// answer keeps the offer's payload type), followed by telephone-event
+// if both sides have it.
+func Answer(offer *Session, prefer []Codec) ([]Codec, error) {
+	var out []Codec
+	for _, want := range prefer {
+		for _, c := range offer.Codecs {
+			if strings.EqualFold(c.Name, want.Name) && c.Rate == want.Rate {
+				out = append(out, c)
+				break
+			}
+		}
+		if len(out) > 0 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("sdp: no common codec")
+	}
+	for _, c := range offer.Codecs {
+		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
+			out = append(out, c)
+			break
+		}
+	}
+	return out, nil
+}
+
+// Marshal writes an SDP with one audio stream.
+func (s *Session) Marshal() []byte {
+	ipv := "IP4"
+	if s.Addr.Addr().Is6() && !s.Addr.Addr().Is4In6() {
+		ipv = "IP6"
+	}
+	addr := s.Addr.Addr().Unmap().String()
+	var b strings.Builder
+	origin := s.Origin
+	if origin == "" {
+		origin = "dpbx"
+	}
+	fmt.Fprintf(&b, "v=0\r\no=%s %d %d IN %s %s\r\ns=D-PBX\r\nc=IN %s %s\r\nt=0 0\r\n", origin, s.ID, s.ID, ipv, addr, ipv, addr)
+	fmt.Fprintf(&b, "m=audio %d RTP/AVP", s.Addr.Port())
+	for _, c := range s.Codecs {
+		fmt.Fprintf(&b, " %d", c.PT)
+	}
+	b.WriteString("\r\n")
+	for _, c := range s.Codecs {
+		fmt.Fprintf(&b, "a=rtpmap:%d %s/%d\r\n", c.PT, c.Name, c.Rate)
+		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
+			fmt.Fprintf(&b, "a=fmtp:%d 0-16\r\n", c.PT)
+		}
+	}
+	if s.Ptime > 0 {
+		fmt.Fprintf(&b, "a=ptime:%d\r\n", s.Ptime/time.Millisecond)
+	}
+	sr := s.SendRecv
+	if sr == "" {
+		sr = "sendrecv"
+	}
+	b.WriteString("a=" + sr + "\r\n")
+	return []byte(b.String())
+}

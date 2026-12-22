@@ -1,8 +1,8 @@
 // Command dpbx is the D-PBX server.
 //
-// This is an early version. It lists the modules in the binary and it
-// can make or update the database schema. The call core comes in phase
-// 1 of the roadmap (docs/details.md).
+// This is an early version. It lists the modules in the binary, it can
+// make or update the database schema, and it can receive SIP calls with
+// a static dialplan from a JSON file (-config).
 package main
 
 import (
@@ -10,7 +10,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/D-Modem/pbx/module"
@@ -22,6 +25,7 @@ func main() {
 	db := flag.String("db", "sqlite", "the database: sqlite, mysql, mariadb, postgres or sqlserver")
 	dsn := flag.String("dsn", "dpbx.db", "the data source name of the database, in the format of its driver")
 	migrate := flag.Bool("migrate", false, "make or update the database schema and stop")
+	config := flag.String("config", "", "receive calls with the SIP and dialplan configuration in this JSON file")
 	flag.Parse()
 
 	switch {
@@ -32,8 +36,19 @@ func main() {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
 			os.Exit(1)
 		}
+	case *config != "":
+		cfg, err := readConfig(*config)
+		if err == nil {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			err = serve(ctx, cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+			stop()
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: the call core is not ready yet; use -modules or -migrate")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -modules or -migrate")
 		os.Exit(2)
 	}
 }

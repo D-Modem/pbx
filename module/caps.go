@@ -53,6 +53,25 @@ type Channel interface {
 	Dial(ctx context.Context, target string) (Leg, error)
 }
 
+// Router sends an incoming call to its destination. The core
+// implements it; a channel driver calls it for each new call.
+type Router interface {
+	// Route runs the dialplan for a call and returns when the call is
+	// done with it.
+	//
+	//   - call: the incoming call. It is not answered yet.
+	//   - dest: the dialled number or user, for example "600".
+	Route(ctx context.Context, call Call, dest string) error
+}
+
+// Receiver is an optional interface of a channel driver that receives
+// calls, for example a SIP listener.
+type Receiver interface {
+	// Receive runs the listener of the channel. It gives each incoming
+	// call to r, in a new goroutine, until ctx ends.
+	Receive(ctx context.Context, r Router) error
+}
+
 // App is the capability of a dialplan application (KindApp).
 type App interface {
 	Module
