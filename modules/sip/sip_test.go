@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
@@ -24,20 +26,29 @@ import (
 // testHost gives a fixed configuration to the module.
 type testHost struct{ cfg Config }
 
-func (h testHost) Logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
-func (h testHost) Decode(v any) error   { *v.(*Config) = h.cfg; return nil }
+// Decode copies the configuration.
+func (h testHost) Decode(v any) error { *v.(*Config) = h.cfg; return nil }
 
-// startPBX loads channel.sip on a free loopback port with a dialplan
-// where 600 is a data-mode echo.
+// testRoutes is the dialplan of the tests: 600 is a data-mode echo,
+// 2XX are phones and 1NXXNXXXXXX goes out on the trunk "itsp".
+var testRoutes = map[string]core.Target{
+	"600":          {App: "app.echo", Args: []string{"data"}},
+	"_2XX":         {App: "app.dial", Args: []string{"sip:${EXTEN}", "5"}},
+	"_1NXXNXXXXXX": {App: "app.dial", Args: []string{"sip:+${EXTEN}@itsp", "5"}},
+}
+
+// startPBX loads channel.sip on a free loopback port with testRoutes.
 func startPBX(t *testing.T, cfg Config) *Channel {
 	t.Helper()
 	cfg.Addr = "127.0.0.1:0"
-	m, err := module.Load("channel.sip", testHost{cfg})
+	sw := core.NewSwitch(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m, err := module.Load("channel.sip", sw.Host("channel.sip", testHost{cfg}.Decode))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ch := m.(*Channel)
-	dp, err := core.NewDialplan(map[string]core.Target{"600": {App: "app.echo", Args: []string{"data"}}}, nil)
+	sw.AddChannel(ch)
+	dp, err := core.NewDialplan(testRoutes, func(id string) module.Host { return sw.Host(id, nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +67,16 @@ func startPBX(t *testing.T, cfg Config) *Channel {
 // phone is a test SIP user agent, like an ATA line.
 type phone struct {
 	cli     *sipgo.Client
+	srv     *sipgo.Server
 	dialogs *sipgo.DialogClientCache
 	user    string
+	port    int
 }
 
 // newPhone starts a user agent on a free loopback port.
-func newPhone(t *testing.T, user string) *phone {
+//
+//   - ans: how the phone answers calls; nil does not answer.
+func newPhone(t *testing.T, user string, ans *answerOpts) *phone {
 	t.Helper()
 	ua, err := sipgo.NewUA(sipgo.WithUserAgent("test-phone"))
 	if err != nil {
@@ -73,15 +88,18 @@ func newPhone(t *testing.T, user string) *phone {
 		t.Fatal(err)
 	}
 	port := conn.LocalAddr().(*net.UDPAddr).Port
-	go srv.ServeUDP(conn)
 	cli, err := sipgo.NewClient(ua, sipgo.WithClientHostname("127.0.0.1"), sipgo.WithClientPort(port))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &phone{cli: cli, user: user, dialogs: sipgo.NewDialogClientCache(cli, sip.ContactHeader{
+	p := &phone{cli: cli, srv: srv, user: user, port: port, dialogs: sipgo.NewDialogClientCache(cli, sip.ContactHeader{
 		Address: sip.Uri{User: user, Host: "127.0.0.1", Port: port},
 	})}
 	srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) { p.dialogs.ReadBye(req, tx) })
+	if ans != nil {
+		p.answer(t, *ans)
+	}
+	go srv.ServeUDP(conn) // after the handlers: sipgo does not lock them
 	t.Cleanup(func() { ua.Close(); conn.Close() })
 	return p
 }
@@ -95,7 +113,7 @@ func uri(ch *Channel, user string) sip.Uri {
 // register sends REGISTER and answers the digest challenge.
 func (p *phone) register(ctx context.Context, ch *Channel, password string) (*sip.Response, error) {
 	req := sip.NewRequest(sip.REGISTER, uri(ch, p.user))
-	req.AppendHeader(sip.NewHeader("Contact", "<sip:"+p.user+"@127.0.0.1>"))
+	req.AppendHeader(sip.NewHeader("Contact", fmt.Sprintf("<sip:%s@127.0.0.1:%d>", p.user, p.port)))
 	req.AppendHeader(sip.NewHeader("Expires", "300"))
 	res, err := p.cli.Do(ctx, req)
 	if err != nil || res.StatusCode != 401 {
@@ -109,7 +127,7 @@ func TestRegister(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	res, err := newPhone(t, "201").register(ctx, ch, "secret")
+	res, err := newPhone(t, "201", nil).register(ctx, ch, "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +141,7 @@ func TestRegister(t *testing.T) {
 
 func TestBanAfterFailures(t *testing.T) {
 	ch := startPBX(t, Config{Users: map[string]string{"201": "secret"}, BanFailures: 3})
-	p := newPhone(t, "201")
+	p := newPhone(t, "201", nil)
 	for i := range 3 {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		res, err := p.register(ctx, ch, "wrong")
@@ -178,7 +196,7 @@ func dataCall(t *testing.T, ch *Channel, p *phone, dest, password string) (*sipg
 
 func TestCallEchoBitExact(t *testing.T) {
 	ch := startPBX(t, Config{Users: map[string]string{"201": "secret"}})
-	p := newPhone(t, "201")
+	p := newPhone(t, "201", nil)
 	dlg, m, err := dataCall(t, ch, p, "600", "secret")
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +234,7 @@ func TestCallEchoBitExact(t *testing.T) {
 
 func TestCallWrongPassword(t *testing.T) {
 	ch := startPBX(t, Config{Users: map[string]string{"201": "secret"}})
-	_, _, err := dataCall(t, ch, newPhone(t, "201"), "600", "wrong")
+	_, _, err := dataCall(t, ch, newPhone(t, "201", nil), "600", "wrong")
 	var resErr *sipgo.ErrDialogResponse
 	if !errors.As(err, &resErr) || resErr.Res.StatusCode != 403 {
 		t.Fatalf("err %v, want a 403 response", err)
@@ -225,7 +243,7 @@ func TestCallWrongPassword(t *testing.T) {
 
 func TestCallTrustedNoRoute(t *testing.T) {
 	ch := startPBX(t, Config{Trusted: []string{"127.0.0.0/8"}})
-	_, _, err := dataCall(t, ch, newPhone(t, "trunk"), "999", "")
+	_, _, err := dataCall(t, ch, newPhone(t, "trunk", nil), "999", "")
 	var resErr *sipgo.ErrDialogResponse
 	if !errors.As(err, &resErr) || resErr.Res.StatusCode != 404 {
 		t.Fatalf("err %v, want a 404 response", err)

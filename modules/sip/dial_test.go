@@ -1,0 +1,288 @@
+package sip
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/rtp"
+	"github.com/D-Modem/pbx/sdp"
+)
+
+// answerOpts controls how a test phone answers calls.
+type answerOpts struct {
+	code      int           // the final response; 200 answers
+	auth      *auth         // if set, ask for digest authentication first (a provider)
+	hangAfter int           // if > 0, send BYE after this many echoed frames
+	gotTo     chan<- string // receives the request URI user of each call
+	regAuth   *auth         // if set, accept REGISTER with digest authentication
+	regUser   chan<- string // receives the user of each accepted REGISTER
+}
+
+// answer makes the phone answer each INVITE. A 200 answer echoes the
+// RTP that it receives. newPhone calls it before the phone starts.
+func (p *phone) answer(t *testing.T, o answerOpts) {
+	contact := sip.ContactHeader{Address: sip.Uri{User: p.user, Host: "127.0.0.1", Port: p.port}}
+	dialogs := sipgo.NewDialogServerCache(p.cli, contact)
+	p.srv.OnAck(func(req *sip.Request, tx sip.ServerTransaction) { dialogs.ReadAck(req, tx) })
+	p.srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
+		if dialogs.ReadBye(req, tx) != nil {
+			p.dialogs.ReadBye(req, tx)
+		}
+	})
+	if o.regAuth != nil {
+		p.srv.OnRegister(func(req *sip.Request, tx sip.ServerTransaction) {
+			h := req.GetHeader("Authorization")
+			if h == nil {
+				res := sip.NewResponseFromRequest(req, 401, "Unauthorized", nil)
+				res.AppendHeader(sip.NewHeader("WWW-Authenticate", o.regAuth.challenge("127.0.0.1", false)))
+				tx.Respond(res)
+				return
+			}
+			user, r := o.regAuth.check(h.Value(), "REGISTER", "127.0.0.1")
+			if r != authOK {
+				tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
+				return
+			}
+			res := sip.NewResponseFromRequest(req, 200, "OK", nil)
+			res.AppendHeader(sip.NewHeader("Expires", "120"))
+			tx.Respond(res)
+			o.regUser <- user
+		})
+	}
+	p.srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
+		if o.auth != nil {
+			h := req.GetHeader("Proxy-Authorization")
+			if h == nil {
+				res := sip.NewResponseFromRequest(req, 407, "Proxy Authentication Required", nil)
+				res.AppendHeader(sip.NewHeader("Proxy-Authenticate", o.auth.challenge("127.0.0.1", false)))
+				tx.Respond(res)
+				return
+			}
+			if _, r := o.auth.check(h.Value(), "INVITE", "127.0.0.1"); r != authOK {
+				tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
+				return
+			}
+		}
+		if o.gotTo != nil {
+			o.gotTo <- req.Recipient.User
+		}
+		dlg, err := dialogs.ReadInvite(req, tx)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer dlg.Close()
+		if o.code != 200 {
+			dlg.Respond(o.code, "Test", nil)
+			return
+		}
+		offer, err := sdp.Parse(req.Body())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		codecs, _ := sdp.Answer(offer, []sdp.Codec{sdp.PCMU, sdp.PCMA})
+		f := media.Format{Codec: codecs[0].MediaCodec(), Rate: 8000, Ptime: 20 * time.Millisecond}
+		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, Remote: offer.Addr})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer m.Close()
+		ans := &sdp.Session{Origin: p.user, ID: 1, Addr: m.LocalAddr(), Codecs: codecs, SendRecv: "sendrecv"}
+		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
+			t.Error(err)
+			return
+		}
+		ctx := dlg.Context()
+		for n := 0; o.hangAfter == 0 || n < o.hangAfter; n++ {
+			fr, err := m.ReadFrame(ctx)
+			if err != nil {
+				return // the call ended
+			}
+			m.WriteFrame(ctx, fr)
+		}
+		bctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		dlg.Bye(bctx)
+	})
+}
+
+// echoFrames sends n frames on m and checks that each one comes back
+// bit for bit.
+func echoFrames(t *testing.T, m *rtp.Session, n int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for i := range n {
+		f := media.NewFrame(m.Format(), 160)
+		for j := range f.Payload {
+			f.Payload[j] = byte(i*13 + j)
+		}
+		f.Seq, f.Timestamp = uint16(i), uint32(i*160)
+		if err := m.WriteFrame(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		got, err := m.ReadFrame(ctx)
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		for j, v := range got.Payload {
+			if v != byte(i*13+j) {
+				t.Fatalf("frame %d byte %d = %#x, want %#x", i, j, v, byte(i*13+j))
+			}
+		}
+		got.Release()
+	}
+}
+
+// wantStatus checks that err is a SIP error response with a code.
+func wantStatus(t *testing.T, err error, code int) {
+	t.Helper()
+	resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err)
+	if !ok || resErr.Res.StatusCode != code {
+		t.Fatalf("err %v, want a %d response", err, code)
+	}
+}
+
+// twoPhones starts a PBX with users 201 and 202 and registers both.
+//
+//   - answer2: how 202 answers; nil does not answer.
+func twoPhones(t *testing.T, cfg Config, answer2 *answerOpts) (*Channel, *phone, *phone) {
+	t.Helper()
+	cfg.Users = map[string]string{"201": "a", "202": "b"}
+	ch := startPBX(t, cfg)
+	p1, p2 := newPhone(t, "201", nil), newPhone(t, "202", answer2)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, r := range []struct {
+		p  *phone
+		pw string
+	}{{p1, "a"}, {p2, "b"}} {
+		if res, err := r.p.register(ctx, ch, r.pw); err != nil || res.StatusCode != 200 {
+			t.Fatalf("register %s: %v %v", r.p.user, res, err)
+		}
+	}
+	return ch, p1, p2
+}
+
+func TestDialPhoneToPhone(t *testing.T) {
+	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 200, hangAfter: 50})
+
+	dlg, m, err := dataCall(t, ch, p1, "202", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	echoFrames(t, m, 50)
+
+	// 202 hangs up after 50 frames; D-PBX must send BYE to 201.
+	select {
+	case <-dlg.Context().Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("201 got no BYE after 202 hung up")
+	}
+}
+
+func TestDialBusy(t *testing.T) {
+	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 486})
+	_, _, err := dataCall(t, ch, p1, "202", "a")
+	wantStatus(t, err, 486)
+}
+
+func TestDialNotRegistered(t *testing.T) {
+	ch, p1, _ := twoPhones(t, Config{}, nil)
+	_, _, err := dataCall(t, ch, p1, "203", "a")
+	wantStatus(t, err, 480)
+}
+
+// trunkConfig returns a configuration with the trunk "itsp" on the
+// address of a test provider.
+func trunkConfig(provider *phone) Config {
+	return Config{Trunks: map[string]TrunkConfig{"itsp": {
+		Host: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(provider.port)).String(),
+		User: "acct", Password: "trunkpw", FromUser: "+15550001111",
+	}}}
+}
+
+func TestDialTrunk(t *testing.T) {
+	got := make(chan string, 1)
+	provider := newPhone(t, "itsp", &answerOpts{
+		code: 200, gotTo: got,
+		auth: newAuth("itsp", func(u string) (string, bool) { return "trunkpw", u == "acct" }),
+	})
+	ch, p1, _ := twoPhones(t, trunkConfig(provider), nil)
+
+	dlg, m, err := dataCall(t, ch, p1, "15552234567", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := <-got; n != "+15552234567" {
+		t.Fatalf("provider got %q, want +15552234567", n)
+	}
+	echoFrames(t, m, 20)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := dlg.Bye(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The trunk call ends: the limit counter is back at 0.
+	deadline := time.Now().Add(5 * time.Second)
+	for ch.trunks["itsp"].limits.Active() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the trunk call did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestDialTrunkPolicy(t *testing.T) {
+	provider := newPhone(t, "itsp", &answerOpts{code: 200})
+	ch, p1, _ := twoPhones(t, trunkConfig(provider), nil)
+	_, _, err := dataCall(t, ch, p1, "19005551234", "a") // a premium-rate number
+	wantStatus(t, err, 403)
+}
+
+func TestDialTrunkLimit(t *testing.T) {
+	provider := newPhone(t, "itsp", &answerOpts{code: 200})
+	cfg := trunkConfig(provider)
+	tc := cfg.Trunks["itsp"]
+	tc.MaxCallsHour = 1
+	cfg.Trunks["itsp"] = tc
+	ch, p1, _ := twoPhones(t, cfg, nil)
+
+	dlg, _, err := dataCall(t, ch, p1, "15552234567", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlg.Bye(context.Background())
+	_, _, err = dataCall(t, ch, p1, "15552234568", "a")
+	wantStatus(t, err, 503)
+}
+
+func TestTrunkRegister(t *testing.T) {
+	users := make(chan string, 4)
+	provider := newPhone(t, "itsp", &answerOpts{
+		regAuth: newAuth("itsp", func(u string) (string, bool) { return "trunkpw", u == "acct" }),
+		regUser: users,
+	})
+	cfg := trunkConfig(provider)
+	tc := cfg.Trunks["itsp"]
+	tc.Register = true
+	cfg.Trunks["itsp"] = tc
+	startPBX(t, cfg)
+	select {
+	case u := <-users:
+		if u != "acct" {
+			t.Fatalf("registered as %q, want acct", u)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("D-PBX did not register with the trunk")
+	}
+}

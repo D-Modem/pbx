@@ -8,10 +8,23 @@
     "trusted": [],
     "codecs": ["PCMU", "PCMA"],
     "rtp_min": 10000,
-    "rtp_max": 20000
+    "rtp_max": 20000,
+    "trunks": {
+      "telnyx": {
+        "host": "sip.telnyx.com",
+        "user": "change-me",
+        "password": "change-me",
+        "from_user": "+15550000000",
+        "register": false,
+        "max_calls": 4,
+        "max_calls_hour": 30
+      }
+    }
   },
   "routes": {
     "600": { "app": "app.echo" },
-    "601": { "app": "app.echo", "args": ["data"] }
+    "601": { "app": "app.echo", "args": ["data"] },
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "30"] },
+    "_1NXXNXXXXXX": { "app": "app.dial", "args": ["sip:+${EXTEN}@telnyx", "60"] }
   }
 }

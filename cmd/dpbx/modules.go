@@ -4,6 +4,7 @@ package main
 // remove one, change this list. Each import registers itself in an init
 // function.
 import (
+	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	_ "github.com/D-Modem/pbx/modules/sip"
 

@@ -7,21 +7,17 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/module/moduletest"
 )
 
 // loopCall is a test call whose media endpoint is one pipe: what the
 // app writes, the test reads.
 type loopCall struct {
-	in, out  *media.Pipe
-	answered bool
-	mode     media.Mode
+	moduletest.Call
+	in, out *media.Pipe
 }
 
-func (c *loopCall) ID() string                        { return "test-1" }
-func (c *loopCall) Hangup(context.Context, int) error { return nil }
-func (c *loopCall) Answer(context.Context) error      { c.answered = true; return nil }
-func (c *loopCall) SetMode(m media.Mode) error        { c.mode = m; return nil }
-func (c *loopCall) Media() media.Endpoint             { return c }
+func (c *loopCall) Media() media.Endpoint { return c }
 func (c *loopCall) Format() media.Format              { return c.in.Format() }
 func (c *loopCall) ReadFrame(ctx context.Context) (*media.Frame, error) {
 	return c.in.ReadFrame(ctx)
@@ -53,8 +49,8 @@ func TestEchoDataMode(t *testing.T) {
 	if got.Payload[0] != 0x55 || got.Payload[159] != 0xd5 {
 		t.Fatalf("payload changed: %#x %#x", got.Payload[0], got.Payload[159])
 	}
-	if !call.answered || call.mode != media.ModeData {
-		t.Fatalf("answered=%v mode=%v, want true data", call.answered, call.mode)
+	if !call.Answered || call.Mode != media.ModeData {
+		t.Fatalf("answered=%v mode=%v, want true data", call.Answered, call.Mode)
 	}
 	cancel()
 	<-done

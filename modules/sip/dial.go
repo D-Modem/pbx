@@ -1,0 +1,240 @@
+package sip
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/rtp"
+	"github.com/D-Modem/pbx/sdp"
+)
+
+// Dial makes an outgoing call and returns when the far end answers.
+//
+//   - target: "sip:user" calls a registered user. "sip:number@trunk"
+//     calls a number through a configured trunk.
+//   - opts: the options of the leg. A trunk call must pass the policy
+//     and the limits of the trunk.
+func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {
+	user, trunkName, _ := strings.Cut(strings.TrimPrefix(target, "sip:"), "@")
+	if user == "" {
+		return nil, &module.DialError{Cause: 28, Text: "invalid target " + target}
+	}
+
+	var (
+		req     *sip.Request
+		t       *trunk
+		latch   = true // learn the RTP address of phones; trunks are on public addresses
+		trusted = false
+	)
+	if trunkName != "" {
+		var ok bool
+		if t, ok = c.trunks[trunkName]; !ok {
+			return nil, &module.DialError{Cause: 3, Text: "no trunk " + trunkName}
+		}
+		if err := t.policy.Check(opts.Caller, user); err != nil {
+			return nil, &module.DialError{Cause: 21, Text: err.Error()}
+		}
+		if err := t.limits.Start(); err != nil {
+			return nil, &module.DialError{Cause: 34, Text: err.Error()}
+		}
+		from := t.cfg.FromUser
+		if from == "" {
+			from = opts.From
+		}
+		req = c.newInvite(t.uri(user), from, t.host)
+		latch, trusted = false, true
+	} else {
+		b, ok := c.reg.get(user)
+		if !ok {
+			return nil, &module.DialError{Cause: 20, Text: user + " is not registered"}
+		}
+		var contact sip.Uri
+		if err := sip.ParseUri(b.Contact, &contact); err != nil {
+			return nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
+		}
+		req = c.newInvite(contact, opts.From, c.client.Hostname())
+		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
+	}
+
+	leg, err := c.invite(ctx, req, t, opts, latch, trusted)
+	if err != nil && t != nil {
+		t.limits.Finish(0)
+	}
+	return leg, err
+}
+
+// newInvite builds an INVITE with the From user and To set.
+//
+//   - to: the request URI and the To address.
+//   - from: the caller ID user.
+//   - fromHost: the host of the From address.
+func (c *Channel) newInvite(to sip.Uri, from, fromHost string) *sip.Request {
+	req := sip.NewRequest(sip.INVITE, to)
+	if from == "" {
+		from = "anonymous"
+	}
+	fh := &sip.FromHeader{Address: sip.Uri{Scheme: "sip", User: from, Host: fromHost}}
+	fh.Params.Add("tag", sip.GenerateTagN(16))
+	req.AppendHeader(fh)
+	req.AppendHeader(&sip.ToHeader{Address: sip.Uri{Scheme: "sip", User: to.User, Host: to.Host}})
+	return req
+}
+
+// invite sends the INVITE with an SDP offer, waits for the answer and
+// starts the RTP session.
+func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool) (*leg, error) {
+	codecs := c.offerCodecs(opts)
+	sess, err := c.openRTP(rtp.SessionConfig{Latch: latch})
+	if err != nil {
+		return nil, &module.DialError{Cause: 47, Text: err.Error()}
+	}
+	ptime := 20 * time.Millisecond
+	if len(opts.Formats) > 0 && opts.Formats[0].Ptime > 0 {
+		ptime = opts.Formats[0].Ptime
+	}
+	local := c.host
+	if !local.IsValid() {
+		local, _ = netip.ParseAddr(c.client.Hostname())
+	}
+	offer := &sdp.Session{
+		Origin: "dpbx", ID: uint64(time.Now().Unix()), Addr: netip.AddrPortFrom(local, sess.LocalAddr().Port()),
+		Codecs: codecs, Ptime: ptime, SendRecv: "sendrecv",
+	}
+	req.SetBody(offer.Marshal())
+	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+
+	dlg, err := c.outDlgs.WriteInvite(ctx, req)
+	if err != nil {
+		sess.Close()
+		return nil, &module.DialError{Cause: 38, Text: err.Error()}
+	}
+	var auth sipgo.AnswerOptions
+	if t != nil {
+		auth = sipgo.AnswerOptions{Username: t.cfg.User, Password: t.cfg.Password}
+	}
+	if err := dlg.WaitAnswer(ctx, auth); err != nil {
+		sess.Close()
+		dlg.Close()
+		if resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err); ok {
+			return nil, &module.DialError{Cause: q850Cause(resErr.Res.StatusCode), Text: resErr.Error()}
+		}
+		return nil, err
+	}
+	if err := dlg.Ack(ctx); err != nil {
+		c.log.Debug("sip: ACK", "err", err)
+	}
+
+	answer, err := sdp.Parse(dlg.InviteResponse.Body())
+	if err == nil && len(answer.Codecs) == 0 {
+		err = sdp.ErrNoAudio
+	}
+	if err != nil {
+		sess.Close()
+		dlg.Bye(context.WithoutCancel(ctx))
+		return nil, &module.DialError{Cause: 79, Text: "answer SDP: " + err.Error()}
+	}
+	format := media.Format{Codec: answer.Codecs[0].MediaCodec(), Rate: answer.Codecs[0].Rate, Ptime: ptime}
+	if answer.Ptime > 0 {
+		format.Ptime = answer.Ptime
+	}
+	sess.Configure(format, answer.Codecs[0].PT, answer.Addr)
+
+	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t}
+	// When the far end sends BYE, close the socket: the bridge sees
+	// media.ErrClosed and stops.
+	l.stop = context.AfterFunc(dlg.Context(), func() { l.end() })
+	return l, nil
+}
+
+// offerCodecs returns the codecs to offer: the formats of opts that
+// D-PBX knows, or the configured codecs. telephone-event is last.
+func (c *Channel) offerCodecs(opts module.DialOptions) []sdp.Codec {
+	var out []sdp.Codec
+	for _, f := range opts.Formats {
+		out = append(out, sdpCodec(f.Codec))
+	}
+	if len(out) == 0 {
+		out = append(out, c.prefer...)
+		if opts.Mode == media.ModeData {
+			out = append([]sdp.Codec{sdp.Clearmode}, out...)
+		}
+	}
+	return append(out, sdp.TelephoneEvent)
+}
+
+// leg is an outgoing SIP call. It implements module.Leg.
+type leg struct {
+	ch    *Channel
+	dlg   *sipgo.DialogClientSession
+	rtp   *rtp.Session
+	trunk *trunk // nil for a call to a registered user
+	stop  func() bool
+	once  sync.Once
+}
+
+// ID returns the SIP Call-ID.
+func (l *leg) ID() string { return l.dlg.InviteRequest.CallID().Value() }
+
+// Media returns the RTP session.
+func (l *leg) Media() media.Endpoint { return l.rtp }
+
+// Hangup sends BYE, if the far end did not, and releases the leg.
+func (l *leg) Hangup(ctx context.Context, _ int) error {
+	var err error
+	if l.dlg.Context().Err() == nil {
+		err = l.dlg.Bye(ctx)
+	}
+	l.stop()
+	l.end()
+	return err
+}
+
+// end closes the RTP socket and gives the trunk call back. It runs
+// once.
+func (l *leg) end() {
+	l.once.Do(func() {
+		l.ch.log.Info("sip: rtp", "id", l.ID(), "stats", l.rtp.Report())
+		l.rtp.Close()
+		l.dlg.Close()
+		if l.trunk != nil {
+			l.trunk.limits.Finish(0)
+		}
+	})
+}
+
+// q850Cause maps a SIP final response to a Q.850 cause code (RFC 3398
+// section 7.2.4.1).
+func q850Cause(code int) int {
+	switch code {
+	case 404, 485, 604:
+		return 1
+	case 486, 600:
+		return 17
+	case 408:
+		return 18
+	case 480:
+		return 20
+	case 403, 603:
+		return 21
+	case 410:
+		return 22
+	case 484:
+		return 28
+	case 488, 606:
+		return 65
+	case 500, 503:
+		return 41
+	}
+	return 31 // normal, unspecified
+}
+
+var _ module.Leg = (*leg)(nil)

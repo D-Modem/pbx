@@ -31,11 +31,13 @@ same dependency versions as the host.
 | `store/<driver>/` | One package for each database driver |
 | `rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
 | `sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
-| `core/` | The dialplan: it routes incoming calls to apps |
+| `core/` | The dialplan ([dialplan.md](dialplan.md)) and the switch, which sends dial targets to channel drivers |
 | `pcap/` | The per-call packet capture writer |
 | `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
+| `modules/dial/` | `app.dial`: connects a call to another leg |
+| `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
@@ -106,6 +108,7 @@ Other benchmarks:
 | --- | --- | --- |
 | RTP session: one write and one read on loopback (`./rtp`) | 6.5 µs | 0 |
 | SIP digest check, for each INVITE or REGISTER (`./modules/sip`) | 7 µs | 86 |
+| Dialplan lookup, 200 patterns, last one matches (`./core`) | 720 ns | 0 |
 
 ## Build and test
 

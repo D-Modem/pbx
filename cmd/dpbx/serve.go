@@ -22,24 +22,18 @@ type fileConfig struct {
 	Routes map[string]core.Target `json:"routes"`
 }
 
-// jsonHost is the module.Host of a module with a JSON configuration.
-type jsonHost struct {
-	log *slog.Logger
-	raw json.RawMessage
-}
-
-// Logger returns the logger of the instance.
-func (h jsonHost) Logger() *slog.Logger { return h.log }
-
-// Decode reads the JSON configuration into v. Unknown fields are an
-// error, so that a typing error in the file does not go unseen.
-func (h jsonHost) Decode(v any) error {
-	if len(h.raw) == 0 {
-		return nil
+// jsonDecoder returns a decode function for a module's JSON
+// configuration. Unknown fields are an error, so that a typing error in
+// the file does not go unseen.
+func jsonDecoder(raw json.RawMessage) func(v any) error {
+	return func(v any) error {
+		if len(raw) == 0 {
+			return nil
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		return dec.Decode(v)
 	}
-	dec := json.NewDecoder(bytes.NewReader(h.raw))
-	dec.DisallowUnknownFields()
-	return dec.Decode(v)
 }
 
 // readConfig reads and decodes a configuration file.
@@ -65,22 +59,25 @@ func readConfig(path string) (*fileConfig, error) {
 //   - cfg: the configuration from the file.
 //   - log: the root logger.
 func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger) (err error) {
-	host := func(id string) module.Host { return jsonHost{log: log.With("module", id)} }
-	dp, err := core.NewDialplan(cfg.Routes, host)
+	sw := core.NewSwitch(log)
+	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, module.Close(m)) }()
+	ch, ok := m.(module.Channel)
+	recv, ok2 := m.(module.Receiver)
+	if !ok || !ok2 {
+		return errors.New("channel.sip is not a receiving channel")
+	}
+	sw.AddChannel(ch)
+
+	dp, err := core.NewDialplan(cfg.Routes, func(id string) module.Host { return sw.Host(id, nil) })
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 
-	m, err := module.Load("channel.sip", jsonHost{log: log.With("module", "channel.sip"), raw: cfg.SIP})
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, module.Close(m)) }()
-	recv, ok := m.(module.Receiver)
-	if !ok {
-		return errors.New("channel.sip does not receive calls")
-	}
 	log.Info("dpbx: ready", "routes", len(cfg.Routes))
 	return recv.Receive(ctx, dp)
 }

@@ -1,0 +1,98 @@
+// Package dial is the app.dial module: it connects a call to another
+// leg, as Dial does in Asterisk.
+package dial
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
+)
+
+// info is the registry entry of the module.
+var info = module.Info{ID: "app.dial", New: func() module.Module { return new(App) }}
+
+func init() { module.Register(info) }
+
+// App is the dial application.
+type App struct {
+	sw module.Switch
+}
+
+// ModuleInfo returns the registry entry of the module.
+func (*App) ModuleInfo() module.Info { return info }
+
+// Provision keeps the switch of the core.
+func (a *App) Provision(host module.Host) error {
+	sw, ok := host.(module.Switch)
+	if !ok {
+		return errors.New("app.dial: the host cannot make calls")
+	}
+	a.sw = sw
+	return nil
+}
+
+// Run dials the target and bridges it to the call.
+//
+//   - call: the incoming call. It is answered only when the target
+//     answers, with the same codec, so that no transcoding is
+//     necessary.
+//   - args: args[0] is the target, for example "sip:201". args[1], if
+//     given, is the ring time in seconds (default 60). "data" in any
+//     later position sets data mode on both legs.
+func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
+	if len(args) == 0 {
+		return errors.New("app.dial: no target")
+	}
+	ring := 60 * time.Second
+	if len(args) > 1 {
+		var s int
+		if _, err := fmt.Sscan(args[1], &s); err == nil && s > 0 {
+			ring = time.Duration(s) * time.Second
+		}
+	}
+	mode := media.ModeVoice
+	if slices.Contains(args[1:], "data") {
+		mode = media.ModeData
+		if err := call.SetMode(mode); err != nil {
+			return err
+		}
+	}
+
+	call.Ring(ctx)
+	dctx, cancel := context.WithTimeout(ctx, ring)
+	caller := call.Caller()
+	leg, err := a.sw.Dial(dctx, args[0], module.DialOptions{
+		Caller: caller, From: caller.User, Formats: call.Offered(), Mode: mode,
+	})
+	cancel()
+	if err != nil {
+		cause := 18 // no user responding: ring time over
+		if de, ok := errors.AsType[*module.DialError](err); ok {
+			cause = de.Cause
+		} else if ctx.Err() != nil {
+			return ctx.Err() // the caller hung up
+		}
+		return errors.Join(err, call.Hangup(ctx, cause))
+	}
+	defer leg.Hangup(context.WithoutCancel(ctx), 16)
+
+	if err := call.SetFormat(leg.Media().Format()); err != nil {
+		return err
+	}
+	if err := call.Answer(ctx); err != nil {
+		return err
+	}
+	err = media.Bridge(ctx, mode, call.Media(), leg.Media())
+	if ctx.Err() != nil {
+		return nil // the caller hung up
+	}
+	if errors.Is(err, media.ErrClosed) || errors.Is(err, context.Canceled) {
+		return nil // the far end hung up
+	}
+	return err
+}

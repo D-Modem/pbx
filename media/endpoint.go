@@ -48,6 +48,24 @@ func Relay(ctx context.Context, mode Mode, src, dst Endpoint) error {
 	}
 }
 
+// Bridge connects two endpoints in both directions until ctx is
+// cancelled or one direction stops. It returns the error of the
+// direction that stopped first.
+//
+//   - mode: as for Relay.
+//   - a, b: the endpoints.
+func Bridge(ctx context.Context, mode Mode, a, b Endpoint) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 2)
+	go func() { errs <- Relay(ctx, mode, a, b) }()
+	go func() { errs <- Relay(ctx, mode, b, a) }()
+	err := <-errs
+	cancel()
+	<-errs
+	return err
+}
+
 // Pipe is an in-memory endpoint. Frames written to it come out of
 // ReadFrame in the same order. Tests and local bridges use it.
 type Pipe struct {
