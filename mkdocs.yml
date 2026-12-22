@@ -12,4 +12,5 @@ extra:
 nav:
   - Home: index.md
   - Technical details: details.md
+  - Media bus protocol: media-bus.md
   - Documentation style: STYLE.md
