@@ -1,0 +1,292 @@
+package web
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/store"
+	_ "github.com/D-Modem/pbx/store/sqlite"
+)
+
+// testGUI starts the GUI on a new SQLite store. It returns the server,
+// the store, the tenant and a pointer to the count of reloads.
+func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
+	t.Helper()
+	ctx := context.Background()
+	s, err := store.Open(ctx, "sqlite", "file:"+t.Name()+"?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := s.Migrate(ctx, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	tenant, err := s.Tenant(ctx, "default", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The lowest cost keeps the tests fast; HashPassword is tested
+	// below.
+	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloads := new(int)
+	gui, err := New(Config{PasswordHash: string(hash)}, Deps{
+		Store: s, Tenant: tenant, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Reload: func(context.Context) error { *reloads++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(gui)
+	t.Cleanup(srv.Close)
+	return srv, s, tenant, reloads
+}
+
+// client returns an HTTP client with a cookie jar that does not follow
+// redirects.
+func client(t *testing.T) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// body reads and closes a response body.
+func body(t *testing.T, res *http.Response) string {
+	t.Helper()
+	b, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// csrfRE finds the CSRF token in a page.
+var csrfRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+// logIn logs in and returns the CSRF token.
+func logIn(t *testing.T, c *http.Client, base string) string {
+	t.Helper()
+	res, err := c.PostForm(base+"/login", url.Values{"user": {"admin"}, "password": {"secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login: %s", res.Status)
+	}
+	res, err = c.Get(base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := csrfRE.FindStringSubmatch(body(t, res))
+	if m == nil {
+		t.Fatal("no CSRF token on the status page")
+	}
+	return m[1]
+}
+
+func TestLoginRequired(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	for _, path := range []string{"/", "/extensions", "/trunks/new"} {
+		res, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/login" {
+			t.Errorf("%s: %s to %q, want a redirect to /login", path, res.Status, res.Header.Get("Location"))
+		}
+	}
+	res, err := c.Get(srv.URL + "/static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != 200 {
+		t.Errorf("style.css: %s", res.Status)
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Errorf("CSP %q", csp)
+	}
+}
+
+func TestLoginBan(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	for i := range 6 {
+		res, err := c.PostForm(srv.URL+"/login", url.Values{"user": {"admin"}, "password": {"wrong"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		want := http.StatusUnauthorized
+		if i == 5 {
+			want = http.StatusTooManyRequests
+		}
+		if res.StatusCode != want {
+			t.Fatalf("try %d: %s, want %d", i+1, res.Status, want)
+		}
+	}
+	// The correct password does not help while the ban lasts.
+	res, err := c.PostForm(srv.URL+"/login", url.Values{"user": {"admin"}, "password": {"secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("login while banned: %s", res.Status)
+	}
+}
+
+func TestCSRF(t *testing.T) {
+	srv, s, tenant, _ := testGUI(t)
+	c := client(t)
+	logIn(t, c, srv.URL)
+	res, err := c.PostForm(srv.URL+"/extensions", url.Values{"number": {"201"}, "sip_secret": {"x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("a POST with no CSRF token: %s", res.Status)
+	}
+	if exts, _ := s.ListExtensions(context.Background(), tenant); len(exts) != 0 {
+		t.Fatal("the POST with no CSRF token added an extension")
+	}
+}
+
+func TestEditExtension(t *testing.T) {
+	srv, s, tenant, reloads := testGUI(t)
+	ctx := context.Background()
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+
+	res, err := c.PostForm(srv.URL+"/extensions", url.Values{"csrf": {csrf}, "number": {"201"}, "name": {"VG204 <port 1>"},
+		"sip_secret": {"pw1"}, "enabled": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusSeeOther || *reloads != 1 {
+		t.Fatalf("add: %s, %d reloads", res.Status, *reloads)
+	}
+	exts, err := s.ListExtensions(ctx, tenant)
+	if err != nil || len(exts) != 1 || exts[0].SIPUser != "201" || !exts[0].Enabled {
+		t.Fatalf("after add: %+v %v", exts, err)
+	}
+	id := exts[0].ID
+
+	// The list escapes the name.
+	res, err = c.Get(srv.URL + "/extensions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, "VG204 &lt;port 1&gt;") {
+		t.Error("the list does not show the escaped name")
+	}
+
+	// An edit with an empty password keeps the password.
+	res, err = c.PostForm(srv.URL+"/extensions/"+itoa(id), url.Values{"csrf": {csrf}, "number": {"201"}, "name": {"Kitchen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	exts, _ = s.ListExtensions(ctx, tenant)
+	if exts[0].Name != "Kitchen" || exts[0].SIPSecret != "pw1" || exts[0].Enabled {
+		t.Fatalf("after edit: %+v", exts[0])
+	}
+
+	// A form with no number is refused and shows the error.
+	res, err = c.PostForm(srv.URL+"/extensions", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "number is required") {
+		t.Fatalf("empty form: %s", res.Status)
+	}
+
+	res, err = c.PostForm(srv.URL+"/extensions/"+itoa(id)+"/delete", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	if exts, _ = s.ListExtensions(ctx, tenant); len(exts) != 0 {
+		t.Fatal("delete did not remove the extension")
+	}
+}
+
+func TestEditTrunkAndRoute(t *testing.T) {
+	srv, s, tenant, _ := testGUI(t)
+	ctx := context.Background()
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+
+	res, err := c.PostForm(srv.URL+"/trunks", url.Values{"csrf": {csrf}, "name": {"pstn"}, "host": {"sip.example.net"},
+		"transport": {"tls"}, "codecs": {"PCMU, PCMA"}, "match": {"192.0.2.0/24 198.51.100.0/24"}, "max_calls": {"4"}, "enabled": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	trunks, err := s.ListTrunks(ctx, tenant)
+	if err != nil || len(trunks) != 1 || trunks[0].Transport != "tls" || len(trunks[0].Match) != 2 || trunks[0].MaxCalls != 4 {
+		t.Fatalf("trunk %+v %v", trunks, err)
+	}
+	res, err = c.PostForm(srv.URL+"/trunks", url.Values{"csrf": {csrf}, "name": {"x"}, "host": {"h"}, "codecs": {"PCMU"}, "max_calls": {"-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a negative limit: %s", res.Status)
+	}
+	res, err = c.PostForm(srv.URL+"/trunks", url.Values{"csrf": {csrf}, "name": {"x"}, "host": {"h"}, "codecs": {"PCMU"}, "max_calls": {"4294967296"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "from 0 to 2147483647") {
+		t.Errorf("a limit over 32 bits: %s", res.Status)
+	}
+
+	res, err = c.PostForm(srv.URL+"/routes", url.Values{"csrf": {csrf}, "direction": {"in"}, "pattern": {"15552234567"},
+		"app": {"app.dial"}, "args": {"sip:201\r\n30\r\n"}, "enabled": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	routes, err := s.ListRoutes(ctx, tenant)
+	if err != nil || len(routes) != 1 || routes[0].Direction != "in" || strings.Join(routes[0].Args, " ") != "sip:201 30" {
+		t.Fatalf("route %+v %v", routes, err)
+	}
+	res, err = c.Get(srv.URL + "/routes/" + itoa(routes[0].ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, "sip:201\n30\n</textarea>") {
+		t.Error("the route form does not show the arguments")
+	}
+}
+
+// itoa formats an id.
+func itoa(id int64) string { return strconv.FormatInt(id, 10) }
+
+func TestHashPassword(t *testing.T) {
+	h, err := HashPassword("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(h), []byte("pw")) != nil {
+		t.Fatal("the hash does not match the password")
+	}
+	if _, err := New(Config{PasswordHash: "plain"}, Deps{}); err == nil {
+		t.Fatal("no error for a password_hash that is not a hash")
+	}
+}

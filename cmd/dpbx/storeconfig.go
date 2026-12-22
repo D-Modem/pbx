@@ -27,9 +27,6 @@ type storeConfig struct {
 //   - cfg: the configuration from the file. loadStore changes it.
 func loadStore(ctx context.Context, cfg *fileConfig) (int, error) {
 	sc := cfg.Store
-	if sc.Tenant == "" {
-		sc.Tenant = "default"
-	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	s, err := store.Open(ctx, sc.Database, sc.DSN)
@@ -40,7 +37,7 @@ func loadStore(ctx context.Context, cfg *fileConfig) (int, error) {
 	if err := s.Migrate(ctx, store.Migrations); err != nil {
 		return 0, err
 	}
-	tenant, err := s.Tenant(ctx, sc.Tenant, true)
+	tenant, err := s.Tenant(ctx, tenantName(sc), true)
 	if err != nil {
 		return 0, err
 	}
@@ -112,4 +109,13 @@ func mergeRoutes(cfg *fileConfig, routes []store.Route) {
 		}
 		(*m)[r.Pattern] = core.Target{App: r.App, Args: r.Args}
 	}
+}
+
+// tenantName returns the tenant of a store configuration, or
+// "default".
+func tenantName(sc *storeConfig) string {
+	if sc.Tenant == "" {
+		return "default"
+	}
+	return sc.Tenant
 }

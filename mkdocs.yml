@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Dialplan: dialplan.md
+  - Web GUI: web.md
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md

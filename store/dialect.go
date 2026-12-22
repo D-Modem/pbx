@@ -114,17 +114,23 @@ func LookupDialect(name string) (*Dialect, error) {
 func question(int) string { return "?" }
 
 // mysqlDSN adds parseTime=true, so that DATETIME columns scan into
-// time.Time.
+// time.Time, and clientFoundRows=true, so that an UPDATE that changes
+// no value still counts its row (as the other databases do).
 //
 //   - dsn: the DSN of go-sql-driver/mysql.
 func mysqlDSN(dsn string) string {
-	if strings.Contains(dsn, "parseTime=") {
-		return dsn
+	for _, p := range []string{"parseTime=true", "clientFoundRows=true"} {
+		name, _, _ := strings.Cut(p, "=")
+		if strings.Contains(dsn, name+"=") {
+			continue
+		}
+		if strings.Contains(dsn, "?") {
+			dsn += "&" + p
+		} else {
+			dsn += "?" + p
+		}
 	}
-	if strings.Contains(dsn, "?") {
-		return dsn + "&parseTime=true"
-	}
-	return dsn + "?parseTime=true"
+	return dsn
 }
 
 // Quote returns an identifier in the quotes of the dialect.

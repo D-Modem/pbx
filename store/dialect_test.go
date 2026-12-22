@@ -69,9 +69,9 @@ func TestLookupDialect(t *testing.T) {
 
 func TestMySQLDSN(t *testing.T) {
 	for in, want := range map[string]string{
-		"u:p@tcp(h)/db":                 "u:p@tcp(h)/db?parseTime=true",
-		"u:p@tcp(h)/db?tls=true":        "u:p@tcp(h)/db?tls=true&parseTime=true",
-		"u:p@tcp(h)/db?parseTime=false": "u:p@tcp(h)/db?parseTime=false",
+		"u:p@tcp(h)/db":                 "u:p@tcp(h)/db?parseTime=true&clientFoundRows=true",
+		"u:p@tcp(h)/db?tls=true":        "u:p@tcp(h)/db?tls=true&parseTime=true&clientFoundRows=true",
+		"u:p@tcp(h)/db?parseTime=false": "u:p@tcp(h)/db?parseTime=false&clientFoundRows=true",
 	} {
 		if got := mysqlDSN(in); got != want {
 			t.Errorf("mysqlDSN(%q) = %q, want %q", in, got, want)

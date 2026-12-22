@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1>Extensions</h1>
+<div class="actions"><a href="/extensions/new">Add an extension</a></div>
+<table>
+  <thead><tr><th>Number</th><th>Name</th><th>SIP user</th><th>Profile</th><th>Modem safe</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := .CSRF}}
+  {{range .Items}}
+    <tr>
+      <td class="mono"><a href="/extensions/{{.ID}}">{{.Number}}</a></td><td>{{.Name}}</td><td class="mono">{{.SIPUser}}</td><td>{{.Profile}}</td>
+      <td>{{if .ModemSafe}}yes{{else}}no{{end}}</td><td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td>
+      <td><form class="inline" method="post" action="/extensions/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No extensions.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

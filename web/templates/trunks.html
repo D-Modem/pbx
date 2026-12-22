@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Trunks</h1>
+<div class="actions"><a href="/trunks/new">Add a trunk</a></div>
+<table>
+  <thead><tr><th>Name</th><th>Host</th><th>Transport</th><th>Register</th><th>Codecs</th><th>Limits</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := .CSRF}}
+  {{range .Items}}
+    <tr>
+      <td><a href="/trunks/{{.ID}}">{{.Name}}</a></td><td class="mono">{{.Host}}</td><td>{{or .Transport "udp"}}</td>
+      <td>{{if .Register}}yes{{else}}no{{end}}</td><td class="mono">{{join .Codecs ", "}}</td>
+      <td>{{if .MaxCalls}}{{.MaxCalls}} at a time{{end}}{{if .MaxCallsHour}} · {{.MaxCallsHour}}/hour{{end}}</td>
+      <td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td>
+      <td><form class="inline" method="post" action="/trunks/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="8">No trunks.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

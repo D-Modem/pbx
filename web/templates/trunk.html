@@ -1,0 +1,41 @@
+{{define "content"}}
+{{with .Item}}
+<h1>{{if $.New}}New trunk{{else}}Trunk {{.Name}}{{end}}</h1>
+<form class="grid" method="post" action="{{if $.New}}/trunks{{else}}/trunks/{{.ID}}{{end}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <label for="name">Name</label><input id="name" name="name" value="{{.Name}}" required>
+  <p class="hint">Routes use it: sip:number@name.</p>
+  <label for="host">Host</label><input id="host" name="host" value="{{.Host}}" placeholder="sip.example.net" required>
+  <label for="transport">Transport</label>
+  <select id="transport" name="transport">
+    <option value="udp" {{if or (eq .Transport "") (eq .Transport "udp")}}selected{{end}}>UDP</option>
+    <option value="tcp" {{if eq .Transport "tcp"}}selected{{end}}>TCP</option>
+    <option value="tls" {{if eq .Transport "tls"}}selected{{end}}>TLS</option>
+  </select>
+  <label for="proxy">Outbound proxy</label><input id="proxy" name="proxy" value="{{.Proxy}}" placeholder="host:port">
+  <label for="user">Account</label><input id="user" name="user" value="{{.User}}">
+  <label for="auth_user">Authentication user</label><input id="auth_user" name="auth_user" value="{{.AuthUser}}">
+  <p class="hint">Empty: the account.</p>
+  <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password">
+  <p class="hint">Empty for IP authentication.{{if not $.New}} Empty: no change.{{end}}</p>
+  <label for="from_user">Caller ID</label><input id="from_user" name="from_user" value="{{.FromUser}}" placeholder="+15550001111">
+  <label for="from_domain">From domain</label><input id="from_domain" name="from_domain" value="{{.FromDomain}}">
+  <label for="register">Register</label><input id="register" name="register" type="checkbox" {{if .Register}}checked{{end}}>
+  <label for="expires">Registration time (s)</label><input id="expires" name="expires" value="{{if .Expires}}{{.Expires}}{{end}}" inputmode="numeric" placeholder="600">
+  <label for="codecs">Codecs</label><input id="codecs" name="codecs" value="{{join .Codecs ", "}}" required>
+  <p class="hint">In order of preference: PCMU, PCMA, CLEARMODE.</p>
+  <label for="match">Incoming addresses</label><input id="match" name="match" value="{{join .Match ", "}}" placeholder="192.0.2.0/24">
+  <p class="hint">Empty: the addresses of the host and the proxy.</p>
+  <label for="allow">Allowed prefixes</label><input id="allow" name="allow" value="{{join .Allow ", "}}">
+  <label for="deny">Denied prefixes</label><input id="deny" name="deny" value="{{join .Deny ", "}}">
+  <p class="hint">Empty: the defaults of the toll fraud protection.</p>
+  <label for="max_calls">Calls at a time</label><input id="max_calls" name="max_calls" value="{{if .MaxCalls}}{{.MaxCalls}}{{end}}" inputmode="numeric" placeholder="no limit">
+  <label for="max_calls_hour">Calls in one hour</label><input id="max_calls_hour" name="max_calls_hour" value="{{if .MaxCallsHour}}{{.MaxCallsHour}}{{end}}" inputmode="numeric" placeholder="no limit">
+  <label for="max_spend_day">Spend in one day</label><input id="max_spend_day" name="max_spend_day" value="{{if .MaxSpendDay}}{{.MaxSpendDay}}{{end}}" inputmode="numeric" placeholder="no limit">
+  <p class="hint">In 1/1000 of the currency.</p>
+  <label for="modem_safe">Modem safe</label><input id="modem_safe" name="modem_safe" type="checkbox" {{if .ModemSafe}}checked{{end}}>
+  <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}>
+  <div class="buttons"><button class="primary">Save</button><a href="/trunks">Cancel</a></div>
+</form>
+{{end}}
+{{end}}

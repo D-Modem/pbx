@@ -1,23 +1,28 @@
 // Command dpbx is the D-PBX server.
 //
-// This is an early version. It lists the modules in the binary, it can
-// make or update the database schema, and it can receive SIP calls with
-// a static dialplan from a JSON file (-config).
+// It lists the modules in the binary, it makes or updates the database
+// schema, and it receives SIP calls with the configuration of a JSON
+// file (-config) and of the database. With "web" in the file, it serves
+// the web GUI.
 package main
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/web"
 )
 
 func main() {
@@ -26,11 +31,17 @@ func main() {
 	dsn := flag.String("dsn", "dpbx.db", "the data source name of the database, in the format of its driver")
 	migrate := flag.Bool("migrate", false, "make or update the database schema and stop")
 	config := flag.String("config", "", "receive calls with the SIP and dialplan configuration in this JSON file")
+	hash := flag.Bool("hash-password", false, "read a password from standard input, write its hash for web.password_hash and stop")
 	flag.Parse()
 
 	switch {
 	case *list:
 		printModules(os.Stdout)
+	case *hash:
+		if err := hashPassword(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
 	case *migrate:
 		if err := runMigrate(*db, *dsn); err != nil {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
@@ -50,7 +61,7 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: give -config, -modules or -migrate")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -modules, -migrate or -hash-password")
 		os.Exit(2)
 	}
 }
@@ -70,6 +81,28 @@ func hangups() <-chan struct{} {
 		}
 	}()
 	return out
+}
+
+// hashPassword reads one line (the password) and writes its bcrypt
+// hash.
+//
+//   - in: the password, ended by a newline or the end of the input.
+//   - out: where to write the hash.
+func hashPassword(in io.Reader, out io.Writer) error {
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	pw := strings.TrimRight(line, "\r\n")
+	if pw == "" {
+		return errors.New("no password on standard input")
+	}
+	h, err := web.HashPassword(pw)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, h)
+	return err
 }
 
 // printModules writes one line for each registered module.

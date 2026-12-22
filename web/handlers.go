@@ -1,0 +1,453 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/store"
+)
+
+// page is the data of a page template.
+type page struct {
+	Title  string
+	User   string // the logged-in user; empty on the login page
+	CSRF   string // the CSRF token for the forms
+	Error  string
+	Notice string
+	Items  any // the rows of a list page
+	Item   any // the row of a form page
+	New    bool
+	Status any // the data of the status page
+}
+
+// routes registers the handlers.
+func (s *Server) routes() {
+	static, _ := fs.Sub(staticFS, "static")
+	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	s.mux.HandleFunc("GET /login", s.loginPage)
+	s.mux.HandleFunc("POST /login", s.login)
+	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
+	s.mux.HandleFunc("GET /{$}", s.auth(s.status))
+	s.mux.HandleFunc("POST /reload", s.auth(s.reloadNow))
+
+	st, tenant := s.deps.Store, s.deps.Tenant
+	register(s, resource[store.Extension]{
+		path: "extensions", listPage: "extensions", formPage: "extension", title: "Extensions",
+		list:   func(ctx context.Context) ([]store.Extension, error) { return st.ListExtensions(ctx, tenant) },
+		add:    func(ctx context.Context, e store.Extension) (int64, error) { return st.AddExtension(ctx, tenant, e) },
+		update: func(ctx context.Context, e store.Extension) error { return st.UpdateExtension(ctx, tenant, e) },
+		del:    func(ctx context.Context, id int64) error { return st.DeleteExtension(ctx, tenant, id) },
+		id:     func(e store.Extension) int64 { return e.ID },
+		blank:  func() store.Extension { return store.Extension{Enabled: true} },
+		parse:  parseExtension,
+		keep: func(old store.Extension, e *store.Extension) {
+			if e.SIPSecret == "" {
+				e.SIPSecret = old.SIPSecret
+			}
+		},
+	})
+	register(s, resource[store.Trunk]{
+		path: "trunks", listPage: "trunks", formPage: "trunk", title: "Trunks",
+		list:   func(ctx context.Context) ([]store.Trunk, error) { return st.ListTrunks(ctx, tenant) },
+		add:    func(ctx context.Context, t store.Trunk) (int64, error) { return st.AddTrunk(ctx, tenant, t) },
+		update: func(ctx context.Context, t store.Trunk) error { return st.UpdateTrunk(ctx, tenant, t) },
+		del:    func(ctx context.Context, id int64) error { return st.DeleteTrunk(ctx, tenant, id) },
+		id:     func(t store.Trunk) int64 { return t.ID },
+		blank:  func() store.Trunk { return store.Trunk{Enabled: true, Codecs: []string{"PCMU", "PCMA"}} },
+		parse:  parseTrunk,
+		keep: func(old store.Trunk, t *store.Trunk) {
+			if t.Password == "" {
+				t.Password = old.Password
+			}
+		},
+	})
+	register(s, resource[store.Route]{
+		path: "routes", listPage: "routes", formPage: "route", title: "Routes",
+		list:   func(ctx context.Context) ([]store.Route, error) { return st.ListRoutes(ctx, tenant) },
+		add:    func(ctx context.Context, r store.Route) (int64, error) { return st.AddRoute(ctx, tenant, r) },
+		update: func(ctx context.Context, r store.Route) error { return st.UpdateRoute(ctx, tenant, r) },
+		del:    func(ctx context.Context, id int64) error { return st.DeleteRoute(ctx, tenant, id) },
+		id:     func(r store.Route) int64 { return r.ID },
+		blank:  func() store.Route { return store.Route{Enabled: true, Direction: store.DirectionLocal} },
+		parse:  parseRoute,
+	})
+}
+
+// render writes a page. A template error is logged; the response is
+// then incomplete.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	if p.User == "" {
+		p.User, _, _ = s.sess.user(r)
+	}
+	if _, session, ok := s.sess.user(r); ok {
+		p.CSRF = s.sess.csrf(session)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.pages[name].Execute(w, p); err != nil {
+		s.deps.Log.Error("web: render", "page", name, "err", err)
+	}
+}
+
+// auth lets a request through only with a valid session. A POST also
+// needs the CSRF token of the session.
+func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, session, ok := s.sess.user(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if r.Method == http.MethodPost && r.PostFormValue("csrf") != s.sess.csrf(session) {
+			http.Error(w, "the form is not valid: load the page again", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// clientIP returns the IP address of the client, for the ban list.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// loginPage shows the login form.
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "login", page{Title: "Log in"})
+}
+
+// login checks the user name and password and starts a session. Five
+// failures from one address in 10 minutes ban it for one hour.
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if s.ban.Banned(ip) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		s.render(w, r, "login", page{Title: "Log in", Error: "Too many failed logins. Try again later."})
+		return
+	}
+	user, pw := r.PostFormValue("user"), r.PostFormValue("password")
+	// Always compare the hash, so that the time does not tell if the
+	// user name is correct.
+	pwErr := bcrypt.CompareHashAndPassword([]byte(s.cfg.PasswordHash), []byte(pw))
+	if user != s.cfg.User || pwErr != nil {
+		if s.ban.Fail(ip) {
+			s.deps.Log.Warn("web: banned after failed logins", "ip", ip)
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		s.render(w, r, "login", page{Title: "Log in", Error: "The user name or the password is not correct."})
+		return
+	}
+	s.ban.Success(ip)
+	s.sess.start(w, user)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// logout ends the session.
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	s.sess.end(w)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// extStatus is one row of the status page.
+type extStatus struct {
+	store.Extension
+	Reg        Registration
+	Registered bool
+}
+
+// status shows the extensions with their registrations and the trunks.
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	exts, err := s.deps.Store.ListExtensions(ctx, s.deps.Tenant)
+	var trunks []store.Trunk
+	if err == nil {
+		trunks, err = s.deps.Store.ListTrunks(ctx, s.deps.Tenant)
+	}
+	p := page{Title: "Status", Notice: notices[r.URL.Query().Get("done")]}
+	if err != nil {
+		p.Error = err.Error()
+	}
+	rows := make([]extStatus, len(exts))
+	for i, e := range exts {
+		rows[i].Extension = e
+		if s.deps.Registered != nil {
+			rows[i].Reg, rows[i].Registered = s.deps.Registered(e.SIPUser)
+		}
+	}
+	p.Status = struct {
+		Extensions []extStatus
+		Trunks     []store.Trunk
+	}{rows, trunks}
+	s.render(w, r, "status", p)
+}
+
+// reloadNow applies the store to the running D-PBX.
+func (s *Server) reloadNow(w http.ResponseWriter, r *http.Request) {
+	if err := s.reload(r.Context()); err != nil {
+		s.render(w, r, "status", page{Title: "Status", Error: err.Error()})
+		return
+	}
+	http.Redirect(w, r, "/?done=reloaded", http.StatusSeeOther)
+}
+
+// reload calls Deps.Reload, if there is one.
+func (s *Server) reload(ctx context.Context) error {
+	if s.deps.Reload == nil {
+		return nil
+	}
+	if err := s.deps.Reload(ctx); err != nil {
+		return fmt.Errorf("saved, but D-PBX did not apply it: %w", err)
+	}
+	return nil
+}
+
+// notices are the messages that a redirect can name with "?done=".
+// Only these fixed texts show, so that a link cannot put its own text
+// on a page.
+var notices = map[string]string{
+	"saved":    "Saved. D-PBX uses the new configuration.",
+	"deleted":  "Deleted. D-PBX uses the new configuration.",
+	"reloaded": "D-PBX uses the configuration in the database.",
+}
+
+// resource is one kind of row that the GUI edits.
+type resource[T any] struct {
+	path     string // the URL path, for example "extensions"
+	title    string
+	listPage string // the template of the list
+	formPage string // the template of the form
+	list     func(ctx context.Context) ([]T, error)
+	add      func(ctx context.Context, v T) (int64, error)
+	update   func(ctx context.Context, v T) error
+	del      func(ctx context.Context, id int64) error
+	id       func(v T) int64
+	blank    func() T                         // the values of a new row
+	parse    func(r *http.Request) (T, error) // reads the form
+	keep     func(old T, v *T)                // keeps fields that the form left empty (secrets); nil for none
+}
+
+// register adds the handlers of a resource:
+//
+//	GET  /path            the list
+//	GET  /path/new        the form for a new row
+//	GET  /path/{id}       the form of a row
+//	POST /path            add a row
+//	POST /path/{id}       change a row
+//	POST /path/{id}/delete
+func register[T any](s *Server, res resource[T]) {
+	base := "/" + res.path
+	showList := func(w http.ResponseWriter, r *http.Request, p page) {
+		items, err := res.list(r.Context())
+		p.Title, p.Items = res.title, items
+		if err != nil {
+			p.Error = err.Error()
+		}
+		s.render(w, r, res.listPage, p)
+	}
+	// afterChange applies a change, then shows the list.
+	afterChange := func(w http.ResponseWriter, r *http.Request, done string) {
+		if err := s.reload(r.Context()); err != nil {
+			showList(w, r, page{Error: err.Error()})
+			return
+		}
+		http.Redirect(w, r, base+"?done="+done, http.StatusSeeOther)
+	}
+	s.mux.HandleFunc("GET "+base, s.auth(func(w http.ResponseWriter, r *http.Request) {
+		showList(w, r, page{Notice: notices[r.URL.Query().Get("done")]})
+	}))
+	s.mux.HandleFunc("GET "+base+"/new", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		s.render(w, r, res.formPage, page{Title: res.title, Item: res.blank(), New: true})
+	}))
+	s.mux.HandleFunc("GET "+base+"/{id}", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		item, err := find(r, res)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		s.render(w, r, res.formPage, page{Title: res.title, Item: item})
+	}))
+	save := func(w http.ResponseWriter, r *http.Request, isNew bool) {
+		v, err := res.parse(r)
+		if err == nil && !isNew {
+			var old T
+			if old, err = find(r, res); err == nil {
+				if res.keep != nil {
+					res.keep(old, &v)
+				}
+				err = res.update(r.Context(), withID(v, res.id(old)))
+			}
+		} else if err == nil {
+			_, err = res.add(r.Context(), v)
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			s.render(w, r, res.formPage, page{Title: res.title, Item: v, New: isNew, Error: err.Error()})
+			return
+		}
+		afterChange(w, r, "saved")
+	}
+	s.mux.HandleFunc("POST "+base, s.auth(func(w http.ResponseWriter, r *http.Request) { save(w, r, true) }))
+	s.mux.HandleFunc("POST "+base+"/{id}", s.auth(func(w http.ResponseWriter, r *http.Request) { save(w, r, false) }))
+	s.mux.HandleFunc("POST "+base+"/{id}/delete", s.auth(func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err == nil {
+			err = res.del(r.Context(), id)
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			showList(w, r, page{Error: err.Error()})
+			return
+		}
+		afterChange(w, r, "deleted")
+	}))
+}
+
+// find returns the row with the id of the request path.
+func find[T any](r *http.Request, res resource[T]) (T, error) {
+	var zero T
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return zero, err
+	}
+	items, err := res.list(r.Context())
+	if err != nil {
+		return zero, err
+	}
+	i := slices.IndexFunc(items, func(v T) bool { return res.id(v) == id })
+	if i < 0 {
+		return zero, store.ErrNotFound
+	}
+	return items[i], nil
+}
+
+// withID returns v with its ID field set.
+func withID[T any](v T, id int64) T {
+	switch p := any(&v).(type) {
+	case *store.Extension:
+		p.ID = id
+	case *store.Trunk:
+		p.ID = id
+	case *store.Route:
+		p.ID = id
+	}
+	return v
+}
+
+// errRequired is the error of an empty required field.
+var errRequired = errors.New("is required")
+
+// form reads the fields of a submitted form.
+type form struct {
+	r   *http.Request
+	err error // the first error
+}
+
+// str returns a trimmed field. If required and empty, it records an
+// error.
+func (f *form) str(name string, required bool) string {
+	v := strings.TrimSpace(f.r.PostFormValue(name))
+	if v == "" && required && f.err == nil {
+		f.err = fmt.Errorf("%s %w", name, errRequired)
+	}
+	return v
+}
+
+// check returns whether a checkbox is on.
+func (f *form) check(name string) bool { return f.r.PostFormValue(name) != "" }
+
+// num64 returns a field as a whole number of 0 or more; empty is 0.
+func (f *form) num64(name string) int64 { return f.parseNum(name, 64) }
+
+// num returns a field as a whole number of 0 or more that fits an int
+// column (32 bits); empty is 0.
+func (f *form) num(name string) int { return int(f.parseNum(name, 32)) }
+
+// parseNum parses a field as a whole number of 0 or more with bits
+// bits. On an error it records the error and returns 0.
+func (f *form) parseNum(name string, bits int) int64 {
+	v := f.str(name, false)
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(v, 10, bits)
+	if err != nil || n < 0 {
+		if f.err == nil {
+			f.err = fmt.Errorf("%s must be a whole number from 0 to %d", name, int64(1)<<(bits-1)-1)
+		}
+		return 0
+	}
+	return n
+}
+
+// list returns a field with items separated by commas or spaces.
+func (f *form) list(name string) []string {
+	return strings.FieldsFunc(f.str(name, false), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' })
+}
+
+// parseExtension reads the extension form.
+func parseExtension(r *http.Request) (store.Extension, error) {
+	f := form{r: r}
+	e := store.Extension{
+		Number: f.str("number", true), Name: f.str("name", false), SIPUser: f.str("sip_user", false),
+		SIPSecret: f.str("sip_secret", false), Profile: f.str("profile", false),
+		ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+	}
+	if e.SIPUser == "" {
+		e.SIPUser = e.Number
+	}
+	return e, f.err
+}
+
+// parseTrunk reads the trunk form.
+func parseTrunk(r *http.Request) (store.Trunk, error) {
+	f := form{r: r}
+	t := store.Trunk{
+		Name: f.str("name", true), Host: f.str("host", true), Transport: f.str("transport", false),
+		Proxy: f.str("proxy", false), User: f.str("user", false), AuthUser: f.str("auth_user", false),
+		Password: f.str("password", false), FromUser: f.str("from_user", false), FromDomain: f.str("from_domain", false),
+		Register: f.check("register"), Expires: f.num("expires"),
+		Codecs: f.list("codecs"), Match: f.list("match"), Allow: f.list("allow"), Deny: f.list("deny"),
+		MaxCalls: f.num("max_calls"), MaxCallsHour: f.num("max_calls_hour"), MaxSpendDay: f.num64("max_spend_day"),
+		ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+	}
+	if !slices.Contains([]string{"", "udp", "tcp", "tls"}, t.Transport) && f.err == nil {
+		f.err = errors.New("transport must be udp, tcp or tls")
+	}
+	if len(t.Codecs) == 0 && f.err == nil {
+		f.err = fmt.Errorf("codecs %w", errRequired)
+	}
+	return t, f.err
+}
+
+// parseRoute reads the route form. The arguments are one on each line.
+func parseRoute(r *http.Request) (store.Route, error) {
+	f := form{r: r}
+	rt := store.Route{
+		Direction: f.str("direction", true), Pattern: f.str("pattern", true),
+		Priority: f.num("priority"), App: f.str("app", true), Enabled: f.check("enabled"),
+	}
+	for line := range strings.Lines(r.PostFormValue("args")) {
+		if line = strings.TrimSpace(line); line != "" {
+			rt.Args = append(rt.Args, line)
+		}
+	}
+	if rt.Direction != store.DirectionLocal && rt.Direction != store.DirectionIncoming && f.err == nil {
+		f.err = errors.New("direction must be out or in")
+	}
+	return rt, f.err
+}
+
+// joinList joins items with sep, for the templates.
+func joinList(items []string, sep string) string { return strings.Join(items, sep) }

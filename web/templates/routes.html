@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Routes</h1>
+<div class="actions"><a href="/routes/new">Add a route</a></div>
+<table>
+  <thead><tr><th>Calls from</th><th>Number</th><th>Priority</th><th>App</th><th>Arguments</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := .CSRF}}
+  {{range .Items}}
+    <tr>
+      <td>{{if eq .Direction "in"}}outside{{else}}users{{end}}</td>
+      <td class="mono"><a href="/routes/{{.ID}}">{{.Pattern}}</a></td><td>{{.Priority}}</td>
+      <td class="mono">{{.App}}</td><td class="mono">{{join .Args " "}}</td>
+      <td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td>
+      <td><form class="inline" method="post" action="/routes/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No routes.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
