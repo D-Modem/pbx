@@ -176,6 +176,7 @@ D-PBX finds the route in this order:
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
 | `app.dial` | target, ring time in seconds (default 60), `data` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
+| `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## App configuration

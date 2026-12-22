@@ -24,32 +24,15 @@ func (h testHost) Credentials(user string) (module.Credentials, bool) {
 	return h.creds, user == "201"
 }
 
-// duplex is the media of a test call: the app reads in and writes out.
-type duplex struct{ in, out *media.Pipe }
-
-func (d duplex) Format() media.Format                                { return media.G711u20 }
-func (d duplex) ReadFrame(ctx context.Context) (*media.Frame, error) { return d.in.ReadFrame(ctx) }
-func (d duplex) WriteFrame(ctx context.Context, f *media.Frame) error {
-	return d.out.WriteFrame(ctx, f)
-}
-
-// testCall is a call with duplex media.
-type testCall struct {
-	moduletest.Call
-	m duplex
-}
-
-func (c *testCall) Media() media.Endpoint { return c.m }
-
 // run starts the app on a test call. When the first sound arrives, the
 // caller keys the digits. It returns the error of Run and the call.
-func run(t *testing.T, a *App, keys string) (error, *testCall) {
+func run(t *testing.T, a *App, keys string) (error, *moduletest.MediaCall) {
 	t.Helper()
-	c := &testCall{m: duplex{in: media.NewPipe(media.G711u20, 200), out: media.NewPipe(media.G711u20, 2000)}}
+	c := moduletest.NewMediaCall()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	go func() {
-		f, err := c.m.out.ReadFrame(ctx)
+		f, err := c.M.Out.ReadFrame(ctx)
 		if err != nil {
 			return
 		}
@@ -59,10 +42,10 @@ func run(t *testing.T, a *App, keys string) (error, *testCall) {
 			fr := media.NewFrame(media.G711u20, 0)
 			fr.Event, fr.Timestamp = true, uint32(i*1000)
 			fr.Payload = media.Event{Code: code, End: true}.Append(fr.Payload)
-			c.m.in.WriteFrame(ctx, fr)
+			c.M.In.WriteFrame(ctx, fr)
 		}
 		for { // drain the sound of the app
-			f, err := c.m.out.ReadFrame(ctx)
+			f, err := c.M.Out.ReadFrame(ctx)
 			if err != nil {
 				return
 			}

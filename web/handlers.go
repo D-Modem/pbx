@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/store"
 )
@@ -535,6 +536,16 @@ var contextName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 //   - secret: the base32 secret.
 func otpLink(number, secret string) template.URL {
 	return template.URL(otp.URI("D-PBX", number, secret))
+}
+
+// appIDs returns the module IDs of the apps in the binary, for the
+// route form.
+func appIDs() []string {
+	var ids []string
+	for _, info := range module.List(module.KindApp) {
+		ids = append(ids, info.ID)
+	}
+	return ids
 }
 
 // joinList joins items with sep, for the templates.

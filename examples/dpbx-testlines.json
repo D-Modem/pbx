@@ -1,0 +1,27 @@
+{
+  "sip": {
+    "users": { "201": "change-me-201", "202": "change-me-202" }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "30"] }
+  },
+  "contexts": {
+    "testlines": {
+      "routes": {
+        "9901": { "app": "app.milliwatt" },
+        "9902": { "app": "app.milliwatt", "args": ["102"] },
+        "9903": { "app": "app.tone", "args": ["quiet"] },
+        "9904": { "app": "app.echo" },
+        "9905": { "app": "app.loop", "args": ["low"] },
+        "9906": { "app": "app.loop", "args": ["high"] },
+        "9907": { "app": "app.tone", "args": ["test", "ring=6", "time=5"] },
+        "9908": { "app": "app.ringing" },
+        "9909": { "app": "app.hangup", "args": ["busy"] },
+        "9910": { "app": "app.hangup", "args": ["congestion"] },
+        "9911": { "app": "app.tone", "args": ["ans", "time=60"] },
+        "9912": { "app": "app.tone", "args": ["bell", "time=60"] }
+      }
+    },
+    "local": { "include": ["testlines"] }
+  }
+}

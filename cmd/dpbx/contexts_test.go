@@ -59,10 +59,17 @@ func TestLogins(t *testing.T) {
 	}
 }
 
-// TestJailExample loads examples/dpbx-jail.json and builds its
-// dialplan.
+// TestJailExample loads the examples of contexts and builds their
+// dialplans.
 func TestJailExample(t *testing.T) {
-	cfg, err := readConfig("../../examples/dpbx-jail.json")
+	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json"} {
+		t.Run(f, func(t *testing.T) { checkExample(t, "../../examples/"+f) })
+	}
+}
+
+// checkExample loads an example file and builds its dialplan.
+func checkExample(t *testing.T, path string) {
+	cfg, err := readConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
