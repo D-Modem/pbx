@@ -127,3 +127,41 @@ check of `main`. On a pull request, `scripts/test-affected.sh` runs
 `go.sum`, the script or a workflow tests all packages. A push to `main`
 tests all packages. A pull request with no Go change tests nothing.
 The workflow keeps the Go module and build cache.
+
+`.github/workflows/store.yml` tests the store on MySQL, MariaDB,
+PostgreSQL and SQL Server ([store.md](store.md)).
+
+### Modem calls
+
+`.github/workflows/modem.yml` makes real modem calls through D-PBX.
+`scripts/modem-ci.sh` does these steps:
+
+1. It starts `dpbx` with two users, 201 and 202, and the route
+   `_2XX` to `app.dial` in data mode.
+2. It starts two D-Modem softmodems (`dmodemd` from the D-Modem nightly
+   release). The modem of 201 registers and answers. The modem of 202
+   calls 201.
+3. For each modulation, `scripts/modem-call.py` dials, waits for
+   `CONNECT`, and sends random data in the two directions. The data must
+   arrive with no errors.
+4. D-PBX must lose no RTP packets.
+
+Results on a GitHub runner are in the summary of each run. Local results
+(4-core Intel Xeon):
+
+| Modulation | Connect | Data, caller to answerer | Data, answerer to caller |
+| --- | --- | --- | --- |
+| V.90 (`auto`) | 56000 / 41333 | 36,800 bit/s | 48,900 bit/s |
+| V.34 | 33600 | 29,000 bit/s | 28,800 bit/s |
+| V.32bis | 14400 | 12,900 bit/s | 12,900 bit/s |
+| V.22bis | 2400 | 2,200 bit/s | 2,200 bit/s |
+
+The workflow runs on a pull request that changes the call path, on each
+push to `main` and each night. It caches `dmodemd` by the checksum of
+the release file.
+
+Run the calls on your computer (as root, because `dmodemd` makes the
+`/dev/ttyDM<n>` links):
+
+    go build -o /tmp/dpbx ./cmd/dpbx
+    sudo scripts/modem-ci.sh /tmp/dpbx /path/to/dmodemd /tmp/modem-logs V34:8192
