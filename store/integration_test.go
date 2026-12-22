@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -110,5 +111,79 @@ func checkBackend(t *testing.T, name, dsn string) {
 		[]string{"tenant_id", "name", "host", "codecs", "max_calls", "max_calls_hour", "max_spend_day", "modem_safe", "enabled"},
 		tenant, "telnyx", "x", "PCMU", 0, 0, int64(0), false, true); err == nil {
 		t.Fatal("duplicate trunk name: no error")
+	}
+
+	checkConfig(t, ctx, s)
+}
+
+// checkConfig writes a configuration with the config API and reads it
+// back.
+func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
+	tenant, err := s.Tenant(ctx, "config", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.Tenant(ctx, "config", false); err != nil || again != tenant {
+		t.Fatalf("Tenant again = %d, %v; want %d", again, err, tenant)
+	}
+	if _, err := s.Tenant(ctx, "none", false); err == nil {
+		t.Fatal("no error for a tenant that does not exist")
+	}
+	for _, e := range []store.Extension{
+		{Number: "201", Name: "VG204 port 1", SIPUser: "201", SIPSecret: "pw1", Profile: "cisco-vg204", Enabled: true},
+		{Number: "202", SIPUser: "202", SIPSecret: "pw2", Enabled: false},
+	} {
+		if _, err := s.AddExtension(ctx, tenant, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := store.Trunk{
+		Name: "pstn", Host: "sip.example.net", Transport: "tls", User: "15550001111", AuthUser: "acct",
+		Password: "pw", FromUser: "+15550001111", Register: true, Expires: 300,
+		Codecs: []string{"PCMU", "PCMA"}, Match: []string{"192.0.2.0/24", "198.51.100.1"},
+		Deny: []string{"1900"}, MaxCalls: 4, Enabled: true,
+	}
+	if _, err := s.AddTrunk(ctx, tenant, want); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddTrunk(ctx, tenant, store.Trunk{Name: "ip", Host: "192.0.2.9", Codecs: []string{"PCMU"}, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []store.Route{
+		{Direction: store.DirectionLocal, Pattern: "_2XX", Priority: 10, App: "app.dial", Args: []string{"sip:${EXTEN}", "30"}, Enabled: true},
+		{Direction: store.DirectionLocal, Pattern: "_2XX", Priority: 20, App: "app.echo", Enabled: true},
+		{Direction: store.DirectionIncoming, Pattern: "15552234567", Priority: 0, App: "app.dial", Args: []string{"sip:201"}, Enabled: true},
+		{Direction: store.DirectionLocal, Pattern: "600", App: "app.echo", Enabled: false},
+	} {
+		if _, err := s.AddRoute(ctx, tenant, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg, err := s.LoadConfig(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Extensions) != 1 || cfg.Extensions[0].SIPUser != "201" || cfg.Extensions[0].Profile != "cisco-vg204" {
+		t.Errorf("extensions %+v", cfg.Extensions)
+	}
+	if len(cfg.Trunks) != 2 {
+		t.Fatalf("%d trunks, want 2", len(cfg.Trunks))
+	}
+	got := cfg.Trunks[1] // in name order: "ip", "pstn"
+	got.ID = 0
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("trunk\n got %+v\nwant %+v", got, want)
+	}
+	if ip := cfg.Trunks[0]; ip.Transport != "" || ip.User != "" || ip.Match != nil || ip.Register {
+		t.Errorf("trunk with NULL columns %+v", ip)
+	}
+	if len(cfg.Routes) != 2 {
+		t.Fatalf("routes %+v, want 2", cfg.Routes)
+	}
+	for _, r := range cfg.Routes {
+		if r.Pattern == "_2XX" && (r.App != "app.dial" || fmt.Sprint(r.Args) != "[sip:${EXTEN} 30]") {
+			t.Errorf("the route with the lowest priority did not win: %+v", r)
+		}
 	}
 }

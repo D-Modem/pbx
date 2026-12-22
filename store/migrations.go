@@ -85,5 +85,35 @@ var Migrations = []Migration{
 			},
 			Indexes: []Index{{Name: "pbx_cdr_started", Columns: []string{"started"}}},
 		},
+	}},	{Version: 2, Name: "generic trunks", SQL: func(d *Dialect) []string {
+		return addColumns(d, "pbx_trunks", trunkColumns2)
 	}},
+}
+
+// trunkColumns2 are the trunk settings of migration 2. A list column
+// holds its items separated by commas.
+var trunkColumns2 = []Column{
+	{Name: "transport", Type: TypeString, Null: true},    // "udp", "tcp" or "tls"; NULL is "udp"
+	{Name: "proxy", Type: TypeString, Null: true},        // an outbound proxy, host:port
+	{Name: "auth_user", Type: TypeString, Null: true},    // the digest user, if not username
+	{Name: "from_user", Type: TypeString, Null: true},    // the caller ID to send
+	{Name: "from_domain", Type: TypeString, Null: true},  // the host of the From address
+	{Name: "register", Type: TypeBool, Null: true},       // register with the provider
+	{Name: "expires", Type: TypeInt, Null: true},         // the registration time in seconds
+	{Name: "match_from", Type: TypeText, Null: true},     // the IP prefixes of incoming calls
+	{Name: "allow_prefixes", Type: TypeText, Null: true}, // number prefixes that can go out
+	{Name: "deny_prefixes", Type: TypeText, Null: true},  // number prefixes that cannot
+}
+
+// addColumns returns the statements that add columns to a table.
+//
+//   - d: the dialect.
+//   - table: the table name.
+//   - cols: the columns; each must permit NULL.
+func addColumns(d *Dialect, table string, cols []Column) []string {
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		out[i] = d.AddColumn(table, c)
+	}
+	return out
 }

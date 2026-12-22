@@ -13,13 +13,19 @@ import (
 	"github.com/D-Modem/pbx/module"
 )
 
-// fileConfig is the JSON configuration file of "dpbx -config". It is a
-// first, small format; the database schema replaces it in a later phase.
+// fileConfig is the JSON configuration file of "dpbx -config". With a
+// "store", the users, trunks and routes in the database are added to
+// the ones in the file.
 type fileConfig struct {
 	// SIP is the configuration of channel.sip.
 	SIP json.RawMessage `json:"sip"`
-	// Routes maps a dialled number to an app.
+	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
+	// Incoming maps a dialled number to an app, for calls from trunks
+	// and trusted addresses. If it is empty, those calls use Routes.
+	Incoming map[string]core.Target `json:"incoming"`
+	// Store is the database of the configuration; nil for none.
+	Store *storeConfig `json:"store"`
 	// Apps has the configuration of each app, by module ID, for
 	// example "app.worker".
 	Apps map[string]json.RawMessage `json:"apps"`
@@ -62,6 +68,13 @@ func readConfig(path string) (*fileConfig, error) {
 //   - cfg: the configuration from the file.
 //   - log: the root logger.
 func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger) (err error) {
+	if cfg.Store != nil {
+		n, err := loadStore(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		log.Info("dpbx: configuration from the store", "database", cfg.Store.Database, "entries", n)
+	}
 	sw := core.NewSwitch(log)
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
@@ -75,12 +88,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger) (err error) {
 	}
 	sw.AddChannel(ch)
 
-	dp, err := core.NewDialplan(cfg.Routes, func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
+	var incoming map[string]core.Target
+	if len(cfg.Incoming) > 0 {
+		incoming = cfg.Incoming
+	}
+	dp, err := core.NewDialplanIn(cfg.Routes, incoming, func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 
-	log.Info("dpbx: ready", "routes", len(cfg.Routes))
+	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming))
 	return recv.Receive(ctx, dp)
 }
