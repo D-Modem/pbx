@@ -154,3 +154,27 @@ number of log-ins, and the phone numbers. On the page you can:
 
 Select a name to see the page of the client: the account, the usage of
 the last 30 days (sessions, time and bytes) and the last 20 sessions.
+
+## Sessions in progress
+
+With `clients` in the `"ppp"` object, each `dpbx -ppp` process puts
+its session in the table `pbx_online` when IP goes up. Each 5 seconds
+it writes the bytes and the time of the update. At the end of the call,
+it removes the row and records the session in the usage history.
+
+The Online page of the GUI shows the sessions in progress: the client,
+the caller ID, the IP address, the line, the time, the bytes, and the
+computer and process ID of `dpbx -ppp`. The page loads again every 5
+seconds. On the page you can:
+
+- **Disconnect**: D-PBX ends the call at the next update of the process
+  (in 5 seconds or less).
+- **Disconnect and lock**: D-PBX ends the call and locks the account.
+  The client cannot log in again until you unlock the account on the
+  clients page.
+
+The GUI and `dpbx -ppp` use only the database to communicate. Thus
+they can run on different computers. A row with no update for 30
+seconds is not on the page: its process stopped with no clean end, or
+cannot get to the database. D-PBX removes such a row after one day.
+If the database fails during a call, the call continues.

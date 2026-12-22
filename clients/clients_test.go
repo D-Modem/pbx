@@ -263,3 +263,70 @@ func BenchmarkAllowance(b *testing.B) {
 		}
 	}
 }
+
+func TestOnline(t *testing.T) {
+	st, tenant := testStore(t, true)
+	ctx := context.Background()
+	d, err := Open(ctx, st, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Session{Client: "Sydney", Caller: "5551234", Protocol: "ppp", Address: "10.77.0.10", Started: time.Now(), Rate: "56000/41333"}
+	id, err := d.GoOnline(ctx, s, "pbx1", 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kick, err := d.Beat(ctx, id, 100, 200); err != nil || kick {
+		t.Fatalf("beat: %v, %v", kick, err)
+	}
+	list, err := d.ListOnline(ctx, time.Minute)
+	if err != nil || len(list) != 1 || list[0].Client != "Sydney" || list[0].Host != "pbx1" || list[0].PID != 42 || list[0].BytesOut != 200 || list[0].Rate != "56000/41333" {
+		t.Fatalf("list: %+v, %v", list, err)
+	}
+	if err := d.Kick(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if kick, err := d.Beat(ctx, id, 100, 200); err != nil || !kick {
+		t.Errorf("beat after kick: %v, %v", kick, err)
+	}
+	if err := d.GoOffline(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Beat(ctx, id, 0, 0); !errors.Is(err, ErrNotOnline) {
+		t.Errorf("beat after offline: %v", err)
+	}
+	if err := d.Kick(ctx, id); !errors.Is(err, ErrNotOnline) {
+		t.Errorf("kick after offline: %v", err)
+	}
+
+	// A row with no update for the stale time is not in the list.
+	if _, err := d.GoOnline(ctx, s, "pbx1", 43); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if list, err := d.ListOnline(ctx, 10*time.Millisecond); err != nil || len(list) != 0 {
+		t.Errorf("stale list: %+v, %v", list, err)
+	}
+}
+
+// BenchmarkBeat measures the update that each "dpbx -ppp" process
+// makes every 5 seconds, with 100 sessions in progress.
+func BenchmarkBeat(b *testing.B) {
+	st, tenant := testStore(b, true)
+	ctx := context.Background()
+	d, err := Open(ctx, st, tenant)
+	if err != nil {
+		b.Fatal(err)
+	}
+	var id int64
+	for i := range 100 {
+		if id, err = d.GoOnline(ctx, Session{Client: "Sydney", Protocol: "ppp", Started: time.Now()}, "pbx1", i); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for b.Loop() {
+		if _, err := d.Beat(ctx, id, 1, 2); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

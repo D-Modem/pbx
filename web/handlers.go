@@ -48,6 +48,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
 	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
 	s.clientRoutes()
+	s.onlineRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
