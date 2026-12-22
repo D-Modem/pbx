@@ -17,6 +17,7 @@ nav:
   - SIP: sip.md
   - Dialplan: dialplan.md
   - Web GUI: web.md
+  - PPP: ppp.md
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
