@@ -17,13 +17,14 @@ import (
 
 // answerOpts controls how a test phone answers calls.
 type answerOpts struct {
-	code      int                 // the final response; 200 answers
-	auth      *auth               // if set, ask for digest authentication first (a provider)
-	hangAfter int                 // if > 0, send BYE after this many echoed frames
-	gotTo     chan<- string       // receives the request URI user of each call
-	regAuth   *auth               // if set, accept REGISTER with digest authentication
-	regUser   chan<- string       // receives the user of each accepted REGISTER
-	gotReq    chan<- *sip.Request // receives each INVITE and accepted REGISTER
+	code      int                               // the final response; 200 answers
+	auth      *auth                             // if set, ask for digest authentication first (a provider)
+	hangAfter int                               // if > 0, send BYE after this many echoed frames
+	gotTo     chan<- string                     // receives the request URI user of each call
+	regAuth   *auth                             // if set, accept REGISTER with digest authentication
+	regUser   chan<- string                     // receives the user of each accepted REGISTER
+	gotReq    chan<- *sip.Request               // receives each INVITE and accepted REGISTER
+	gotDlg    chan<- *sipgo.DialogServerSession // receives the dialog of each answered call
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -111,6 +112,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
 			t.Error(err)
 			return
+		}
+		if o.gotDlg != nil {
+			o.gotDlg <- dlg
 		}
 		ctx := dlg.Context()
 		for n := 0; o.hangAfter == 0 || n < o.hangAfter; n++ {

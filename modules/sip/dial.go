@@ -160,6 +160,10 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	sess.Configure(format, answer.Codecs[0].PT, answer.Addr)
 
 	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t}
+	sent := *offer
+	sent.Codecs = answer.Codecs // the codecs of the call, for an answer to a re-INVITE
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent}
+	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.
 	l.stop = context.AfterFunc(dlg.Context(), func() { l.end() })
@@ -184,12 +188,13 @@ func offerCodecs(opts module.DialOptions, prefer []sdp.Codec) []sdp.Codec {
 
 // leg is an outgoing SIP call. It implements module.Leg.
 type leg struct {
-	ch    *Channel
-	dlg   *sipgo.DialogClientSession
-	rtp   *rtp.Session
-	trunk *trunk // nil for a call to a registered user
-	stop  func() bool
-	once  sync.Once
+	ch     *Channel
+	dlg    *sipgo.DialogClientSession
+	rtp    *rtp.Session
+	trunk  *trunk  // nil for a call to a registered user
+	stream *stream // for a re-INVITE from the far end
+	stop   func() bool
+	once   sync.Once
 }
 
 // ID returns the SIP Call-ID.
@@ -214,6 +219,7 @@ func (l *leg) Hangup(ctx context.Context, _ int) error {
 func (l *leg) end() {
 	l.once.Do(func() {
 		l.ch.log.Info("sip: rtp", "id", l.ID(), "stats", l.rtp.Report())
+		l.ch.removeStream(l.stream)
 		l.rtp.Close()
 		l.dlg.Close()
 		if l.trunk != nil {

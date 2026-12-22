@@ -98,6 +98,37 @@ func TestSessionReadStopsOnCancel(t *testing.T) {
 	}
 }
 
+// TestSessionHoldAndMove checks that a held session sends nothing and
+// that Move sends to the new address.
+func TestSessionHoldAndMove(t *testing.T) {
+	a, b := pair(t, false)
+	c, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	a.SetSending(false)
+	a.WriteFrame(ctx, media.NewFrame(media.G711a20, 160))
+	if f, err := b.ReadFrame(ctx); err == nil {
+		f.Release()
+		t.Fatal("a held session sent a frame")
+	}
+
+	a.SetSending(true)
+	a.Move(c.LocalAddr())
+	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	a.WriteFrame(ctx, media.NewFrame(media.G711a20, 160))
+	f, err := c.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Release()
+}
+
 // BenchmarkSessionRoundTrip measures one write and one read on the
 // loopback interface.
 func BenchmarkSessionRoundTrip(bm *testing.B) {

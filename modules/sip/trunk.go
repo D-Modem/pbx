@@ -2,6 +2,7 @@ package sip
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -214,13 +215,27 @@ func (t *trunk) digest() sipgo.DigestAuth {
 	return sipgo.DigestAuth{Username: t.cfg.AuthUser, Password: t.cfg.Password}
 }
 
+// errUnregister is the cause that stops a registration loop when its
+// trunk is removed: the loop removes its registration.
+var errUnregister = errors.New("sip: the trunk was removed")
+
+// sameBinding tells if two trunks register the same account at the
+// same provider, so that the registration of one replaces the other.
+func (t *trunk) sameBinding(o *trunk) bool {
+	a, b := t.cfg, o.cfg
+	return a.Register && b.Register && a.Host == b.Host && a.Proxy == b.Proxy &&
+		a.Transport == b.Transport && a.User == b.User && a.FromDomain == b.FromDomain
+}
+
 // registerLoop registers with the provider and renews the registration
 // at half of its time, until ctx ends. After a failure it tries again
-// after 30 seconds, then after longer times up to 5 minutes.
+// after 30 seconds, then after longer times up to 5 minutes. If the
+// cause of the end of ctx is errUnregister, it removes the
+// registration.
 func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 	retry := 30 * time.Second
 	for {
-		expires, err := c.registerOnce(ctx, t)
+		expires, err := c.registerOnce(ctx, t, t.cfg.Expires)
 		wait := time.Duration(expires) * time.Second / 2
 		if err != nil {
 			c.log.Warn("sip: trunk registration failed", "trunk", t.name, "err", err)
@@ -230,15 +245,32 @@ func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 		}
 		select {
 		case <-ctx.Done():
+			// A REGISTER can be accepted while ctx ends, so unregister
+			// also if no REGISTER seemed to succeed.
+			if errors.Is(context.Cause(ctx), errUnregister) {
+				c.unregister(context.WithoutCancel(ctx), t)
+			}
 			return
 		case <-time.After(wait):
 		}
 	}
 }
 
+// unregister removes the registration of a trunk (Expires: 0).
+func (c *Channel) unregister(ctx context.Context, t *trunk) {
+	if _, err := c.registerOnce(ctx, t, 0); err != nil {
+		c.log.Warn("sip: trunk unregistration failed", "trunk", t.name, "err", err)
+		return
+	}
+	c.log.Info("sip: trunk unregistered", "trunk", t.name)
+}
+
 // registerOnce sends one REGISTER with digest authentication and
 // returns the time that the provider gave.
-func (c *Channel) registerOnce(ctx context.Context, t *trunk) (int, error) {
+//
+//   - expires: the time to ask for, in seconds. 0 removes the
+//     registration.
+func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req := sip.NewRequest(sip.REGISTER, t.uri(""))
@@ -254,7 +286,7 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk) (int, error) {
 		contact.UriParams.Add("transport", t.cfg.Transport)
 	}
 	req.AppendHeader(&sip.ContactHeader{Address: contact})
-	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(t.cfg.Expires)))
+	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))
 	t.route(req)
 
 	res, err := c.client.Do(ctx, req)
@@ -267,7 +299,9 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk) (int, error) {
 	if !res.IsSuccess() {
 		return 0, fmt.Errorf("%d %s", res.StatusCode, res.Reason)
 	}
-	expires := t.cfg.Expires
+	if expires == 0 {
+		return 0, nil
+	}
 	if h := res.GetHeader("Expires"); h != nil {
 		if v, err := strconv.Atoi(h.Value()); err == nil && v > 0 {
 			expires = v

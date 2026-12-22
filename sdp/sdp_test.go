@@ -34,8 +34,8 @@ func TestParse(t *testing.T) {
 	if want := []Codec{PCMU, PCMA, TelephoneEvent}; !slices.Equal(s.Codecs, want) {
 		t.Errorf("Codecs = %v, want %v", s.Codecs, want)
 	}
-	if s.Ptime != 20*time.Millisecond || s.SendRecv != "sendrecv" || s.ID != 4434 {
-		t.Errorf("Ptime=%v SendRecv=%q ID=%d", s.Ptime, s.SendRecv, s.ID)
+	if s.Ptime != 20*time.Millisecond || s.SendRecv != "sendrecv" || s.ID != 4434 || s.Version != 7524 {
+		t.Errorf("Ptime=%v SendRecv=%q ID=%d Version=%d", s.Ptime, s.SendRecv, s.ID, s.Version)
 	}
 	if _, err := Parse([]byte("v=0\r\nm=video 5000 RTP/AVP 96\r\n")); err == nil {
 		t.Error("no audio: no error")
@@ -61,7 +61,7 @@ func TestMarshalParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Addr != in.Addr || !slices.Equal(out.Codecs, in.Codecs) || out.Ptime != in.Ptime {
+	if out.Addr != in.Addr || !slices.Equal(out.Codecs, in.Codecs) || out.Ptime != in.Ptime || out.Version != in.ID {
 		t.Fatalf("got %+v\nfrom %s", out, in.Marshal())
 	}
 }
