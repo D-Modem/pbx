@@ -8,6 +8,8 @@ require (
 	github.com/icholy/digest v1.2.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microsoft/go-mssqldb v1.12.0
+	github.com/yuin/gopher-lua v1.1.2
+	go.starlark.net v0.0.0-20261221180255-43101ead1d42
 	golang.org/x/crypto v0.55.0
 	golang.org/x/sys v0.49.0
 	modernc.org/sqlite v1.64.0

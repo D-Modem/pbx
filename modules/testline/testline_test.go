@@ -99,7 +99,7 @@ func TestTone(t *testing.T) {
 			t.Errorf("no error for %v", bad)
 		}
 	}
-	if q, _ := parseTone("quiet"); len(q.Freqs) != 0 {
+	if q, _ := tone.Parse("quiet"); len(q.Freqs) != 0 {
 		t.Error("quiet has a frequency")
 	}
 }

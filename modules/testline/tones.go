@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -13,10 +12,8 @@ import (
 	"github.com/D-Modem/pbx/module"
 )
 
-// testTone is the 1004 Hz test tone at 0 dBm0. 1004 Hz is not a
-// divisor of 8000 Hz, so the tone tests all codes of the codec, not
-// only 8 of them.
-var testTone = tone.Tone{Freqs: []float64{1004}, Level: 0}
+// testTone is the 1004 Hz test tone at 0 dBm0.
+var testTone = tone.Test
 
 // The digital milliwatt of G.711 table 5 and 6: 8 bytes that repeat
 // make 1000 Hz at 0 dBm0, with no rounding error.
@@ -92,38 +89,6 @@ func sendPattern(ctx context.Context, ep media.Endpoint, d time.Duration) error 
 	return nil
 }
 
-// namedTones are the tones that app.tone knows by name.
-var namedTones = map[string]tone.Tone{
-	"dial":     tone.Dial,
-	"ringback": tone.Ringback,
-	"busy":     tone.Busy,
-	"reorder":  tone.Reorder,
-	"test":     testTone,
-	"quiet":    {},                                   // silence: a quiet termination (100 type)
-	"ans":      {Freqs: []float64{2100}, Level: -12}, // V.25 answer tone, with no phase reversals
-	"bell":     {Freqs: []float64{2225}, Level: -12}, // the answer tone of Bell 103 and Bell 212A
-}
-
-// parseTone reads a tone: a name of namedTones, or frequencies joined
-// with "+", for example "350+440".
-func parseTone(s string) (tone.Tone, error) {
-	if t, ok := namedTones[s]; ok {
-		return t, nil
-	}
-	t := tone.Tone{Level: -13}
-	for f := range strings.SplitSeq(s, "+") {
-		v, err := strconv.ParseFloat(f, 64)
-		if err != nil || v <= 0 || v >= 4000 {
-			return tone.Tone{}, fmt.Errorf("app.tone: %q is not a tone name or a frequency below 4000 Hz", s)
-		}
-		t.Freqs = append(t.Freqs, v)
-	}
-	if len(t.Freqs) > 2 {
-		return tone.Tone{}, errors.New("app.tone: more than two frequencies")
-	}
-	return t, nil
-}
-
 // runTone is app.tone. It answers and sends a tone, then hangs up.
 //
 //   - args: args[0] is the tone (parseTone). Options: "level=" in
@@ -135,7 +100,7 @@ func runTone(ctx context.Context, call module.Call, args []string) error {
 	if len(pos) == 0 {
 		return errors.New("app.tone: no tone")
 	}
-	t, err := parseTone(pos[0])
+	t, err := tone.Parse(pos[0])
 	if err != nil {
 		return err
 	}

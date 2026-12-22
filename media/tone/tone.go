@@ -7,9 +7,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/cmplx"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -42,7 +46,47 @@ var (
 	Beep = Tone{Freqs: []float64{1000}, Level: -16, On: 200 * time.Millisecond, Off: 100 * time.Millisecond, Count: 1}
 	// Accept tells the caller that the digits are correct.
 	Accept = Tone{Freqs: []float64{1400}, Level: -16, On: 100 * time.Millisecond, Off: 60 * time.Millisecond, Count: 3}
+	// Test is the 1004 Hz test tone at 0 dBm0. 1004 Hz is not a
+	// divisor of 8000 Hz, so the tone tests all codes of the codec,
+	// not only 8 of them.
+	Test = Tone{Freqs: []float64{1004}, Level: 0}
 )
+
+// Named are the tones that Parse knows by name.
+var Named = map[string]Tone{
+	"dial":     Dial,
+	"ringback": Ringback,
+	"busy":     Busy,
+	"reorder":  Reorder,
+	"beep":     Beep,
+	"accept":   Accept,
+	"test":     Test,
+	"quiet":    {},                                   // silence: a quiet termination (100 type)
+	"ans":      {Freqs: []float64{2100}, Level: -12}, // V.25 answer tone, with no phase reversals
+	"bell":     {Freqs: []float64{2225}, Level: -12}, // the answer tone of Bell 103 and Bell 212A
+}
+
+// Parse reads a tone: a name of Named, or one or two frequencies
+// joined with "+" at -13 dBm0, for example "350+440".
+//
+//   - s: the name or the frequencies.
+func Parse(s string) (Tone, error) {
+	if t, ok := Named[s]; ok {
+		return t, nil
+	}
+	t := Tone{Level: -13}
+	for f := range strings.SplitSeq(s, "+") {
+		v, err := strconv.ParseFloat(f, 64)
+		if err != nil || v <= 0 || v >= 4000 {
+			return Tone{}, fmt.Errorf("tone: %q is not a tone name or a frequency below 4000 Hz", s)
+		}
+		t.Freqs = append(t.Freqs, v)
+	}
+	if len(t.Freqs) > 2 {
+		return Tone{}, errors.New("tone: more than two frequencies")
+	}
+	return t, nil
+}
 
 // rate is the sample rate of the sources.
 const rate = 8000
