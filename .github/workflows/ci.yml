@@ -1,0 +1,47 @@
+# CI: gofmt, go.mod tidy, the build, go vet and the race tests.
+#
+# On a pull request, scripts/test-affected.sh runs go vet and the tests
+# only on the packages that the change affects. A push to main runs
+# them on all packages. The shared workflow (D-Modem/.github go.yml)
+# keeps the module and build cache of actions/setup-go, so the build
+# step compiles only what changed.
+#
+# A change to docs or to the site alone runs nothing. A newer push to a
+# pull request cancels its older run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**.md'
+      - '!LICENSE'
+      - '!mkdocs.yml'
+      - '!.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**.md'
+      - '!LICENSE'
+      - '!mkdocs.yml'
+      - '!.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    uses: D-Modem/.github/.github/workflows/go.yml@main
+    with:
+      timeout-minutes: 15
+      # (test-affected.sh runs go vet and the race tests)
+      vet: ""
+      test: scripts/test-affected.sh
