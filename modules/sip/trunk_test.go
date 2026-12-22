@@ -245,6 +245,7 @@ func TestNewTrunkConfig(t *testing.T) {
 		{},
 		{Host: "h", Transport: "sctp"},
 		{Host: "h:x"},
+		{Host: "h:70000"},
 		{Host: "h", Codecs: []string{"G729"}},
 		{Host: "h", Match: []string{"not an address"}},
 	} {

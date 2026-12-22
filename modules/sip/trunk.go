@@ -120,11 +120,11 @@ func splitHostPort(s string) (string, int, error) {
 	if err != nil {
 		return s, 0, nil // no port
 	}
-	port, err := strconv.Atoi(p)
+	port, err := strconv.ParseUint(p, 10, 16) // 0 to 65535: fits a uint16
 	if err != nil {
 		return "", 0, fmt.Errorf("port %q: %w", p, err)
 	}
-	return h, port, nil
+	return h, int(port), nil
 }
 
 // defaultPort returns the SIP port of the transport of the trunk.
