@@ -108,6 +108,19 @@ type Router interface {
 	Route(ctx context.Context, call Call, dest string) error
 }
 
+// Goto is the error that an app returns to send the call to another
+// route of the dialplan, as Goto in Asterisk. The core runs the route
+// of the new context and number. The call is not answered or hung up
+// by the jump.
+type Goto struct {
+	Context string        // the new context; empty keeps the context
+	Exten   string        // the new number; empty keeps the number
+	Caller  *guard.Caller // the new caller, for example after a log-in; nil keeps the caller
+}
+
+// Error tells where the call goes.
+func (g *Goto) Error() string { return fmt.Sprintf("goto %s,%s", g.Context, g.Exten) }
+
 // Receiver is an optional interface of a channel driver that receives
 // calls, for example a SIP listener.
 type Receiver interface {

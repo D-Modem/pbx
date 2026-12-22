@@ -51,10 +51,10 @@ func TestLookupLiteralFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if tg, _ := d.tables.Load().local.lookup("600"); tg.Args[0] != "literal" {
+	if tg, _ := d.lookup(ContextLocal, "600"); tg.Args[0] != "literal" {
 		t.Fatalf("600 went to %v", tg.Args)
 	}
-	if tg, _ := d.tables.Load().local.lookup("601"); tg.Args[0] != "pattern" {
+	if tg, _ := d.lookup(ContextLocal, "601"); tg.Args[0] != "pattern" {
 		t.Fatalf("601 went to %v", tg.Args)
 	}
 }
@@ -74,6 +74,6 @@ func BenchmarkLookup(b *testing.B) {
 	defer d.Close()
 	b.ReportAllocs()
 	for b.Loop() {
-		d.tables.Load().local.lookup("99912345")
+		d.lookup(ContextLocal, "99912345")
 	}
 }

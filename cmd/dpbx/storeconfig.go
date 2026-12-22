@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
@@ -94,20 +95,37 @@ func mergeSIP(cfg *fileConfig, db *store.Config) error {
 }
 
 // mergeRoutes adds the routes of the database to the routes of the
-// file: DirectionLocal to Routes and DirectionIncoming to Incoming.
+// file: DirectionLocal to Routes, DirectionIncoming to Incoming, and a
+// route of another context to that context in Contexts.
 //
 //   - cfg: the configuration from the file. Its route maps change.
 //   - routes: the routes from the database.
 func mergeRoutes(cfg *fileConfig, routes []store.Route) {
 	for _, r := range routes {
-		m := &cfg.Routes
-		if r.Direction == store.DirectionIncoming {
+		t := core.Target{App: r.App, Args: r.Args}
+		var m *map[string]core.Target
+		switch r.Direction {
+		case store.DirectionLocal:
+			m = &cfg.Routes
+		case store.DirectionIncoming:
 			m = &cfg.Incoming
+		default:
+			if cfg.Contexts == nil {
+				cfg.Contexts = make(map[string]core.Context)
+			}
+			c := cfg.Contexts[r.Direction]
+			c.Routes = maps.Clone(c.Routes) // the map can be shared with the file
+			if c.Routes == nil {
+				c.Routes = make(map[string]core.Target)
+			}
+			c.Routes[r.Pattern] = t
+			cfg.Contexts[r.Direction] = c
+			continue
 		}
 		if *m == nil {
 			*m = make(map[string]core.Target)
 		}
-		(*m)[r.Pattern] = core.Target{App: r.App, Args: r.Args}
+		(*m)[r.Pattern] = t
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"sync"
@@ -29,6 +30,9 @@ type fileConfig struct {
 	// Incoming maps a dialled number to an app, for calls from trunks
 	// and trusted addresses. If it is empty, those calls use Routes.
 	Incoming map[string]core.Target `json:"incoming"`
+	// Contexts are more named sets of routes, as contexts in Asterisk.
+	// Routes are added to "local" and Incoming to "incoming".
+	Contexts map[string]core.Context `json:"contexts"`
 	// Store is the database of the configuration; nil for none.
 	Store *storeConfig `json:"store"`
 	// Web is the web GUI; nil for none. It needs Store.
@@ -93,13 +97,29 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	return nil
 }
 
-// incomingRoutes returns the incoming routes of cfg, or nil if it has
-// none, so that the dialplan uses the local routes for all calls.
-func incomingRoutes(cfg *fileConfig) map[string]core.Target {
-	if len(cfg.Incoming) == 0 {
-		return nil
+// dialplanContexts returns all contexts of cfg: Contexts, with Routes
+// added to core.ContextLocal and Incoming to core.ContextIncoming. A
+// route in Routes or Incoming replaces a route of the same key in
+// Contexts.
+func dialplanContexts(cfg *fileConfig) map[string]core.Context {
+	cs := make(map[string]core.Context, len(cfg.Contexts)+2)
+	maps.Copy(cs, cfg.Contexts)
+	add := func(name string, routes map[string]core.Target) {
+		if len(routes) == 0 {
+			return
+		}
+		c := cs[name]
+		merged := maps.Clone(c.Routes)
+		if merged == nil {
+			merged = make(map[string]core.Target, len(routes))
+		}
+		maps.Copy(merged, routes)
+		c.Routes = merged
+		cs[name] = c
 	}
-	return cfg.Incoming
+	add(core.ContextLocal, cfg.Routes)
+	add(core.ContextIncoming, cfg.Incoming)
+	return cs
 }
 
 // serve loads channel.sip and the dialplan and receives calls until ctx
@@ -128,7 +148,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	sw.AddChannel(ch)
 
-	dp, err := core.NewDialplanIn(cfg.Routes, incomingRoutes(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
+	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {
 		return err
 	}
@@ -168,7 +188,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer func() { guiCancel(); err = errors.Join(err, stop()) }()
 	}
 
-	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming))
+	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
 	return recv.Receive(ctx, dp)
 }
 
@@ -193,10 +213,10 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, reread func(
 	if err := rc.Reconfigure(sc.Users, sc.Trunks); err != nil {
 		return err
 	}
-	if err := dp.SetRoutes(cfg.Routes, incomingRoutes(cfg)); err != nil {
+	if err := dp.SetContexts(dialplanContexts(cfg)); err != nil {
 		return err
 	}
-	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming))
+	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
 	return nil
 }
 

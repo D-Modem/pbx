@@ -45,9 +45,16 @@ type Config struct {
 	Realm   string            `json:"realm"`   // the digest realm; default "dpbx"
 	Users   map[string]string `json:"users"`   // SIP user name to password
 	Trusted []string          `json:"trusted"` // IP prefixes that can call with no authentication, for example a trunk
-	Codecs  []string          `json:"codecs"`  // codecs in order of preference; default PCMU, PCMA
-	RTPMin  int               `json:"rtp_min"` // the lowest RTP port; default 10000
-	RTPMax  int               `json:"rtp_max"` // the highest RTP port; default 20000
+
+	// Anonymous is the dialplan context of a call that does not log
+	// in: no credentials, from an address that is not a trunk or
+	// trusted, with a From user that is not in Users. Empty: such a
+	// call gets a challenge, and fails if it does not log in.
+	Anonymous      string   `json:"anonymous"`
+	TrustedContext string   `json:"trusted_context"` // the context of calls from Trusted addresses; default "incoming"
+	Codecs         []string `json:"codecs"`          // codecs in order of preference; default PCMU, PCMA
+	RTPMin         int      `json:"rtp_min"`         // the lowest RTP port; default 10000
+	RTPMax         int      `json:"rtp_max"`         // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
 	TLSCA  string                 `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
@@ -450,6 +457,22 @@ func (c *Channel) source(src string) (t *trunk, trusted bool) {
 	return nil, false
 }
 
+// anonymous tells if an INVITE goes to the Anonymous context: the
+// context is set, the request has no credentials, and its From user is
+// not a local user. A local user always gets a challenge, so that a
+// phone that can log in is never put in the jail.
+func (c *Channel) anonymous(req *sip.Request) bool {
+	if c.cfg.Anonymous == "" || req.GetHeader("Proxy-Authorization") != nil {
+		return false
+	}
+	from := req.From()
+	if from == nil {
+		return true
+	}
+	_, known := (*c.users.Load())[from.Address.User]
+	return !known
+}
+
 // authorize does digest authentication for a request. It returns the
 // user name, or false after it sent a challenge or a rejection.
 //
@@ -573,9 +596,12 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	var caller guard.Caller
 	if trusted {
 		caller.User = req.From().Address.User // the caller ID from the trunk; not authenticated
+		caller.Context = c.cfg.TrustedContext
 		if from != nil {
-			caller.Trunk = from.name
+			caller.Trunk, caller.Context = from.name, from.cfg.Context
 		}
+	} else if c.anonymous(req) {
+		caller = guard.Caller{User: req.From().Address.User, Context: c.cfg.Anonymous}
 	} else {
 		user, ok := c.authorize(req, tx, ip, true)
 		if !ok {

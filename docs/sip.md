@@ -38,6 +38,8 @@ fields are optional.
 | `realm` | `dpbx` | The digest realm |
 | `users` | none | The SIP user name to password |
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
+| `trusted_context` | `incoming` | The dialplan context of calls from `trusted` addresses |
+| `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference. `CLEARMODE` is also known. |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
@@ -76,6 +78,7 @@ specific provider. Each trunk in `"trunks"` has these fields:
 | `register` | false | Register with the provider, so that it sends incoming calls to D-PBX |
 | `expires` | 600 | The registration time in seconds |
 | `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
+| `context` | `incoming` | The dialplan context of the incoming calls of this trunk |
 | `match` | the addresses and ports of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |
 | `max_calls`, `max_calls_hour`, `max_spend_day` | no limit | The limits of the trunk |
