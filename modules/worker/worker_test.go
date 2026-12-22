@@ -102,6 +102,10 @@ func TestWorkerCall(t *testing.T) {
 	if o.App != "modem" || o.Args != "bbs" || o.Mode != media.ModeData || o.Format != media.G711u20 {
 		t.Fatalf("open %+v", o)
 	}
+	// A DTMF event does not go to the worker: the worker gets audio only.
+	ev := media.NewFrame(media.G711u20, 0)
+	ev.Payload, ev.Event = media.Event{Code: 1, End: true}.Append(ev.Payload), true
+	call.ep.in.WriteFrame(ctx, ev)
 	for i := range 10 {
 		f := media.NewFrame(media.G711u20, 160)
 		f.Payload[0], f.Payload[159] = byte(i), 0xa5

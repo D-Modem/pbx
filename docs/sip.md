@@ -215,8 +215,14 @@ The RTP session (`rtp.Session`) has these properties:
   near end. Only the start values and the SSRC change.
 - **Statistics.** At the end of the call, the log has the receive
   statistics: loss, jitter, reorder and clock drift.
-- Packets with a different payload type, for example DTMF events
-  (`telephone-event`), do not go to the app in this version.
+- **DTMF.** D-PBX offers and answers `telephone-event` (RFC 4733). The
+  events go to the app as frames with `Event` set, in order with the
+  audio. A bridge sends each event packet through unchanged, with the
+  payload type of the other leg. If a leg has no `telephone-event`,
+  D-PBX does not send events on that leg. The D-Modem worker gets
+  audio only. D-PBX does not read DTMF from SIP INFO or detect tones in
+  the audio.
+- Packets with another payload type are dropped.
 
 ## Hold and media changes
 

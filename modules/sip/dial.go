@@ -157,7 +157,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	if answer.Ptime > 0 {
 		format.Ptime = answer.Ptime
 	}
-	sess.Configure(format, answer.Codecs[0].PT, answer.Addr)
+	sess.Configure(format, answer.Codecs[0].PT, eventPT(answer.Codecs), answer.Addr)
 
 	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t}
 	sent := *offer

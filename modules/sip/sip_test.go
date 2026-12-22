@@ -165,7 +165,7 @@ func dataCall(t *testing.T, ch *Channel, p *phone, dest, password string) (*sipg
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	media0, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: media.G711u20, PT: 0})
+	media0, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: media.G711u20, PT: 0, EventPT: 101})
 	if err != nil {
 		t.Fatal(err)
 	}

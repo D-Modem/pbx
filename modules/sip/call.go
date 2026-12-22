@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -135,7 +136,7 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 	format := media.Format{Codec: codecs[0].MediaCodec(), Rate: codecs[0].Rate, Ptime: ptime}
 
-	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, Remote: c.offer.Addr, Latch: !c.trusted})
+	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: eventPT(codecs), Remote: c.offer.Addr, Latch: !c.trusted})
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -228,6 +229,17 @@ func (c *call) finish(err error) {
 		c.ch.log.Info("sip: rtp", "id", c.ID(), "stats", c.rtp.Report())
 		c.rtp.Close()
 	}
+}
+
+// eventPT returns the payload type of telephone-event in a list of
+// negotiated codecs, or 0 if it is not in the list.
+func eventPT(codecs []sdp.Codec) uint8 {
+	for _, c := range codecs {
+		if strings.EqualFold(c.Name, sdp.TelephoneEvent.Name) {
+			return c.PT
+		}
+	}
+	return 0
 }
 
 // sdpCodec returns the SDP codec of a media codec.

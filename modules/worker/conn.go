@@ -174,6 +174,10 @@ func (wc *workerCall) run(ctx context.Context, ep media.Endpoint, w *bus.Writer)
 				upErr <- err
 				return
 			}
+			if f.Event {
+				f.Release() // the worker gets audio only
+				continue
+			}
 			err = w.Write(wc.id, &bus.Audio{Seq: f.Seq, Timestamp: f.Timestamp, Payload: f.Payload})
 			f.Release()
 			if err != nil {

@@ -102,7 +102,7 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		}
 		codecs, _ := sdp.Answer(offer, []sdp.Codec{sdp.PCMU, sdp.PCMA})
 		f := media.Format{Codec: codecs[0].MediaCodec(), Rate: 8000, Ptime: 20 * time.Millisecond}
-		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, Remote: offer.Addr})
+		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: eventPT(codecs), Remote: offer.Addr})
 		if err != nil {
 			t.Error(err)
 			return
