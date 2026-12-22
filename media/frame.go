@@ -6,7 +6,7 @@ import "sync"
 // G.711 or CLEARMODE at 8000 bytes per second.
 const MaxPayload = 480
 
-// Frame is one packet of audio or data.
+// Frame is one packet of audio or data, or one telephone event.
 //
 // A frame has one owner at a time. ReadFrame gives the frame to the
 // caller; WriteFrame takes it. The last owner calls Release.
@@ -15,6 +15,8 @@ type Frame struct {
 	Seq       uint16 // the RTP sequence number
 	Timestamp uint32 // the RTP timestamp, in samples
 	Payload   []byte // len is the payload size; cap is MaxPayload
+	Event     bool   // the payload is a telephone event (RFC 4733), not audio
+	Marker    bool   // the RTP marker bit: the first packet of an event
 
 	buf [MaxPayload]byte
 }
@@ -42,6 +44,7 @@ func NewFrame(format Format, n int) *Frame {
 // Release.
 func (f *Frame) Release() {
 	f.Seq, f.Timestamp = 0, 0
+	f.Event, f.Marker = false, false
 	f.Payload = f.buf[:0]
 	framePool.Put(f)
 }

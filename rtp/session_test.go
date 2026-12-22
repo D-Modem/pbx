@@ -146,3 +146,69 @@ func BenchmarkSessionRoundTrip(bm *testing.B) {
 		got.Release()
 	}
 }
+
+// TestSessionEvents checks that telephone events go through with the
+// payload type of each side, and that a side with no telephone-event
+// gets none.
+func TestSessionEvents(t *testing.T) {
+	b, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8, EventPT: 101})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8, EventPT: 96})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8, EventPT: 96, Remote: c.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.Close()
+	a, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8, EventPT: 101, Remote: b.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	defer b.Close()
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	e := media.Event{Code: 11, End: true, Duration: 800}
+	f := media.NewFrame(media.G711a20, 0)
+	f.Payload = e.Append(f.Payload)
+	f.Event, f.Marker = true, true
+	a.WriteFrame(ctx, f)
+	got, err := b.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Event || !got.Marker {
+		t.Fatalf("event %v marker %v, want both", got.Event, got.Marker)
+	}
+	x.WriteFrame(ctx, got) // a bridge: the leg to c uses PT 96
+	got, err = c.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev, _ := media.ParseEvent(got.Payload); !got.Event || ev != e {
+		t.Fatalf("c got event %v %+v, want %+v", got.Event, ev, e)
+	}
+	got.Release()
+
+	// A session with no telephone-event drops event frames.
+	d, err := Listen(lo, SessionConfig{Format: media.G711a20, PT: 8, Remote: c.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	f = media.NewFrame(media.G711a20, 0)
+	f.Payload, f.Event = e.Append(f.Payload), true
+	d.WriteFrame(ctx, f)
+	short, stop := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer stop()
+	if got, err := c.ReadFrame(short); err == nil {
+		got.Release()
+		t.Fatal("a session with no telephone-event sent an event")
+	}
+}
