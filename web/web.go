@@ -34,6 +34,10 @@ type Config struct {
 	User         string `json:"user"`          // the administrator user name; default "admin"
 	PasswordHash string `json:"password_hash"` // the bcrypt hash of the password (dpbx -hash-password)
 	Secure       bool   `json:"secure"`        // the GUI is behind HTTPS: set the Secure flag on the cookie
+	// Portal opens the client portal at /me: the clients log in with
+	// the password of the BBS and see their own account and usage.
+	// It needs the users table of the BBS.
+	Portal bool `json:"portal"`
 }
 
 // Registration is the current address of a registered SIP user.
@@ -59,7 +63,10 @@ type Deps struct {
 	// Clients is the client directory (the users of the BBS). nil: no
 	// clients page.
 	Clients *clients.Directory
-	Log     *slog.Logger
+	// Limits are the time and data limits of the clients, for the
+	// portal; nil for none.
+	Limits *clients.Limits
+	Log    *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -76,9 +83,11 @@ type Call struct {
 type Server struct {
 	cfg   Config
 	deps  Deps
-	sess  *sessions
+	sess  *sessions // the administrator
+	csess *sessions // the clients in the portal
 	pages map[string]*template.Template
 	ban   *guard.Banlist // failed logins by IP address
+	cban  *guard.Banlist // failed portal logins by IP address
 	mux   *http.ServeMux
 }
 
@@ -104,9 +113,12 @@ func New(cfg Config, deps Deps) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		cfg: cfg, deps: deps, sess: newSessions(cfg.Secure), pages: pages,
-		ban: guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
-		mux: http.NewServeMux(),
+		cfg: cfg, deps: deps, pages: pages,
+		sess:  newSessions(cfg.Secure, sessionCookie, "/"),
+		csess: newSessions(cfg.Secure, clientCookie, "/me"),
+		ban:   guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		cban:  guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		mux:   http.NewServeMux(),
 	}
 	s.routes()
 	return s, nil
@@ -150,8 +162,8 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online"} {
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal"} {
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)
 		}

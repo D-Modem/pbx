@@ -40,7 +40,8 @@ time-based PIN from an authenticator app. Short scripts in Starlark
 or Lua can make menus and checks. The users of the D-Modem BBS are
 the clients of D-PBX: one account works for the BBS and for dial-up.
 Each client can have limits of time and data, and the sysop can see
-who is online and disconnect a caller. Voicemail comes later.
+who is online and disconnect a caller. The clients can see their own
+use on a web page. Voicemail comes later.
 
 ## More information
 

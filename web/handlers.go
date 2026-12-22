@@ -34,6 +34,7 @@ type page struct {
 	Status  any  // the data of the status page
 	Refresh int  // if > 0, the page loads again after this many seconds
 	Clients bool // the GUI has the clients page
+	Portal  bool // a page of the client portal: User and CSRF are of the client
 }
 
 // routes registers the handlers.
@@ -49,6 +50,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
 	s.clientRoutes()
 	s.onlineRoutes()
+	s.portalRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -100,12 +102,16 @@ func (s *Server) routes() {
 // render writes a page. A template error is logged; the response is
 // then incomplete.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	sess := s.sess
+	if p.Portal {
+		sess = s.csess
+	}
 	if p.User == "" {
-		p.User, _, _ = s.sess.user(r)
+		p.User, _, _ = sess.user(r)
 	}
 	p.Clients = s.deps.Clients != nil
-	if _, session, ok := s.sess.user(r); ok {
-		p.CSRF = s.sess.csrf(session)
+	if _, session, ok := sess.user(r); ok {
+		p.CSRF = sess.csrf(session)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.pages[name].Execute(w, p); err != nil {

@@ -336,8 +336,15 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		deps.Clients = dir
 	case errors.Is(err, clients.ErrNoTable):
 		log.Info("web: no clients page: the database has no users table of the BBS")
+		if cfg.Web.Portal {
+			log.Warn("web: no client portal: the database has no users table of the BBS")
+		}
 	default:
 		return nil, errors.Join(err, s.Close())
+	}
+	// The portal shows the same limits as "dpbx -ppp" uses.
+	if cfg.PPP != nil {
+		deps.Limits = cfg.PPP.Limits
 	}
 	if reg, ok := ch.(registrar); ok {
 		deps.Registered = func(user string) (web.Registration, bool) {

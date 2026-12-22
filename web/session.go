@@ -11,8 +11,11 @@ import (
 	"time"
 )
 
-// sessionCookie is the name of the session cookie.
-const sessionCookie = "dpbx_session"
+// The names of the session cookies.
+const (
+	sessionCookie = "dpbx_session" // the administrator
+	clientCookie  = "dpbx_client"  // a client in the portal
+)
 
 // sessionTime is how long a session is valid after the login.
 const sessionTime = 12 * time.Hour
@@ -21,21 +24,28 @@ const sessionTime = 12 * time.Hour
 // name, the end time and an HMAC of both. The server keeps no session
 // state, and the key changes when D-PBX starts, so all sessions end at a
 // restart.
+//
+// The administrator and the clients have different sessions, each with
+// its own key and cookie, so that a cookie of one is never valid for
+// the other.
 type sessions struct {
 	key    []byte
-	secure bool // set the Secure flag (the GUI is behind HTTPS)
+	cookie string // the cookie name
+	path   string // the cookie path
+	secure bool   // set the Secure flag (the GUI is behind HTTPS)
 	now    func() time.Time
 }
 
 // newSessions returns sessions with a random key.
 //
 //   - secure: set the Secure flag on the cookie.
-func newSessions(secure bool) *sessions {
+//   - cookie, path: the cookie name and path.
+func newSessions(secure bool, cookie, path string) *sessions {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		panic(err) // crypto/rand does not fail on supported systems
 	}
-	return &sessions{key: key, secure: secure, now: time.Now}
+	return &sessions{key: key, cookie: cookie, path: path, secure: secure, now: time.Now}
 }
 
 // mac returns the HMAC of the parts, joined by "|".
@@ -50,22 +60,22 @@ func (s *sessions) start(w http.ResponseWriter, user string) {
 	end := strconv.FormatInt(s.now().Add(sessionTime).Unix(), 10)
 	value := base64.RawURLEncoding.EncodeToString([]byte(user)) + "." + end
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: value + "." + s.mac("session", value),
-		Path: "/", HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode,
+		Name: s.cookie, Value: value + "." + s.mac("session", value),
+		Path: s.path, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode,
 		MaxAge: int(sessionTime / time.Second),
 	})
 }
 
 // end removes the session cookie.
 func (s *sessions) end(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: s.cookie, Value: "", Path: s.path, MaxAge: -1,
 		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode})
 }
 
 // user returns the user of a valid session, and the session value for
 // the CSRF token.
 func (s *sessions) user(r *http.Request) (user, session string, ok bool) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(s.cookie)
 	if err != nil {
 		return "", "", false
 	}

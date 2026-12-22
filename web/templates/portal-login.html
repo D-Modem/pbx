@@ -1,0 +1,13 @@
+{{define "content"}}
+<div class="login">
+<h1>D-PBX</h1>
+<p class="hint">Log in with the user name and the password of the BBS.</p>
+<form class="grid" method="post" action="/me/login">
+  <label for="user">User name</label>
+  <input id="user" name="user" autocomplete="username" required autofocus>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <div class="buttons"><button class="primary">Log in</button></div>
+</form>
+</div>
+{{end}}

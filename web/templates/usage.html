@@ -1,0 +1,36 @@
+{{/* The parts that the page of a client and the portal share. */}}
+
+{{define "limits"}}
+{{/* . is a usageNow. */}}
+<h2>Use and limits</h2>
+<table>
+  <thead><tr><th></th><th>Used</th><th>Limit</th><th>Left</th></tr></thead>
+  <tbody>
+    <tr><th>Sessions today</th><td>{{.Today.Sessions}}</td>
+      {{if .Limit.SessionsDay}}<td>{{.Limit.SessionsDay}}</td><td>{{.SessionsLeft}}</td>{{else}}<td colspan="2">No limit</td>{{end}}</tr>
+    <tr><th>Time today</th><td>{{dur .Today.Time}}</td>
+      {{if .Limit.MinutesDay}}<td>{{.Limit.MinutesDay}} min</td><td>{{dur .TimeLeft}}</td>{{else}}<td colspan="2">No limit</td>{{end}}</tr>
+    <tr><th>Data this month</th><td>{{bytes .MonthBytes}}</td>
+      {{if .Limit.MBMonth}}<td>{{.Limit.MBMonth}} MB</td><td>{{bytes .BytesLeft}}</td>{{else}}<td colspan="2">No limit</td>{{end}}</tr>
+  </tbody>
+</table>
+{{end}}
+
+{{define "sessions"}}
+{{/* . is a list of clients.Session. */}}
+<table>
+  <thead><tr><th>Start (UTC)</th><th>Time</th><th>Type</th><th>Caller</th><th>Line</th><th>Address</th><th>From the client</th><th>To the client</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr>
+      <td>{{.Started.Format "2006-01-02 15:04"}}</td><td>{{dur .Duration}}</td><td>{{.Protocol}}</td>
+      <td class="mono">{{.Caller}}</td>
+      <td>{{.Rate}}{{if .Modulation}} {{.Modulation}}{{end}}{{if .Link}} {{.Link}}{{end}}</td>
+      <td class="mono">{{.Address}}</td><td>{{bytes .BytesIn}}</td><td>{{bytes .BytesOut}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="8">No sessions.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

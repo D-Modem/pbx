@@ -62,8 +62,8 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
-	gui, err := New(Config{PasswordHash: string(hash)}, Deps{
-		Store: s, Tenant: tenant, Clients: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	gui, err := New(Config{PasswordHash: string(hash), Portal: true}, Deps{
+		Store: s, Tenant: tenant, Clients: dir, Limits: &clients.Limits{Default: clients.Limit{MinutesDay: 60}, Sysops: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
 		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
 		EndCall: func(id string) bool {
@@ -495,5 +495,116 @@ func TestClients(t *testing.T) {
 	body(t, res)
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("no CSRF: %s", res.Status)
+	}
+}
+
+// TestPortal checks the client portal: the log-in with the password of
+// the BBS, the page, the removal of a number, the separation from the
+// administrator session, and the end of the access after a lock.
+func TestPortal(t *testing.T) {
+	srv, st, tenant, _ := testGUI(t)
+	ctx := context.Background()
+	dir, err := clients.Open(ctx, st, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	get := func(path string) *http.Response {
+		t.Helper()
+		res, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	login := func(user, pw string) int {
+		t.Helper()
+		res, err := c.PostForm(srv.URL+"/me/login", url.Values{"user": {user}, "password": {pw}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		return res.StatusCode
+	}
+
+	if res := get("/me"); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/me/login" {
+		t.Fatalf("no session: %s %s", res.Status, res.Header.Get("Location"))
+	}
+	if code := login("Sydney", "wrong"); code != http.StatusUnauthorized {
+		t.Errorf("wrong password: %d", code)
+	}
+	if code := login("newcaller", "pw"); code != http.StatusUnauthorized {
+		t.Errorf("locked account: %d", code)
+	}
+	if err := dir.AddNumber(ctx, "Sydney", "+1 555 123 4567"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Minute)
+	if err := dir.AddSession(ctx, clients.Session{Client: "Sydney", Protocol: "ppp", Started: start, Ended: start.Add(15 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if code := login("Sydney", "pw"); code != http.StatusSeeOther {
+		t.Fatalf("login: %d", code)
+	}
+	res := get("/me")
+	page := body(t, res)
+	for _, want := range []string{"<h1>Sydney</h1>", "&#43;15551234567", "Use and limits", "60 min", "45m0s", `action="/me/logout"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("portal page: no %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `href="/trunks"`) {
+		t.Error("the portal page shows the administrator menu")
+	}
+	m := csrfRE.FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("no CSRF token on the portal page")
+	}
+	csrf := m[1]
+
+	// The client session does not open the administrator pages.
+	if res := get("/clients"); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("client session on an administrator page: %s", res.Status)
+	}
+	post := func(path string, v url.Values) string {
+		t.Helper()
+		res, err := c.PostForm(srv.URL+path, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		return res.Status + " " + res.Header.Get("Location")
+	}
+	if got := post("/me/numbers/delete", url.Values{"number": {"+15551234567"}}); !strings.Contains(got, "403") {
+		t.Errorf("no CSRF: %s", got)
+	}
+	if got := post("/me/numbers/delete", url.Values{"csrf": {csrf}, "number": {"5550000"}}); !strings.Contains(got, "error=") {
+		t.Errorf("number of someone else: %s", got)
+	}
+	if got := post("/me/numbers/delete", url.Values{"csrf": {csrf}, "number": {"+1 (555) 123-4567"}}); !strings.Contains(got, "done=removed") {
+		t.Errorf("remove: %s", got)
+	}
+	if cl, _ := dir.Get(ctx, "Sydney"); len(cl.Numbers) != 0 {
+		t.Errorf("numbers after the removal: %v", cl.Numbers)
+	}
+
+	// A lock ends the access at the next request.
+	if err := dir.SetLocked(ctx, "Sydney", true); err != nil {
+		t.Fatal(err)
+	}
+	if res := get("/me"); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("locked client: %s", res.Status)
+	}
+
+	// The administrator session does not open the portal.
+	a := client(t)
+	logIn(t, a, srv.URL)
+	res, err = a.Get(srv.URL + "/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Errorf("administrator session on the portal: %s", res.Status)
 	}
 }
