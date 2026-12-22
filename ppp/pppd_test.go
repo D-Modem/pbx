@@ -63,17 +63,32 @@ func TestPPPD(t *testing.T) {
 				t.Errorf("user %q, want bbsuser", l.User())
 			}
 
-			// A ping from the server address to the client address.
-			if err := l.WritePacket(icmpEcho(serverIP.As4(), clientIP.As4(), 7)); err != nil {
-				t.Fatal(err)
-			}
-			for {
-				p, err := l.ReadPacket(ctx)
-				if err != nil {
-					t.Fatalf("no ping reply: %v", err)
+			// A ping from the server address to the client address. pppd
+			// sets up ppp0 after IPCP opens, so the first pings can be
+			// lost: send one every 200 ms until a reply comes.
+			replies := make(chan struct{})
+			go func() {
+				for {
+					p, err := l.ReadPacket(ctx)
+					if err != nil {
+						return
+					}
+					if len(p) >= 28 && p[9] == 1 && p[20] == 0 && binary.BigEndian.Uint16(p[26:]) == 7 {
+						close(replies) // an echo reply with our sequence number
+						return
+					}
 				}
-				if len(p) >= 28 && p[9] == 1 && p[20] == 0 && binary.BigEndian.Uint16(p[26:]) == 7 {
-					break // an echo reply with our sequence number
+			}()
+			for got := false; !got; {
+				if err := l.WritePacket(icmpEcho(serverIP.As4(), clientIP.As4(), 7)); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-replies:
+					got = true
+				case <-time.After(200 * time.Millisecond):
+				case <-ctx.Done():
+					t.Fatal("no ping reply")
 				}
 			}
 
