@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
@@ -316,6 +317,16 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		return nil, errors.Join(err, s.Close())
 	}
 	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall}
+	// The clients page needs the users table of the BBS in the same
+	// database. Without it, the GUI has no clients page.
+	switch dir, err := clients.Open(ctx, s, tenant); {
+	case err == nil:
+		deps.Clients = dir
+	case errors.Is(err, clients.ErrNoTable):
+		log.Info("web: no clients page: the database has no users table of the BBS")
+	default:
+		return nil, errors.Join(err, s.Close())
+	}
 	if reg, ok := ch.(registrar); ok {
 		deps.Registered = func(user string) (web.Registration, bool) {
 			b, ok := reg.Registered(user)

@@ -24,6 +24,9 @@ func TestPPPConfig(t *testing.T) {
 	if s.auth != ppp.AuthCHAP || s.mtu != 1500 || s.iface != "dpbx%d" || s.lockDir != "/run/dpbx/ppp" {
 		t.Errorf("defaults %+v", s)
 	}
+	if _, err := (&pppConfig{Local: "10.77.0.1", Pool: "10.77.0.10", Auth: "pap", Clients: true}).check(); err != nil {
+		t.Errorf("clients with PAP and no users: %v", err)
+	}
 	for _, bad := range []pppConfig{
 		{Local: "10.77.0.1", Pool: "10.77.0.10-10.77.0.20"},                                                    // no users
 		{Local: "x", Pool: "10.77.0.10", Auth: "none"},                                                         // bad local
@@ -31,6 +34,7 @@ func TestPPPConfig(t *testing.T) {
 		{Local: "10.77.0.1", Pool: "10.77.0.10", Auth: "mschap"},                                               // unknown auth
 		{Local: "10.77.0.1", Pool: "10.77.0.10", Auth: "none", MTU: 100},                                       // MTU
 		{Local: "10.77.0.1", Pool: "10.77.0.10", Auth: "none", DNS: []string{"1.1.1.1", "8.8.8.8", "9.9.9.9"}}, // three DNS
+		{Local: "10.77.0.1", Pool: "10.77.0.10", Clients: true},                                                // clients with CHAP
 	} {
 		if _, err := bad.check(); err == nil {
 			t.Errorf("%+v is valid", bad)
@@ -63,7 +67,7 @@ func TestRunPPP(t *testing.T) {
 	srvCtx, hangup := context.WithCancel(ctx)
 	srvErr := make(chan error, 1)
 	go func() {
-		srvErr <- runPPP(srvCtx, cfg, toServer, toClient, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		srvErr <- runPPP(srvCtx, cfg, nil, toServer, toClient, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		toClient.Close()
 	}()
 

@@ -151,6 +151,30 @@ func TestLinkBadPassword(t *testing.T) {
 	}
 }
 
+// TestLinkCheck checks a PAP log-in through Config.Check, for a user
+// that Secret does not know.
+func TestLinkCheck(t *testing.T) {
+	for pw, want := range map[string]bool{"from-bbs": true, "wrong": false} {
+		a, b := net.Pipe()
+		cfg := serverConfig(AuthPAP)
+		cfg.Check = func(user, password string) bool { return user == "sysop" && password == "from-bbs" }
+		srv := start(context.Background(), a, cfg)
+		cli := start(context.Background(), b, Config{User: "sysop", Password: pw})
+		if !want {
+			var ae *AuthError
+			if err := waitErr(t, srv); !errors.As(err, &ae) {
+				t.Errorf("wrong password: %v, want an AuthError", err)
+			}
+			continue
+		}
+		if l := waitUp(t, srv); l.User() != "sysop" {
+			t.Errorf("user %q", l.User())
+		}
+		waitUp(t, cli)
+		a.Close()
+	}
+}
+
 // TestLinkClientNoAccount checks that a server that asks for
 // authentication does not open IP for a client without an account.
 func TestLinkClientNoAccount(t *testing.T) {

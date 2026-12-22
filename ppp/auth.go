@@ -170,10 +170,14 @@ func (a *authenticator) input(c control) {
 	}
 }
 
-// checkPassword compares a PAP password with the secret of the user.
+// checkPassword compares a PAP password with the secret of the user,
+// or asks Config.Check if Secret does not know the user.
 func (a *authenticator) checkPassword(user, pw string) bool {
 	secret, ok := a.secret(user)
-	return ok && subtle.ConstantTimeCompare([]byte(secret), []byte(pw)) == 1
+	if !ok {
+		return user != "" && a.l.cfg.Check != nil && a.l.cfg.Check(user, pw)
+	}
+	return subtle.ConstantTimeCompare([]byte(secret), []byte(pw)) == 1
 }
 
 // checkCHAP checks a CHAP-MD5 response.

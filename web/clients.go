@@ -1,0 +1,123 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/D-Modem/pbx/clients"
+)
+
+// clientNotices are the notices of the clients page.
+var clientNotices = map[string]string{
+	"locked":   "The account is locked. The client cannot log in.",
+	"unlocked": "The account is unlocked. The client can log in.",
+	"added":    "The number is added.",
+	"removed":  "The number is removed.",
+}
+
+// clientRoutes registers the clients pages, if the GUI has a client
+// directory.
+func (s *Server) clientRoutes() {
+	if s.deps.Clients == nil {
+		return
+	}
+	s.mux.HandleFunc("GET /clients", s.auth(s.clientList))
+	s.mux.HandleFunc("POST /clients/{name}/lock", s.auth(s.clientLock))
+	s.mux.HandleFunc("POST /clients/{name}/numbers", s.auth(s.clientNumber(true)))
+	s.mux.HandleFunc("POST /clients/{name}/numbers/delete", s.auth(s.clientNumber(false)))
+}
+
+// clientView is the data of the clients page.
+type clientView struct {
+	Clients []clients.Client
+	Query   string
+	Pending bool // show only the locked accounts (sign-ups that wait)
+	Waiting int  // the number of locked accounts
+}
+
+// clientList shows the clients. "q" finds a part of the name or of a
+// number; "show=pending" shows only the locked accounts.
+func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
+	all, err := s.deps.Clients.List(r.Context())
+	p := page{Title: "Clients", Notice: clientNotices[r.URL.Query().Get("done")]}
+	if err != nil {
+		s.deps.Log.Error("web: clients", "err", err)
+		p.Error = "The client directory is not available: " + err.Error()
+	}
+	v := clientView{Query: strings.TrimSpace(r.URL.Query().Get("q")), Pending: r.URL.Query().Get("show") == "pending"}
+	for _, c := range all {
+		if c.Locked {
+			v.Waiting++
+		}
+		if (v.Pending && !c.Locked) || !clientMatch(c, v.Query) {
+			continue
+		}
+		v.Clients = append(v.Clients, c)
+	}
+	if e := r.URL.Query().Get("error"); e != "" {
+		p.Error = e
+	}
+	p.Items = v
+	s.render(w, r, "clients", p)
+}
+
+// clientMatch tells if a client has q in its name or in a number. The
+// case of the name does not matter.
+func clientMatch(c clients.Client, q string) bool {
+	if q == "" || strings.Contains(strings.ToLower(c.Name), strings.ToLower(q)) {
+		return true
+	}
+	n := clients.Normalize(q)
+	for _, num := range c.Numbers {
+		if n != "" && strings.Contains(num, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientLock locks or unlocks an account: "locked" is "1" or "0".
+func (s *Server) clientLock(w http.ResponseWriter, r *http.Request) {
+	name, locked := r.PathValue("name"), r.PostFormValue("locked") == "1"
+	err := s.deps.Clients.SetLocked(r.Context(), name, locked)
+	done := "unlocked"
+	if locked {
+		done = "locked"
+	}
+	if err == nil {
+		s.deps.Log.Info("web: client account", "client", name, "locked", locked)
+	}
+	s.clientDone(w, r, done, err)
+}
+
+// clientNumber returns the handler that adds (add true) or removes the
+// phone number in the form "number".
+func (s *Server) clientNumber(add bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name, number := r.PathValue("name"), r.PostFormValue("number")
+		var err error
+		done := "removed"
+		if add {
+			err, done = s.deps.Clients.AddNumber(r.Context(), name, number), "added"
+		} else {
+			err = s.deps.Clients.RemoveNumber(r.Context(), name, number)
+		}
+		s.clientDone(w, r, done, err)
+	}
+}
+
+// clientDone goes back to the clients page with a notice, or with the
+// error.
+func (s *Server) clientDone(w http.ResponseWriter, r *http.Request, done string, err error) {
+	q := url.Values{"done": {done}}
+	if err != nil {
+		msg := err.Error()
+		if errors.Is(err, clients.ErrNotFound) {
+			msg = "There is no such client or number."
+		}
+		q = url.Values{"error": {msg}}
+	}
+	http.Redirect(w, r, "/clients?"+q.Encode(), http.StatusSeeOther)
+}

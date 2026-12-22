@@ -22,7 +22,9 @@ changes that the database does not have, and it records them in the
 `pbx_schema` table.
 
 All D-PBX tables have names that start with `pbx_`. Thus, D-PBX can use
-the same database as bbs and dmodem-login.
+the same database as bbs and dmodem-login. D-PBX reads the `users`
+table of the BBS and changes only its `locked` column
+([clients.md](clients.md)).
 
 ## Configuration in the database
 

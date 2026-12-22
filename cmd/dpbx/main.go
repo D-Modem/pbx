@@ -52,7 +52,18 @@ func main() {
 		cfg, err := readConfig(*config)
 		if err == nil {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-			err = runPPP(ctx, cfg.PPP, os.Stdin, os.Stdout, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+			var check func(user, password string) bool
+			var closeDB func()
+			if cfg.PPP != nil && cfg.PPP.Clients {
+				check, closeDB, err = clientCheck(ctx, cfg.Store, log)
+			}
+			if err == nil {
+				err = runPPP(ctx, cfg.PPP, check, os.Stdin, os.Stdout, log)
+				if closeDB != nil {
+					closeDB()
+				}
+			}
 			stop()
 		}
 		if err != nil {

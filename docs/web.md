@@ -38,6 +38,7 @@ stop.
 | Extensions | The SIP users: number, name, SIP user name and password, device profile, and the log-in PINs. "Make a new secret" makes a time-based PIN. Open the extension again to see the secret and the link that adds it to an authenticator app. |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
+| Clients | The users of the BBS: unlock sign-ups, lock accounts, add phone numbers ([clients.md](clients.md)). The page is there only if the database has the `users` table of the BBS. |
 
 When you save, D-PBX applies the change as for `SIGHUP`
 ([store.md](store.md#configuration-in-the-database)). If D-PBX cannot

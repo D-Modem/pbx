@@ -48,6 +48,7 @@ same dependency versions as the host.
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
+| `clients/` | The client directory: the users table of the BBS, password checks, locks and the phone numbers of the clients ([clients.md](clients.md)) |
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
@@ -134,11 +135,16 @@ Other benchmarks:
 | Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
+| Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call
 goes to the next call. The cost is small compared to the setup of a
 call.
+
+The time of a client password check is almost all bcrypt. At the cost
+of the BBS (12), one check takes about 0.25 s. This is correct for a
+password hash: it makes a guess slow.
 
 ## Build and test
 

@@ -22,6 +22,7 @@ nav:
   - Time services: time.md
   - Web GUI: web.md
   - PPP: ppp.md
+  - Clients: clients.md
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
