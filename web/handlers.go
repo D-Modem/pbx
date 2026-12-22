@@ -367,15 +367,26 @@ func (f *form) str(name string, required bool) string {
 // check returns whether a checkbox is on.
 func (f *form) check(name string) bool { return f.r.PostFormValue(name) != "" }
 
-// num returns a field as a whole number; empty is 0.
-func (f *form) num(name string) int64 {
+// num64 returns a field as a whole number of 0 or more; empty is 0.
+func (f *form) num64(name string) int64 { return f.parseNum(name, 64) }
+
+// num returns a field as a whole number of 0 or more that fits an int
+// column (32 bits); empty is 0.
+func (f *form) num(name string) int { return int(f.parseNum(name, 32)) }
+
+// parseNum parses a field as a whole number of 0 or more with bits
+// bits. On an error it records the error and returns 0.
+func (f *form) parseNum(name string, bits int) int64 {
 	v := f.str(name, false)
 	if v == "" {
 		return 0
 	}
-	n, err := strconv.ParseInt(v, 10, 64)
-	if (err != nil || n < 0) && f.err == nil {
-		f.err = fmt.Errorf("%s must be a whole number, 0 or more", name)
+	n, err := strconv.ParseInt(v, 10, bits)
+	if err != nil || n < 0 {
+		if f.err == nil {
+			f.err = fmt.Errorf("%s must be a whole number from 0 to %d", name, int64(1)<<(bits-1)-1)
+		}
+		return 0
 	}
 	return n
 }
@@ -406,9 +417,9 @@ func parseTrunk(r *http.Request) (store.Trunk, error) {
 		Name: f.str("name", true), Host: f.str("host", true), Transport: f.str("transport", false),
 		Proxy: f.str("proxy", false), User: f.str("user", false), AuthUser: f.str("auth_user", false),
 		Password: f.str("password", false), FromUser: f.str("from_user", false), FromDomain: f.str("from_domain", false),
-		Register: f.check("register"), Expires: int(f.num("expires")),
+		Register: f.check("register"), Expires: f.num("expires"),
 		Codecs: f.list("codecs"), Match: f.list("match"), Allow: f.list("allow"), Deny: f.list("deny"),
-		MaxCalls: int(f.num("max_calls")), MaxCallsHour: int(f.num("max_calls_hour")), MaxSpendDay: f.num("max_spend_day"),
+		MaxCalls: f.num("max_calls"), MaxCallsHour: f.num("max_calls_hour"), MaxSpendDay: f.num64("max_spend_day"),
 		ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
 	}
 	if !slices.Contains([]string{"", "udp", "tcp", "tls"}, t.Transport) && f.err == nil {
@@ -425,7 +436,7 @@ func parseRoute(r *http.Request) (store.Route, error) {
 	f := form{r: r}
 	rt := store.Route{
 		Direction: f.str("direction", true), Pattern: f.str("pattern", true),
-		Priority: int(f.num("priority")), App: f.str("app", true), Enabled: f.check("enabled"),
+		Priority: f.num("priority"), App: f.str("app", true), Enabled: f.check("enabled"),
 	}
 	for line := range strings.Lines(r.PostFormValue("args")) {
 		if line = strings.TrimSpace(line); line != "" {

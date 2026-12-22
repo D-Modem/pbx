@@ -248,6 +248,13 @@ func TestEditTrunkAndRoute(t *testing.T) {
 	if body(t, res); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("a negative limit: %s", res.Status)
 	}
+	res, err = c.PostForm(srv.URL+"/trunks", url.Values{"csrf": {csrf}, "name": {"x"}, "host": {"h"}, "codecs": {"PCMU"}, "max_calls": {"4294967296"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "from 0 to 2147483647") {
+		t.Errorf("a limit over 32 bits: %s", res.Status)
+	}
 
 	res, err = c.PostForm(srv.URL+"/routes", url.Values{"csrf": {csrf}, "direction": {"in"}, "pattern": {"15552234567"},
 		"app": {"app.dial"}, "args": {"sip:201\r\n30\r\n"}, "enabled": {"on"}})
