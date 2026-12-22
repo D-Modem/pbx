@@ -35,8 +35,14 @@ same dependency versions as the host.
 | `pcap/` | The per-call packet capture writer |
 | `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
+| `media/g711/` | G.711 mu-law and A-law encode and decode |
+| `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
+| `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
+| `otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
+| `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`: connects a call to another leg |
+| `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
@@ -115,6 +121,9 @@ Other benchmarks:
 | RTP session: one write and one read on loopback (`./rtp`) | 6.5 µs | 0 |
 | SIP digest check, for each INVITE or REGISTER (`./modules/sip`) | 7 µs | 86 |
 | Dialplan lookup, 200 patterns, last one matches (`./core`) | 720 ns | 0 |
+| Two-frequency tone, one 20 ms frame with mu-law encode (`./media/tone`) | 1.9 µs | 0 |
+| G.711 mu-law encode, 160 samples (`./media/g711`) | 380 ns | 0 |
+| Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
 
 ## Build and test
 

@@ -131,7 +131,7 @@ func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
 		t.Fatal("no error for a tenant that does not exist")
 	}
 	for _, e := range []store.Extension{
-		{Number: "201", Name: "VG204 port 1", SIPUser: "201", SIPSecret: "pw1", Profile: "cisco-vg204", Enabled: true},
+		{Number: "201", Name: "VG204 port 1", SIPUser: "201", SIPSecret: "pw1", Profile: "cisco-vg204", PIN: "4321", TOTP: "GEZDGNBVGY3TQOJQ", Enabled: true},
 		{Number: "202", SIPUser: "202", SIPSecret: "pw2", Enabled: false},
 	} {
 		if _, err := s.AddExtension(ctx, tenant, e); err != nil {
@@ -142,7 +142,7 @@ func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
 		Name: "pstn", Host: "sip.example.net", Transport: "tls", User: "15550001111", AuthUser: "acct",
 		Password: "pw", FromUser: "+15550001111", Register: true, Expires: 300,
 		Codecs: []string{"PCMU", "PCMA"}, Match: []string{"192.0.2.0/24", "198.51.100.1"},
-		Deny: []string{"1900"}, MaxCalls: 4, Enabled: true,
+		Deny: []string{"1900"}, MaxCalls: 4, Context: "from-pstn", Enabled: true,
 	}
 	if _, err := s.AddTrunk(ctx, tenant, want); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,8 @@ func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Extensions) != 1 || cfg.Extensions[0].SIPUser != "201" || cfg.Extensions[0].Profile != "cisco-vg204" {
+	if len(cfg.Extensions) != 1 || cfg.Extensions[0].SIPUser != "201" || cfg.Extensions[0].Profile != "cisco-vg204" ||
+		cfg.Extensions[0].PIN != "4321" || cfg.Extensions[0].TOTP != "GEZDGNBVGY3TQOJQ" {
 		t.Errorf("extensions %+v", cfg.Extensions)
 	}
 	if len(cfg.Trunks) != 2 {
@@ -176,7 +177,7 @@ func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("trunk\n got %+v\nwant %+v", got, want)
 	}
-	if ip := cfg.Trunks[0]; ip.Transport != "" || ip.User != "" || ip.Match != nil || ip.Register {
+	if ip := cfg.Trunks[0]; ip.Transport != "" || ip.User != "" || ip.Match != nil || ip.Register || ip.Context != "" {
 		t.Errorf("trunk with NULL columns %+v", ip)
 	}
 	if len(cfg.Routes) != 2 {

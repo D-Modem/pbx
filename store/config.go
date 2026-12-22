@@ -19,6 +19,8 @@ type Extension struct {
 	SIPSecret string // the SIP password of the device
 	Profile   string // the device profile, for example "cisco-vg204"
 	ModemSafe bool   // the line passed the line probe
+	PIN       string // a fixed PIN to log in with app.auth; empty for none
+	TOTP      string // the base32 secret of a time-based PIN (package otp); empty for none
 	Enabled   bool
 }
 
@@ -44,6 +46,7 @@ type Trunk struct {
 	MaxCalls     int
 	MaxCallsHour int
 	MaxSpendDay  int64
+	Context      string // the dialplan context of incoming calls; empty for "incoming"
 	ModemSafe    bool
 	Enabled      bool
 }
@@ -145,7 +148,7 @@ func where(tenant int64, enabledOnly bool) (string, []any) {
 //   - enabledOnly: leave out the disabled extensions.
 func (s *Store) extensions(ctx context.Context, tenant int64, enabledOnly bool) ([]Extension, error) {
 	w, args := where(tenant, enabledOnly)
-	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe, enabled
+	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe, pin, totp_secret, enabled
 		FROM pbx_extensions`+w+` ORDER BY number`, args...)
 	if err != nil {
 		return nil, err
@@ -154,9 +157,11 @@ func (s *Store) extensions(ctx context.Context, tenant int64, enabledOnly bool) 
 	var out []Extension
 	for rows.Next() {
 		var e Extension
-		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe, &e.Enabled); err != nil {
+		var pin, totp sql.NullString // the columns of migration 3 can be NULL
+		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe, &pin, &totp, &e.Enabled); err != nil {
 			return nil, err
 		}
+		e.PIN, e.TOTP = pin.String, totp.String
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -169,7 +174,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	w, args := where(tenant, enabledOnly)
 	rows, err := s.Query(ctx, `SELECT id, name, host, transport, proxy, username, auth_user, secret,
 		from_user, from_domain, register, expires, codecs, match_from, allow_prefixes, deny_prefixes,
-		max_calls, max_calls_hour, max_spend_day, modem_safe, enabled
+		max_calls, max_calls_hour, max_spend_day, context, modem_safe, enabled
 		FROM pbx_trunks`+w+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
@@ -178,15 +183,15 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	var out []Trunk
 	for rows.Next() {
 		var t Trunk
-		// The columns of migration 2, and username and secret, can be
-		// NULL.
-		var transport, proxy, user, authUser, secret, fromUser, fromDomain, match, allow, deny sql.NullString
+		// The columns of migrations 2 and 3, and username and secret,
+		// can be NULL.
+		var transport, proxy, user, authUser, secret, fromUser, fromDomain, match, allow, deny, dialCtx sql.NullString
 		var register sql.NullBool
 		var expires sql.NullInt64
 		var codecs string
 		if err := rows.Scan(&t.ID, &t.Name, &t.Host, &transport, &proxy, &user, &authUser, &secret,
 			&fromUser, &fromDomain, &register, &expires, &codecs, &match, &allow, &deny,
-			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &t.ModemSafe, &t.Enabled); err != nil {
+			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &dialCtx, &t.ModemSafe, &t.Enabled); err != nil {
 			return nil, err
 		}
 		t.Transport, t.Proxy, t.User, t.AuthUser = transport.String, proxy.String, user.String, authUser.String
@@ -194,6 +199,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 		t.Register, t.Expires = register.Bool, int(expires.Int64)
 		t.Codecs, t.Match = splitList(codecs), splitList(match.String)
 		t.Allow, t.Deny = splitList(allow.String), splitList(deny.String)
+		t.Context = dialCtx.String
 		out = append(out, t)
 	}
 	return out, rows.Err()

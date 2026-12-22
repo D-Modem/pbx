@@ -55,7 +55,7 @@ call starts in one context:
         "include": ["common"]
       },
       "jail": {
-        "routes": { "600": { "app": "app.echo" } }
+        "routes": { "_X.": { "app": "app.auth", "args": ["local", "${EXTEN}"] } }
       }
     }
 
@@ -92,6 +92,60 @@ Put only safe routes in the jail, for example an echo test or a
 log-in app. The toll fraud policy also blocks calls to trunks from a
 caller that did not log in ([security.md](security.md)).
 
+### Log in from the jail
+
+`app.auth` lets a caller in the jail log in with the keypad. With the
+jail above, a caller dials 205, and then:
+
+1. The caller hears one beep and keys the user number, then `#`.
+2. The caller hears two beeps and keys the PIN, then `#`.
+3. If the PIN is correct, the caller hears three short tones. The call
+   goes to the route of 205 in `local`, as the user that logged in.
+   Thus, the toll fraud policy treats the call as a call from that
+   user.
+4. If the PIN is not correct, the caller hears reorder tone and can
+   try again. After 3 failures, D-PBX hangs up with cause 21.
+
+The arguments of `app.auth` are the context after the log-in and, as
+options, the number to go to and `data`. Without the number (or with an
+empty number), the call keeps the dialled number. `data` answers the
+call in data mode. Use it when the route after the log-in is a modem
+app, because the mode cannot change after the answer:
+`["local", "${EXTEN}", "data"]`.
+
+The user number and the PIN come from `"logins"` in the configuration
+file, and from the extensions in the database:
+
+    "logins": {
+      "201": { "pin": "4321" },
+      "202": { "totp": "JBSWY3DPEHPK3PXP" },
+      "203": { "pin": "4321", "totp": "JBSWY3DPEHPK3PXP" }
+    }
+
+| Field | Meaning |
+| --- | --- |
+| `pin` | A fixed PIN of digits |
+| `totp` | The base32 secret of a time-based PIN. An authenticator app shows a new 6-digit PIN each 30 seconds (RFC 6238). |
+
+With `pin` and `totp`, the caller keys the fixed PIN and then the 6
+digits of the app, as one entry (two-step verification). The web GUI
+makes a secret and shows a link that adds it to an authenticator app
+([web.md](web.md)).
+
+These rules protect the PINs:
+
+- Each time-based PIN works only once. D-PBX also accepts the PIN of
+  the 30 seconds before and after, for a clock that is not exact.
+- After 5 failures for one user in 15 minutes, all PINs of the user
+  fail for 15 minutes, also the correct PIN.
+- D-PBX asks for the PIN also for an unknown user, so that the caller
+  does not learn which users exist.
+
+`"apps"` can set `"app.auth": { "tries": 3, "wait": 10 }`: the
+entries in one call, and the seconds to wait for the first key of an
+entry. The phone must send the keys as RFC 4733 events
+([sip.md](sip.md)).
+
 ## Patterns
 
 A key that starts with `_` is a pattern, as in Asterisk:
@@ -121,6 +175,7 @@ D-PBX finds the route in this order:
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
 | `app.dial` | target, ring time in seconds (default 60), `data` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
+| `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## App configuration

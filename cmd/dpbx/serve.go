@@ -10,11 +10,13 @@ import (
 	"maps"
 	"net"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/web"
 )
@@ -33,6 +35,8 @@ type fileConfig struct {
 	// Contexts are more named sets of routes, as contexts in Asterisk.
 	// Routes are added to "local" and Incoming to "incoming".
 	Contexts map[string]core.Context `json:"contexts"`
+	// Logins are the PINs of users for app.auth, by user number.
+	Logins map[string]module.Credentials `json:"logins"`
 	// Store is the database of the configuration; nil for none.
 	Store *storeConfig `json:"store"`
 	// Web is the web GUI; nil for none. It needs Store.
@@ -81,19 +85,36 @@ type reconfigurer interface {
 	Reconfigure(users map[string]string, trunks map[string]sip.TrunkConfig) error
 }
 
-// prepare adds the configuration of the store, if the file has one.
+// prepare adds the configuration of the store, if the file has one,
+// and checks the logins.
 //
 //   - cfg: the configuration from the file. prepare changes it.
 //   - log: the root logger.
 func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
-	if cfg.Store == nil {
-		return nil
+	if cfg.Store != nil {
+		n, err := loadStore(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		log.Info("dpbx: configuration from the store", "database", cfg.Store.Database, "entries", n)
 	}
-	n, err := loadStore(ctx, cfg)
-	if err != nil {
-		return err
+	return checkLogins(cfg.Logins)
+}
+
+// checkLogins makes sure that each PIN has only digits and each
+// time-based secret is base32, so that a bad entry is found at the
+// start and not when a caller logs in.
+func checkLogins(logins map[string]module.Credentials) error {
+	for user, c := range logins {
+		if strings.Trim(c.PIN, "0123456789") != "" {
+			return fmt.Errorf("logins: the PIN of %s has a character that is not a digit", user)
+		}
+		if c.TOTP != "" {
+			if _, err := otp.ParseSecret(c.TOTP); err != nil {
+				return fmt.Errorf("logins: %s: %w", user, err)
+			}
+		}
 	}
-	log.Info("dpbx: configuration from the store", "database", cfg.Store.Database, "entries", n)
 	return nil
 }
 
@@ -122,6 +143,16 @@ func dialplanContexts(cfg *fileConfig) map[string]core.Context {
 	return cs
 }
 
+// directory is the module.Directory of dpbx: the logins of the file
+// and the PINs of the extensions in the store.
+type directory map[string]module.Credentials
+
+// Credentials returns the credentials of a user number.
+func (d directory) Credentials(user string) (module.Credentials, bool) {
+	c, ok := d[user]
+	return c, ok
+}
+
 // serve loads channel.sip and the dialplan and receives calls until ctx
 // ends.
 //
@@ -135,6 +166,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	sw := core.NewSwitch(log)
+	sw.SetDirectory(directory(cfg.Logins))
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err
@@ -161,7 +193,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	doApply := func(ctx context.Context) error {
 		applyMu.Lock()
 		defer applyMu.Unlock()
-		return apply(ctx, rc, dp, reread, log)
+		return apply(ctx, rc, dp, sw, reread, log)
 	}
 	if reload != nil {
 		go func() {
@@ -197,8 +229,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 //
 //   - rc: the SIP channel.
 //   - dp: the dialplan.
+//   - sw: the switch; it gets the new logins.
 //   - reread: reads the configuration file again.
-func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, reread func() (*fileConfig, error), log *slog.Logger) error {
+func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, sw *core.Switch, reread func() (*fileConfig, error), log *slog.Logger) error {
 	cfg, err := reread()
 	if err != nil {
 		return err
@@ -216,6 +249,7 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, reread func(
 	if err := dp.SetContexts(dialplanContexts(cfg)); err != nil {
 		return err
 	}
+	sw.SetDirectory(directory(cfg.Logins))
 	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
 	return nil
 }

@@ -220,6 +220,45 @@ func TestEditExtension(t *testing.T) {
 		t.Fatalf("after edit: %+v", exts[0])
 	}
 
+	// A PIN and a new time-based secret. The form shows the link for
+	// an authenticator app. An edit with empty fields keeps both.
+	post := func(v url.Values) {
+		t.Helper()
+		v.Set("csrf", csrf)
+		v.Set("number", "201")
+		res, err := c.PostForm(srv.URL+"/extensions/"+itoa(id), v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body(t, res); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%v: %s", v, res.Status)
+		}
+	}
+	post(url.Values{"pin": {"4321"}, "totp": {"new"}})
+	post(url.Values{})
+	exts, _ = s.ListExtensions(ctx, tenant)
+	if exts[0].PIN != "4321" || len(exts[0].TOTP) != 32 || exts[0].SIPSecret != "pw1" {
+		t.Fatalf("after the PIN edits: %+v", exts[0])
+	}
+	res, err = c.Get(srv.URL + "/extensions/" + itoa(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, `href="otpauth://totp/D-PBX:201?issuer=D-PBX&amp;secret=`+exts[0].TOTP) {
+		t.Error("the form has no otpauth link")
+	}
+	post(url.Values{"clear_pin": {"on"}, "totp": {"remove"}})
+	if exts, _ = s.ListExtensions(ctx, tenant); exts[0].PIN != "" || exts[0].TOTP != "" {
+		t.Fatalf("after remove: %+v", exts[0])
+	}
+	res, err = c.PostForm(srv.URL+"/extensions/"+itoa(id), url.Values{"csrf": {csrf}, "number": {"201"}, "pin": {"12ab"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a PIN with letters: %s", res.Status)
+	}
+
 	// A form with no number is refused and shows the error.
 	res, err = c.PostForm(srv.URL+"/extensions", url.Values{"csrf": {csrf}})
 	if err != nil {

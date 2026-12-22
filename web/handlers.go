@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/store"
 )
 
@@ -54,10 +56,14 @@ func (s *Server) routes() {
 		id:     func(e store.Extension) int64 { return e.ID },
 		blank:  func() store.Extension { return store.Extension{Enabled: true} },
 		parse:  parseExtension,
-		keep: func(old store.Extension, e *store.Extension) {
-			if e.SIPSecret == "" {
-				e.SIPSecret = old.SIPSecret
+		keep: func(old *store.Extension, e *store.Extension) {
+			var was store.Extension
+			if old != nil {
+				was = *old
 			}
+			keepSecret(was.SIPSecret, &e.SIPSecret)
+			keepSecret(was.PIN, &e.PIN)
+			keepSecret(was.TOTP, &e.TOTP)
 		},
 	})
 	register(s, resource[store.Trunk]{
@@ -69,9 +75,9 @@ func (s *Server) routes() {
 		id:     func(t store.Trunk) int64 { return t.ID },
 		blank:  func() store.Trunk { return store.Trunk{Enabled: true, Codecs: []string{"PCMU", "PCMA"}} },
 		parse:  parseTrunk,
-		keep: func(old store.Trunk, t *store.Trunk) {
-			if t.Password == "" {
-				t.Password = old.Password
+		keep: func(old *store.Trunk, t *store.Trunk) {
+			if old != nil {
+				keepSecret(old.Password, &t.Password)
 			}
 		},
 	})
@@ -265,7 +271,7 @@ type resource[T any] struct {
 	id       func(v T) int64
 	blank    func() T                         // the values of a new row
 	parse    func(r *http.Request) (T, error) // reads the form
-	keep     func(old T, v *T)                // keeps fields that the form left empty (secrets); nil for none
+	keep     func(old *T, v *T)               // keeps the secrets that the form left empty; old is nil for a new row; nil for none
 }
 
 // register adds the handlers of a resource:
@@ -314,11 +320,14 @@ func register[T any](s *Server, res resource[T]) {
 			var old T
 			if old, err = find(r, res); err == nil {
 				if res.keep != nil {
-					res.keep(old, &v)
+					res.keep(&old, &v)
 				}
 				err = res.update(r.Context(), withID(v, res.id(old)))
 			}
 		} else if err == nil {
+			if res.keep != nil {
+				res.keep(nil, &v)
+			}
 			_, err = res.add(r.Context(), v)
 		}
 		if err != nil {
@@ -426,16 +435,48 @@ func (f *form) list(name string) []string {
 	return strings.FieldsFunc(f.str(name, false), func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' })
 }
 
-// parseExtension reads the extension form.
+// clearMark in a secret field tells keepSecret to remove the secret.
+// A form value cannot have this byte.
+const clearMark = "\x00"
+
+// keepSecret applies the form value of a secret: empty keeps the old
+// value, and clearMark removes it.
+//
+//   - old: the stored value; empty for a new row.
+//   - v: the value from the form; keepSecret changes it.
+func keepSecret(old string, v *string) {
+	switch *v {
+	case "":
+		*v = old
+	case clearMark:
+		*v = ""
+	}
+}
+
+// parseExtension reads the extension form. The PIN must have only
+// digits. "totp" is "new" for a new time-based secret, "remove" to
+// remove it, or empty to keep it.
 func parseExtension(r *http.Request) (store.Extension, error) {
 	f := form{r: r}
 	e := store.Extension{
 		Number: f.str("number", true), Name: f.str("name", false), SIPUser: f.str("sip_user", false),
 		SIPSecret: f.str("sip_secret", false), Profile: f.str("profile", false),
-		ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+		ModemSafe: f.check("modem_safe"), PIN: f.str("pin", false), Enabled: f.check("enabled"),
 	}
 	if e.SIPUser == "" {
 		e.SIPUser = e.Number
+	}
+	if strings.Trim(e.PIN, "0123456789") != "" && f.err == nil {
+		f.err = errors.New("the PIN must have only digits")
+	}
+	if f.check("clear_pin") {
+		e.PIN = clearMark
+	}
+	switch f.str("totp", false) {
+	case "new":
+		e.TOTP = otp.NewSecret()
+	case "remove":
+		e.TOTP = clearMark
 	}
 	return e, f.err
 }
@@ -450,7 +491,10 @@ func parseTrunk(r *http.Request) (store.Trunk, error) {
 		Register: f.check("register"), Expires: f.num("expires"),
 		Codecs: f.list("codecs"), Match: f.list("match"), Allow: f.list("allow"), Deny: f.list("deny"),
 		MaxCalls: f.num("max_calls"), MaxCallsHour: f.num("max_calls_hour"), MaxSpendDay: f.num64("max_spend_day"),
-		ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+		Context: f.str("context", false), ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+	}
+	if t.Context != "" && !contextName.MatchString(t.Context) && f.err == nil {
+		f.err = errors.New("a context name has 1 to 64 letters, digits, _ or -")
 	}
 	if !slices.Contains([]string{"", "udp", "tcp", "tls"}, t.Transport) && f.err == nil {
 		f.err = errors.New("transport must be udp, tcp or tls")
@@ -481,6 +525,17 @@ func parseRoute(r *http.Request) (store.Route, error) {
 
 // contextName is the form of a context name.
 var contextName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// otpLink returns the otpauth link of a time-based secret, which opens
+// an authenticator app. The template package does not trust the
+// otpauth scheme, so the URI is marked safe here: otp.URI escapes all
+// parts.
+//
+//   - number: the extension number.
+//   - secret: the base32 secret.
+func otpLink(number, secret string) template.URL {
+	return template.URL(otp.URI("D-PBX", number, secret))
+}
 
 // joinList joins items with sep, for the templates.
 func joinList(items []string, sep string) string { return strings.Join(items, sep) }

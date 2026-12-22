@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/store"
 )
@@ -50,6 +51,7 @@ func loadStore(ctx context.Context, cfg *fileConfig) (int, error) {
 		return 0, err
 	}
 	mergeRoutes(cfg, db.Routes)
+	mergeLogins(cfg, db.Extensions)
 	return len(db.Extensions) + len(db.Trunks) + len(db.Routes), nil
 }
 
@@ -84,6 +86,7 @@ func mergeSIP(cfg *fileConfig, db *store.Config) error {
 			Register: t.Register, Expires: t.Expires,
 			Codecs: t.Codecs, Match: t.Match, Allow: t.Allow, Deny: t.Deny,
 			MaxCalls: t.MaxCalls, MaxCallsHour: t.MaxCallsHour, MaxSpendDay: t.MaxSpendDay,
+			Context: t.Context,
 		}
 	}
 	raw, err := json.Marshal(sc)
@@ -126,6 +129,24 @@ func mergeRoutes(cfg *fileConfig, routes []store.Route) {
 			*m = make(map[string]core.Target)
 		}
 		(*m)[r.Pattern] = t
+	}
+}
+
+// mergeLogins adds the PINs of the extensions to the logins of the
+// file, by extension number. An extension with no PIN and no secret
+// adds nothing.
+//
+//   - cfg: the configuration from the file. Its Logins map changes.
+//   - exts: the extensions from the database.
+func mergeLogins(cfg *fileConfig, exts []store.Extension) {
+	for _, e := range exts {
+		if e.PIN == "" && e.TOTP == "" {
+			continue
+		}
+		if cfg.Logins == nil {
+			cfg.Logins = make(map[string]module.Credentials)
+		}
+		cfg.Logins[e.Number] = module.Credentials{PIN: e.PIN, TOTP: e.TOTP}
 	}
 }
 
