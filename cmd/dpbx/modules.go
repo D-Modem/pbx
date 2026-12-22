@@ -9,6 +9,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/echo"
 	_ "github.com/D-Modem/pbx/modules/jump"
 	_ "github.com/D-Modem/pbx/modules/sip"
+	_ "github.com/D-Modem/pbx/modules/testline"
 	_ "github.com/D-Modem/pbx/modules/worker"
 
 	_ "github.com/D-Modem/pbx/store/mysql"     // MariaDB and MySQL

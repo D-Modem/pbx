@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Dialplan: dialplan.md
+  - Test lines: testlines.md
   - Web GUI: web.md
   - PPP: ppp.md
   - Run beside Asterisk: asterisk.md
