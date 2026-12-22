@@ -20,6 +20,9 @@ type fileConfig struct {
 	SIP json.RawMessage `json:"sip"`
 	// Routes maps a dialled number to an app.
 	Routes map[string]core.Target `json:"routes"`
+	// Apps has the configuration of each app, by module ID, for
+	// example "app.worker".
+	Apps map[string]json.RawMessage `json:"apps"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -72,7 +75,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger) (err error) {
 	}
 	sw.AddChannel(ch)
 
-	dp, err := core.NewDialplan(cfg.Routes, func(id string) module.Host { return sw.Host(id, nil) })
+	dp, err := core.NewDialplan(cfg.Routes, func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {
 		return err
 	}
