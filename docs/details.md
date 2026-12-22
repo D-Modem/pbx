@@ -29,6 +29,8 @@ same dependency versions as the host.
 | `bus/` | The media bus protocol between the core and worker processes |
 | `store/` | The database: dialects, the schema, the migrations ([store.md](store.md)) |
 | `store/<driver>/` | One package for each database driver |
+| `rtp/` | RTP packets and the receive statistics: loss, jitter, reorder, drift ([debugging.md](debugging.md)) |
+| `pcap/` | The per-call packet capture writer |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
