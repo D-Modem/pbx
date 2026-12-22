@@ -34,6 +34,7 @@ stop.
 | Page | Function |
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
+| Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
 | Extensions | The SIP users: number, name, SIP user name and password, device profile |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes for calls from users and from outside ([dialplan.md](dialplan.md#incoming-routes)) |

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -18,15 +19,16 @@ import (
 
 // page is the data of a page template.
 type page struct {
-	Title  string
-	User   string // the logged-in user; empty on the login page
-	CSRF   string // the CSRF token for the forms
-	Error  string
-	Notice string
-	Items  any // the rows of a list page
-	Item   any // the row of a form page
-	New    bool
-	Status any // the data of the status page
+	Title   string
+	User    string // the logged-in user; empty on the login page
+	CSRF    string // the CSRF token for the forms
+	Error   string
+	Notice  string
+	Items   any // the rows of a list page
+	Item    any // the row of a form page
+	New     bool
+	Status  any // the data of the status page
+	Refresh int // if > 0, the page loads again after this many seconds
 }
 
 // routes registers the handlers.
@@ -38,6 +40,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
 	s.mux.HandleFunc("GET /{$}", s.auth(s.status))
 	s.mux.HandleFunc("POST /reload", s.auth(s.reloadNow))
+	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
+	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -220,7 +224,32 @@ var notices = map[string]string{
 	"saved":    "Saved. D-PBX uses the new configuration.",
 	"deleted":  "Deleted. D-PBX uses the new configuration.",
 	"reloaded": "D-PBX uses the configuration in the database.",
+	"ended":    "The call is ended.",
+	"gone":     "The call had ended already.",
 }
+
+// calls shows the calls that run now. The page loads again every 5
+// seconds.
+func (s *Server) calls(w http.ResponseWriter, r *http.Request) {
+	p := page{Title: "Calls", Notice: notices[r.URL.Query().Get("done")], Refresh: 5}
+	if s.deps.Calls != nil {
+		p.Items = s.deps.Calls()
+	}
+	s.render(w, r, "calls", p)
+}
+
+// endCall stops the call with the ID in the form.
+func (s *Server) endCall(w http.ResponseWriter, r *http.Request) {
+	done := "gone"
+	if s.deps.EndCall != nil && s.deps.EndCall(r.PostFormValue("id")) {
+		done = "ended"
+	}
+	http.Redirect(w, r, "/calls?done="+done, http.StatusSeeOther)
+}
+
+// since returns the time from t to now in whole seconds, for example
+// "1m5s".
+func since(t time.Time) string { return time.Since(t).Round(time.Second).String() }
 
 // resource is one kind of row that the GUI edits.
 type resource[T any] struct {

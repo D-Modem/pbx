@@ -157,7 +157,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		stop, err := startGUI(guiCtx, cfg, m, doApply, log)
+		stop, err := startGUI(guiCtx, cfg, m, dp, doApply, log)
 		if err != nil {
 			guiCancel()
 			return err
@@ -198,6 +198,19 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, reread func(
 	return nil
 }
 
+// guiCalls returns the function that gives the active calls of the
+// dialplan to the calls page.
+func guiCalls(dp *core.Dialplan) func() []web.Call {
+	return func() []web.Call {
+		calls := dp.Calls()
+		out := make([]web.Call, len(calls))
+		for i, c := range calls {
+			out[i] = web.Call{ID: c.ID, From: c.From, Trunk: c.Trunk, Dest: c.Dest, App: c.App, Start: c.Start}
+		}
+		return out
+	}
+}
+
 // registrar is a channel that tells the registrations of its users
 // (channel.sip).
 type registrar interface {
@@ -210,8 +223,9 @@ type registrar interface {
 //
 //   - cfg: the configuration, with Web and Store.
 //   - ch: the SIP channel, for the registrations on the status page.
+//   - dp: the dialplan, for the calls page.
 //   - reload: applies the store to the running D-PBX.
-func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
 	if cfg.Store == nil {
 		return nil, errors.New("web: the GUI needs a \"store\"")
 	}
@@ -223,7 +237,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, reload fun
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log}
+	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall}
 	if reg, ok := ch.(registrar); ok {
 		deps.Registered = func(user string) (web.Registration, bool) {
 			b, ok := reg.Registered(user)

@@ -290,11 +290,16 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int,
 	t.route(req)
 
 	res, err := c.client.Do(ctx, req)
-	if err == nil && (res.StatusCode == 401 || res.StatusCode == 407) {
+	if err == nil && res != nil && (res.StatusCode == 401 || res.StatusCode == 407) {
 		res, err = c.client.DoDigestAuth(ctx, req, res, t.digest())
 	}
 	if err != nil {
 		return 0, err
+	}
+	if res == nil {
+		// sipgo gives no response and no error when the transaction
+		// ends without one, for example when the transport closes.
+		return 0, errors.New("no response")
 	}
 	if !res.IsSuccess() {
 		return 0, fmt.Errorf("%d %s", res.StatusCode, res.Reason)
