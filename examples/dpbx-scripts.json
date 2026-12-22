@@ -1,0 +1,20 @@
+{
+  "sip": {
+    "users": { "201": "change-me-201" },
+    "anonymous": "jail"
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "30"] },
+    "800": { "app": "app.starlark", "args": ["after-hours.star", "201"] }
+  },
+  "contexts": {
+    "jail": {
+      "routes": { "_X.": { "app": "app.lua", "args": ["login.lua"] } }
+    }
+  },
+  "logins": { "201": { "pin": "1234" } },
+  "apps": {
+    "app.starlark": { "dir": "/etc/dpbx/scripts" },
+    "app.lua": { "dir": "/etc/dpbx/scripts", "max_time": 600 }
+  }
+}

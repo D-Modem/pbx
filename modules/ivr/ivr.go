@@ -14,17 +14,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
-	"github.com/D-Modem/pbx/media/wav"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/prompt"
-	"github.com/D-Modem/pbx/tts"
 )
 
 func init() {
@@ -87,35 +84,12 @@ func (o options) num(key string, def, lo, hi int) (int, error) {
 }
 
 // sound returns the source of a text, or of the WAV file in the
-// option "sound". Without a speech engine, a text becomes a beep, so
-// that a menu still works.
+// option "sound". Without a speech engine, a text becomes a beep.
 func (v *voice) sound(ctx context.Context, text string, opts options) (tone.Source, error) {
 	if path := opts["sound"]; path != "" {
-		return loadWAV(path)
+		return prompt.LoadWAV(path)
 	}
-	if text == "" {
-		return nil, nil
-	}
-	src, err := prompt.Speak(ctx, v.speaker, text)
-	if errors.Is(err, module.ErrNoSpeech) {
-		v.log.Warn("ivr: no text-to-speech engine; a beep in place of the text", "text", text)
-		return tone.Beep.Source(), nil
-	}
-	return src, err
-}
-
-// loadWAV reads a WAV file as a Source at 8000 Hz.
-func loadWAV(path string) (tone.Source, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	s, rate, err := wav.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return tone.Samples(wav.Resample(s, rate, tts.Rate)), nil
+	return prompt.SpeakOrBeep(ctx, v.speaker, text, v.log)
 }
 
 // start answers the call and returns its player and key reader. Stop

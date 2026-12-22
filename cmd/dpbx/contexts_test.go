@@ -63,7 +63,7 @@ func TestLogins(t *testing.T) {
 // TestJailExample loads the examples of contexts and builds their
 // dialplans.
 func TestJailExample(t *testing.T) {
-	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json", "dpbx-time.json"} {
+	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json", "dpbx-time.json", "dpbx-scripts.json"} {
 		t.Run(f, func(t *testing.T) { checkExample(t, "../../examples/"+f) })
 	}
 }
@@ -82,6 +82,12 @@ func checkExample(t *testing.T, path string) {
 	// The worker listens on its socket: use a socket of the test.
 	if _, ok := cfg.Apps["app.worker"]; ok {
 		cfg.Apps["app.worker"] = json.RawMessage(`{"socket":"` + t.TempDir() + `/bus.sock"}`)
+	}
+	// The script apps open their directory: use the example scripts.
+	for _, id := range []string{"app.starlark", "app.lua"} {
+		if _, ok := cfg.Apps[id]; ok {
+			cfg.Apps[id] = json.RawMessage(`{"dir":"../../examples/scripts"}`)
+		}
 	}
 	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {

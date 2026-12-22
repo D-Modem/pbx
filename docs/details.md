@@ -15,7 +15,7 @@ not know where a module runs.
 | --- | --- | --- |
 | 1 | In the `dpbx` binary. The module registers itself in an `init` function. | Channel drivers, codecs, dialplan applications, the API |
 | 2 | In a separate process, on the local media bus ([media-bus.md](media-bus.md)) | The D-Modem worker (libdmodem), C codecs, vendor SDKs, modules with a different licence |
-| 3 | In a script interpreter (Starlark or Lua) | Dialplan logic and voice menus |
+| 3 | In a script interpreter (Starlark or Lua), in the `dpbx` process ([scripting.md](scripting.md)) | Dialplan logic and voice menus |
 
 D-PBX does not use the Go `plugin` package. That package operates only
 on Linux and macOS, and the plugin must have the same Go version and the
@@ -48,6 +48,7 @@ same dependency versions as the host.
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
+| `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
@@ -131,6 +132,13 @@ Other benchmarks:
 | G.711 mu-law encode, 160 samples (`./media/g711`) | 380 ns | 0 |
 | Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
 | Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
+| Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
+| Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
+
+Most of the time of a Lua script is the new interpreter state and its
+libraries. Each call gets a new state, so that no global of one call
+goes to the next call. The cost is small compared to the setup of a
+call.
 
 ## Build and test
 

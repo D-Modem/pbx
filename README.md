@@ -36,7 +36,8 @@ changes apply with no restart. Voice menus speak with text-to-speech,
 and test lines check a line, an ATA or a modem. A speaking clock and
 the ACTS dial-up time service give the time. Callers who do not
 log in can stay in a closed area until they key a PIN, also a
-time-based PIN from an authenticator app. Voicemail comes later.
+time-based PIN from an authenticator app. Short scripts in Starlark
+or Lua can make menus and checks. Voicemail comes later.
 
 ## More information
 

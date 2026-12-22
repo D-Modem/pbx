@@ -6,11 +6,17 @@ package prompt
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
 	"time"
 
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
+	"github.com/D-Modem/pbx/media/wav"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/tts"
 )
 
 // Entry is how Ask reads the keys of one answer.
@@ -89,6 +95,48 @@ func Speak(ctx context.Context, sp module.Speaker, text string) (tone.Source, er
 		return nil, err
 	}
 	return tone.Samples(s), nil
+}
+
+// SpeakOrBeep is Speak, but without a speech engine it returns a beep
+// in place of the text and logs a warning, so that a menu still works.
+//
+//   - sp: the host of the app (module.Speaker).
+//   - text: the words; "" gives nil.
+//   - log: the logger of the app.
+func SpeakOrBeep(ctx context.Context, sp module.Speaker, text string, log *slog.Logger) (tone.Source, error) {
+	if text == "" {
+		return nil, nil
+	}
+	src, err := Speak(ctx, sp, text)
+	if errors.Is(err, module.ErrNoSpeech) {
+		log.Warn("prompt: no text-to-speech engine; a beep in place of the text", "text", text)
+		return tone.Beep.Source(), nil
+	}
+	return src, err
+}
+
+// LoadWAV reads a WAV file as a Source at 8000 Hz.
+//
+//   - path: the file.
+func LoadWAV(path string) (tone.Source, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return ReadWAV(f, path)
+}
+
+// ReadWAV decodes a WAV file as a Source at 8000 Hz.
+//
+//   - r: the bytes of the file.
+//   - name: the name of the file, for the error.
+func ReadWAV(r io.Reader, name string) (tone.Source, error) {
+	s, rate, err := wav.Decode(r)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return tone.Samples(wav.Resample(s, rate, tts.Rate)), nil
 }
 
 // Digits returns the words that say each digit of s, one by one, for
