@@ -11,6 +11,7 @@ Put the test lines in their own context, and include it in `local`:
     "contexts": {
       "testlines": {
         "routes": {
+          "958":  { "app": "app.say", "args": ["Your number is", "digits:${CALLERID}", "repeat=2"] },
           "9901": { "app": "app.milliwatt" },
           "9902": { "app": "app.milliwatt", "args": ["102"] },
           "9903": { "app": "app.tone", "args": ["quiet"] },
@@ -22,7 +23,8 @@ Put the test lines in their own context, and include it in `local`:
           "9909": { "app": "app.hangup", "args": ["busy"] },
           "9910": { "app": "app.hangup", "args": ["congestion"] },
           "9911": { "app": "app.tone", "args": ["ans", "time=60"] },
-          "9912": { "app": "app.tone", "args": ["bell", "time=60"] }
+          "9912": { "app": "app.tone", "args": ["bell", "time=60"] },
+          "9913": { "app": "app.readback" }
         }
       },
       "local": { "include": ["testlines"] }
@@ -35,6 +37,7 @@ from a trunk use a test line, add the route to `"incoming"` too.
 
 | Number | Test |
 | --- | --- |
+| 958 | ANAC: says the caller ID number of the line, two times |
 | 9901 | 1004 Hz at 0 dBm0, continuous |
 | 9902 | Milliwatt line (102 type): 1004 Hz at 0 dBm0, 9 s on, 1 s off |
 | 9903 | Quiet termination (100 type): answers and sends silence. Use it to measure the noise on the line. |
@@ -47,6 +50,9 @@ from a trunk use a test line, add the route to `"incoming"` too.
 | 9910 | Reorder (SIP 503) |
 | 9911 | Modem answer tone, 2100 Hz (V.25 ANS, with no phase reversals) |
 | 9912 | Modem answer tone, 2225 Hz (Bell 103 and Bell 212A) |
+| 9913 | DTMF readback: after the beep, key digits and then `#`. The line says the digits. |
+
+958 and 9913 speak with the text-to-speech program ([ivr.md](ivr.md)).
 
 A test line stops after 10 minutes, so that a call that you forget
 does not stay up.

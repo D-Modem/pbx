@@ -38,12 +38,16 @@ same dependency versions as the host.
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
+| `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
+| `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
+| `prompt/` | Plays a prompt and reads keys; a key stops the prompt |
 | `otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`: connects a call to another leg |
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
+| `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
@@ -125,6 +129,7 @@ Other benchmarks:
 | Two-frequency tone, one 20 ms frame with mu-law encode (`./media/tone`) | 1.9 µs | 0 |
 | G.711 mu-law encode, 160 samples (`./media/g711`) | 380 ns | 0 |
 | Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
+| Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
 
 ## Build and test
 

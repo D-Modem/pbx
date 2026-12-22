@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/tts"
 	"github.com/D-Modem/pbx/web"
 )
 
@@ -44,6 +46,9 @@ type fileConfig struct {
 	// Apps has the configuration of each app, by module ID, for
 	// example "app.worker".
 	Apps map[string]json.RawMessage `json:"apps"`
+	// TTS is the text-to-speech program of the voice apps. nil uses
+	// flite if it is in PATH, or no speech.
+	TTS *tts.Config `json:"tts"`
 	// PPP is the PPP server of "dpbx -ppp"; nil for none.
 	PPP *pppConfig `json:"ppp"`
 }
@@ -153,6 +158,20 @@ func (d directory) Credentials(user string) (module.Credentials, bool) {
 	return c, ok
 }
 
+// speaker returns the speech engine of the configuration: the program
+// of cfg, or flite if cfg is nil and flite is in PATH. It returns nil
+// for no engine; then the voice apps beep in place of speech.
+func speaker(cfg *tts.Config, log *slog.Logger) module.Speaker {
+	if cfg == nil {
+		if _, err := exec.LookPath(tts.DefaultCommand[0]); err != nil {
+			log.Info("dpbx: no text-to-speech; install flite or set \"tts\"")
+			return nil
+		}
+		cfg = &tts.Config{}
+	}
+	return tts.New(*cfg)
+}
+
 // serve loads channel.sip and the dialplan and receives calls until ctx
 // ends.
 //
@@ -167,6 +186,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	sw := core.NewSwitch(log)
 	sw.SetDirectory(directory(cfg.Logins))
+	if sp := speaker(cfg.TTS, log); sp != nil {
+		sw.SetSpeaker(sp)
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err

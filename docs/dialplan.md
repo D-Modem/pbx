@@ -15,7 +15,9 @@ Each route maps a number to an app and its arguments:
       "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "30"] }
     }
 
-In the arguments, `${EXTEN}` becomes the dialled number.
+In the arguments, `${EXTEN}` becomes the dialled number, `${CONTEXT}`
+the context, and `${CALLERID}` the caller ID. `${CALLERID}` keeps only
+digits, letters and `+ * #`, because a caller from outside sets it.
 
 ## Incoming routes
 
@@ -109,9 +111,9 @@ jail above, a caller dials 205, and then:
 The arguments of `app.auth` are the context after the log-in and, as
 options, the number to go to and `data`. Without the number (or with an
 empty number), the call keeps the dialled number. `data` answers the
-call in data mode. Use it when the route after the log-in is a modem
-app, because the mode cannot change after the answer:
-`["local", "${EXTEN}", "data"]`.
+call in data mode, so that the answer prefers CLEARMODE (ISDN data).
+A G.711 call can change to data mode after the answer, so a modem app
+after the log-in also works without `data`.
 
 The user number and the PIN come from `"logins"` in the configuration
 file, and from the extensions in the database:
@@ -177,6 +179,7 @@ D-PBX finds the route in this order:
 | `app.dial` | target, ring time in seconds (default 60), `data` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
 | `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |
+| `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## App configuration

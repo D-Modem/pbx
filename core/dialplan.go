@@ -114,7 +114,9 @@ func (tb *table) lookup(dest string) (Target, bool) {
 //
 //   - routes: the dialled number (or SIP user) or pattern to its
 //     target. A key that starts with "_" is a pattern (pattern.go).
-//     "${EXTEN}" in the arguments becomes the dialled number.
+//     "${EXTEN}" in the arguments becomes the dialled number,
+//     "${CALLERID}" the caller ID (callerID) and "${CONTEXT}" the
+//     context.
 //   - host: makes the host of an app instance; nil gives no host.
 func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*Dialplan, error) {
 	return NewDialplanIn(routes, nil, host)
@@ -263,8 +265,13 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	name := contextOf(call.Caller())
+	fallback := "" // the number to try if dest has no route (module.Goto)
 	for jump := 0; ; jump++ {
 		t, ok := d.lookup(name, dest)
+		if !ok && fallback != "" {
+			dest, fallback = fallback, ""
+			t, ok = d.lookup(name, dest)
+		}
 		if !ok {
 			return errors.Join(fmt.Errorf("%w for %q in context %q", ErrNoRoute, dest, name), call.Hangup(ctx, CauseUnallocated))
 		}
@@ -285,6 +292,7 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 		if g.Exten != "" {
 			dest = g.Exten
 		}
+		fallback = g.Fallback
 	}
 }
 
@@ -296,21 +304,35 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 //   - t: the target of the route.
 //   - cancel: stops the call; the call table keeps it for EndCall.
 func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest string, t Target, cancel context.CancelFunc) error {
+	caller := call.Caller()
+	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${CONTEXT}", context)
 	args := make([]string, len(t.Args))
 	for i, a := range t.Args {
-		args[i] = strings.ReplaceAll(a, "${EXTEN}", dest)
+		args[i] = vars.Replace(a)
 	}
 	d.mu.Lock()
 	app := d.apps[t.App]
 	d.mu.Unlock()
 
-	caller := call.Caller()
 	remove := d.calls.add(CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
 		Context: context, Dest: dest, App: t.App, Start: time.Now(),
 	}, cancel)
 	defer remove()
 	return app.Run(ctx, call, args)
+}
+
+// callerID returns the caller ID for "${CALLERID}": only digits,
+// letters and + * #. A trunk or an anonymous caller sets the caller ID
+// as it wants, so the other characters are removed.
+func callerID(user string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= '0' && r <= '9', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r == '+', r == '*', r == '#':
+			return r
+		}
+		return -1
+	}, user)
 }
 
 // contextOf returns the context of a caller: the context that the

@@ -137,3 +137,37 @@ func TestContextErrors(t *testing.T) {
 		t.Errorf("loop: err %v, cause %d", err, c.Cause)
 	}
 }
+
+// fallbackApp jumps to a number with no route and the fallback "i".
+type fallbackApp struct{}
+
+var fallbackInfo = module.Info{ID: "app.core.fallback", New: func() module.Module { return fallbackApp{} }}
+
+func init() { module.Register(fallbackInfo) }
+
+func (fallbackApp) ModuleInfo() module.Info { return fallbackInfo }
+func (fallbackApp) Run(context.Context, module.Call, []string) error {
+	return &module.Goto{Context: "menu", Exten: "7", Fallback: "i"}
+}
+
+// TestFallbackAndVariables checks Goto.Fallback and the variables of
+// the arguments.
+func TestFallbackAndVariables(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{
+		ContextLocal: {Routes: map[string]Target{
+			"1": {App: "app.core.fallback"},
+			"2": to("${CALLERID}/${CONTEXT}/${EXTEN}"),
+		}},
+		"menu": {Routes: map[string]Target{"i": to("invalid"), "1": to("one")}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if r := route(t, d, nil, "1"); r.args[0] != "invalid" {
+		t.Errorf("fallback: %v", r.args)
+	}
+	if r := route(t, d, &guard.Caller{Authenticated: true, User: "+1 (555) <x>"}, "2"); r.args[0] != "+1555x/local/2" {
+		t.Errorf("variables: %v", r.args)
+	}
+}

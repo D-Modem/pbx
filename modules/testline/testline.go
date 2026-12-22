@@ -36,38 +36,17 @@ const (
 	causeCongestion = 34
 )
 
-// app is one test line app: a registry entry and its run function.
-// All apps of the package share it, so that each app is only its run
-// function.
-type app struct {
-	info module.Info
-	run  func(ctx context.Context, call module.Call, args []string) error
-}
-
-// ModuleInfo returns the registry entry of the app.
-func (a *app) ModuleInfo() module.Info { return a.info }
-
-// Run runs the app on a call.
-func (a *app) Run(ctx context.Context, call module.Call, args []string) error {
-	return a.run(ctx, call, args)
-}
-
-// register adds an app to the module registry.
-//
-//   - id: the module ID.
-//   - run: the function of the app.
-func register(id string, run func(ctx context.Context, call module.Call, args []string) error) {
-	var info module.Info
-	info = module.Info{ID: id, New: func() module.Module { return &app{info: info, run: run} }}
-	module.Register(info)
+// static wraps a run function that needs nothing from the host.
+func static(run module.RunFunc) func(module.Host) (module.RunFunc, error) {
+	return func(module.Host) (module.RunFunc, error) { return run, nil }
 }
 
 func init() {
-	register("app.milliwatt", runMilliwatt)
-	register("app.tone", runTone)
-	register("app.ringing", runRinging)
-	register("app.hangup", runHangup)
-	register("app.loop", newLoops().run)
+	module.RegisterApp("app.milliwatt", static(runMilliwatt))
+	module.RegisterApp("app.tone", static(runTone))
+	module.RegisterApp("app.ringing", static(runRinging))
+	module.RegisterApp("app.hangup", static(runHangup))
+	module.RegisterApp("app.loop", static(newLoops().run))
 }
 
 // options are the "key=value" arguments of an app.

@@ -114,6 +114,17 @@ type Directory interface {
 	Credentials(user string) (Credentials, bool)
 }
 
+// Speaker makes speech from text, for prompts. The core gives a host
+// that implements it to all apps.
+type Speaker interface {
+	// Speak returns the speech of a text as 16-bit samples at 8000 Hz.
+	// The caller must not change the result.
+	Speak(ctx context.Context, text string) ([]int16, error)
+}
+
+// ErrNoSpeech tells that the core has no speech engine.
+var ErrNoSpeech = errors.New("module: no text-to-speech engine")
+
 // Router sends an incoming call to its destination. The core
 // implements it; a channel driver calls it for each new call.
 type Router interface {
@@ -130,9 +141,10 @@ type Router interface {
 // of the new context and number. The call is not answered or hung up
 // by the jump.
 type Goto struct {
-	Context string        // the new context; empty keeps the context
-	Exten   string        // the new number; empty keeps the number
-	Caller  *guard.Caller // the new caller, for example after a log-in; nil keeps the caller
+	Context  string        // the new context; empty keeps the context
+	Exten    string        // the new number; empty keeps the number
+	Fallback string        // the number to use if Exten has no route, for example "i" for a menu; empty for none
+	Caller   *guard.Caller // the new caller, for example after a log-in; nil keeps the caller
 }
 
 // Error tells where the call goes.
