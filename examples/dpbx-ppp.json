@@ -1,0 +1,24 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "codecs": ["PCMU", "PCMA"],
+    "trunks": {
+      "pstn": { "host": "sip.example.net", "match": ["192.0.2.0/24"] }
+    }
+  },
+  "incoming": {
+    "15552234567": { "app": "app.worker", "args": ["modem", "ppp"] }
+  },
+  "apps": {
+    "app.worker": { "socket": "/run/dpbx/bus.sock" }
+  },
+  "ppp": {
+    "auth": "chap",
+    "local": "10.77.0.1",
+    "pool": "10.77.0.10-10.77.0.99",
+    "dns": ["10.77.0.1"],
+    "users": {
+      "bbsuser": "change-me"
+    }
+  }
+}

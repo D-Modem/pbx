@@ -40,6 +40,9 @@ same dependency versions as the host.
 | `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
 | `ppp/` | The PPP server for dial-up IP: framing, LCP, PAP, CHAP and IPCP ([ppp.md](ppp.md)) |
+| `ppp/tun/` | The TUN interface of a PPP link (Linux) |
+| `ppp/pool/` | The address pool, with one lock file for each address |
+| `ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
 | `web/` | The web GUI ([web.md](web.md)). Templates and CSS are embedded. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |

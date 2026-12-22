@@ -146,14 +146,17 @@ func (c *call) Answer(ctx context.Context) error {
 		Addr:   netip.AddrPortFrom(c.local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: c.offer.Ptime, SendRecv: "sendrecv",
 	}
+	// Record the stream before the 200 OK: the caller can send a
+	// re-INVITE as soon as it has the answer.
+	req := c.dlg.InviteRequest
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer}
+	c.ch.addStream(st)
 	if err := c.dlg.RespondSDP(answer.Marshal()); err != nil {
+		c.ch.removeStream(st)
 		sess.Close()
 		return err
 	}
-	c.rtp, c.answered = sess, true
-	req := c.dlg.InviteRequest
-	c.stream = &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer}
-	c.ch.addStream(c.stream)
+	c.rtp, c.answered, c.stream = sess, true, st
 	return nil
 }
 
