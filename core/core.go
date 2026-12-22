@@ -17,6 +17,7 @@ type Switch struct {
 	log      *slog.Logger
 	channels map[string]module.Channel // by scheme
 	dir      atomic.Pointer[module.Directory]
+	speaker  atomic.Pointer[module.Speaker]
 }
 
 // NewSwitch makes a switch with no channels.
@@ -58,8 +59,22 @@ func (s *Switch) Credentials(user string) (module.Credentials, bool) {
 	return module.Credentials{}, false
 }
 
+// SetSpeaker sets the speech engine of the hosts.
+//
+//   - sp: the engine; nil for none.
+func (s *Switch) SetSpeaker(sp module.Speaker) { s.speaker.Store(&sp) }
+
+// Speak makes speech with the speech engine (module.Speaker). With no
+// engine, it returns module.ErrNoSpeech.
+func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
+	if sp := s.speaker.Load(); sp != nil && *sp != nil {
+		return (*sp).Speak(ctx, text)
+	}
+	return nil, module.ErrNoSpeech
+}
+
 // Host returns the host of one module instance. The host implements
-// module.Switch and module.Directory.
+// module.Switch, module.Directory and module.Speaker.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -88,6 +103,9 @@ func (h *host) Decode(v any) error {
 
 // Credentials returns the credentials of a user (module.Directory).
 func (h *host) Credentials(user string) (module.Credentials, bool) { return h.sw.Credentials(user) }
+
+// Speak makes speech (module.Speaker).
+func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }
 
 // Dial makes an outgoing leg.
 func (h *host) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {

@@ -118,6 +118,20 @@ func (g *generator) normalize() {
 	}
 }
 
+// Samples returns a Source that plays a buffer of samples at 8000 Hz,
+// for example speech. It does not change the buffer.
+func Samples(s []int16) Source { return &buffer{s: s} }
+
+// buffer is the Source of Samples.
+type buffer struct{ s []int16 }
+
+// Read copies the next samples.
+func (b *buffer) Read(p []int16) int {
+	n := copy(p, b.s)
+	b.s = b.s[n:]
+	return n
+}
+
 // Silence returns a Source of silence for a time.
 func Silence(d time.Duration) Source { return &silence{left: samples(d)} }
 

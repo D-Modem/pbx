@@ -7,6 +7,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/auth"
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
+	_ "github.com/D-Modem/pbx/modules/ivr"
 	_ "github.com/D-Modem/pbx/modules/jump"
 	_ "github.com/D-Modem/pbx/modules/sip"
 	_ "github.com/D-Modem/pbx/modules/testline"

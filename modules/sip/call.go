@@ -84,13 +84,16 @@ func (c *call) SetFormat(f media.Format) error {
 // ID returns the SIP Call-ID.
 func (c *call) ID() string { return c.dlg.InviteRequest.CallID().Value() }
 
-// SetMode sets the media mode. Call it before Answer: in data mode the
-// answer prefers CLEARMODE when the caller offers it.
+// SetMode sets the media mode. Before Answer, data mode makes the
+// answer prefer CLEARMODE when the caller offers it. After Answer, a
+// G.711 call can change to data mode, for example a modem app after a
+// voice menu: D-PBX does not change G.711 audio, so the bits stay the
+// same. A CLEARMODE call cannot change to voice mode.
 func (c *call) SetMode(m media.Mode) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.answered && m != c.mode {
-		return errors.New("sip: the mode cannot change after the answer")
+	if c.answered && m == media.ModeVoice && c.rtp != nil && c.rtp.Format().Codec == media.CodecClearmode {
+		return errors.New("sip: a CLEARMODE call cannot change to voice mode")
 	}
 	c.mode = m
 	return nil

@@ -82,8 +82,7 @@ func (a *App) Provision(host module.Host) error {
 //   - args: args[0] is the context after the log-in. args[1], if
 //     given and not empty, is the number to go to; without it the call
 //     keeps the dialled number. "data" in a later position answers in
-//     data mode, for a modem app after the log-in: the mode cannot
-//     change after the answer.
+//     data mode, so that the answer prefers CLEARMODE.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if len(args) == 0 || args[0] == "" {
 		return errors.New("app.auth: no context")

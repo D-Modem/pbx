@@ -89,6 +89,10 @@ func (r *Reader) Next(ctx context.Context, wait time.Duration) (byte, error) {
 	}
 }
 
+// Keys returns the channel of the keys, for a select that also waits
+// for other events. A key read from it is not given to Next again.
+func (r *Reader) Keys() <-chan byte { return r.keys }
+
 // Flush drops the keys that the caller pressed before now.
 func (r *Reader) Flush() {
 	for {

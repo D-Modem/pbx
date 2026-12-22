@@ -2,6 +2,7 @@ package moduletest
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/D-Modem/pbx/media"
 )
@@ -36,3 +37,12 @@ func NewMediaCall() *MediaCall {
 
 // Media returns the duplex media.
 func (c *MediaCall) Media() media.Endpoint { return c.M }
+
+// Host is a module.Host with no configuration and no capabilities.
+type Host struct{}
+
+// Logger returns a logger that writes nothing.
+func (Host) Logger() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+// Decode leaves v as it is.
+func (Host) Decode(any) error { return nil }

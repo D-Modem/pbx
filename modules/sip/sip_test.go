@@ -320,7 +320,7 @@ func TestCallTrustedContext(t *testing.T) {
 func TestCallJailLogin(t *testing.T) {
 	ch := startPBXContexts(t, Config{Users: map[string]string{"201": "secret"}, Anonymous: "jail"}, map[string]core.Context{
 		core.ContextLocal: {Routes: testRoutes},
-		"jail":            {Routes: map[string]core.Target{"_X.": {App: "app.auth", Args: []string{"local", "${EXTEN}", "data"}}}},
+		"jail":            {Routes: map[string]core.Target{"_X.": {App: "app.auth", Args: []string{"local", "${EXTEN}"}}}}, // 600 sets data mode after the answer
 	})
 	dlg, m, err := dataCall(t, ch, newPhone(t, "stranger", nil), "600", "")
 	if err != nil {
