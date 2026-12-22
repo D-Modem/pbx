@@ -1,0 +1,104 @@
+package guard
+
+import (
+	"errors"
+	"strings"
+)
+
+// Policy decides who can make an outbound call to which number.
+//
+// The zero Policy is strict: an outbound call needs an authenticated
+// caller, and DefaultDeny and DefaultAllow decide the numbers.
+//
+// The longest matching prefix decides: a number is refused if its
+// longest Deny prefix is longer than its longest Allow prefix. Thus,
+// Allow "+1" with Deny "+" permits North America, and Deny "+1900"
+// refuses premium numbers in it.
+type Policy struct {
+	// AllowAnonymous permits outbound calls from callers that did not
+	// authenticate. Keep it false on a server that the internet can
+	// reach.
+	AllowAnonymous bool
+	// Deny and Allow are number prefixes, compared after Check
+	// normalizes the number. Nil uses DefaultDeny and DefaultAllow.
+	Deny, Allow []string
+}
+
+// DefaultAllow permits North American numbers in E.164 form.
+var DefaultAllow = []string{"+1"}
+
+// DefaultDeny refuses the destinations that toll fraud uses most, for
+// a server in North America: international calls, premium numbers, and
+// the Caribbean area codes of the North American Numbering Plan, which
+// cost as much as international calls. Change it for other countries.
+var DefaultDeny = func() []string {
+	out := []string{"+", "011", "900", "976"}
+	costly := []string{
+		"900", "976", // premium rate
+		"242", "246", "264", "268", "284", "345", "441", "473", "649", "658", "664",
+		"721", "758", "767", "784", "809", "829", "849", "868", "869", "876",
+	}
+	for _, c := range costly {
+		out = append(out, "+1"+c, "1"+c)
+	}
+	return out
+}()
+
+// Errors that Check returns. The SIP layer answers 403 Forbidden.
+var (
+	ErrAnonymous   = errors.New("guard: an outbound call needs an authenticated caller")
+	ErrDestination = errors.New("guard: calls to this number are not permitted")
+)
+
+// Caller is who makes a call.
+type Caller struct {
+	Authenticated bool   // the caller passed SIP digest authentication
+	User          string // the SIP user name, for the logs
+}
+
+// Check tells if a caller can call a number.
+//
+//   - c: the caller.
+//   - number: the dialled number. Check removes spaces, dashes, dots
+//     and parentheses before it compares the prefixes.
+func (p *Policy) Check(c Caller, number string) error {
+	if !c.Authenticated && !p.AllowAnonymous {
+		return ErrAnonymous
+	}
+	n := normalize(number)
+	deny, allow := p.Deny, p.Allow
+	if deny == nil {
+		deny = DefaultDeny
+	}
+	if allow == nil {
+		allow = DefaultAllow
+	}
+	if longest(n, deny) > longest(n, allow) {
+		return ErrDestination
+	}
+	return nil
+}
+
+// longest returns the length of the longest prefix in list that n
+// starts with, or 0.
+func longest(n string, list []string) int {
+	best := 0
+	for _, p := range list {
+		if len(p) > best && strings.HasPrefix(n, p) {
+			best = len(p)
+		}
+	}
+	return best
+}
+
+// normalize removes the characters that people put in numbers for
+// reading.
+func normalize(number string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case ' ', '-', '.', '(', ')':
+			return -1
+		}
+		return r
+	}, number)
+}

@@ -31,6 +31,7 @@ same dependency versions as the host.
 | `store/<driver>/` | One package for each database driver |
 | `rtp/` | RTP packets and the receive statistics: loss, jitter, reorder, drift ([debugging.md](debugging.md)) |
 | `pcap/` | The per-call packet capture writer |
+| `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
