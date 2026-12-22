@@ -106,10 +106,12 @@ type Channel struct {
 	reg     *registrar
 	users   atomic.Pointer[map[string]string] // SIP user name to password
 	trunks  atomic.Pointer[map[string]*trunk]
-	loopsMu sync.Mutex                    // for loops
-	loops   map[*trunk]context.CancelFunc // the running registration loops
+	loopsMu sync.Mutex                         // for loops
+	loops   map[*trunk]context.CancelCauseFunc // the running registration loops
 	client  *sipgo.Client
 	outDlgs *sipgo.DialogClientCache
+	contact sip.ContactHeader // the Contact of the responses in a dialog
+	streams sync.Map          // dialog ID to the *stream of an answered call or leg
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
@@ -161,9 +163,9 @@ func (c *Channel) Provision(host module.Host) error {
 		sipgo.WithClientPort(int(local.Port()))); err != nil {
 		return err
 	}
-	contact := sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
-	c.dialogs = sipgo.NewDialogServerCache(c.client, contact)
-	c.outDlgs = sipgo.NewDialogClientCache(c.client, contact)
+	c.contact = sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
+	c.dialogs = sipgo.NewDialogServerCache(c.client, c.contact)
+	c.outDlgs = sipgo.NewDialogClientCache(c.client, c.contact)
 	if err := c.Reconfigure(c.cfg.Users, c.cfg.Trunks); err != nil {
 		return err
 	}
@@ -177,6 +179,7 @@ func (c *Channel) Provision(host module.Host) error {
 	c.srv.OnInvite(c.onInvite)
 	c.srv.OnAck(c.onAck)
 	c.srv.OnBye(c.onBye)
+	c.srv.OnUpdate(c.onReinvite)
 	c.srv.OnRegister(c.onRegister)
 	c.srv.OnOptions(c.onOptions)
 	return nil
@@ -288,10 +291,15 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 	}
 	c.users.Store(&u)
 	c.trunks.Store(&next)
-	// Stop the loops of the trunks that went away or changed.
+	// Stop the loops of the trunks that went away or changed. A loop
+	// unregisters if no new loop registers the same binding.
 	for t, stop := range c.loops {
-		if next[t.name] != t {
-			stop()
+		if n := next[t.name]; n != t {
+			cause := errUnregister
+			if n != nil && n.sameBinding(t) {
+				cause = context.Canceled
+			}
+			stop(cause)
 			delete(c.loops, t)
 		}
 	}
@@ -305,13 +313,13 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 // that has none. The caller holds c.loopsMu, and c.ctx is set.
 func (c *Channel) startLoops() {
 	if c.loops == nil {
-		c.loops = make(map[*trunk]context.CancelFunc)
+		c.loops = make(map[*trunk]context.CancelCauseFunc)
 	}
 	for _, t := range *c.trunks.Load() {
 		if _, ok := c.loops[t]; ok || !t.cfg.Register {
 			continue
 		}
-		ctx, cancel := context.WithCancel(c.ctx)
+		ctx, cancel := context.WithCancelCause(c.ctx)
 		c.loops[t] = cancel
 		go c.registerLoop(ctx, t)
 	}
@@ -527,7 +535,7 @@ func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
 func (c *Channel) onOptions(req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
-		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER"))
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE"))
 	}
 }
 
@@ -555,6 +563,10 @@ func (c *Channel) onBye(req *sip.Request, tx sip.ServerTransaction) {
 func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
+		return
+	}
+	if inDialog(req) {
+		c.onReinvite(req, tx) // the dialog ID is the authentication
 		return
 	}
 	from, trusted := c.source(req.Source())

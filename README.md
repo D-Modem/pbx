@@ -27,8 +27,8 @@ gives modem and fax calls the same care as voice calls.
 
 ## Status
 
-D-PBX is new. Phones and ATAs can register, call each other and call
-out through any SIP trunk. Modem audio goes through exactly as it was
+D-PBX is new. Phones and ATAs can register, call each other, put calls
+on hold and call out through any SIP trunk. Modem audio goes through exactly as it was
 sent, and D-Modem can answer modem calls. A web page edits the
 extensions, trunks and routes, and changes apply with no restart.
 Voicemail and menus come later.

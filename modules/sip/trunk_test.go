@@ -297,3 +297,39 @@ func TestReconfigure(t *testing.T) {
 		t.Error("a failed Reconfigure changed the trunks")
 	}
 }
+
+// TestTrunkUnregister removes a registered trunk and checks that D-PBX
+// sends REGISTER with Expires: 0. A change that keeps the binding does
+// not unregister.
+func TestTrunkUnregister(t *testing.T) {
+	users, reqs := make(chan string, 8), make(chan *sip.Request, 8)
+	provider := newPhone(t, "itsp", &answerOpts{regAuth: providerAuth(), regUser: users, gotReq: reqs})
+	cfg := trunkConfig(provider)
+	tc := cfg.Trunks["itsp"]
+	tc.Register = true
+	cfg.Trunks["itsp"] = tc
+	ch := startPBX(t, cfg)
+	expires := func() string {
+		t.Helper()
+		_, req := waitRegister(t, users, reqs)
+		return req.GetHeader("Expires").Value()
+	}
+	if e := expires(); e == "0" {
+		t.Fatal("the first REGISTER has Expires: 0")
+	}
+
+	tc.MaxCalls = 3 // a new trunk with the same binding
+	if err := ch.Reconfigure(nil, map[string]TrunkConfig{"itsp": tc}); err != nil {
+		t.Fatal(err)
+	}
+	if e := expires(); e == "0" {
+		t.Fatal("a change that keeps the binding unregistered the trunk")
+	}
+
+	if err := ch.Reconfigure(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e := expires(); e != "0" {
+		t.Fatalf("after the removal: Expires %s, want 0", e)
+	}
+}

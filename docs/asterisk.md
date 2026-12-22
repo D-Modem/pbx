@@ -109,7 +109,7 @@ When no phones are left on Asterisk, remove the `asterisk` trunk, the
 
 - Use G.711 (ulaw or alaw) on the connection. Do not use other codecs on
   a path with modems.
-- Set `direct_media=no` on Asterisk, so that Asterisk does not send
-  re-INVITEs to move the media. D-PBX does not accept re-INVITEs in
-  this version.
+- Set `direct_media=no` on Asterisk. D-PBX accepts re-INVITEs for hold
+  and for a new RTP address, but direct media between two phones on
+  different systems can fail behind NAT.
 - The two systems do not share voicemail or the user database.

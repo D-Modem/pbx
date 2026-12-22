@@ -46,7 +46,8 @@ func (c Codec) MediaCodec() media.Codec {
 // Session is one SDP description with one audio stream.
 type Session struct {
 	Origin   string         // the user name in the o= line
-	ID       uint64         // the session ID and version in the o= line
+	ID       uint64         // the session ID in the o= line
+	Version  uint64         // the session version in the o= line; 0 writes ID
 	Addr     netip.AddrPort // the address and port of the audio
 	Codecs   []Codec        // in order of preference
 	Ptime    time.Duration  // 0 if not given
@@ -78,6 +79,7 @@ func Parse(b []byte) (*Session, error) {
 			if len(f) >= 3 {
 				s.Origin = f[0]
 				s.ID, _ = strconv.ParseUint(f[1], 10, 64)
+				s.Version, _ = strconv.ParseUint(f[2], 10, 64)
 			}
 		case 'c':
 			a, err := parseConn(val)
@@ -224,7 +226,11 @@ func (s *Session) Marshal() []byte {
 	if origin == "" {
 		origin = "dpbx"
 	}
-	fmt.Fprintf(&b, "v=0\r\no=%s %d %d IN %s %s\r\ns=D-PBX\r\nc=IN %s %s\r\nt=0 0\r\n", origin, s.ID, s.ID, ipv, addr, ipv, addr)
+	version := s.Version
+	if version == 0 {
+		version = s.ID
+	}
+	fmt.Fprintf(&b, "v=0\r\no=%s %d %d IN %s %s\r\ns=D-PBX\r\nc=IN %s %s\r\nt=0 0\r\n", origin, s.ID, version, ipv, addr, ipv, addr)
 	fmt.Fprintf(&b, "m=audio %d RTP/AVP", s.Addr.Port())
 	for _, c := range s.Codecs {
 		fmt.Fprintf(&b, " %d", c.PT)

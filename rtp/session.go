@@ -26,6 +26,7 @@ type Session struct {
 
 	remote  atomic.Pointer[netip.AddrPort]
 	latched atomic.Bool
+	paused  atomic.Bool // WriteFrame drops frames, for example while the call is on hold
 
 	// Reader state.
 	rbuf    [1500]byte
@@ -88,6 +89,23 @@ func (s *Session) LocalAddr() netip.AddrPort {
 // SetRemote changes the address that WriteFrame sends to, for example
 // after a re-INVITE.
 func (s *Session) SetRemote(a netip.AddrPort) { s.remote.Store(&a) }
+
+// Move sends to a new remote address, for example after a re-INVITE.
+// A latching session learns the address again from the next packet.
+//
+//   - a: the new address from the SDP.
+func (s *Session) Move(a netip.AddrPort) {
+	s.SetRemote(a)
+	s.latched.Store(false)
+}
+
+// SetSending starts or stops the sending of frames. A stopped session
+// drops the frames that WriteFrame gets, but keeps the sequence
+// numbers and timestamps, so the far end sees a gap when it starts
+// again.
+//
+//   - on: false stops, true starts.
+func (s *Session) SetSending(on bool) { s.paused.Store(!on) }
 
 // Format returns the format of the session.
 func (s *Session) Format() media.Format { return s.format }
@@ -160,8 +178,8 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 	}
 	s.wbuf = p.Append(s.wbuf[:0])
 	remote := *s.remote.Load()
-	if !remote.IsValid() {
-		return nil // no address yet: drop, as a phone does before the answer
+	if !remote.IsValid() || s.paused.Load() {
+		return nil // no address yet or on hold: drop, as a phone does
 	}
 	_, err := s.conn.WriteToUDPAddrPort(s.wbuf, remote)
 	if errors.Is(err, net.ErrClosed) {

@@ -144,6 +144,13 @@ A trunk with registration and digest authentication:
 }
 ```
 
+When you remove a trunk with `register` true, or turn off `register`,
+D-PBX sends `REGISTER` with `Expires: 0`. The provider then stops
+sending calls to D-PBX on that account. A change that keeps the
+account, the host, the proxy and the transport does not unregister:
+the new `REGISTER` replaces the old one. When D-PBX stops, it does not
+unregister. The registration ends at its expiry time.
+
 A trunk with IP authentication only:
 
 ```json
@@ -210,6 +217,31 @@ The RTP session (`rtp.Session`) has these properties:
   statistics: loss, jitter, reorder and clock drift.
 - Packets with a different payload type, for example DTMF events
   (`telephone-event`), do not go to the app in this version.
+
+## Hold and media changes
+
+After the answer, the far end can send a re-INVITE or an UPDATE (RFC
+3311) with a new SDP offer. D-PBX accepts these changes:
+
+- **Hold.** An offer with `sendonly` or `inactive`, or with the address
+  `0.0.0.0`, puts the call on hold. D-PBX stops its audio to the far
+  end. An offer with `sendrecv` takes the call off hold.
+- **New RTP address.** D-PBX sends the audio to the new address. For
+  callers that are not trusted, it learns the address again from the
+  first packet.
+- **Session refresh.** An offer with no change gets the same answer.
+
+The codec cannot change during the call. An offer without the codec of
+the call gets `488 Not Acceptable Here`, and the call continues as
+before.
+
+D-PBX accepts the request only from the IP address of the far end of
+the call, or from an address of a trunk. Other addresses get
+`403 Forbidden`. A request for a dialog that does not exist gets
+`481 Call/Transaction Does Not Exist`.
+
+A re-INVITE with no SDP gets the current SDP as an offer. D-PBX does not
+read the SDP in the ACK.
 
 ## Bridged calls
 

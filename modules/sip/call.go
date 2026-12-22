@@ -33,6 +33,7 @@ type call struct {
 	answered bool
 	ended    bool
 	rtp      *rtp.Session
+	stream   *stream // set by Answer, for a re-INVITE
 }
 
 // Caller returns who makes the call.
@@ -149,6 +150,9 @@ func (c *call) Answer(ctx context.Context) error {
 		return err
 	}
 	c.rtp, c.answered = sess, true
+	req := c.dlg.InviteRequest
+	c.stream = &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer}
+	c.ch.addStream(c.stream)
 	return nil
 }
 
@@ -216,6 +220,9 @@ func (c *call) finish(err error) {
 	defer cancel()
 	if err := c.hangup(ctx, cause); err != nil {
 		c.ch.log.Debug("sip: hangup", "id", c.ID(), "err", err)
+	}
+	if c.stream != nil {
+		c.ch.removeStream(c.stream)
 	}
 	if c.rtp != nil {
 		c.ch.log.Info("sip: rtp", "id", c.ID(), "stats", c.rtp.Report())
