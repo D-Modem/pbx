@@ -55,7 +55,7 @@ func main() {
 			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 			var cl *dirClients
 			if cfg.PPP != nil && cfg.PPP.Clients {
-				cl, err = openPPPClients(ctx, cfg.Store, log)
+				cl, err = openPPPClients(ctx, cfg.Store, cfg.PPP.Limits, log)
 			}
 			if err == nil {
 				var pc pppClients // a nil *dirClients must be a nil interface

@@ -94,6 +94,52 @@ session in the table `pbx_sessions`, when IP was up:
 The modem worker of D-Modem sets the `DMODEM_` variables for the
 program of a modem profile. A value that is not known is empty.
 
+## Time and data limits
+
+Set `limits` in the `"ppp"` object to limit the use of each client:
+
+    "ppp": {
+      "auth": "pap",
+      "clients": true,
+      "limits": {
+        "default": {"minutes_day": 60, "sessions_day": 5, "mb_month": 500},
+        "levels": [
+          {"min_level": 50, "minutes_day": 240, "mb_month": 5000},
+          {"min_level": 100}
+        ],
+        "users": {"guest": {"minutes_day": 15}}
+      }
+    }
+
+| Field | Contents |
+| --- | --- |
+| `minutes_day` | The connected minutes in one day |
+| `sessions_day` | The sessions in one day |
+| `mb_month` | The megabytes (1,000,000 bytes) from and to the client in one calendar month |
+
+A field that is 0 or not there is no limit. D-PBX finds the limit of a
+client in this sequence:
+
+1. A sysop has no limit. Set `"sysops": true` to apply the limits to
+   sysops too.
+2. The entry in `users` with the log-in name.
+3. The entry in `levels` with the highest `min_level` that is not more
+   than the access level of the client in the BBS. An entry with no
+   other fields is no limit.
+4. `default`.
+
+The day and the month start at midnight in the local time zone of
+D-PBX. D-PBX counts the sessions in the usage history:
+
+- At log-in, a client who used all of one limit gets a PAP failure.
+  The log gives the reason.
+- During the session, D-PBX ends the call when the client uses the
+  minutes that remain for today, or the megabytes that remain for this
+  month. D-PBX compares the bytes each 5 seconds.
+
+A session counts only after it ends. Thus two calls at the same time
+can go a small quantity above a limit.
+
 ## The clients page
 
 The GUI shows the clients page when the database has the `users` table
