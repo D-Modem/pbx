@@ -30,8 +30,15 @@ func TestOpen(t *testing.T) {
 	if ifi.MTU != 1400 || ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagPointToPoint == 0 {
 		t.Errorf("%s: MTU %d flags %v", d.Name(), ifi.MTU, ifi.Flags)
 	}
+	// The kernel can add an IPv6 link-local address, so look only at IPv4.
 	addrs, _ := ifi.Addrs()
-	if len(addrs) != 1 || addrs[0].String() != "10.78.0.1/32" {
-		t.Errorf("addresses %v, want 10.78.0.1/32", addrs)
+	var v4 []string
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
+			v4 = append(v4, a.String())
+		}
+	}
+	if len(v4) != 1 || v4[0] != "10.78.0.1/32" {
+		t.Errorf("IPv4 addresses %v, want 10.78.0.1/32", v4)
 	}
 }
