@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 )
 
@@ -36,21 +37,64 @@ type Leg interface {
 // Call is an incoming leg that a dialplan application controls.
 type Call interface {
 	Leg
+	// Caller returns who makes the call, for the toll fraud policy and
+	// the caller ID of outgoing legs.
+	Caller() guard.Caller
+	// Offered returns the formats that the caller can use, in the
+	// order of the caller.
+	Offered() []media.Format
+	// Ring tells the caller that the far end rings (SIP 180).
+	Ring(ctx context.Context) error
 	// Answer answers the call, if it is not answered.
 	Answer(ctx context.Context) error
 	// SetMode sets the media mode of the call. Modem, fax and ISDN
 	// data applications set media.ModeData before they answer.
 	SetMode(mode media.Mode) error
+	// SetFormat makes Answer use this format. It must be one of
+	// Offered. A bridge uses it to give both legs the same codec, so
+	// that no transcoding is necessary.
+	SetFormat(f media.Format) error
+}
+
+// DialOptions are the options of an outgoing leg.
+type DialOptions struct {
+	Caller  guard.Caller   // who makes the call; the policy checks it
+	From    string         // the caller ID (number or user) to send
+	Formats []media.Format // the formats to offer, in order of preference
+	Mode    media.Mode     // the media mode of the leg
 }
 
 // Channel is the capability of a channel driver (KindChannel).
 type Channel interface {
 	Module
-	// Dial makes an outgoing leg.
+	// Scheme returns the prefix of the targets of the driver, for
+	// example "sip" for "sip:201".
+	Scheme() string
+	// Dial makes an outgoing leg and returns when the far end answers.
+	// If the far end does not answer, the error is a *DialError.
 	//
 	//   - target: the address in the format of the driver, for
-	//     example "sip:5551000@trunk" or "dahdi:1/1".
-	Dial(ctx context.Context, target string) (Leg, error)
+	//     example "sip:201" or "sip:+15551000@telnyx".
+	//   - opts: the options of the leg.
+	Dial(ctx context.Context, target string, opts DialOptions) (Leg, error)
+}
+
+// DialError tells why an outgoing leg did not answer.
+type DialError struct {
+	Cause int    // the Q.850 cause code, for example 17 (user busy)
+	Text  string // the reason, for the logs
+}
+
+// Error returns the cause and the reason.
+func (e *DialError) Error() string { return fmt.Sprintf("dial: cause %d: %s", e.Cause, e.Text) }
+
+// Switch is a Host that can make calls. The core gives a Switch to apps
+// that connect calls, for example app.dial.
+type Switch interface {
+	Host
+	// Dial makes an outgoing leg with the channel driver of the
+	// scheme of target.
+	Dial(ctx context.Context, target string, opts DialOptions) (Leg, error)
 }
 
 // Router sends an incoming call to its destination. The core

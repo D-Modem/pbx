@@ -2,8 +2,9 @@
 // D-PBX. It is a registrar for phones and ATAs, and it receives calls
 // from them and from trunks. It uses the sipgo stack.
 //
-// This version receives calls and gives them to the router of the core
-// (module.Receiver). Outgoing calls (Dial) come in the next phase.
+// It receives calls and gives them to the router of the core
+// (module.Receiver). It makes calls to registered users and to SIP
+// trunks (Dial).
 package sip
 
 import (
@@ -40,6 +41,8 @@ type Config struct {
 	Codecs  []string          `json:"codecs"`  // codecs in order of preference; default PCMU, PCMA
 	RTPMin  int               `json:"rtp_min"` // the lowest RTP port; default 10000
 	RTPMax  int               `json:"rtp_max"` // the highest RTP port; default 20000
+
+	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -93,6 +96,9 @@ type Channel struct {
 
 	auth    *auth
 	reg     *registrar
+	trunks  map[string]*trunk
+	client  *sipgo.Client
+	outDlgs *sipgo.DialogClientCache
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
@@ -129,18 +135,26 @@ func (c *Channel) Provision(host module.Host) error {
 	if c.srv, err = sipgo.NewServer(c.ua, sipgo.WithServerLogger(c.log)); err != nil {
 		return err
 	}
-	cli, err := sipgo.NewClient(c.ua)
-	if err != nil {
-		return err
-	}
 	local := c.LocalAddr()
 	contactHost := c.cfg.Host
 	if contactHost == "" {
 		contactHost = local.Addr().String()
 	}
-	c.dialogs = sipgo.NewDialogServerCache(cli, sip.ContactHeader{
-		Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())},
-	})
+	// The client sends from the SIP socket, so that replies and
+	// in-dialog requests come back to it.
+	if c.client, err = sipgo.NewClient(c.ua, sipgo.WithClientHostname(contactHost),
+		sipgo.WithClientPort(int(local.Port()))); err != nil {
+		return err
+	}
+	contact := sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
+	c.dialogs = sipgo.NewDialogServerCache(c.client, contact)
+	c.outDlgs = sipgo.NewDialogClientCache(c.client, contact)
+	c.trunks = make(map[string]*trunk, len(c.cfg.Trunks))
+	for name, tc := range c.cfg.Trunks {
+		if c.trunks[name], err = newTrunk(name, tc); err != nil {
+			return err
+		}
+	}
 
 	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := c.cfg.Users[u]; return p, ok })
 	c.reg = newRegistrar()
@@ -198,6 +212,11 @@ func (c *Channel) LocalAddr() netip.AddrPort {
 func (c *Channel) Receive(ctx context.Context, r module.Router) error {
 	c.ctx, c.router = ctx, r
 	go c.prune(ctx)
+	for _, t := range c.trunks {
+		if t.cfg.Register {
+			go c.registerLoop(ctx, t)
+		}
+	}
 	stop := context.AfterFunc(ctx, func() { c.conn.Close() })
 	defer stop()
 	err := c.srv.ServeUDP(c.conn)
@@ -223,10 +242,9 @@ func (c *Channel) prune(ctx context.Context) {
 	}
 }
 
-// Dial is not ready in this version.
-func (c *Channel) Dial(context.Context, string) (module.Leg, error) {
-	return nil, errors.ErrUnsupported
-}
+// Scheme returns "sip": the targets of Dial are "sip:user" and
+// "sip:number@trunk".
+func (*Channel) Scheme() string { return "sip" }
 
 // Registered returns the binding of a user, if the user is registered.
 func (c *Channel) Registered(user string) (Binding, bool) { return c.reg.get(user) }
@@ -391,10 +409,14 @@ func (c *Channel) onAck(req *sip.Request, tx sip.ServerTransaction) {
 	}
 }
 
-// onBye ends a dialog. The call goroutine sees the end of the dialog
-// context and stops.
+// onBye ends a dialog, incoming or outgoing. The call goroutine sees
+// the end of the dialog context and stops.
 func (c *Channel) onBye(req *sip.Request, tx sip.ServerTransaction) {
-	if err := c.dialogs.ReadBye(req, tx); err != nil {
+	err := c.dialogs.ReadBye(req, tx)
+	if errors.Is(err, sipgo.ErrDialogDoesNotExists) {
+		err = c.outDlgs.ReadBye(req, tx)
+	}
+	if err != nil {
 		c.respond(req, tx, 481, "Call/Transaction Does Not Exist")
 	}
 }
@@ -407,10 +429,15 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 		return
 	}
 	trusted := c.isTrusted(ip)
-	if !trusted {
-		if _, ok := c.authorize(req, tx, ip, true); !ok {
+	var caller guard.Caller
+	if trusted {
+		caller.User = req.From().Address.User // the caller ID from the trunk; not authenticated
+	} else {
+		user, ok := c.authorize(req, tx, ip, true)
+		if !ok {
 			return
 		}
+		caller = guard.Caller{Authenticated: true, User: user}
 	}
 	offer, err := sdp.Parse(req.Body())
 	if err != nil {
@@ -425,7 +452,7 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
-	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, local: c.mediaAddr(req)}
+	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req)}
 	ctx, cancel := context.WithCancel(c.ctx)
 	defer cancel()
 	stop := context.AfterFunc(dlg.Context(), cancel) // BYE or CANCEL ends the call

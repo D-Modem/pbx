@@ -5,21 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/module/moduletest"
 	_ "github.com/D-Modem/pbx/modules/echo"
 )
 
-// rejectCall records the hangup cause.
-type rejectCall struct{ cause int }
-
-func (c *rejectCall) ID() string                            { return "t" }
-func (c *rejectCall) Media() media.Endpoint                 { return nil }
-func (c *rejectCall) Hangup(_ context.Context, n int) error { c.cause = n; return nil }
-func (c *rejectCall) Answer(context.Context) error          { return nil }
-func (c *rejectCall) SetMode(media.Mode) error              { return nil }
-
-var _ module.Call = (*rejectCall)(nil)
+var _ module.Call = (*moduletest.Call)(nil)
 
 func TestDialplanNoRoute(t *testing.T) {
 	d, err := NewDialplan(map[string]Target{"600": {App: "app.echo"}}, nil)
@@ -27,12 +18,12 @@ func TestDialplanNoRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	c := new(rejectCall)
+	c := new(moduletest.Call)
 	if err := d.Route(context.Background(), c, "999"); !errors.Is(err, ErrNoRoute) {
 		t.Fatalf("err %v, want ErrNoRoute", err)
 	}
-	if c.cause != CauseUnallocated {
-		t.Fatalf("cause %d, want %d", c.cause, CauseUnallocated)
+	if c.Cause != CauseUnallocated {
+		t.Fatalf("cause %d, want %d", c.Cause, CauseUnallocated)
 	}
 }
 

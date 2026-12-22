@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/D-Modem/pbx/module"
 )
@@ -34,16 +35,33 @@ var ErrNoRoute = errors.New("core: no route")
 // module.Router. It is safe for concurrent use; do not change it after
 // NewDialplan.
 type Dialplan struct {
-	routes map[string]Target
-	apps   map[string]module.App // one loaded instance for each app ID
+	routes    map[string]Target     // the literal keys
+	byPattern map[string]Target     // the pattern keys, without "_"
+	patterns  []string              // the keys of byPattern, in match order
+	apps      map[string]module.App // one loaded instance for each app ID
 }
 
 // NewDialplan loads one instance of each app that the routes use.
 //
-//   - routes: the dialled number (or SIP user) to its target.
+//   - routes: the dialled number (or SIP user) or pattern to its
+//     target. A key that starts with "_" is a pattern (pattern.go).
+//     "${EXTEN}" in the arguments becomes the dialled number.
 //   - host: makes the host of an app instance; nil gives no host.
 func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*Dialplan, error) {
-	d := &Dialplan{routes: routes, apps: make(map[string]module.App)}
+	d := &Dialplan{
+		routes:    make(map[string]Target),
+		byPattern: make(map[string]Target),
+		apps:      make(map[string]module.App),
+	}
+	for k, t := range routes {
+		if isPattern(k) {
+			d.byPattern[k[1:]] = t
+			d.patterns = append(d.patterns, k[1:])
+		} else {
+			d.routes[k] = t
+		}
+	}
+	sortPatterns(d.patterns)
 	for _, t := range routes {
 		if _, ok := d.apps[t.App]; ok {
 			continue
@@ -71,11 +89,29 @@ func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*D
 //   - call: the incoming call.
 //   - dest: the dialled number.
 func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) error {
-	t, ok := d.routes[dest]
+	t, ok := d.lookup(dest)
 	if !ok {
 		return errors.Join(fmt.Errorf("%w for %q", ErrNoRoute, dest), call.Hangup(ctx, CauseUnallocated))
 	}
-	return d.apps[t.App].Run(ctx, call, t.Args)
+	args := make([]string, len(t.Args))
+	for i, a := range t.Args {
+		args[i] = strings.ReplaceAll(a, "${EXTEN}", dest)
+	}
+	return d.apps[t.App].Run(ctx, call, args)
+}
+
+// lookup finds the target for a number: a literal key first, then the
+// first pattern that matches.
+func (d *Dialplan) lookup(dest string) (Target, bool) {
+	if t, ok := d.routes[dest]; ok {
+		return t, true
+	}
+	for _, p := range d.patterns {
+		if match(p, dest) {
+			return d.byPattern[p], true
+		}
+	}
+	return Target{}, false
 }
 
 // Close closes the app instances.

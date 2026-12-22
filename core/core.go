@@ -1,0 +1,73 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/D-Modem/pbx/module"
+)
+
+// Switch finds the channel driver for a dial target. Its Host method
+// makes module hosts that implement module.Switch, so that apps such
+// as app.dial can make calls.
+type Switch struct {
+	log      *slog.Logger
+	channels map[string]module.Channel // by scheme
+}
+
+// NewSwitch makes a switch with no channels.
+//
+//   - log: the root logger; each host adds the module ID.
+func NewSwitch(log *slog.Logger) *Switch {
+	return &Switch{log: log, channels: make(map[string]module.Channel)}
+}
+
+// AddChannel adds a channel driver. Call it before calls start.
+func (s *Switch) AddChannel(ch module.Channel) { s.channels[ch.Scheme()] = ch }
+
+// Dial makes an outgoing leg with the channel of the target scheme.
+//
+//   - target: for example "sip:201".
+//   - opts: the options of the leg.
+func (s *Switch) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {
+	scheme, _, ok := strings.Cut(target, ":")
+	ch := s.channels[scheme]
+	if !ok || ch == nil {
+		return nil, &module.DialError{Cause: CauseUnallocated, Text: fmt.Sprintf("no channel for %q", target)}
+	}
+	return ch.Dial(ctx, target, opts)
+}
+
+// Host returns the host of one module instance.
+//
+//   - id: the module ID, for the logs.
+//   - decode: reads the configuration of the instance; nil means no
+//     configuration.
+func (s *Switch) Host(id string, decode func(v any) error) module.Host {
+	return &host{sw: s, log: s.log.With("module", id), decode: decode}
+}
+
+// host implements module.Switch for one module instance.
+type host struct {
+	sw     *Switch
+	log    *slog.Logger
+	decode func(v any) error
+}
+
+// Logger returns the logger of the instance.
+func (h *host) Logger() *slog.Logger { return h.log }
+
+// Decode reads the configuration of the instance.
+func (h *host) Decode(v any) error {
+	if h.decode == nil {
+		return nil
+	}
+	return h.decode(v)
+}
+
+// Dial makes an outgoing leg.
+func (h *host) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {
+	return h.sw.Dial(ctx, target, opts)
+}

@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/emiago/sipgo"
 
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
@@ -20,14 +22,60 @@ type call struct {
 	ch      *Channel
 	dlg     *sipgo.DialogServerSession
 	offer   *sdp.Session
-	trusted bool       // from a trusted address: no RTP latching
-	local   netip.Addr // the local IP address for the SDP
+	trusted bool         // from a trusted address: no RTP latching
+	caller  guard.Caller // the authenticated user, or the caller ID of a trusted source
+	local   netip.Addr   // the local IP address for the SDP
 
 	mu       sync.Mutex
 	mode     media.Mode
+	format   media.Format // from SetFormat; Codec is unknown if not set
 	answered bool
 	ended    bool
 	rtp      *rtp.Session
+}
+
+// Caller returns who makes the call.
+func (c *call) Caller() guard.Caller { return c.caller }
+
+// Offered returns the formats of the offer that D-PBX knows.
+func (c *call) Offered() []media.Format { return offerFormats(c.offer) }
+
+// offerFormats returns the media formats of the known codecs of an SDP.
+func offerFormats(s *sdp.Session) []media.Format {
+	ptime := s.Ptime
+	if ptime == 0 {
+		ptime = 20 * time.Millisecond
+	}
+	var out []media.Format
+	for _, codec := range s.Codecs {
+		if mc := codec.MediaCodec(); mc != media.CodecUnknown {
+			out = append(out, media.Format{Codec: mc, Rate: codec.Rate, Ptime: ptime})
+		}
+	}
+	return out
+}
+
+// Ring sends 180 Ringing, if the call is not answered.
+func (c *call) Ring(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.answered || c.ended {
+		return nil
+	}
+	return c.dlg.Respond(180, "Ringing", nil)
+}
+
+// SetFormat makes Answer use the codec of f. Call it before Answer.
+func (c *call) SetFormat(f media.Format) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, o := range offerFormats(c.offer) {
+		if o.Codec == f.Codec {
+			c.format = f
+			return nil
+		}
+	}
+	return fmt.Errorf("sip: the caller did not offer %v", f.Codec)
 }
 
 // ID returns the SIP Call-ID.
@@ -68,7 +116,10 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 
 	prefer := c.ch.prefer
-	if c.mode == media.ModeData {
+	switch {
+	case c.format.Codec != media.CodecUnknown:
+		prefer = []sdp.Codec{sdpCodec(c.format.Codec)}
+	case c.mode == media.ModeData:
 		prefer = append([]sdp.Codec{sdp.Clearmode}, prefer...)
 	}
 	codecs, err := sdp.Answer(c.offer, prefer)
@@ -82,7 +133,7 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 	format := media.Format{Codec: codecs[0].MediaCodec(), Rate: codecs[0].Rate, Ptime: ptime}
 
-	sess, err := c.openRTP(format, codecs[0].PT)
+	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, Remote: c.offer.Addr, Latch: !c.trusted})
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -102,24 +153,19 @@ func (c *call) Answer(ctx context.Context) error {
 
 // openRTP opens an RTP session on a random even port in the configured
 // range. It tries some ports, because other calls use some of them.
-func (c *call) openRTP(format media.Format, pt uint8) (*rtp.Session, error) {
-	cfg := rtp.SessionConfig{Format: format, PT: pt, Remote: c.offer.Addr, Latch: !c.trusted}
-	lo, hi := c.ch.cfg.RTPMin/2, c.ch.cfg.RTPMax/2
+//
+//   - cfg: the session configuration.
+func (c *Channel) openRTP(cfg rtp.SessionConfig) (*rtp.Session, error) {
+	lo, hi := c.cfg.RTPMin/2, c.cfg.RTPMax/2
 	var err error
 	for range 32 {
 		port := uint16(2 * (lo + rand.IntN(hi-lo+1)))
 		var s *rtp.Session
-		if s, err = rtp.Listen(netip.AddrPortFrom(c.listenIP(), port), cfg); err == nil {
+		if s, err = rtp.Listen(netip.AddrPortFrom(c.LocalAddr().Addr(), port), cfg); err == nil {
 			return s, nil
 		}
 	}
 	return nil, err
-}
-
-// listenIP returns the IP address to bind RTP sockets to: the address
-// of the SIP socket.
-func (c *call) listenIP() netip.Addr {
-	return c.ch.LocalAddr().Addr()
 }
 
 // Hangup ends the call: BYE after the answer, or an error response
@@ -176,6 +222,17 @@ func (c *call) finish(err error) {
 	}
 }
 
+// sdpCodec returns the SDP codec of a media codec.
+func sdpCodec(mc media.Codec) sdp.Codec {
+	switch mc {
+	case media.CodecPCMA:
+		return sdp.PCMA
+	case media.CodecClearmode:
+		return sdp.Clearmode
+	}
+	return sdp.PCMU
+}
+
 // sipStatus maps a Q.850 cause code to a SIP response (RFC 3398
 // section 8.2.6.1).
 func sipStatus(cause int) (int, string) {
@@ -184,8 +241,18 @@ func sipStatus(cause int) (int, string) {
 		return 404, "Not Found"
 	case 17:
 		return 486, "Busy Here"
-	case 18, 19:
+	case 18, 19, 20, 31:
 		return 480, "Temporarily Unavailable"
+	case 22:
+		return 410, "Gone"
+	case 27:
+		return 502, "Bad Gateway"
+	case 28:
+		return 484, "Address Incomplete"
+	case 65, 79:
+		return 488, "Not Acceptable Here"
+	case 102:
+		return 504, "Server Time-out"
 	case 21:
 		return 403, "Forbidden"
 	case 34, 38, 41, 42, 47:

@@ -27,9 +27,9 @@ gives modem and fax calls the same care as voice calls.
 
 ## Status
 
-D-PBX is new. Phones and ATAs can register and call an echo line, and
-modem audio comes back exactly as it was sent. Calls between phones and
-calls through a SIP trunk come next.
+D-PBX is new. Phones and ATAs can register, call each other and call
+out through a SIP trunk such as Telnyx. Modem audio goes through exactly
+as it was sent. Voicemail, menus and the web interface come later.
 
 ## More information
 

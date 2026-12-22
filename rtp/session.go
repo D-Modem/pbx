@@ -71,6 +71,15 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	return s, nil
 }
 
+// Configure sets the format, payload type and remote address after the
+// socket is open, for example when the SDP answer arrives after the
+// offer. Call it before the first ReadFrame or WriteFrame.
+func (s *Session) Configure(format media.Format, pt uint8, remote netip.AddrPort) {
+	s.format, s.pt = format, pt
+	s.stats = NewStats(format.Rate)
+	s.SetRemote(remote)
+}
+
 // LocalAddr returns the local address of the socket, for the SDP.
 func (s *Session) LocalAddr() netip.AddrPort {
 	return s.conn.LocalAddr().(*net.UDPAddr).AddrPort()
@@ -107,6 +116,9 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			var ne net.Error
 			if errors.As(err, &ne) && ne.Timeout() {
 				continue
+			}
+			if errors.Is(err, net.ErrClosed) {
+				return nil, media.ErrClosed
 			}
 			return nil, err
 		}
@@ -152,6 +164,9 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 		return nil // no address yet: drop, as a phone does before the answer
 	}
 	_, err := s.conn.WriteToUDPAddrPort(s.wbuf, remote)
+	if errors.Is(err, net.ErrClosed) {
+		return media.ErrClosed
+	}
 	return err
 }
 
