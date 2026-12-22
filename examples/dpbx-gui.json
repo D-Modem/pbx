@@ -1,0 +1,19 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "codecs": ["PCMU", "PCMA"]
+  },
+  "store": {
+    "database": "sqlite",
+    "dsn": "/var/lib/dpbx/dpbx.db"
+  },
+  "web": {
+    "addr": "127.0.0.1:8080",
+    "user": "admin",
+    "password_hash": "replace with the output of: dpbx -hash-password"
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "601": { "app": "app.echo", "args": ["data"] }
+  }
+}

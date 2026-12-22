@@ -95,30 +95,42 @@ func (s *Store) Tenant(ctx context.Context, name string, create bool) (int64, er
 func (s *Store) LoadConfig(ctx context.Context, tenant int64) (*Config, error) {
 	var cfg Config
 	var err error
-	if cfg.Extensions, err = s.extensions(ctx, tenant); err != nil {
+	if cfg.Extensions, err = s.extensions(ctx, tenant, true); err != nil {
 		return nil, fmt.Errorf("store: extensions: %w", err)
 	}
-	if cfg.Trunks, err = s.trunks(ctx, tenant); err != nil {
+	if cfg.Trunks, err = s.trunks(ctx, tenant, true); err != nil {
 		return nil, fmt.Errorf("store: trunks: %w", err)
 	}
-	if cfg.Routes, err = s.routes(ctx, tenant); err != nil {
+	if cfg.Routes, err = s.routes(ctx, tenant, true); err != nil {
 		return nil, fmt.Errorf("store: routes: %w", err)
 	}
 	return &cfg, nil
 }
 
-// extensions reads the enabled extensions of a tenant.
-func (s *Store) extensions(ctx context.Context, tenant int64) ([]Extension, error) {
-	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe
-		FROM pbx_extensions WHERE tenant_id = ? AND enabled = ? ORDER BY number`, tenant, true)
+// where returns the WHERE clause and arguments for the rows of a
+// tenant, and only the enabled rows if enabledOnly.
+func where(tenant int64, enabledOnly bool) (string, []any) {
+	if enabledOnly {
+		return " WHERE tenant_id = ? AND enabled = ?", []any{tenant, true}
+	}
+	return " WHERE tenant_id = ?", []any{tenant}
+}
+
+// extensions reads the extensions of a tenant.
+//
+//   - enabledOnly: leave out the disabled extensions.
+func (s *Store) extensions(ctx context.Context, tenant int64, enabledOnly bool) ([]Extension, error) {
+	w, args := where(tenant, enabledOnly)
+	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe, enabled
+		FROM pbx_extensions`+w+` ORDER BY number`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Extension
 	for rows.Next() {
-		e := Extension{Enabled: true}
-		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe); err != nil {
+		var e Extension
+		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe, &e.Enabled); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -126,19 +138,22 @@ func (s *Store) extensions(ctx context.Context, tenant int64) ([]Extension, erro
 	return out, rows.Err()
 }
 
-// trunks reads the enabled trunks of a tenant.
-func (s *Store) trunks(ctx context.Context, tenant int64) ([]Trunk, error) {
+// trunks reads the trunks of a tenant.
+//
+//   - enabledOnly: leave out the disabled trunks.
+func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]Trunk, error) {
+	w, args := where(tenant, enabledOnly)
 	rows, err := s.Query(ctx, `SELECT id, name, host, transport, proxy, username, auth_user, secret,
 		from_user, from_domain, register, expires, codecs, match_from, allow_prefixes, deny_prefixes,
-		max_calls, max_calls_hour, max_spend_day, modem_safe
-		FROM pbx_trunks WHERE tenant_id = ? AND enabled = ? ORDER BY name`, tenant, true)
+		max_calls, max_calls_hour, max_spend_day, modem_safe, enabled
+		FROM pbx_trunks`+w+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Trunk
 	for rows.Next() {
-		t := Trunk{Enabled: true}
+		var t Trunk
 		// The columns of migration 2, and username and secret, can be
 		// NULL.
 		var transport, proxy, user, authUser, secret, fromUser, fromDomain, match, allow, deny sql.NullString
@@ -147,7 +162,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64) ([]Trunk, error) {
 		var codecs string
 		if err := rows.Scan(&t.ID, &t.Name, &t.Host, &transport, &proxy, &user, &authUser, &secret,
 			&fromUser, &fromDomain, &register, &expires, &codecs, &match, &allow, &deny,
-			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &t.ModemSafe); err != nil {
+			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &t.ModemSafe, &t.Enabled); err != nil {
 			return nil, err
 		}
 		t.Transport, t.Proxy, t.User, t.AuthUser = transport.String, proxy.String, user.String, authUser.String
@@ -160,12 +175,15 @@ func (s *Store) trunks(ctx context.Context, tenant int64) ([]Trunk, error) {
 	return out, rows.Err()
 }
 
-// routes reads the enabled routes of a tenant. Of two routes with the
-// same direction and pattern, only the one with the lowest priority is
-// in the result.
-func (s *Store) routes(ctx context.Context, tenant int64) ([]Route, error) {
-	rows, err := s.Query(ctx, `SELECT id, direction, pattern, priority, target
-		FROM pbx_routes WHERE tenant_id = ? AND enabled = ? ORDER BY priority, id`, tenant, true)
+// routes reads the routes of a tenant.
+//
+//   - active: only the routes that calls use: the enabled ones, and of
+//     two routes with the same direction and pattern only the one with
+//     the lowest priority. Otherwise all routes, in priority order.
+func (s *Store) routes(ctx context.Context, tenant int64, active bool) ([]Route, error) {
+	w, args := where(tenant, active)
+	rows, err := s.Query(ctx, `SELECT id, direction, pattern, priority, target, enabled
+		FROM pbx_routes`+w+` ORDER BY priority, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,61 +191,21 @@ func (s *Store) routes(ctx context.Context, tenant int64) ([]Route, error) {
 	var out []Route
 	seen := make(map[[2]string]bool)
 	for rows.Next() {
-		r := Route{Enabled: true}
+		var r Route
 		var target string
-		if err := rows.Scan(&r.ID, &r.Direction, &r.Pattern, &r.Priority, &target); err != nil {
+		if err := rows.Scan(&r.ID, &r.Direction, &r.Pattern, &r.Priority, &target, &r.Enabled); err != nil {
 			return nil, err
 		}
 		if r.App, r.Args, err = parseTarget(target); err != nil {
 			return nil, fmt.Errorf("route %d: %w", r.ID, err)
 		}
 		key := [2]string{r.Direction, r.Pattern}
-		if !seen[key] {
+		if !active || !seen[key] {
 			seen[key] = true
 			out = append(out, r)
 		}
 	}
 	return out, rows.Err()
-}
-
-// AddExtension adds an extension and returns its id.
-//
-//   - tenant: the tenant id.
-//   - e: the extension; its ID is not used.
-func (s *Store) AddExtension(ctx context.Context, tenant int64, e Extension) (int64, error) {
-	return s.Insert(ctx, "pbx_extensions",
-		[]string{"tenant_id", "number", "name", "sip_user", "sip_secret", "profile", "modem_safe", "enabled", "created"},
-		tenant, e.Number, e.Name, e.SIPUser, e.SIPSecret, e.Profile, e.ModemSafe, e.Enabled, time.Now().UTC())
-}
-
-// AddTrunk adds a trunk and returns its id.
-//
-//   - tenant: the tenant id.
-//   - t: the trunk; its ID is not used.
-func (s *Store) AddTrunk(ctx context.Context, tenant int64, t Trunk) (int64, error) {
-	return s.Insert(ctx, "pbx_trunks",
-		[]string{"tenant_id", "name", "host", "transport", "proxy", "username", "auth_user", "secret",
-			"from_user", "from_domain", "register", "expires", "codecs", "match_from", "allow_prefixes", "deny_prefixes",
-			"max_calls", "max_calls_hour", "max_spend_day", "modem_safe", "enabled"},
-		tenant, t.Name, t.Host, nullString(t.Transport), nullString(t.Proxy), nullString(t.User),
-		nullString(t.AuthUser), nullString(t.Password), nullString(t.FromUser), nullString(t.FromDomain),
-		t.Register, t.Expires, strings.Join(t.Codecs, ","), nullString(strings.Join(t.Match, ",")),
-		nullString(strings.Join(t.Allow, ",")), nullString(strings.Join(t.Deny, ",")),
-		t.MaxCalls, t.MaxCallsHour, t.MaxSpendDay, t.ModemSafe, t.Enabled)
-}
-
-// AddRoute adds a route and returns its id.
-//
-//   - tenant: the tenant id.
-//   - r: the route; its ID is not used.
-func (s *Store) AddRoute(ctx context.Context, tenant int64, r Route) (int64, error) {
-	target, err := json.Marshal(append([]string{r.App}, r.Args...))
-	if err != nil {
-		return 0, err
-	}
-	return s.Insert(ctx, "pbx_routes",
-		[]string{"tenant_id", "direction", "pattern", "priority", "target", "enabled"},
-		tenant, r.Direction, r.Pattern, r.Priority, string(target), r.Enabled)
 }
 
 // parseTarget reads the target column of a route: a JSON array of the

@@ -7,11 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
+	"sync"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/web"
 )
 
 // fileConfig is the JSON configuration file of "dpbx -config". With a
@@ -27,6 +31,8 @@ type fileConfig struct {
 	Incoming map[string]core.Target `json:"incoming"`
 	// Store is the database of the configuration; nil for none.
 	Store *storeConfig `json:"store"`
+	// Web is the web GUI; nil for none. It needs Store.
+	Web *web.Config `json:"web"`
 	// Apps has the configuration of each app, by module ID, for
 	// example "app.worker".
 	Apps map[string]json.RawMessage `json:"apps"`
@@ -126,6 +132,15 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 
+	if reread == nil {
+		reread = func() (*fileConfig, error) { return nil, errors.New("this server cannot reload") }
+	}
+	var applyMu sync.Mutex // one reload at a time: SIGHUP and the GUI
+	doApply := func(ctx context.Context) error {
+		applyMu.Lock()
+		defer applyMu.Unlock()
+		return apply(ctx, rc, dp, reread, log)
+	}
 	if reload != nil {
 		go func() {
 			for {
@@ -133,12 +148,22 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 				case <-ctx.Done():
 					return
 				case <-reload:
-					if err := apply(ctx, rc, dp, reread, log); err != nil {
+					if err := doApply(ctx); err != nil {
 						log.Error("dpbx: reload failed; the old configuration stays", "err", err)
 					}
 				}
 			}
 		}()
+	}
+	if cfg.Web != nil {
+		guiCtx, guiCancel := context.WithCancel(ctx)
+		stop, err := startGUI(guiCtx, cfg, m, doApply, log)
+		if err != nil {
+			guiCancel()
+			return err
+		}
+		// Stop the GUI also when Receive fails before ctx ends.
+		defer func() { guiCancel(); err = errors.Join(err, stop()) }()
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming))
@@ -171,4 +196,48 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, reread func(
 	}
 	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming))
 	return nil
+}
+
+// registrar is a channel that tells the registrations of its users
+// (channel.sip).
+type registrar interface {
+	Registered(user string) (sip.Binding, bool)
+}
+
+// startGUI opens the store for the GUI and starts it. It returns a
+// function that waits for the GUI to stop after ctx ends, and closes the
+// store.
+//
+//   - cfg: the configuration, with Web and Store.
+//   - ch: the SIP channel, for the registrations on the status page.
+//   - reload: applies the store to the running D-PBX.
+func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+	if cfg.Store == nil {
+		return nil, errors.New("web: the GUI needs a \"store\"")
+	}
+	s, err := store.Open(ctx, cfg.Store.Database, cfg.Store.DSN)
+	if err != nil {
+		return nil, err
+	}
+	tenant, err := s.Tenant(ctx, tenantName(cfg.Store), true)
+	if err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log}
+	if reg, ok := ch.(registrar); ok {
+		deps.Registered = func(user string) (web.Registration, bool) {
+			b, ok := reg.Registered(user)
+			return web.Registration{Contact: b.Contact, Source: b.Source, Expires: b.Expires}, ok
+		}
+	}
+	gui, err := web.New(*cfg.Web, deps)
+	if err == nil {
+		var l net.Listener
+		if l, err = gui.Listen(); err == nil {
+			done := make(chan error, 1)
+			go func() { done <- gui.Serve(ctx, l) }()
+			return func() error { return errors.Join(<-done, s.Close()) }, nil
+		}
+	}
+	return nil, errors.Join(err, s.Close())
 }

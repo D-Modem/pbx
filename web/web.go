@@ -1,0 +1,143 @@
+// Package web is the web GUI of D-PBX. It edits the extensions, trunks
+// and routes in the store, and applies them with a reload. It uses only
+// the standard library (net/http, html/template) and
+// golang.org/x/crypto/bcrypt.
+package web
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/store"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+// Config is the "web" object of the configuration file.
+type Config struct {
+	Addr         string `json:"addr"`          // the listen address; default "127.0.0.1:8080"
+	User         string `json:"user"`          // the administrator user name; default "admin"
+	PasswordHash string `json:"password_hash"` // the bcrypt hash of the password (dpbx -hash-password)
+	Secure       bool   `json:"secure"`        // the GUI is behind HTTPS: set the Secure flag on the cookie
+}
+
+// Registration is the current address of a registered SIP user.
+type Registration struct {
+	Contact string
+	Source  string
+	Expires time.Time
+}
+
+// Deps are what the GUI uses from the rest of D-PBX.
+type Deps struct {
+	Store  *store.Store
+	Tenant int64
+	// Reload applies the store to the running D-PBX. nil: no reload.
+	Reload func(ctx context.Context) error
+	// Registered returns the registration of a SIP user. nil: the
+	// status page shows no registrations.
+	Registered func(user string) (Registration, bool)
+	Log        *slog.Logger
+}
+
+// Server is the web GUI.
+type Server struct {
+	cfg   Config
+	deps  Deps
+	sess  *sessions
+	pages map[string]*template.Template
+	ban   *guard.Banlist // failed logins by IP address
+	mux   *http.ServeMux
+}
+
+// New checks the configuration and makes the server.
+func New(cfg Config, deps Deps) (*Server, error) {
+	if cfg.Addr == "" {
+		cfg.Addr = "127.0.0.1:8080"
+	}
+	if cfg.User == "" {
+		cfg.User = "admin"
+	}
+	if _, err := bcrypt.Cost([]byte(cfg.PasswordHash)); err != nil {
+		return nil, fmt.Errorf("web: password_hash is not a bcrypt hash (make one with dpbx -hash-password): %w", err)
+	}
+	if deps.Store == nil {
+		return nil, errors.New("web: the GUI needs a store")
+	}
+	if deps.Log == nil {
+		deps.Log = slog.Default()
+	}
+	pages, err := parsePages()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		cfg: cfg, deps: deps, sess: newSessions(cfg.Secure), pages: pages,
+		ban: guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		mux: http.NewServeMux(),
+	}
+	s.routes()
+	return s, nil
+}
+
+// HashPassword returns the bcrypt hash of a password, for password_hash.
+func HashPassword(password string) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(h), err
+}
+
+// ServeHTTP adds the security headers and serves a request.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+	s.mux.ServeHTTP(w, r)
+}
+
+// Listen opens the listen address of the configuration.
+func (s *Server) Listen() (net.Listener, error) { return net.Listen("tcp", s.cfg.Addr) }
+
+// Serve serves the GUI on l until ctx ends.
+func (s *Server) Serve(ctx context.Context, l net.Listener) error {
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	stop := context.AfterFunc(ctx, func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	})
+	defer stop()
+	s.deps.Log.Info("web: GUI ready", "addr", l.Addr().String())
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// parsePages parses each page template with the layout.
+func parsePages() (map[string]*template.Template, error) {
+	funcs := template.FuncMap{"join": joinList}
+	pages := make(map[string]*template.Template)
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route"} {
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, fmt.Errorf("web: template %s: %w", name, err)
+		}
+		pages[name] = t
+	}
+	return pages, nil
+}

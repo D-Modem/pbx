@@ -4,11 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/emiago/sipgo"
+	sipmsg "github.com/emiago/sipgo/sip"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module/moduletest"
@@ -153,5 +165,131 @@ func TestApply(t *testing.T) {
 	bad := &fileConfig{SIP: []byte(`{"user": {}}`)}
 	if err := apply(context.Background(), &fc, dp, func() (*fileConfig, error) { return bad, nil }, log); err == nil {
 		t.Error("no error for an unknown field")
+	}
+}
+
+// freePort returns a free TCP port on the loopback address.
+func freePort(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+// TestGUIAddsUser adds an extension in the web GUI and registers a SIP
+// phone with it, with no restart.
+func TestGUIAddsUser(t *testing.T) {
+	dir := t.TempDir()
+	hash, err := bcrypt.GenerateFromPassword([]byte("secret"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sipAddr, webAddr := freeUDP(t), freePort(t)
+	file := fmt.Sprintf(`{"sip": {"addr": %q}, "routes": {"600": {"app": "app.echo"}},
+		"store": {"database": "sqlite", "dsn": %q},
+		"web": {"addr": %q, "password_hash": %q}}`, sipAddr, dir+"/dpbx.db", webAddr, hash)
+	path := dir + "/dpbx.json"
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, func() (*fileConfig, error) { return readConfig(path) })
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	// Log in and add extension 205.
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar, Timeout: 5 * time.Second}
+	base := "http://" + webAddr
+	var res *http.Response
+	for range 50 { // the GUI starts with the server
+		if res, err = c.PostForm(base+"/login", url.Values{"user": {"admin"}, "password": {"secret"}}); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindSubmatch(page)
+	if m == nil {
+		t.Fatalf("no CSRF token after the login: %s", res.Status)
+	}
+	res, err = c.PostForm(base+"/extensions", url.Values{"csrf": {string(m[1])}, "number": {"205"}, "sip_secret": {"pw205"}, "enabled": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(page), "D-PBX uses the new configuration") {
+		t.Fatalf("after the save: %s\n%s", res.Status, page)
+	}
+
+	// Register as 205.
+	ua, _ := sipgo.NewUA()
+	defer ua.Close()
+	cli, _ := sipgo.NewClient(ua, sipgo.WithClientHostname("127.0.0.1"))
+	host, port, _ := net.SplitHostPort(sipAddr)
+	p, _ := strconv.Atoi(port)
+	req := sipmsg.NewRequest(sipmsg.REGISTER, sipmsg.Uri{User: "205", Host: host, Port: p})
+	req.AppendHeader(sipmsg.NewHeader("Contact", "<sip:205@127.0.0.1:5999>"))
+	rctx, rcancel := context.WithTimeout(ctx, 5*time.Second)
+	defer rcancel()
+	r, err := cli.Do(rctx, req)
+	if err == nil && r.StatusCode == 401 {
+		r, err = cli.DoDigestAuth(rctx, req, r, sipgo.DigestAuth{Username: "205", Password: "pw205"})
+	}
+	if err != nil || r.StatusCode != 200 {
+		t.Fatalf("REGISTER as 205: %v %v", r, err)
+	}
+}
+
+// freeUDP returns a free UDP port on the loopback address.
+func freeUDP(t *testing.T) string {
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	return c.LocalAddr().String()
+}
+
+// TestHashPassword hashes a password from the input.
+func TestHashPassword(t *testing.T) {
+	var out strings.Builder
+	if err := hashPassword(strings.NewReader("pw\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(strings.TrimSpace(out.String())), []byte("pw")) != nil {
+		t.Fatalf("the hash %q does not match", out.String())
+	}
+	if err := hashPassword(strings.NewReader(""), &out); err == nil {
+		t.Fatal("no error for an empty input")
+	}
+}
+
+// TestGUIExample checks that the GUI example file parses.
+func TestGUIExample(t *testing.T) {
+	cfg, err := readConfig("../../examples/dpbx-gui.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Web == nil || cfg.Store == nil {
+		t.Fatal("the example has no web or no store")
 	}
 }

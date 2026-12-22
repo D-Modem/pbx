@@ -1,0 +1,18 @@
+{{define "content"}}
+{{with .Item}}
+<h1>{{if $.New}}New extension{{else}}Extension {{.Number}}{{end}}</h1>
+<form class="grid" method="post" action="{{if $.New}}/extensions{{else}}/extensions/{{.ID}}{{end}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <label for="number">Number</label><input id="number" name="number" value="{{.Number}}" required>
+  <label for="name">Name</label><input id="name" name="name" value="{{.Name}}">
+  <label for="sip_user">SIP user name</label><input id="sip_user" name="sip_user" value="{{.SIPUser}}">
+  <p class="hint">Empty: the number.</p>
+  <label for="sip_secret">SIP password</label><input id="sip_secret" name="sip_secret" type="password" autocomplete="new-password" {{if $.New}}required{{end}}>
+  {{if not $.New}}<p class="hint">Empty: no change.</p>{{end}}
+  <label for="profile">Device profile</label><input id="profile" name="profile" value="{{.Profile}}" placeholder="cisco-vg204">
+  <label for="modem_safe">Modem safe</label><input id="modem_safe" name="modem_safe" type="checkbox" {{if .ModemSafe}}checked{{end}}>
+  <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}>
+  <div class="buttons"><button class="primary">Save</button><a href="/extensions">Cancel</a></div>
+</form>
+{{end}}
+{{end}}

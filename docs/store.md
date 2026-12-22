@@ -10,8 +10,8 @@ database. You can use one of these databases:
 | `postgres` | PostgreSQL 13 or later | pgx | `postgres://dpbx:password@127.0.0.1:5432/dpbx` |
 | `sqlserver` or `mssql` | Microsoft SQL Server 2016 or later | go-mssqldb | `sqlserver://dpbx:password@127.0.0.1:1433?database=dpbx` |
 
-For MariaDB and MySQL, D-PBX adds `parseTime=true` to the DSN if it is
-not there.
+For MariaDB and MySQL, D-PBX adds `parseTime=true` and
+`clientFoundRows=true` to the DSN if they are not there.
 
 ## Make or update the schema
 

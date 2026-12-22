@@ -1,0 +1,76 @@
+# Web GUI
+
+The web GUI edits the extensions, the trunks and the routes in the
+database. D-PBX applies each change at once. The calls that run do not
+stop.
+
+## Turn on the GUI
+
+1. Make the hash of the administrator password:
+
+        echo 'a long password' | dpbx -hash-password
+
+2. Add `"store"` and `"web"` to the configuration file. The GUI needs
+   the database. Refer to `examples/dpbx-gui.json`.
+
+        "store": { "database": "sqlite", "dsn": "/var/lib/dpbx/dpbx.db" },
+        "web": {
+          "addr": "127.0.0.1:8080",
+          "user": "admin",
+          "password_hash": "$2a$10$..."
+        }
+
+3. Start D-PBX and open `http://127.0.0.1:8080/`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `addr` | `127.0.0.1:8080` | The address and port of the GUI |
+| `user` | `admin` | The administrator user name |
+| `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
+| `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
+
+## Pages
+
+| Page | Function |
+| --- | --- |
+| Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
+| Extensions | The SIP users: number, name, SIP user name and password, device profile |
+| Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
+| Routes | The routes for calls from users and from outside ([dialplan.md](dialplan.md#incoming-routes)) |
+
+When you save, D-PBX applies the change as for `SIGHUP`
+([store.md](store.md#configuration-in-the-database)). If D-PBX cannot
+apply it, the page shows the error. The change stays in the database,
+and the old configuration stays in use until you correct the error.
+
+A password field that you leave empty keeps the password that the
+database has.
+
+## Security
+
+Do these steps before you make the GUI available on a network:
+
+- Keep `addr` on `127.0.0.1` and put a reverse proxy with HTTPS in
+  front of the GUI, or use an SSH tunnel. The GUI itself serves only
+  HTTP.
+- With HTTPS, set `"secure": true`.
+- Use a long password.
+
+The GUI has these protections:
+
+- **Sessions.** The session cookie has an HMAC signature and is valid
+  for 12 hours. The server keeps no session data. The key changes when
+  D-PBX starts, so a restart ends all sessions. The cookie is
+  `HttpOnly` and `SameSite=Strict`.
+- **Forms.** Each form has a token that is an HMAC of the session.
+  D-PBX refuses a POST without the correct token (CSRF protection).
+- **Failed logins.** Five failed logins from one address in 10 minutes
+  ban that address for one hour.
+- **Headers.** The pages have a Content Security Policy that permits
+  only the GUI's own files, and they cannot show in a frame on a
+  different site.
+- **Output.** The templates escape all values from the database.
+
+The SIP passwords are in the database as plain text, because SIP
+digest authentication needs them ([store.md](store.md)). The GUI does
+not show them.

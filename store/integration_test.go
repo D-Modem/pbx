@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -185,5 +186,75 @@ func checkConfig(t *testing.T, ctx context.Context, s *store.Store) {
 		if r.Pattern == "_2XX" && (r.App != "app.dial" || fmt.Sprint(r.Args) != "[sip:${EXTEN} 30]") {
 			t.Errorf("the route with the lowest priority did not win: %+v", r)
 		}
+	}
+
+	checkCRUD(t, ctx, s, tenant)
+}
+
+// checkCRUD lists, changes and removes rows with the config API.
+func checkCRUD(t *testing.T, ctx context.Context, s *store.Store, tenant int64) {
+	exts, err := s.ListExtensions(ctx, tenant)
+	if err != nil || len(exts) != 2 {
+		t.Fatalf("ListExtensions = %d, %v; want 2 with the disabled one", len(exts), err)
+	}
+	e := exts[1] // 202, disabled
+	e.Enabled, e.Name = true, "DECT handset"
+	if err := s.UpdateExtension(ctx, tenant, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateExtension(ctx, tenant, e); err != nil {
+		t.Fatalf("an update with no change: %v", err)
+	}
+	if err := s.UpdateExtension(ctx, tenant+1000, e); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("update in another tenant: %v, want ErrNotFound", err)
+	}
+	cfg, err := s.LoadConfig(ctx, tenant)
+	if err != nil || len(cfg.Extensions) != 2 || cfg.Extensions[1].Name != "DECT handset" {
+		t.Fatalf("after the update: %+v %v", cfg, err)
+	}
+
+	trunks, err := s.ListTrunks(ctx, tenant)
+	if err != nil || len(trunks) != 2 {
+		t.Fatalf("ListTrunks = %d, %v", len(trunks), err)
+	}
+	tr := trunks[0]
+	tr.Transport, tr.Match = "tcp", []string{"203.0.113.0/24"}
+	if err := s.UpdateTrunk(ctx, tenant, tr); err != nil {
+		t.Fatal(err)
+	}
+
+	routes, err := s.ListRoutes(ctx, tenant)
+	if err != nil || len(routes) != 4 {
+		t.Fatalf("ListRoutes = %d, %v; want 4", len(routes), err)
+	}
+	r := routes[0]
+	r.Args = []string{"sip:${EXTEN}", "45"}
+	if err := s.UpdateRoute(ctx, tenant, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, rt := range routes[1:] {
+		if err := s.DeleteRoute(ctx, tenant, rt.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteRoute(ctx, tenant, routes[1].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("second delete: %v, want ErrNotFound", err)
+	}
+	if err := s.DeleteExtension(ctx, tenant, e.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err = s.LoadConfig(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Routes) != 1 || fmt.Sprint(cfg.Routes[0].Args) != "[sip:${EXTEN} 45]" {
+		t.Errorf("routes %+v", cfg.Routes)
+	}
+	if len(cfg.Extensions) != 1 {
+		t.Errorf("extensions %+v", cfg.Extensions)
+	}
+	if cfg.Trunks[0].Transport != "tcp" || fmt.Sprint(cfg.Trunks[0].Match) != "[203.0.113.0/24]" {
+		t.Errorf("trunk %+v", cfg.Trunks[0])
 	}
 }

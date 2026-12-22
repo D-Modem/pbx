@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>Status</h1>
+<div class="actions">
+  <form class="inline" method="post" action="/reload"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Apply the database now</button></form>
+</div>
+{{with .Status}}
+<h2>Extensions</h2>
+<table>
+  <thead><tr><th>Number</th><th>Name</th><th>SIP user</th><th>Registered</th><th>From</th><th>Until</th></tr></thead>
+  <tbody>
+  {{range .Extensions}}
+    <tr>
+      <td class="mono">{{.Number}}</td><td>{{.Name}}</td><td class="mono">{{.SIPUser}}</td>
+      {{if not .Enabled}}<td class="no">disabled</td><td></td><td></td>
+      {{else if .Registered}}<td class="yes">yes</td><td class="mono">{{.Reg.Source}}</td><td>{{.Reg.Expires.Format "15:04:05"}}</td>
+      {{else}}<td class="no">no</td><td></td><td></td>{{end}}
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No extensions. <a href="/extensions/new">Add one</a>.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<h2>Trunks</h2>
+<table>
+  <thead><tr><th>Name</th><th>Host</th><th>Transport</th><th>Register</th><th>Enabled</th></tr></thead>
+  <tbody>
+  {{range .Trunks}}
+    <tr><td>{{.Name}}</td><td class="mono">{{.Host}}</td><td>{{or .Transport "udp"}}</td>
+      <td>{{if .Register}}yes{{else}}no{{end}}</td><td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td></tr>
+  {{else}}
+    <tr><td colspan="5">No trunks. <a href="/trunks/new">Add one</a>.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{end}}
