@@ -27,9 +27,9 @@ gives modem and fax calls the same care as voice calls.
 
 ## Status
 
-D-PBX is new. This version has the module system, the media types, the
-worker protocol, the database and one test module (an echo line). The
-call system comes next.
+D-PBX is new. Phones and ATAs can register and call an echo line, and
+modem audio comes back exactly as it was sent. Calls between phones and
+calls through a SIP trunk come next.
 
 ## More information
 

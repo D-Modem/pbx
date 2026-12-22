@@ -14,6 +14,7 @@ nav:
   - Technical details: details.md
   - Media bus protocol: media-bus.md
   - Database: store.md
+  - SIP: sip.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
   - Documentation style: STYLE.md

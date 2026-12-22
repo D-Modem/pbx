@@ -1,0 +1,17 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202"
+    },
+    "trusted": [],
+    "codecs": ["PCMU", "PCMA"],
+    "rtp_min": 10000,
+    "rtp_max": 20000
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "601": { "app": "app.echo", "args": ["data"] }
+  }
+}

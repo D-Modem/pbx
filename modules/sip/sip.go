@@ -1,0 +1,461 @@
+// Package sip is the channel.sip module: the SIP channel driver of
+// D-PBX. It is a registrar for phones and ATAs, and it receives calls
+// from them and from trunks. It uses the sipgo stack.
+//
+// This version receives calls and gives them to the router of the core
+// (module.Receiver). Outgoing calls (Dial) come in the next phase.
+package sip
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+
+	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/sdp"
+)
+
+// info is the registry entry of the module.
+var info = module.Info{ID: "channel.sip", New: func() module.Module { return new(Channel) }}
+
+func init() { module.Register(info) }
+
+// Config is the configuration of channel.sip.
+type Config struct {
+	Addr    string            `json:"addr"`    // the UDP address to listen on; default "0.0.0.0:5060"
+	Host    string            `json:"host"`    // the IP address for Contact and SDP; default: the address that the client sends to
+	Realm   string            `json:"realm"`   // the digest realm; default "dpbx"
+	Users   map[string]string `json:"users"`   // SIP user name to password
+	Trusted []string          `json:"trusted"` // IP prefixes that can call with no authentication, for example a trunk
+	Codecs  []string          `json:"codecs"`  // codecs in order of preference; default PCMU, PCMA
+	RTPMin  int               `json:"rtp_min"` // the lowest RTP port; default 10000
+	RTPMax  int               `json:"rtp_max"` // the highest RTP port; default 20000
+
+	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
+	Burst         int `json:"burst"`           // default 30
+	BanFailures   int `json:"ban_failures"`    // failed authentications before a ban; default 5
+	BanWindow     int `json:"ban_window"`      // seconds in which the failures count; default 600
+	BanTime       int `json:"ban_time"`        // seconds of a ban; default 3600
+}
+
+// setDefaults puts the default values in the fields that are zero.
+func (c *Config) setDefaults() {
+	def := func(v *int, d int) {
+		if *v == 0 {
+			*v = d
+		}
+	}
+	if c.Addr == "" {
+		c.Addr = "0.0.0.0:5060"
+	}
+	if c.Realm == "" {
+		c.Realm = "dpbx"
+	}
+	if len(c.Codecs) == 0 {
+		c.Codecs = []string{"PCMU", "PCMA"}
+	}
+	def(&c.RTPMin, 10000)
+	def(&c.RTPMax, 20000)
+	def(&c.RatePerMinute, 120)
+	def(&c.Burst, 30)
+	def(&c.BanFailures, 5)
+	def(&c.BanWindow, 600)
+	def(&c.BanTime, 3600)
+}
+
+// codecsByName are the codecs that the configuration can name.
+var codecsByName = map[string]sdp.Codec{
+	"PCMU": sdp.PCMU, "PCMA": sdp.PCMA, "CLEARMODE": sdp.Clearmode,
+}
+
+// Channel is the SIP channel driver.
+type Channel struct {
+	cfg     Config
+	log     *slog.Logger
+	conn    net.PacketConn
+	host    netip.Addr // from Config.Host; not valid if empty
+	trusted []netip.Prefix
+	prefer  []sdp.Codec
+
+	ua      *sipgo.UserAgent
+	srv     *sipgo.Server
+	dialogs *sipgo.DialogServerCache
+
+	auth    *auth
+	reg     *registrar
+	limiter *guard.Limiter
+	ban     *guard.Banlist
+
+	ctx    context.Context // the context of Receive, the parent of all calls
+	router module.Router
+}
+
+// ModuleInfo returns the registry entry of the module.
+func (*Channel) ModuleInfo() module.Info { return info }
+
+// Provision reads the configuration and opens the UDP socket.
+//
+//   - host: the host of the instance. A nil host gives the defaults.
+func (c *Channel) Provision(host module.Host) error {
+	c.log = slog.Default()
+	if host != nil {
+		c.log = host.Logger()
+		if err := host.Decode(&c.cfg); err != nil {
+			return err
+		}
+	}
+	c.cfg.setDefaults()
+	if err := c.parseConfig(); err != nil {
+		return err
+	}
+
+	var err error
+	if c.conn, err = net.ListenPacket("udp", c.cfg.Addr); err != nil {
+		return err
+	}
+	if c.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX")); err != nil {
+		return err
+	}
+	if c.srv, err = sipgo.NewServer(c.ua, sipgo.WithServerLogger(c.log)); err != nil {
+		return err
+	}
+	cli, err := sipgo.NewClient(c.ua)
+	if err != nil {
+		return err
+	}
+	local := c.LocalAddr()
+	contactHost := c.cfg.Host
+	if contactHost == "" {
+		contactHost = local.Addr().String()
+	}
+	c.dialogs = sipgo.NewDialogServerCache(cli, sip.ContactHeader{
+		Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())},
+	})
+
+	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := c.cfg.Users[u]; return p, ok })
+	c.reg = newRegistrar()
+	c.limiter = guard.NewLimiter(c.cfg.RatePerMinute, c.cfg.Burst, nil)
+	c.ban = guard.NewBanlist(c.cfg.BanFailures, time.Duration(c.cfg.BanWindow)*time.Second,
+		time.Duration(c.cfg.BanTime)*time.Second, nil)
+
+	c.srv.OnInvite(c.onInvite)
+	c.srv.OnAck(c.onAck)
+	c.srv.OnBye(c.onBye)
+	c.srv.OnRegister(c.onRegister)
+	c.srv.OnOptions(c.onOptions)
+	return nil
+}
+
+// parseConfig checks the configuration and fills the parsed fields.
+func (c *Channel) parseConfig() error {
+	var err error
+	if c.cfg.Host != "" {
+		if c.host, err = netip.ParseAddr(c.cfg.Host); err != nil {
+			return fmt.Errorf("host: %w", err)
+		}
+	}
+	for _, s := range c.cfg.Trusted {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, err2 := netip.ParseAddr(s)
+			if err2 != nil {
+				return fmt.Errorf("trusted: %w", err)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		c.trusted = append(c.trusted, p.Masked())
+	}
+	for _, name := range c.cfg.Codecs {
+		codec, ok := codecsByName[strings.ToUpper(name)]
+		if !ok {
+			return fmt.Errorf("codecs: %q is not known", name)
+		}
+		c.prefer = append(c.prefer, codec)
+	}
+	if c.cfg.RTPMin < 1024 || c.cfg.RTPMax > 65535 || c.cfg.RTPMin > c.cfg.RTPMax {
+		return fmt.Errorf("rtp ports: %d-%d is not a valid range", c.cfg.RTPMin, c.cfg.RTPMax)
+	}
+	return nil
+}
+
+// LocalAddr returns the address of the SIP socket.
+func (c *Channel) LocalAddr() netip.AddrPort {
+	return c.conn.LocalAddr().(*net.UDPAddr).AddrPort()
+}
+
+// Receive serves SIP on the socket until ctx ends. It gives each call
+// to r.
+func (c *Channel) Receive(ctx context.Context, r module.Router) error {
+	c.ctx, c.router = ctx, r
+	go c.prune(ctx)
+	stop := context.AfterFunc(ctx, func() { c.conn.Close() })
+	defer stop()
+	err := c.srv.ServeUDP(c.conn)
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// prune removes old guard and registrar entries once a minute.
+func (c *Channel) prune(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c.limiter.Prune()
+			c.ban.Prune()
+			c.reg.prune()
+		}
+	}
+}
+
+// Dial is not ready in this version.
+func (c *Channel) Dial(context.Context, string) (module.Leg, error) {
+	return nil, errors.ErrUnsupported
+}
+
+// Registered returns the binding of a user, if the user is registered.
+func (c *Channel) Registered(user string) (Binding, bool) { return c.reg.get(user) }
+
+// Close closes the socket and the SIP stack.
+func (c *Channel) Close() error {
+	var errs []error
+	if c.conn != nil {
+		if err := c.conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			errs = append(errs, err)
+		}
+	}
+	if c.ua != nil {
+		errs = append(errs, c.ua.Close())
+	}
+	return errors.Join(errs...)
+}
+
+// sourceIP returns the IP address of the sender of a request, as a
+// string with no port.
+func sourceIP(req *sip.Request) string {
+	ap, err := netip.ParseAddrPort(req.Source())
+	if err != nil {
+		host, _, _ := net.SplitHostPort(req.Source())
+		return host
+	}
+	return ap.Addr().Unmap().String()
+}
+
+// respond sends a response with no body and logs a send error.
+func (c *Channel) respond(req *sip.Request, tx sip.ServerTransaction, code int, reason string, headers ...sip.Header) {
+	res := sip.NewResponseFromRequest(req, code, reason, nil)
+	for _, h := range headers {
+		res.AppendHeader(h)
+	}
+	if err := tx.Respond(res); err != nil {
+		c.log.Debug("sip: respond", "code", code, "err", err)
+	}
+}
+
+// admit applies the rate limit and the ban list to a request. It
+// returns false if the request must stop; then it already responded,
+// or it drops a banned request with no response.
+func (c *Channel) admit(req *sip.Request, tx sip.ServerTransaction, ip string) bool {
+	if c.ban.Banned(ip) {
+		return false
+	}
+	if !c.limiter.Allow(ip) {
+		c.respond(req, tx, 503, "Service Unavailable", sip.NewHeader("Retry-After", "60"))
+		return false
+	}
+	return true
+}
+
+// isTrusted tells if an IP address is in the trusted prefixes.
+func (c *Channel) isTrusted(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	for _, p := range c.trusted {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// authorize does digest authentication for a request. It returns the
+// user name, or false after it sent a challenge or a rejection.
+//
+//   - proxy: true for INVITE (407 and Proxy-Authorization), false for
+//     REGISTER (401 and Authorization).
+func (c *Channel) authorize(req *sip.Request, tx sip.ServerTransaction, ip string, proxy bool) (string, bool) {
+	hdr, code, reason, chalHdr := "Authorization", 401, "Unauthorized", "WWW-Authenticate"
+	if proxy {
+		hdr, code, reason, chalHdr = "Proxy-Authorization", 407, "Proxy Authentication Required", "Proxy-Authenticate"
+	}
+	h := req.GetHeader(hdr)
+	if h == nil {
+		c.respond(req, tx, code, reason, sip.NewHeader(chalHdr, c.auth.challenge(ip, false)))
+		return "", false
+	}
+	user, res := c.auth.check(h.Value(), string(req.Method), ip)
+	switch res {
+	case authOK:
+		c.ban.Success(ip)
+		return user, true
+	case authStale:
+		c.respond(req, tx, code, reason, sip.NewHeader(chalHdr, c.auth.challenge(ip, true)))
+	default:
+		if c.ban.Fail(ip) {
+			c.log.Warn("sip: banned after failed authentication", "ip", ip, "user", user)
+		}
+		c.respond(req, tx, 403, "Forbidden")
+	}
+	return "", false
+}
+
+// onRegister handles REGISTER: it authenticates the user and keeps the
+// binding (RFC 3261 section 10).
+func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
+	ip := sourceIP(req)
+	if !c.admit(req, tx, ip) {
+		return
+	}
+	user, ok := c.authorize(req, tx, ip, false)
+	if !ok {
+		return
+	}
+	if to := req.To(); to == nil || to.Address.User != user {
+		c.respond(req, tx, 403, "Forbidden")
+		return
+	}
+
+	expires := 3600
+	if h := req.GetHeader("Expires"); h != nil {
+		if v, err := strconv.Atoi(strings.TrimSpace(h.Value())); err == nil {
+			expires = v
+		}
+	}
+	contact := req.Contact()
+	if contact != nil {
+		if v, ok := contact.Params.Get("expires"); ok {
+			if n, err := strconv.Atoi(v); err == nil {
+				expires = n
+			}
+		}
+	}
+	expires = min(expires, 7200)
+	if contact == nil || contact.Address.Wildcard {
+		expires = 0 // "Contact: *" or no contact removes the binding
+	}
+	b := Binding{Source: req.Source()}
+	if contact != nil {
+		b.Contact = contact.Address.String()
+	}
+	c.reg.set(user, b, time.Duration(expires)*time.Second)
+
+	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
+	if contact != nil && expires > 0 {
+		res.AppendHeader(contact.Clone())
+	}
+	res.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))
+	if err := tx.Respond(res); err != nil {
+		c.log.Debug("sip: respond to REGISTER", "err", err)
+	}
+	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
+}
+
+// onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
+func (c *Channel) onOptions(req *sip.Request, tx sip.ServerTransaction) {
+	if c.admit(req, tx, sourceIP(req)) {
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER"))
+	}
+}
+
+// onAck confirms a dialog.
+func (c *Channel) onAck(req *sip.Request, tx sip.ServerTransaction) {
+	if err := c.dialogs.ReadAck(req, tx); err != nil {
+		c.log.Debug("sip: ACK", "err", err)
+	}
+}
+
+// onBye ends a dialog. The call goroutine sees the end of the dialog
+// context and stops.
+func (c *Channel) onBye(req *sip.Request, tx sip.ServerTransaction) {
+	if err := c.dialogs.ReadBye(req, tx); err != nil {
+		c.respond(req, tx, 481, "Call/Transaction Does Not Exist")
+	}
+}
+
+// onInvite handles a new call. sipgo calls it in a new goroutine for
+// each request, so it runs the call to the end.
+func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
+	ip := sourceIP(req)
+	if !c.admit(req, tx, ip) {
+		return
+	}
+	trusted := c.isTrusted(ip)
+	if !trusted {
+		if _, ok := c.authorize(req, tx, ip, true); !ok {
+			return
+		}
+	}
+	offer, err := sdp.Parse(req.Body())
+	if err != nil {
+		c.respond(req, tx, 488, "Not Acceptable Here")
+		return
+	}
+	dlg, err := c.dialogs.ReadInvite(req, tx)
+	if err != nil {
+		c.respond(req, tx, 400, "Bad Request")
+		return
+	}
+	defer dlg.Close()
+	dlg.Respond(100, "Trying", nil)
+
+	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, local: c.mediaAddr(req)}
+	ctx, cancel := context.WithCancel(c.ctx)
+	defer cancel()
+	stop := context.AfterFunc(dlg.Context(), cancel) // BYE or CANCEL ends the call
+	defer stop()
+
+	dest := req.Recipient.User
+	err = c.router.Route(ctx, call, dest)
+	call.finish(err)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		c.log.Info("sip: call ended", "id", call.ID(), "dest", dest, "err", err)
+	}
+}
+
+// mediaAddr returns the local IP address for the SDP of a call: the
+// configured host, or else the address that the request came to.
+func (c *Channel) mediaAddr(req *sip.Request) netip.Addr {
+	if c.host.IsValid() {
+		return c.host
+	}
+	if ap, err := netip.ParseAddrPort(req.Destination()); err == nil && !ap.Addr().IsUnspecified() {
+		return ap.Addr().Unmap()
+	}
+	if a := c.LocalAddr().Addr(); !a.IsUnspecified() {
+		return a.Unmap()
+	}
+	// Find the local address of the route to the client. A UDP "dial"
+	// sends no packet.
+	if conn, err := net.Dial("udp", req.Source()); err == nil {
+		defer conn.Close()
+		return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+	}
+	return netip.IPv4Unspecified()
+}
