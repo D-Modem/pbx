@@ -37,7 +37,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	)
 	if trunkName != "" {
 		var ok bool
-		if t, ok = c.trunks[trunkName]; !ok {
+		if t, ok = c.trunk(trunkName); !ok {
 			return nil, &module.DialError{Cause: 3, Text: "no trunk " + trunkName}
 		}
 		if err := t.policy.Check(opts.Caller, user); err != nil {

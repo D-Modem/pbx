@@ -60,3 +60,37 @@ func TestDialplanIncoming(t *testing.T) {
 		t.Errorf("%d app instances, want 1", len(d.apps))
 	}
 }
+
+// TestDialplanSetRoutes changes the routes while calls look them up.
+// The app instance stays the same.
+func TestDialplanSetRoutes(t *testing.T) {
+	d, err := NewDialplan(map[string]Target{"600": {App: "app.echo", Args: []string{"old"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	app := d.apps["app.echo"]
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 1000 {
+			d.lookup(new(moduletest.Call), "600")
+		}
+	}()
+	if err := d.SetRoutes(map[string]Target{"600": {App: "app.echo", Args: []string{"new"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if tg, _ := d.lookup(new(moduletest.Call), "600"); tg.Args[0] != "new" {
+		t.Errorf("600 went to %v after SetRoutes", tg.Args)
+	}
+	if d.apps["app.echo"] != app {
+		t.Error("SetRoutes loaded app.echo again")
+	}
+	if err := d.SetRoutes(map[string]Target{"1": {App: "app.nothing"}}, nil); err == nil {
+		t.Error("no error for an app that is not in the binary")
+	}
+	if tg, _ := d.lookup(new(moduletest.Call), "600"); tg.Args[0] != "new" {
+		t.Error("a failed SetRoutes changed the routes")
+	}
+}

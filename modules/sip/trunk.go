@@ -44,7 +44,8 @@ type TrunkConfig struct {
 // trunk is a configured trunk with its guards.
 type trunk struct {
 	name   string
-	cfg    TrunkConfig
+	given  TrunkConfig      // the configuration as given, to compare in Reconfigure
+	cfg    TrunkConfig      // with the defaults
 	host   string           // the host part of URIs
 	port   int              // 0 for the default
 	match  []netip.Prefix   // from TrunkConfig.Match: any port
@@ -73,7 +74,7 @@ func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, hos
 	if tc.Host == "" {
 		return nil, fmt.Errorf("trunk %s: no host", name)
 	}
-	t := &trunk{name: name, cfg: tc, host: tc.Host}
+	t := &trunk{name: name, given: tc, cfg: tc, host: tc.Host}
 	var err error
 	if t.host, t.port, err = splitHostPort(tc.Host); err != nil {
 		return nil, fmt.Errorf("trunk %s: host: %w", name, err)

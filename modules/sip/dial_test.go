@@ -245,7 +245,7 @@ func TestDialTrunk(t *testing.T) {
 	}
 	// The trunk call ends: the limit counter is back at 0.
 	deadline := time.Now().Add(5 * time.Second)
-	for ch.trunks["itsp"].limits.Active() != 0 {
+	for (*ch.trunks.Load())["itsp"].limits.Active() != 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("the trunk call did not end")
 		}

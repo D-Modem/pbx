@@ -254,3 +254,46 @@ func TestNewTrunkConfig(t *testing.T) {
 		}
 	}
 }
+
+// TestReconfigure adds a user and a trunk while D-PBX runs. A trunk
+// that does not change keeps its state.
+func TestReconfigure(t *testing.T) {
+	users := make(chan string, 4)
+	provider := newPhone(t, "itsp", &answerOpts{regAuth: providerAuth(), regUser: users})
+	ch, _, _ := twoPhones(t, Config{}, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// User 203 does not exist yet.
+	p3 := newPhone(t, "203", nil)
+	if res, err := p3.register(ctx, ch, "c"); err != nil || res.StatusCode != 403 {
+		t.Fatalf("REGISTER before: %v %v", res, err)
+	}
+	tc := trunkConfig(provider).Trunks["itsp"]
+	tc.Register = true
+	if err := ch.Reconfigure(map[string]string{"201": "a", "202": "b", "203": "c"}, map[string]TrunkConfig{"itsp": tc}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := p3.register(ctx, ch, "c"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("REGISTER after: %v %v", res, err)
+	}
+	select {
+	case <-users:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the new trunk did not register")
+	}
+
+	before, _ := ch.trunk("itsp")
+	if err := ch.Reconfigure(map[string]string{"201": "a"}, map[string]TrunkConfig{"itsp": tc}); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := ch.trunk("itsp"); after != before {
+		t.Error("a trunk with the same configuration was made again")
+	}
+	if err := ch.Reconfigure(nil, map[string]TrunkConfig{"bad": {}}); err == nil {
+		t.Error("no error for a trunk with no host")
+	}
+	if _, ok := ch.trunk("itsp"); !ok {
+		t.Error("a failed Reconfigure changed the trunks")
+	}
+}

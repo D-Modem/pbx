@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/D-Modem/pbx/module"
 )
@@ -33,11 +35,20 @@ var ErrNoRoute = errors.New("core: no route")
 // Dialplan maps dialled numbers to apps. It implements module.Router.
 // It has the local routes, for calls from authenticated users, and the
 // incoming routes, for calls from trunks and trusted addresses. It is
-// safe for concurrent use; do not change it after NewDialplan.
+// safe for concurrent use. SetRoutes changes the routes while calls
+// run.
 type Dialplan struct {
+	tables atomic.Pointer[tables]
+
+	mu   sync.Mutex            // for apps when SetRoutes loads an app
+	apps map[string]module.App // one loaded instance for each app ID; it only grows
+	host func(id string) module.Host
+}
+
+// tables are the routes of a dialplan at one time.
+type tables struct {
 	local    *table
-	incoming *table                // nil: incoming calls use local
-	apps     map[string]module.App // one loaded instance for each app ID
+	incoming *table // nil: incoming calls use local
 }
 
 // table is one set of routes.
@@ -96,32 +107,51 @@ func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*D
 //     (module.Call.Caller is not authenticated). nil uses local.
 //   - host: makes the host of an app instance; nil gives no host.
 func NewDialplanIn(local, incoming map[string]Target, host func(id string) module.Host) (*Dialplan, error) {
-	d := &Dialplan{local: newTable(local), apps: make(map[string]module.App)}
-	if incoming != nil {
-		d.incoming = newTable(incoming)
-	}
-	for _, routes := range []map[string]Target{local, incoming} {
-		for _, t := range routes {
-			if err := d.loadApp(t.App, host); err != nil {
-				return nil, errors.Join(err, d.Close())
-			}
-		}
+	d := &Dialplan{apps: make(map[string]module.App), host: host}
+	if err := d.SetRoutes(local, incoming); err != nil {
+		return nil, errors.Join(err, d.Close())
 	}
 	return d, nil
 }
 
+// SetRoutes replaces the routes. The calls that run keep their app.
+// SetRoutes loads the apps that the new routes need and the dialplan
+// does not have. The loaded apps stay loaded, so that an app with a
+// socket or a worker pool does not start again. If an app does not
+// load, the routes do not change.
+//
+//   - local: the routes for calls from authenticated users.
+//   - incoming: the routes for calls from trunks and trusted
+//     addresses. nil uses local.
+func (d *Dialplan) SetRoutes(local, incoming map[string]Target) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, routes := range []map[string]Target{local, incoming} {
+		for _, t := range routes {
+			if err := d.loadApp(t.App); err != nil {
+				return err
+			}
+		}
+	}
+	tb := &tables{local: newTable(local)}
+	if incoming != nil {
+		tb.incoming = newTable(incoming)
+	}
+	d.tables.Store(tb)
+	return nil
+}
+
 // loadApp loads one instance of an app, if the dialplan does not have
-// one.
+// one. The caller holds d.mu.
 //
 //   - id: the module ID of the app.
-//   - host: makes the host of the instance; nil gives no host.
-func (d *Dialplan) loadApp(id string, host func(id string) module.Host) error {
+func (d *Dialplan) loadApp(id string) error {
 	if _, ok := d.apps[id]; ok {
 		return nil
 	}
 	var h module.Host
-	if host != nil {
-		h = host(id)
+	if d.host != nil {
+		h = d.host(id)
 	}
 	m, err := module.Load(id, h)
 	if err != nil {
@@ -150,20 +180,26 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	for i, a := range t.Args {
 		args[i] = strings.ReplaceAll(a, "${EXTEN}", dest)
 	}
-	return d.apps[t.App].Run(ctx, call, args)
+	d.mu.Lock()
+	app := d.apps[t.App]
+	d.mu.Unlock()
+	return app.Run(ctx, call, args)
 }
 
 // lookup finds the target for a call in its table.
 func (d *Dialplan) lookup(call module.Call, dest string) (Target, bool) {
-	tb := d.local
-	if d.incoming != nil && !call.Caller().Authenticated {
-		tb = d.incoming
+	tbs := d.tables.Load()
+	tb := tbs.local
+	if tbs.incoming != nil && !call.Caller().Authenticated {
+		tb = tbs.incoming
 	}
 	return tb.lookup(dest)
 }
 
 // Close closes the app instances.
 func (d *Dialplan) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	var errs []error
 	for _, app := range d.apps {
 		errs = append(errs, module.Close(app))

@@ -14,11 +14,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo"
@@ -100,7 +104,10 @@ type Channel struct {
 
 	auth    *auth
 	reg     *registrar
-	trunks  map[string]*trunk
+	users   atomic.Pointer[map[string]string] // SIP user name to password
+	trunks  atomic.Pointer[map[string]*trunk]
+	loopsMu sync.Mutex                    // for loops
+	loops   map[*trunk]context.CancelFunc // the running registration loops
 	client  *sipgo.Client
 	outDlgs *sipgo.DialogClientCache
 	limiter *guard.Limiter
@@ -157,14 +164,11 @@ func (c *Channel) Provision(host module.Host) error {
 	contact := sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
 	c.dialogs = sipgo.NewDialogServerCache(c.client, contact)
 	c.outDlgs = sipgo.NewDialogClientCache(c.client, contact)
-	c.trunks = make(map[string]*trunk, len(c.cfg.Trunks))
-	for name, tc := range c.cfg.Trunks {
-		if c.trunks[name], err = newTrunk(name, tc, resolveHost); err != nil {
-			return err
-		}
+	if err := c.Reconfigure(c.cfg.Users, c.cfg.Trunks); err != nil {
+		return err
 	}
 
-	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := c.cfg.Users[u]; return p, ok })
+	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := (*c.users.Load())[u]; return p, ok })
 	c.reg = newRegistrar()
 	c.limiter = guard.NewLimiter(c.cfg.RatePerMinute, c.cfg.Burst, nil)
 	c.ban = guard.NewBanlist(c.cfg.BanFailures, time.Duration(c.cfg.BanWindow)*time.Second,
@@ -251,6 +255,74 @@ func parseCodecs(names []string) ([]sdp.Codec, error) {
 	return out, nil
 }
 
+// Reconfigure replaces the users and the trunks while calls run. A
+// trunk with the same name and configuration stays the same, with its
+// limit counters and its registration. A call on a removed or changed
+// trunk continues to its end. If a trunk configuration is not valid,
+// nothing changes.
+//
+//   - users: the SIP user name to password.
+//   - trunks: the trunks by name.
+func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkConfig) error {
+	c.loopsMu.Lock()
+	defer c.loopsMu.Unlock()
+	old := map[string]*trunk{}
+	if p := c.trunks.Load(); p != nil {
+		old = *p
+	}
+	next := make(map[string]*trunk, len(trunks))
+	for name, tc := range trunks {
+		if t, ok := old[name]; ok && reflect.DeepEqual(t.given, tc) {
+			next[name] = t
+			continue
+		}
+		t, err := newTrunk(name, tc, resolveHost)
+		if err != nil {
+			return err
+		}
+		next[name] = t
+	}
+	u := maps.Clone(users)
+	if u == nil {
+		u = map[string]string{}
+	}
+	c.users.Store(&u)
+	c.trunks.Store(&next)
+	// Stop the loops of the trunks that went away or changed.
+	for t, stop := range c.loops {
+		if next[t.name] != t {
+			stop()
+			delete(c.loops, t)
+		}
+	}
+	if c.ctx != nil {
+		c.startLoops()
+	}
+	return nil
+}
+
+// startLoops starts a registration loop for each trunk with register
+// that has none. The caller holds c.loopsMu, and c.ctx is set.
+func (c *Channel) startLoops() {
+	if c.loops == nil {
+		c.loops = make(map[*trunk]context.CancelFunc)
+	}
+	for _, t := range *c.trunks.Load() {
+		if _, ok := c.loops[t]; ok || !t.cfg.Register {
+			continue
+		}
+		ctx, cancel := context.WithCancel(c.ctx)
+		c.loops[t] = cancel
+		go c.registerLoop(ctx, t)
+	}
+}
+
+// trunk returns a trunk by name.
+func (c *Channel) trunk(name string) (*trunk, bool) {
+	t, ok := (*c.trunks.Load())[name]
+	return t, ok
+}
+
 // LocalAddr returns the address of the SIP socket.
 func (c *Channel) LocalAddr() netip.AddrPort {
 	return c.conn.LocalAddr().(*net.UDPAddr).AddrPort()
@@ -259,13 +331,11 @@ func (c *Channel) LocalAddr() netip.AddrPort {
 // Receive serves SIP on the socket until ctx ends. It gives each call
 // to r.
 func (c *Channel) Receive(ctx context.Context, r module.Router) error {
+	c.loopsMu.Lock()
 	c.ctx, c.router = ctx, r
+	c.startLoops()
+	c.loopsMu.Unlock()
 	go c.prune(ctx)
-	for _, t := range c.trunks {
-		if t.cfg.Register {
-			go c.registerLoop(ctx, t)
-		}
-	}
 	stop := context.AfterFunc(ctx, func() { c.conn.Close() })
 	defer stop()
 	err := c.srv.ServeUDP(c.conn)
@@ -359,7 +429,7 @@ func (c *Channel) source(src string) (t *trunk, trusted bool) {
 	}
 	a := ap.Addr().Unmap()
 	ap = netip.AddrPortFrom(a, ap.Port())
-	for _, t := range c.trunks {
+	for _, t := range *c.trunks.Load() {
 		if t.matches(ap) {
 			return t, true
 		}
