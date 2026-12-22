@@ -43,8 +43,21 @@ When D-PBX starts, it does these steps:
    configuration of the file. A row replaces an entry of the file with
    the same SIP user, trunk name or route pattern.
 
-D-PBX reads the database only when it starts. Restart it after a
-change.
+To apply a change in the database or in the file while calls run,
+send `SIGHUP` to D-PBX:
+
+    kill -HUP "$(pidof dpbx)"
+
+D-PBX then reads the file and the database again. It applies the SIP
+users, the trunks and the routes. These rules apply:
+
+- The calls that run continue with no change.
+- A trunk with no change keeps its registration and its limit
+  counters. A trunk that changed starts again.
+- If a part of the new configuration is not valid, D-PBX keeps the old
+  configuration and logs the error.
+- A change to the other settings (for example `addr` or `rtp_min`)
+  needs a restart.
 
 | Table | Becomes | Notes |
 | --- | --- | --- |

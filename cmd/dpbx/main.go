@@ -40,7 +40,9 @@ func main() {
 		cfg, err := readConfig(*config)
 		if err == nil {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			err = serve(ctx, cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+			reload := hangups()
+			err = serve(ctx, cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)), reload,
+				func() (*fileConfig, error) { return readConfig(*config) })
 			stop()
 		}
 		if err != nil {
@@ -51,6 +53,23 @@ func main() {
 		fmt.Fprintln(os.Stderr, "dpbx: give -config, -modules or -migrate")
 		os.Exit(2)
 	}
+}
+
+// hangups returns a channel that gets a value for each SIGHUP: the
+// signal to reload the configuration.
+func hangups() <-chan struct{} {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGHUP)
+	out := make(chan struct{}, 1)
+	go func() {
+		for range sig {
+			select {
+			case out <- struct{}{}:
+			default: // a reload is waiting already
+			}
+		}
+	}()
+	return out
 }
 
 // printModules writes one line for each registered module.
