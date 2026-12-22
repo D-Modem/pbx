@@ -27,6 +27,8 @@ same dependency versions as the host.
 | --- | --- |
 | `module/` | The module registry, the capability interfaces and the lifecycle (`Load`, `Close`) |
 | `bus/` | The media bus protocol between the core and worker processes |
+| `store/` | The database: dialects, the schema, the migrations ([store.md](store.md)) |
+| `store/<driver>/` | One package for each database driver |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
@@ -96,6 +98,7 @@ the delay. The phase 1 gate also measures the delay of each frame
 
     go build ./cmd/dpbx
     ./dpbx -modules
+    ./dpbx -db sqlite -dsn dpbx.db -migrate
     go vet ./... && go test -race ./...
 
 ## Continuous integration
