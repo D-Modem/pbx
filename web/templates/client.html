@@ -1,0 +1,35 @@
+{{define "content"}}
+{{$v := .Item}}
+<p><a href="/clients">All clients</a></p>
+{{with $v.Client}}
+<h1>{{.Name}}{{if .Sysop}} (sysop){{end}}</h1>
+<table>
+  <tbody>
+    <tr><th>Account</th><td>{{if .Locked}}Locked{{else if .External}}Menu log-in only{{else}}Active{{end}}</td></tr>
+    <tr><th>Level</th><td>{{.Level}}</td></tr>
+    <tr><th>Location</th><td>{{.Location}}</td></tr>
+    <tr><th>Made</th><td>{{.Created.Format "2006-01-02"}}</td></tr>
+    <tr><th>Last log-in to the BBS</th><td>{{if .LastLogin.IsZero}}Never{{else}}{{.LastLogin.Format "2006-01-02 15:04"}}{{end}}</td></tr>
+    <tr><th>Phone numbers</th><td class="mono">{{range .Numbers}}{{.}} {{else}}None{{end}}</td></tr>
+  </tbody>
+</table>
+{{end}}
+<h2>The last 30 days</h2>
+<p>{{$v.Month.Sessions}} sessions, {{dur $v.Month.Time}}, {{bytes $v.Month.BytesIn}} from the client, {{bytes $v.Month.BytesOut}} to the client.</p>
+<h2>Sessions</h2>
+<table>
+  <thead><tr><th>Start (UTC)</th><th>Time</th><th>Type</th><th>Caller</th><th>Line</th><th>Address</th><th>From the client</th><th>To the client</th></tr></thead>
+  <tbody>
+  {{range $v.Sessions}}
+    <tr>
+      <td>{{.Started.Format "2006-01-02 15:04"}}</td><td>{{dur .Duration}}</td><td>{{.Protocol}}</td>
+      <td class="mono">{{.Caller}}</td>
+      <td>{{.Rate}}{{if .Modulation}} {{.Modulation}}{{end}}{{if .Link}} {{.Link}}{{end}}</td>
+      <td class="mono">{{.Address}}</td><td>{{bytes .BytesIn}}</td><td>{{bytes .BytesOut}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="8">No sessions.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

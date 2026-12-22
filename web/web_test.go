@@ -394,7 +394,11 @@ func TestHashPassword(t *testing.T) {
 // TestClients checks the clients page: the list, the unlock of a
 // sign-up, a phone number, and the search.
 func TestClients(t *testing.T) {
-	srv, _, _, _ := testGUI(t)
+	srv, st, tenant, _ := testGUI(t)
+	dir, err := clients.Open(context.Background(), st, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := client(t)
 	csrf := logIn(t, c, srv.URL)
 	get := func(path string) string {
@@ -423,7 +427,7 @@ func TestClients(t *testing.T) {
 	}
 
 	page := get("/clients")
-	if !strings.Contains(page, "Sydney (sysop)") || !strings.Contains(page, "Locked") || !strings.Contains(page, "locked accounts (1)") {
+	if !strings.Contains(page, `Sydney</a> (sysop)`) || !strings.Contains(page, "Locked") || !strings.Contains(page, "locked accounts (1)") {
 		t.Fatalf("clients page:\n%s", page)
 	}
 	if p := get("/clients?show=pending"); strings.Contains(p, "Sydney") || !strings.Contains(p, "newcaller") {
@@ -446,6 +450,19 @@ func TestClients(t *testing.T) {
 	}
 	if loc := post("/clients/Sydney/numbers/delete", url.Values{"number": {"+15551234567"}}); !strings.Contains(loc, "done=removed") {
 		t.Errorf("remove number: %s", loc)
+	}
+	// The page of one client, with a session.
+	start := time.Now().Add(-time.Hour)
+	err = dir.AddSession(context.Background(), clients.Session{Client: "Sydney", Protocol: "ppp", Started: start, Ended: start.Add(90 * time.Second),
+		Rate: "56000/41333", Modulation: "V.92", BytesIn: 1500, BytesOut: 2_500_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := get("/clients/sydney"); !strings.Contains(p, "1 sessions, 1m30s, 1.5 kB from the client, 2.5 MB to the client") || !strings.Contains(p, "56000/41333 V.92") {
+		t.Errorf("client page:\n%s", p)
+	}
+	if res, _ := c.Get(srv.URL + "/clients/nobody"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown client: %s", res.Status)
 	}
 	// A POST without the CSRF token fails.
 	res, _ := c.PostForm(srv.URL+"/clients/Sydney/lock", url.Values{"locked": {"1"}})

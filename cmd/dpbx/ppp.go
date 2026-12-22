@@ -10,7 +10,9 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/ppp"
 	"github.com/D-Modem/pbx/ppp/pool"
 	"github.com/D-Modem/pbx/ppp/tun"
@@ -120,10 +122,11 @@ func (c *pppConfig) check() (*pppSettings, error) {
 // opens a TUN interface for the caller and copies the packets.
 //
 //   - cfg: the "ppp" object of the configuration file.
-//   - check: checks the password of a BBS user (ppp "clients"); nil if
-//     the configuration does not use the clients.
+//   - cl: the client directory (ppp "clients"): it checks the
+//     passwords of BBS users and keeps the session in the usage
+//     history. nil if the configuration does not use the clients.
 //   - in, out: the stream; standard input and output for a modem call.
-func runPPP(ctx context.Context, cfg *pppConfig, check func(user, password string) bool, in, out *os.File, log *slog.Logger) error {
+func runPPP(ctx context.Context, cfg *pppConfig, cl pppClients, in, out *os.File, log *slog.Logger) error {
 	if cfg == nil {
 		return errors.New("ppp: the configuration has no \"ppp\" object")
 	}
@@ -131,7 +134,7 @@ func runPPP(ctx context.Context, cfg *pppConfig, check func(user, password strin
 	if err != nil {
 		return err
 	}
-	if s.clients && check == nil {
+	if s.clients && cl == nil {
 		return errors.New(`ppp: clients needs the "store" object`)
 	}
 	restore, err := makeRaw(in)
@@ -158,12 +161,45 @@ func runPPP(ctx context.Context, cfg *pppConfig, check func(user, password strin
 	}{in, out}, ppp.Config{
 		Auth:   s.auth,
 		Secret: func(u string) (string, bool) { pw, ok := s.users[u]; return pw, ok },
-		Check:  check,
+		Check:  check(cl),
 		Local:  s.local, Remote: lease.Addr, DNS: s.dns,
 		OnUp: n.up, OnDown: n.down, Log: log,
 	})
 	n.down(nil)
+	if cl != nil && n.link != nil {
+		cl.Record(n.session(time.Now()))
+	}
 	return err
+}
+
+// pppClients is what "dpbx -ppp" uses from the client directory.
+type pppClients interface {
+	// Check checks the PAP password of a client.
+	Check(user, password string) bool
+	// Record keeps a session in the usage history.
+	Record(s clients.Session)
+}
+
+// check returns the PAP check of cl, or nil if cl is nil.
+func check(cl pppClients) func(user, password string) bool {
+	if cl == nil {
+		return nil
+	}
+	return cl.Check
+}
+
+// session returns the session of the link that went up, with the line
+// details that the modem worker gives in the environment.
+//
+//   - end: the end of the session.
+func (n *tunNet) session(end time.Time) clients.Session {
+	link := strings.Trim(os.Getenv("DMODEM_PROTOCOL")+"/"+os.Getenv("DMODEM_COMPRESSION"), "/")
+	return clients.Session{
+		Client: n.link.User(), Caller: os.Getenv("DMODEM_CALLERID"), Protocol: "ppp",
+		Address: n.link.Remote().String(), Started: n.started, Ended: end,
+		Rate: os.Getenv("DMODEM_RATE"), Modulation: os.Getenv("DMODEM_MODULATION"), Link: link,
+		BytesIn: int64(n.link.BytesIn.Load()), BytesOut: int64(n.link.BytesOut.Load()),
+	}
 }
 
 // tunNet connects a PPP link to a TUN interface while IP is up.
@@ -175,11 +211,19 @@ type tunNet struct {
 	mu   sync.Mutex
 	dev  *tun.Device
 	done chan struct{} // closed when Forward returns
+
+	link    *ppp.Link // the link after IP went up; nil before
+	started time.Time // when IP went up
 }
 
 // up opens the interface and starts the copy. It runs in the link
 // goroutine, so it does not wait.
 func (n *tunNet) up(l *ppp.Link) {
+	n.mu.Lock()
+	if n.link == nil {
+		n.link, n.started = l, time.Now()
+	}
+	n.mu.Unlock()
 	dev, err := tun.Open(tun.Config{Name: n.s.iface, Local: l.Local(), Remote: l.Remote(), MTU: n.s.mtu})
 	if err != nil {
 		n.log.Error("ppp: no interface for the caller", "err", err)

@@ -55,7 +55,7 @@ routes the packets of the caller, as for `pppd`.
 | `interface` | `dpbx%d` | The name of the TUN interface. `%d` is the first free number. |
 | `lock_dir` | `/run/dpbx/ppp` | The lock files of the pool |
 | `users` | | The user names and passwords. `auth` `none` needs none. |
-| `clients` | false | Also let the users of the BBS log in ([clients.md](clients.md)). It needs `auth` `pap` and the `"store"` object. |
+| `clients` | false | Also let the users of the BBS log in, and record each session in the usage history ([clients.md](clients.md)). It needs `auth` `pap` and the `"store"` object. |
 
 Each modem call runs its own `dpbx -ppp` process. The pool has one lock
 file for each address. A process keeps the lock of its address while

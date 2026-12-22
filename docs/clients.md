@@ -77,6 +77,23 @@ for a user that is not there.
 `dpbx -ppp` opens the database of `"store"` for each call. The check
 of one password takes about 0.25 s at the bcrypt cost of the BBS (12).
 
+## Usage history
+
+With `clients` in the `"ppp"` object, `dpbx -ppp` records each PPP
+session in the table `pbx_sessions`, when IP was up:
+
+| Field | Contents |
+| --- | --- |
+| Client | The log-in name |
+| Caller | The caller ID, from `DMODEM_CALLERID` if the modem worker gives it |
+| Address | The IP address of the caller |
+| Start and end | When IP went up, and when the call ended |
+| Line | The connect rate (`DMODEM_RATE`), the modulation (`DMODEM_MODULATION`), and the error correction and compression (`DMODEM_PROTOCOL`/`DMODEM_COMPRESSION`) |
+| Bytes | The IP bytes from the client and to the client |
+
+The modem worker of D-Modem sets the `DMODEM_` variables for the
+program of a modem profile. A value that is not known is empty.
+
 ## The clients page
 
 The GUI shows the clients page when the database has the `users` table
@@ -88,3 +105,6 @@ number of log-ins, and the phone numbers. On the page you can:
 - Show only the locked accounts (the sign-ups that wait).
 - Unlock or lock an account.
 - Add or remove a phone number.
+
+Select a name to see the page of the client: the account, the usage of
+the last 30 days (sessions, time and bytes) and the last 20 sessions.

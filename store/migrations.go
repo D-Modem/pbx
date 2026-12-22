@@ -115,6 +115,28 @@ var Migrations = []Migration{
 			},
 		},
 	}},
+	{Version: 5, Name: "client sessions", Tables: []Table{
+		{
+			// The dial-up sessions of the clients, for the usage history.
+			Name: "pbx_sessions",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "client", Type: TypeString},                 // the log-in name
+				{Name: "caller", Type: TypeString, Null: true},     // the caller ID
+				{Name: "protocol", Type: TypeString},               // "ppp"
+				{Name: "address", Type: TypeString, Null: true},    // the IP address of the caller
+				{Name: "started", Type: TypeTime},                  // when the log-in was correct
+				{Name: "ended", Type: TypeTime},                    // when the session ended
+				{Name: "rate", Type: TypeString, Null: true},       // the connect rate, for example "56000/41333"
+				{Name: "modulation", Type: TypeString, Null: true}, // for example "V.92"
+				{Name: "link", Type: TypeString, Null: true},       // error correction and compression, for example "LAPM/V.42bis"
+				{Name: "bytes_in", Type: TypeBigInt},               // from the caller
+				{Name: "bytes_out", Type: TypeBigInt},              // to the caller
+			},
+			Indexes: []Index{{Name: "pbx_sessions_client", Columns: []string{"tenant_id", "client", "started"}}},
+		},
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column
