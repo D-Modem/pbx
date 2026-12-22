@@ -18,6 +18,7 @@ nav:
   - Dialplan: dialplan.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
+  - Time services: time.md
   - Web GUI: web.md
   - PPP: ppp.md
   - Run beside Asterisk: asterisk.md

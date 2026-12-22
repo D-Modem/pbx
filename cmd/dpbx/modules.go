@@ -5,6 +5,7 @@ package main
 // function.
 import (
 	_ "github.com/D-Modem/pbx/modules/auth"
+	_ "github.com/D-Modem/pbx/modules/clock"
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	_ "github.com/D-Modem/pbx/modules/ivr"

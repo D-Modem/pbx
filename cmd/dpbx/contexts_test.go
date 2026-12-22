@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log/slog"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestLogins(t *testing.T) {
 // TestJailExample loads the examples of contexts and builds their
 // dialplans.
 func TestJailExample(t *testing.T) {
-	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json"} {
+	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json", "dpbx-time.json"} {
 		t.Run(f, func(t *testing.T) { checkExample(t, "../../examples/"+f) })
 	}
 }
@@ -78,7 +79,11 @@ func checkExample(t *testing.T, path string) {
 	}
 	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
 	sw.SetDirectory(directory(cfg.Logins))
-	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, nil) })
+	// The worker listens on its socket: use a socket of the test.
+	if _, ok := cfg.Apps["app.worker"]; ok {
+		cfg.Apps["app.worker"] = json.RawMessage(`{"socket":"` + t.TempDir() + `/bus.sock"}`)
+	}
+	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package tone
 
 import (
+	"bytes"
 	"context"
 	"math"
 	"testing"
@@ -87,5 +88,16 @@ func BenchmarkPlayFrame(b *testing.B) {
 		for i, s := range buf {
 			out[i] = g711.EncodeULaw(s)
 		}
+	}
+}
+
+func TestStream(t *testing.T) {
+	src := Stream(bytes.NewReader([]byte{1, 0, 0xff, 0xff, 7})) // two samples and half of one
+	buf := make([]int16, 4)
+	if n := src.Read(buf); n != 2 || buf[0] != 1 || buf[1] != -1 {
+		t.Errorf("%d samples %v", n, buf[:n])
+	}
+	if n := Samples([]int16{5, 6, 7}).Read(buf[:2]); n != 2 || buf[1] != 6 {
+		t.Errorf("Samples: %d %v", n, buf)
 	}
 }

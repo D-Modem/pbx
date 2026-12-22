@@ -4,7 +4,10 @@
 package tone
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
+	"io"
 	"math"
 	"math/cmplx"
 	"time"
@@ -130,6 +133,30 @@ func (b *buffer) Read(p []int16) int {
 	n := copy(p, b.s)
 	b.s = b.s[n:]
 	return n
+}
+
+// Stream returns a Source that reads 16-bit little-endian samples at
+// 8000 Hz from r, for example the output of a program. The Source
+// ends at the end of r or at a read error.
+func Stream(r io.Reader) Source { return &stream{r: bufio.NewReaderSize(r, 8192)} }
+
+// stream is the Source of Stream.
+type stream struct {
+	r   *bufio.Reader
+	buf []byte
+}
+
+// Read reads the next samples. A short read at the end of r gives the
+// whole samples that it has.
+func (s *stream) Read(p []int16) int {
+	if cap(s.buf) < 2*len(p) {
+		s.buf = make([]byte, 2*len(p))
+	}
+	n, _ := io.ReadFull(s.r, s.buf[:2*len(p)])
+	for i := range n / 2 {
+		p[i] = int16(binary.LittleEndian.Uint16(s.buf[2*i:]))
+	}
+	return n / 2
 }
 
 // Silence returns a Source of silence for a time.
