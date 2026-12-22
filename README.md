@@ -35,6 +35,8 @@ as it was sent. Voicemail, menus and the web interface come later.
 
 - [Technical details](docs/details.md): the design, the modules, the
   build and the tests.
+- [Run beside Asterisk](docs/asterisk.md): move from Asterisk or
+  FreePBX in steps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change.
 
 ## Licence
