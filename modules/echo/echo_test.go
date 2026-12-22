@@ -18,7 +18,7 @@ type loopCall struct {
 }
 
 func (c *loopCall) Media() media.Endpoint { return c }
-func (c *loopCall) Format() media.Format              { return c.in.Format() }
+func (c *loopCall) Format() media.Format  { return c.in.Format() }
 func (c *loopCall) ReadFrame(ctx context.Context) (*media.Frame, error) {
 	return c.in.ReadFrame(ctx)
 }
