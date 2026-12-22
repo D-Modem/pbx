@@ -85,7 +85,8 @@ var Migrations = []Migration{
 			},
 			Indexes: []Index{{Name: "pbx_cdr_started", Columns: []string{"started"}}},
 		},
-	}},	{Version: 2, Name: "generic trunks", SQL: func(d *Dialect) []string {
+	}},
+	{Version: 2, Name: "generic trunks", SQL: func(d *Dialect) []string {
 		return addColumns(d, "pbx_trunks", trunkColumns2)
 	}},
 }
