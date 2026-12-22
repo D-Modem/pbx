@@ -1,0 +1,47 @@
+package media
+
+import "sync"
+
+// MaxPayload is the largest payload a pooled frame holds: 60 ms of
+// G.711 or CLEARMODE at 8000 bytes per second.
+const MaxPayload = 480
+
+// Frame is one packet of audio or data.
+//
+// A frame has one owner at a time. ReadFrame gives the frame to the
+// caller; WriteFrame takes it. The last owner calls Release.
+type Frame struct {
+	Format    Format
+	Seq       uint16 // the RTP sequence number
+	Timestamp uint32 // the RTP timestamp, in samples
+	Payload   []byte // len is the payload size; cap is MaxPayload
+
+	buf [MaxPayload]byte
+}
+
+// framePool reuses frames, so that the media path makes almost no
+// garbage.
+var framePool = sync.Pool{New: func() any {
+	f := new(Frame)
+	f.Payload = f.buf[:0]
+	return f
+}}
+
+// NewFrame returns an empty frame from the pool.
+//
+//   - format: the format of the frame.
+//   - n: the payload length. It must not be more than MaxPayload.
+func NewFrame(format Format, n int) *Frame {
+	f := framePool.Get().(*Frame)
+	f.Format = format
+	f.Payload = f.buf[:n]
+	return f
+}
+
+// Release gives the frame back to the pool. Do not use the frame after
+// Release.
+func (f *Frame) Release() {
+	f.Seq, f.Timestamp = 0, 0
+	f.Payload = f.buf[:0]
+	framePool.Put(f)
+}

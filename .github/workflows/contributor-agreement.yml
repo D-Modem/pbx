@@ -1,0 +1,20 @@
+# The contributor agreement (CONTRIBUTING.md): each commit in a pull
+# request must have a "Signed-off-by:" line with the email of its author.
+# The shared workflow in D-Modem/.github tells which commits it does not
+# examine.
+#
+# pull_request_target: the check is the copy on the base branch, and a
+# pull request cannot change it. The check reads the commits through the
+# API. It does not check out or run the code of the pull request.
+name: Contributor agreement
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  sign-off:
+    uses: D-Modem/.github/.github/workflows/contributor-agreement.yml@main

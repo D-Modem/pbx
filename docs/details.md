@@ -1,0 +1,107 @@
+# D-PBX: technical details
+
+This file gives the technical details of D-PBX. For a summary, refer
+to [README.md](../README.md). All technical documentation follows
+[STYLE.md](STYLE.md).
+
+## Design
+
+D-PBX has a small core in Go. Modules add all other functions. There
+are three tiers of modules. All tiers implement the same interfaces
+(`module.Channel`, `module.App`, `module.Service`). Thus, the core does
+not know where a module runs.
+
+| Tier | Where it runs | Use it for |
+| --- | --- | --- |
+| 1 | In the `dpbx` binary. The module registers itself in an `init` function. | Channel drivers, codecs, dialplan applications, the API |
+| 2 | In a separate process, on the local media bus (gRPC for control, shared memory for frames) | The D-Modem worker (libdmodem), C codecs, vendor SDKs, modules with a different licence |
+| 3 | In a script interpreter (Starlark or Lua) | Dialplan logic and voice menus |
+
+D-PBX does not use the Go `plugin` package. That package operates only
+on Linux and macOS, and the plugin must have the same Go version and the
+same dependency versions as the host.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `module/` | The module registry, the capability interfaces and the lifecycle (`Load`, `Close`) |
+| `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
+| `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
+| `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
+| `scripts/test-affected.sh` | The CI test step |
+
+## Modules
+
+### Write a tier 1 module
+
+1. Make a package in `modules/<name>/`.
+2. Make a type that implements `module.Module` and one capability
+   interface (`App`, `Channel` or `Service`).
+3. Register the module in an `init` function. The ID has the form
+   `<kind>.<name>`, for example `app.echo`.
+4. If the module must read its configuration or get resources,
+   implement `Provision(module.Host) error`. If it must examine its
+   configuration, implement `Validate() error`. If it must release
+   resources, implement `Close() error`.
+5. Add the import to `cmd/dpbx/modules.go`.
+
+`module.Register` stops the program (panic) if the ID is incorrect or
+if another module has the same ID.
+
+### Lifecycle
+
+`module.Load` makes a new instance and calls `Provision` and then
+`Validate`. If `Validate` fails, `Load` calls `Close` before it returns
+the error. A module implements only the lifecycle interfaces that it
+needs.
+
+## Media
+
+- A `Frame` is one packet: a format, the RTP sequence number and
+  timestamp, and a payload of up to 480 bytes (60 ms of G.711).
+- Frames come from a pool. `NewFrame` gets a frame; `Release` gives it
+  back. A frame has one owner at a time: `ReadFrame` gives the frame to
+  the caller, and `WriteFrame` takes it.
+- `ModeVoice` permits transcoding and audio processing.
+- `ModeData` is for modem, fax and ISDN data calls. `Relay` in
+  `ModeData` does not start if the two formats are different, because
+  data mode does not transcode. The payload goes through unchanged.
+
+## Benchmarks
+
+Run the benchmarks with this command:
+
+    go test -run='^$' -bench=. ./media
+
+Results on a 4-core Intel Xeon at 2.1 GHz (Go 1.27):
+
+| Benchmark | Time for each frame | Allocations |
+| --- | --- | --- |
+| `NewFrame` + `Release` (pool) | 12 ns | 0 |
+| A new frame for each packet | 217 ns | 1 (576 bytes) |
+| Relay, 1 call | 710 ns | 0 |
+| Relay, 100 calls at the same time | 1,066 ns | 0 |
+| Relay, 2,000 calls at the same time | 1,200 ns | 0 |
+
+2,000 calls in two directions at 50 frames per second are 200,000
+frames each second. At 1,200 ns for each frame, the relays use
+approximately 0.24 CPU seconds each second, or 6% of 4 cores. The
+benchmark has no 20 ms pacing. Thus, it measures the CPU cost and not
+the delay. The phase 1 gate also measures the delay of each frame
+(p99.9) under load.
+
+## Build and test
+
+    go build ./cmd/dpbx
+    ./dpbx -modules
+    go vet ./... && go test -race ./...
+
+## Continuous integration
+
+`.github/workflows/ci.yml` uses the shared Go workflow of
+D-Modem/.github. On a pull request, `scripts/test-affected.sh` runs
+`go vet` and the race tests only on the packages that have a changed
+`.go` file, and on the packages that import them. A change to `go.mod`,
+`go.sum`, the script or a workflow tests all packages. A push to `main`
+tests all packages. The workflow keeps the Go module and build cache.

@@ -1,0 +1,16 @@
+# Auto-assign new issues.
+#
+# This workflow starts when a person opens an issue. It adds the project
+# owner as the assignee. The shared workflow is in D-Modem/.github.
+name: Auto-assign issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    uses: D-Modem/.github/.github/workflows/auto-assign.yml@main

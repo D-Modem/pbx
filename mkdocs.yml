@@ -1,0 +1,15 @@
+INHERIT: .site/mkdocs-base.yml
+# The D-PBX site, https://d-modem.github.io/pbx/: docs/ and the README
+# with brand's shared theme and workflow (brand's docs/sites.md).
+site_name: D-Modem pbx
+site_description: D-PBX, a fast PBX in Go for modems, dial-up providers and bulletin boards
+site_url: https://d-modem.github.io/pbx/
+repo_url: https://github.com/D-Modem/pbx
+repo_name: D-Modem/pbx
+docs_dir: .site/docs
+extra:
+  repo: pbx
+nav:
+  - Home: index.md
+  - Technical details: details.md
+  - Documentation style: STYLE.md
