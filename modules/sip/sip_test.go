@@ -66,11 +66,12 @@ func startPBX(t *testing.T, cfg Config) *Channel {
 
 // phone is a test SIP user agent, like an ATA line.
 type phone struct {
-	cli     *sipgo.Client
-	srv     *sipgo.Server
-	dialogs *sipgo.DialogClientCache
-	user    string
-	port    int
+	cli       *sipgo.Client
+	srv       *sipgo.Server
+	dialogs   *sipgo.DialogClientCache
+	user      string
+	port      int
+	transport string // "" or "udp", "tcp", "tls"
 }
 
 // newPhone starts a user agent on a free loopback port.

@@ -54,6 +54,7 @@ var (
 type Caller struct {
 	Authenticated bool   // the caller passed SIP digest authentication
 	User          string // the SIP user name, for the logs
+	Trunk         string // the trunk that the call came in on; empty if none
 }
 
 // Check tells if a caller can call a number.

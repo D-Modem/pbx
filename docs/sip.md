@@ -33,14 +33,15 @@ fields are optional.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `addr` | `0.0.0.0:5060` | The UDP address for SIP |
+| `addr` | `0.0.0.0:5060` | The UDP address for SIP. Trunks with `tcp` or `tls` open their own connections. |
 | `host` | the address that the client sends to | The IP address in Contact and in the SDP. Set it when D-PBX is behind NAT. |
 | `realm` | `dpbx` | The digest realm |
 | `users` | none | The SIP user name to password |
-| `trusted` | none | IP addresses or prefixes that can call with no password, for example the addresses of the SIP trunk |
+| `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference. `CLEARMODE` is also known. |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
+| `tls_ca` | none | A PEM file of more CA certificates for `tls` trunks |
 | `rate_per_minute`, `burst` | 120, 30 | The request limit for one IP address |
 | `ban_failures`, `ban_window`, `ban_time` | 5, 600, 3600 | Ban an IP address for `ban_time` seconds after `ban_failures` failed passwords in `ban_window` seconds |
 
@@ -54,55 +55,110 @@ The database replaces this file in a later phase.
 | Target | Call |
 | --- | --- |
 | `sip:202` | The registered user 202. D-PBX sends the INVITE to the address that the REGISTER came from. Thus, a phone behind NAT works. |
-| `sip:+15551234567@telnyx` | The number `+15551234567` through the trunk `telnyx` |
+| `sip:+15551234567@pstn` | The number `+15551234567` through the trunk `pstn` |
 
 ## Trunks
 
-A trunk is a connection to a SIP provider, for example Telnyx. Each
-trunk in `"trunks"` has these fields:
+A trunk is a connection to a SIP provider or to a different PBX. Any
+provider that uses standard SIP works. D-PBX has no settings for one
+specific provider. Each trunk in `"trunks"` has these fields:
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `host` | none | The host and port of the provider, for example `sip.telnyx.com` |
-| `user`, `password` | none | The credentials for digest authentication |
+| `host` | none | The host and port of the provider, for example `sip.example.net` or `192.0.2.10:5080`. It is the host part of the request URI. |
+| `transport` | `udp` | `udp`, `tcp` or `tls`. With `tls`, D-PBX checks the certificate of the provider. |
+| `proxy` | none | The host and port to send all requests to (an outbound proxy). The request URI keeps `host`. |
+| `user` | none | The account: the user part of the registration (To and From of REGISTER) |
+| `auth_user` | `user` | The user name for digest authentication, if the provider gives a different one |
+| `password` | none | The password for digest authentication. Leave it empty for a trunk with IP authentication. |
 | `from_user` | the number of the caller | The caller ID to send, for example your DID number |
+| `from_domain` | the host of `host` | The host part of the From address |
 | `register` | false | Register with the provider, so that it sends incoming calls to D-PBX |
 | `expires` | 600 | The registration time in seconds |
+| `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
+| `match` | the addresses and ports of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |
 | `max_calls`, `max_calls_hour`, `max_spend_day` | no limit | The limits of the trunk |
 
+The `"sip"` object also has `tls_ca`: a PEM file of more CA
+certificates for `tls` trunks. Use it for a provider with a private
+CA. D-PBX always uses the CA certificates of the system too.
+
+### Incoming calls from a trunk
+
+An INVITE from an address in `match` comes from the trunk. It needs no
+password, and D-PBX answers it with the `codecs` of the trunk.
+
+If `match` is empty, D-PBX finds the addresses of `host` and `proxy`
+with DNS when it starts. Then only those addresses with the SIP port
+(5060, or 5061 for `tls`, or the port in `host`) match. The port is
+part of the match, so that a phone on the same address is not taken
+for the trunk. Most providers send calls from more addresses than
+their host name gives. For these providers, put the signaling
+addresses or prefixes of the provider in `match`.
+
+With `transport` `tcp` or `tls` and `register` true, the provider
+sends its calls on the connection that the REGISTER opened. These
+calls come from `host` and match with no `match` setting.
+
+### Outgoing calls through a trunk
+
 Before D-PBX sends a call to a trunk, it does these checks:
 
-1. The caller must be an authenticated user. A call from a `trusted`
-   address cannot go out on a trunk. Thus, a call from the provider
-   cannot go back out to the provider.
+1. The caller must be an authenticated user. A call that came in from
+   a trunk or from a `trusted` address cannot go out on a trunk. Thus,
+   a call from the provider cannot go back out to the provider.
 2. The number must pass the `allow` and `deny` prefixes.
 3. The trunk must be below its limits.
 
 If a check fails, the caller gets `403 Forbidden` (checks 1 and 2) or
 `503 Service Unavailable` (check 3).
 
-### Telnyx
+### Set up a trunk
 
-1. In the Telnyx portal, make a SIP connection of the type
-   "Credentials". Write down the user name and password.
-2. Set the codecs of the connection to G.711 U and G.711 A.
-3. Add the trunk to `"trunks"` with `"host": "sip.telnyx.com"` and
-   `"register": true`.
+1. Get these items from the provider: the host name, the transport,
+   and the user name and password. For IP authentication, give the
+   provider the public address of D-PBX, and get the signaling
+   addresses of the provider.
+2. Set the codecs of the account to G.711 (PCMU and PCMA). For modem
+   calls, turn off all compressed codecs.
+3. Add the trunk to `"trunks"`. Set `"register": true` if the provider
+   sends incoming calls to a registered address. Set `match` if the
+   provider uses IP authentication.
 4. Add a route for outgoing calls, for example
-   `"_1NXXNXXXXXX": {"app": "app.dial", "args": ["sip:+${EXTEN}@telnyx"]}`.
-5. Add a route for the incoming number. The provider sends the number
+   `"_1NXXNXXXXXX": {"app": "app.dial", "args": ["sip:+${EXTEN}@pstn"]}`.
+5. Add a route for each incoming number. The provider sends the number
    that it calls in the request URI.
 
-With an "IP" connection, set `"register": false`. Put the signaling
-addresses of Telnyx in `trusted`, so that their incoming calls need no
-password.
+A trunk with registration and digest authentication:
+
+```json
+"pstn": {
+  "host": "sip.example.net",
+  "transport": "tls",
+  "user": "15550001111",
+  "auth_user": "acct-1234",
+  "password": "change-me",
+  "from_user": "+15550001111",
+  "register": true
+}
+```
+
+A trunk with IP authentication only:
+
+```json
+"pstn": {
+  "host": "sip.example.net",
+  "match": ["192.0.2.0/24", "198.51.100.0/24"],
+  "from_user": "+15550001111"
+}
+```
 
 ## Authentication
 
 - A REGISTER must have digest authentication (401 challenge).
 - An INVITE must have digest authentication (407 challenge), unless it
-  comes from a `trusted` address.
+  comes from a trunk (`match`) or from a `trusted` address.
 - The registered user must be the user in the To header.
 - The algorithm is MD5 with `qop=auth`. Older ATAs know only MD5. A
   client that does not send `qop` also works.
