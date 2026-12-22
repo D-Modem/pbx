@@ -78,6 +78,33 @@ reason `ok`:
 - Ignore bytes after the last field of a body, except in `Audio`, where
   they are the payload. Later versions can add fields at the end.
 
+## Workers in D-PBX
+
+The `app.worker` module is the core side of the bus.
+
+1. It listens on the unix socket in its `socket` setting (default
+   `dpbx-bus.sock`).
+2. Workers connect and send `Hello` with role 2. A worker can connect
+   at any time. More than one worker can connect.
+3. For each call, `app.worker` selects the worker with the fewest
+   calls. It sets the call to data mode, answers it, and sends `Open`.
+   The application in `Open` is the first argument of the route. The
+   other arguments are the arguments in `Open`.
+4. It copies the audio between the call and the worker.
+5. If the caller hangs up, it sends `Close` with cause 16.
+6. If the worker sends `Close`, the call ends. Cause 16 is a normal end.
+7. If the worker connection fails, all calls on it end.
+
+If no worker is connected, the caller gets `503 Service Unavailable`
+(cause 34).
+
+Example route:
+
+    "_8XX": { "app": "app.worker", "args": ["modem", "bbs"] }
+
+If the worker is slower than real time and 50 frames wait, `app.worker`
+drops the next frames and logs the number of dropped frames.
+
 ## Performance
 
 `go test -run='^$' -bench=. ./bus` measures one 20 ms G.711 `Audio`

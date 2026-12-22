@@ -42,4 +42,14 @@ D-PBX finds the route in this order:
 | App | Arguments | Function |
 | --- | --- | --- |
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
+| `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
 | `app.dial` | target, ring time in seconds (default 60), `data` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
+
+## App configuration
+
+The `"apps"` object of the configuration file has the configuration of
+each app, by module ID:
+
+    "apps": {
+      "app.worker": { "socket": "/run/dpbx/bus.sock" }
+    }
