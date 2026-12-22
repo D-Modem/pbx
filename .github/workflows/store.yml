@@ -1,0 +1,63 @@
+# Store: the store package on each SQL server that D-PBX supports
+# (MySQL, MariaDB, PostgreSQL, SQL Server). SQLite is in the usual CI.
+#
+# It runs only when the store, the module files or this workflow change,
+# because the four servers take about a minute to start.
+name: Store
+
+on:
+  push:
+    branches: [main]
+    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+  pull_request:
+    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # A test password for a throw-away container, not a secret.
+  MSSQL_PASSWORD: Dpbx_test_2026!
+
+jobs:
+  servers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: dpbx, MYSQL_DATABASE: dpbx }
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -pdpbx" --health-interval 5s --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env: { MARIADB_ROOT_PASSWORD: dpbx, MARIADB_DATABASE: dpbx }
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 30
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: dpbx, POSTGRES_DB: dpbx }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 30
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: 'Y', MSSQL_SA_PASSWORD: 'Dpbx_test_2026!' }
+        ports: ['1433:1433']
+        options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Dpbx_test_2026!' -Q 'SELECT 1'" --health-interval 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Test the store on each server
+        env:
+          DPBX_TEST_MYSQL: root:dpbx@tcp(127.0.0.1:3306)/dpbx
+          DPBX_TEST_MARIADB: root:dpbx@tcp(127.0.0.1:3307)/dpbx
+          DPBX_TEST_POSTGRES: postgres://postgres:dpbx@127.0.0.1:5432/dpbx
+          DPBX_TEST_SQLSERVER: sqlserver://sa:${{ env.MSSQL_PASSWORD }}@127.0.0.1:1433?database=master
+        run: go test -race -count=1 -v -run TestBackends ./store

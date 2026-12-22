@@ -13,3 +13,13 @@ func TestPrintModules(t *testing.T) {
 		t.Fatalf("app.echo is not in the list:\n%s", b.String())
 	}
 }
+
+// TestRunMigrate makes a new SQLite database twice.
+func TestRunMigrate(t *testing.T) {
+	dsn := t.TempDir() + "/dpbx.db"
+	for range 2 {
+		if err := runMigrate("sqlite", dsn); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

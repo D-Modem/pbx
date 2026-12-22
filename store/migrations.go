@@ -1,0 +1,89 @@
+package store
+
+// Migrations is the D-PBX schema, in order. Add a new migration at the
+// end; never change one that was released.
+//
+// All tables have the prefix "pbx_", so that D-PBX can share a database
+// with bbs and dmodem-login.
+var Migrations = []Migration{
+	{Version: 1, Name: "core configuration and CDR", Tables: []Table{
+		{
+			Name: "pbx_tenants",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "name", Type: TypeString, Unique: true},
+				{Name: "created", Type: TypeTime},
+			},
+		},
+		{
+			Name: "pbx_extensions",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "number", Type: TypeString},
+				{Name: "name", Type: TypeString},
+				{Name: "sip_user", Type: TypeString, Unique: true},
+				{Name: "sip_secret", Type: TypeString},
+				{Name: "profile", Type: TypeString},  // the device profile, for example "cisco-vg204"
+				{Name: "modem_safe", Type: TypeBool}, // passed the line probe
+				{Name: "enabled", Type: TypeBool},
+				{Name: "created", Type: TypeTime},
+			},
+			Indexes: []Index{{Name: "pbx_extensions_number", Columns: []string{"tenant_id", "number"}, Unique: true}},
+		},
+		{
+			Name: "pbx_trunks",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "name", Type: TypeString},
+				{Name: "host", Type: TypeString},
+				{Name: "username", Type: TypeString, Null: true},
+				{Name: "secret", Type: TypeString, Null: true},
+				{Name: "codecs", Type: TypeString},        // in order, for example "PCMU,PCMA"
+				{Name: "max_calls", Type: TypeInt},        // calls at the same time; 0 for no limit
+				{Name: "max_calls_hour", Type: TypeInt},   // new outbound calls in one hour; 0 for no limit
+				{Name: "max_spend_day", Type: TypeBigInt}, // outbound cost in one day, in 1/1000 of the currency; 0 for no limit
+				{Name: "modem_safe", Type: TypeBool},
+				{Name: "enabled", Type: TypeBool},
+			},
+			Indexes: []Index{{Name: "pbx_trunks_name", Columns: []string{"tenant_id", "name"}, Unique: true}},
+		},
+		{
+			Name: "pbx_routes",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "direction", Type: TypeString}, // "in" or "out"
+				{Name: "pattern", Type: TypeString},   // the number pattern to match
+				{Name: "priority", Type: TypeInt},     // the lower number is tried first
+				{Name: "target", Type: TypeText},      // where the call goes, for example "app.modem bbs"
+				{Name: "enabled", Type: TypeBool},
+			},
+			Indexes: []Index{{Name: "pbx_routes_lookup", Columns: []string{"tenant_id", "direction", "priority"}}},
+		},
+		{
+			Name: "pbx_cdr",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants", Null: true},
+				{Name: "call_id", Type: TypeString},
+				{Name: "started", Type: TypeTime},
+				{Name: "answered", Type: TypeTime, Null: true},
+				{Name: "ended", Type: TypeTime, Null: true},
+				{Name: "src", Type: TypeString},
+				{Name: "dst", Type: TypeString},
+				{Name: "trunk_id", Type: TypeRef, References: "pbx_trunks", Null: true},
+				{Name: "disposition", Type: TypeString}, // "answered", "busy", "failed", "no-answer"
+				{Name: "cause", Type: TypeInt},          // the Q.850 cause
+				{Name: "mode", Type: TypeString},        // "voice" or "data"
+				{Name: "modem_standard", Type: TypeString, Null: true},
+				{Name: "rate_down", Type: TypeInt, Null: true}, // bit/s
+				{Name: "rate_up", Type: TypeInt, Null: true},   // bit/s
+				{Name: "bytes_in", Type: TypeBigInt},
+				{Name: "bytes_out", Type: TypeBigInt},
+			},
+			Indexes: []Index{{Name: "pbx_cdr_started", Columns: []string{"started"}}},
+		},
+	}},
+}

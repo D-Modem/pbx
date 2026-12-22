@@ -20,13 +20,16 @@ gives modem and fax calls the same care as voice calls.
   the BBS, dial-up internet, voicemail and the web portal.
 - **Built-in dial-up internet.** D-PBX answers the modem call and
   starts the internet connection itself, with no extra programs.
+- **Your choice of database.** SQLite, MariaDB, MySQL, PostgreSQL or
+  Microsoft SQL Server.
 - **Add only what you need.** Each function is a module. You select
   the modules when you build D-PBX, or you run them as separate programs.
 
 ## Status
 
-D-PBX is new. This version has the module system, the media types and
-one test module (an echo line). The call system comes next.
+D-PBX is new. This version has the module system, the media types, the
+worker protocol, the database and one test module (an echo line). The
+call system comes next.
 
 ## More information
 

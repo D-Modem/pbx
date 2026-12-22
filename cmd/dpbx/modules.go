@@ -1,7 +1,13 @@
 package main
 
-// The tier 1 modules in this binary. To add or remove a module, change
-// this list. Each import registers its module in an init function.
+// The tier 1 modules and the database drivers in this binary. To add or
+// remove one, change this list. Each import registers itself in an init
+// function.
 import (
 	_ "github.com/D-Modem/pbx/modules/echo"
+
+	_ "github.com/D-Modem/pbx/store/mysql"     // MariaDB and MySQL
+	_ "github.com/D-Modem/pbx/store/postgres"  // PostgreSQL
+	_ "github.com/D-Modem/pbx/store/sqlite"    // SQLite (pure Go, no cgo)
+	_ "github.com/D-Modem/pbx/store/sqlserver" // Microsoft SQL Server
 )
