@@ -6,28 +6,15 @@
 # keeps the module and build cache of actions/setup-go, so the build
 # step compiles only what changed.
 #
-# A change to docs or to the site alone runs nothing. A newer push to a
-# pull request cancels its older run.
+# CI runs on every pull request, so that "go / build" can be a required
+# check of main. A pull request with no Go change tests no package. A
+# newer push to a pull request cancels its older run.
 name: CI
 
 on:
   push:
     branches: [main]
-    paths:
-      - '**'
-      - '!docs/**'
-      - '!**.md'
-      - '!LICENSE'
-      - '!mkdocs.yml'
-      - '!.github/workflows/pages.yml'
   pull_request:
-    paths:
-      - '**'
-      - '!docs/**'
-      - '!**.md'
-      - '!LICENSE'
-      - '!mkdocs.yml'
-      - '!.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

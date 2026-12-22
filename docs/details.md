@@ -14,7 +14,7 @@ not know where a module runs.
 | Tier | Where it runs | Use it for |
 | --- | --- | --- |
 | 1 | In the `dpbx` binary. The module registers itself in an `init` function. | Channel drivers, codecs, dialplan applications, the API |
-| 2 | In a separate process, on the local media bus (gRPC for control, shared memory for frames) | The D-Modem worker (libdmodem), C codecs, vendor SDKs, modules with a different licence |
+| 2 | In a separate process, on the local media bus ([media-bus.md](media-bus.md)) | The D-Modem worker (libdmodem), C codecs, vendor SDKs, modules with a different licence |
 | 3 | In a script interpreter (Starlark or Lua) | Dialplan logic and voice menus |
 
 D-PBX does not use the Go `plugin` package. That package operates only
@@ -26,6 +26,7 @@ same dependency versions as the host.
 | Path | Contents |
 | --- | --- |
 | `module/` | The module registry, the capability interfaces and the lifecycle (`Load`, `Close`) |
+| `bus/` | The media bus protocol between the core and worker processes |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
@@ -100,8 +101,10 @@ the delay. The phase 1 gate also measures the delay of each frame
 ## Continuous integration
 
 `.github/workflows/ci.yml` uses the shared Go workflow of
-D-Modem/.github. On a pull request, `scripts/test-affected.sh` runs
+D-Modem/.github. CI runs on each pull request, so that its check can be a required
+check of `main`. On a pull request, `scripts/test-affected.sh` runs
 `go vet` and the race tests only on the packages that have a changed
 `.go` file, and on the packages that import them. A change to `go.mod`,
 `go.sum`, the script or a workflow tests all packages. A push to `main`
-tests all packages. The workflow keeps the Go module and build cache.
+tests all packages. A pull request with no Go change tests nothing.
+The workflow keeps the Go module and build cache.
