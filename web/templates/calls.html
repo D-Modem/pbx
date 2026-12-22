@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Calls</h1>
+<p class="hint">This page loads again every 5 seconds.</p>
+<table>
+  <thead><tr><th>From</th><th>Number</th><th>App</th><th>Time</th><th>Call ID</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := .CSRF}}
+  {{range .Items}}
+    <tr>
+      <td class="mono">{{.From}}{{if .Trunk}} ({{.Trunk}}){{end}}</td>
+      <td class="mono">{{.Dest}}</td><td class="mono">{{.App}}</td>
+      <td>{{since .Start}}</td><td class="mono small">{{.ID}}</td>
+      <td><form class="inline" method="post" action="/calls/end"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">End call</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No calls now.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/D-Modem/pbx/module"
 )
@@ -43,6 +44,8 @@ type Dialplan struct {
 	mu   sync.Mutex            // for apps when SetRoutes loads an app
 	apps map[string]module.App // one loaded instance for each app ID; it only grows
 	host func(id string) module.Host
+
+	calls callTable // the calls that run now
 }
 
 // tables are the routes of a dialplan at one time.
@@ -183,6 +186,15 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	d.mu.Lock()
 	app := d.apps[t.App]
 	d.mu.Unlock()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	caller := call.Caller()
+	remove := d.calls.add(CallInfo{
+		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
+		Dest: dest, App: t.App, Start: time.Now(),
+	}, cancel)
+	defer remove()
 	return app.Run(ctx, call, args)
 }
 

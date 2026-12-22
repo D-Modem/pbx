@@ -9,9 +9,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -43,9 +46,20 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 		t.Fatal(err)
 	}
 	reloads := new(int)
+	// One fake call, which EndCall removes.
+	var mu sync.Mutex
+	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
 	gui, err := New(Config{PasswordHash: string(hash)}, Deps{
 		Store: s, Tenant: tenant, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
+		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
+		EndCall: func(id string) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			n := len(calls)
+			calls = slices.DeleteFunc(calls, func(c Call) bool { return c.ID == id })
+			return len(calls) < n
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -276,6 +290,40 @@ func TestEditTrunkAndRoute(t *testing.T) {
 }
 
 // itoa formats an id.
+// TestCalls shows the calls page and ends the call.
+func TestCalls(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+	res, err := c.Get(srv.URL + "/calls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, res)
+	for _, want := range []string{"15550001111 (pstn)", "15552234567", "app.worker", "1m5s", `http-equiv="refresh"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the calls page has no %q", want)
+		}
+	}
+	for _, tc := range []struct{ id, done string }{{"abc@pbx", "ended"}, {"abc@pbx", "gone"}} {
+		res, err := c.PostForm(srv.URL+"/calls/end", url.Values{"csrf": {csrf}, "id": {tc.id}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		if loc := res.Header.Get("Location"); loc != "/calls?done="+tc.done {
+			t.Errorf("end %s: redirect to %q, want done=%s", tc.id, loc, tc.done)
+		}
+	}
+	res, err = c.Get(srv.URL + "/calls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, "No calls now.") {
+		t.Error("the call is on the page after the end")
+	}
+}
+
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 
 func TestHashPassword(t *testing.T) {

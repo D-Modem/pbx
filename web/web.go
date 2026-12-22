@@ -51,7 +51,21 @@ type Deps struct {
 	// Registered returns the registration of a SIP user. nil: the
 	// status page shows no registrations.
 	Registered func(user string) (Registration, bool)
-	Log        *slog.Logger
+	// Calls returns the calls that run now. nil: no calls page.
+	Calls func() []Call
+	// EndCall stops a call by its ID and tells if it was found.
+	EndCall func(id string) bool
+	Log     *slog.Logger
+}
+
+// Call is a call that runs now, for the calls page.
+type Call struct {
+	ID    string    // the call ID of the channel
+	From  string    // the user or the caller ID
+	Trunk string    // the trunk of an incoming call from a trunk
+	Dest  string    // the dialled number
+	App   string    // the app of the route
+	Start time.Time // when the call started
 }
 
 // Server is the web GUI.
@@ -130,9 +144,9 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
-	funcs := template.FuncMap{"join": joinList}
+	funcs := template.FuncMap{"join": joinList, "since": since}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route"} {
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · D-PBX</title>
+{{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -12,6 +13,7 @@
   <a class="home" href="/">D-PBX</a>
   <nav aria-label="Main">
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
+    <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
     <a href="/extensions" {{if eq .Title "Extensions"}}aria-current="page"{{end}}>Extensions</a>
     <a href="/trunks" {{if eq .Title "Trunks"}}aria-current="page"{{end}}>Trunks</a>
     <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>

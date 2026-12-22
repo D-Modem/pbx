@@ -40,3 +40,5 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .login form.grid { grid-template-columns: 1fr; }
 .login form.grid .buttons { grid-column: 1; }
 @media (max-width: 40em) { form.grid { grid-template-columns: 1fr; } form.grid .hint, form.grid .buttons { grid-column: 1; } }
+p.hint { color: var(--muted); font-size: 0.85rem; }
+td.small { font-size: 0.8rem; color: var(--muted); }
