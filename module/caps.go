@@ -74,7 +74,7 @@ type Channel interface {
 	// If the far end does not answer, the error is a *DialError.
 	//
 	//   - target: the address in the format of the driver, for
-	//     example "sip:201" or "sip:+15551000@telnyx".
+	//     example "sip:201" or "sip:+15551000@pstn".
 	//   - opts: the options of the leg.
 	Dial(ctx context.Context, target string, opts DialOptions) (Leg, error)
 }

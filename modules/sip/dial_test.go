@@ -17,18 +17,23 @@ import (
 
 // answerOpts controls how a test phone answers calls.
 type answerOpts struct {
-	code      int           // the final response; 200 answers
-	auth      *auth         // if set, ask for digest authentication first (a provider)
-	hangAfter int           // if > 0, send BYE after this many echoed frames
-	gotTo     chan<- string // receives the request URI user of each call
-	regAuth   *auth         // if set, accept REGISTER with digest authentication
-	regUser   chan<- string // receives the user of each accepted REGISTER
+	code      int                 // the final response; 200 answers
+	auth      *auth               // if set, ask for digest authentication first (a provider)
+	hangAfter int                 // if > 0, send BYE after this many echoed frames
+	gotTo     chan<- string       // receives the request URI user of each call
+	regAuth   *auth               // if set, accept REGISTER with digest authentication
+	regUser   chan<- string       // receives the user of each accepted REGISTER
+	gotReq    chan<- *sip.Request // receives each INVITE and accepted REGISTER
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
 // RTP that it receives. newPhone calls it before the phone starts.
 func (p *phone) answer(t *testing.T, o answerOpts) {
 	contact := sip.ContactHeader{Address: sip.Uri{User: p.user, Host: "127.0.0.1", Port: p.port}}
+	if p.transport != "" && p.transport != "udp" {
+		contact.Address.UriParams = sip.NewParams()
+		contact.Address.UriParams.Add("transport", p.transport)
+	}
 	dialogs := sipgo.NewDialogServerCache(p.cli, contact)
 	p.srv.OnAck(func(req *sip.Request, tx sip.ServerTransaction) { dialogs.ReadAck(req, tx) })
 	p.srv.OnBye(func(req *sip.Request, tx sip.ServerTransaction) {
@@ -53,6 +58,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 			res.AppendHeader(sip.NewHeader("Expires", "120"))
 			tx.Respond(res)
+			if o.gotReq != nil {
+				o.gotReq <- req
+			}
 			o.regUser <- user
 		})
 	}
@@ -72,6 +80,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		}
 		if o.gotTo != nil {
 			o.gotTo <- req.Recipient.User
+		}
+		if o.gotReq != nil {
+			o.gotReq <- req
 		}
 		dlg, err := dialogs.ReadInvite(req, tx)
 		if err != nil {

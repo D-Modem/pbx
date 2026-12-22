@@ -9,11 +9,14 @@ package sip
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +46,7 @@ type Config struct {
 	RTPMax  int               `json:"rtp_max"` // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
+	TLSCA  string                 `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -129,7 +133,11 @@ func (c *Channel) Provision(host module.Host) error {
 	if c.conn, err = net.ListenPacket("udp", c.cfg.Addr); err != nil {
 		return err
 	}
-	if c.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX")); err != nil {
+	tlsConf, err := c.tlsConfig()
+	if err != nil {
+		return err
+	}
+	if c.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX"), sipgo.WithUserAgenTLSConfig(tlsConf)); err != nil {
 		return err
 	}
 	if c.srv, err = sipgo.NewServer(c.ua, sipgo.WithServerLogger(c.log)); err != nil {
@@ -151,7 +159,7 @@ func (c *Channel) Provision(host module.Host) error {
 	c.outDlgs = sipgo.NewDialogClientCache(c.client, contact)
 	c.trunks = make(map[string]*trunk, len(c.cfg.Trunks))
 	for name, tc := range c.cfg.Trunks {
-		if c.trunks[name], err = newTrunk(name, tc); err != nil {
+		if c.trunks[name], err = newTrunk(name, tc, resolveHost); err != nil {
 			return err
 		}
 	}
@@ -178,28 +186,69 @@ func (c *Channel) parseConfig() error {
 			return fmt.Errorf("host: %w", err)
 		}
 	}
-	for _, s := range c.cfg.Trusted {
-		p, err := netip.ParsePrefix(s)
-		if err != nil {
-			a, err2 := netip.ParseAddr(s)
-			if err2 != nil {
-				return fmt.Errorf("trusted: %w", err)
-			}
-			p = netip.PrefixFrom(a, a.BitLen())
-		}
-		c.trusted = append(c.trusted, p.Masked())
+	if c.trusted, err = parsePrefixes(c.cfg.Trusted); err != nil {
+		return fmt.Errorf("trusted: %w", err)
 	}
-	for _, name := range c.cfg.Codecs {
-		codec, ok := codecsByName[strings.ToUpper(name)]
-		if !ok {
-			return fmt.Errorf("codecs: %q is not known", name)
-		}
-		c.prefer = append(c.prefer, codec)
+	if c.prefer, err = parseCodecs(c.cfg.Codecs); err != nil {
+		return err
 	}
 	if c.cfg.RTPMin < 1024 || c.cfg.RTPMax > 65535 || c.cfg.RTPMin > c.cfg.RTPMax {
 		return fmt.Errorf("rtp ports: %d-%d is not a valid range", c.cfg.RTPMin, c.cfg.RTPMax)
 	}
 	return nil
+}
+
+// tlsConfig returns the TLS configuration of the trunks: the system
+// CA certificates and the certificates of Config.TLSCA.
+func (c *Channel) tlsConfig() (*tls.Config, error) {
+	conf := &tls.Config{MinVersion: tls.VersionTLS12}
+	if c.cfg.TLSCA == "" {
+		return conf, nil
+	}
+	pem, err := os.ReadFile(c.cfg.TLSCA)
+	if err != nil {
+		return nil, fmt.Errorf("tls_ca: %w", err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("tls_ca: %s has no PEM certificates", c.cfg.TLSCA)
+	}
+	conf.RootCAs = pool
+	return conf, nil
+}
+
+// parsePrefixes parses IP prefixes ("192.0.2.0/24") and single
+// addresses ("192.0.2.1").
+func parsePrefixes(list []string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, s := range list {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, err2 := netip.ParseAddr(s)
+			if err2 != nil {
+				return nil, err
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
+// parseCodecs parses codec names, in order of preference.
+func parseCodecs(names []string) ([]sdp.Codec, error) {
+	out := make([]sdp.Codec, 0, len(names))
+	for _, name := range names {
+		codec, ok := codecsByName[strings.ToUpper(name)]
+		if !ok {
+			return nil, fmt.Errorf("codecs: %q is not known", name)
+		}
+		out = append(out, codec)
+	}
+	return out, nil
 }
 
 // LocalAddr returns the address of the SIP socket.
@@ -299,18 +348,28 @@ func (c *Channel) admit(req *sip.Request, tx sip.ServerTransaction, ip string) b
 	return true
 }
 
-// isTrusted tells if an IP address is in the trusted prefixes.
-func (c *Channel) isTrusted(ip string) bool {
-	a, err := netip.ParseAddr(ip)
+// source tells where an incoming request comes from: a trunk, a
+// trusted address (trunk nil, trusted true), or neither.
+//
+//   - src: the source address and port of the request.
+func (c *Channel) source(src string) (t *trunk, trusted bool) {
+	ap, err := netip.ParseAddrPort(src)
 	if err != nil {
-		return false
+		return nil, false
+	}
+	a := ap.Addr().Unmap()
+	ap = netip.AddrPortFrom(a, ap.Port())
+	for _, t := range c.trunks {
+		if t.matches(ap) {
+			return t, true
+		}
 	}
 	for _, p := range c.trusted {
 		if p.Contains(a) {
-			return true
+			return nil, true
 		}
 	}
-	return false
+	return nil, false
 }
 
 // authorize does digest authentication for a request. It returns the
@@ -428,10 +487,13 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	if !c.admit(req, tx, ip) {
 		return
 	}
-	trusted := c.isTrusted(ip)
+	from, trusted := c.source(req.Source())
 	var caller guard.Caller
 	if trusted {
 		caller.User = req.From().Address.User // the caller ID from the trunk; not authenticated
+		if from != nil {
+			caller.Trunk = from.name
+		}
 	} else {
 		user, ok := c.authorize(req, tx, ip, true)
 		if !ok {
@@ -452,7 +514,10 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
-	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req)}
+	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req), prefer: c.prefer}
+	if from != nil && from.prefer != nil {
+		call.prefer = from.prefer
+	}
 	ctx, cancel := context.WithCancel(c.ctx)
 	defer cancel()
 	stop := context.AfterFunc(dlg.Context(), cancel) // BYE or CANCEL ends the call

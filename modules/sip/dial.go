@@ -50,7 +50,8 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if from == "" {
 			from = opts.From
 		}
-		req = c.newInvite(t.uri(user), from, t.host)
+		req = c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(from)))
+		t.route(req)
 		latch, trusted = false, true
 	} else {
 		b, ok := c.reg.get(user)
@@ -61,7 +62,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := sip.ParseUri(b.Contact, &contact); err != nil {
 			return nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
 		}
-		req = c.newInvite(contact, opts.From, c.client.Hostname())
+		req = c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: c.client.Hostname()})
 		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
 	}
 
@@ -72,17 +73,22 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	return leg, err
 }
 
-// newInvite builds an INVITE with the From user and To set.
+// fromOrAnonymous returns the caller ID user, or "anonymous" if it is
+// empty.
+func fromOrAnonymous(from string) string {
+	if from == "" {
+		return "anonymous"
+	}
+	return from
+}
+
+// newInvite builds an INVITE with From and To set.
 //
 //   - to: the request URI and the To address.
-//   - from: the caller ID user.
-//   - fromHost: the host of the From address.
-func (c *Channel) newInvite(to sip.Uri, from, fromHost string) *sip.Request {
+//   - from: the From address.
+func (c *Channel) newInvite(to sip.Uri, from sip.Uri) *sip.Request {
 	req := sip.NewRequest(sip.INVITE, to)
-	if from == "" {
-		from = "anonymous"
-	}
-	fh := &sip.FromHeader{Address: sip.Uri{Scheme: "sip", User: from, Host: fromHost}}
+	fh := &sip.FromHeader{Address: from}
 	fh.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(fh)
 	req.AppendHeader(&sip.ToHeader{Address: sip.Uri{Scheme: "sip", User: to.User, Host: to.Host}})
@@ -92,7 +98,11 @@ func (c *Channel) newInvite(to sip.Uri, from, fromHost string) *sip.Request {
 // invite sends the INVITE with an SDP offer, waits for the answer and
 // starts the RTP session.
 func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool) (*leg, error) {
-	codecs := c.offerCodecs(opts)
+	prefer := c.prefer
+	if t != nil && t.prefer != nil {
+		prefer = t.prefer
+	}
+	codecs := offerCodecs(opts, prefer)
 	sess, err := c.openRTP(rtp.SessionConfig{Latch: latch})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
@@ -119,7 +129,8 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	}
 	var auth sipgo.AnswerOptions
 	if t != nil {
-		auth = sipgo.AnswerOptions{Username: t.cfg.User, Password: t.cfg.Password}
+		d := t.digest()
+		auth = sipgo.AnswerOptions{Username: d.Username, Password: d.Password}
 	}
 	if err := dlg.WaitAnswer(ctx, auth); err != nil {
 		sess.Close()
@@ -156,14 +167,14 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 }
 
 // offerCodecs returns the codecs to offer: the formats of opts that
-// D-PBX knows, or the configured codecs. telephone-event is last.
-func (c *Channel) offerCodecs(opts module.DialOptions) []sdp.Codec {
+// D-PBX knows, or else prefer. telephone-event is last.
+func offerCodecs(opts module.DialOptions, prefer []sdp.Codec) []sdp.Codec {
 	var out []sdp.Codec
 	for _, f := range opts.Formats {
 		out = append(out, sdpCodec(f.Codec))
 	}
 	if len(out) == 0 {
-		out = append(out, c.prefer...)
+		out = append(out, prefer...)
 		if opts.Mode == media.ModeData {
 			out = append([]sdp.Codec{sdp.Clearmode}, out...)
 		}

@@ -3,27 +3,38 @@ package sip
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
+	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/sdp"
 )
 
-// TrunkConfig is the configuration of one SIP trunk, for example a
-// Telnyx credential connection.
+// TrunkConfig is the configuration of one SIP trunk. Any provider that
+// speaks SIP can be a trunk: with digest authentication, with
+// registration, or with IP authentication only.
 type TrunkConfig struct {
-	Host     string   `json:"host"`      // host or host:port of the provider, for example "sip.telnyx.com"
-	User     string   `json:"user"`      // the user name for digest authentication
-	Password string   `json:"password"`  // the password for digest authentication
-	FromUser string   `json:"from_user"` // the caller ID to send; empty sends the caller's number
-	Register bool     `json:"register"`  // register with the provider, so that it sends incoming calls
-	Expires  int      `json:"expires"`   // the registration time in seconds; default 600
-	Allow    []string `json:"allow"`     // number prefixes that can go out; default guard.DefaultAllow
-	Deny     []string `json:"deny"`      // number prefixes that cannot; default guard.DefaultDeny
+	Host       string   `json:"host"`        // host or host:port of the provider, for example "sip.example.net"
+	Transport  string   `json:"transport"`   // "udp", "tcp" or "tls"; default "udp"
+	Proxy      string   `json:"proxy"`       // host:port to send requests to, if not Host (an outbound proxy)
+	User       string   `json:"user"`        // the account: the user part of the registration
+	AuthUser   string   `json:"auth_user"`   // the user name for digest authentication; default User
+	Password   string   `json:"password"`    // the password for digest authentication; empty for IP authentication
+	FromUser   string   `json:"from_user"`   // the caller ID to send; empty sends the caller's number
+	FromDomain string   `json:"from_domain"` // the host of the From address; default the host of Host
+	Register   bool     `json:"register"`    // register with the provider, so that it sends incoming calls
+	Expires    int      `json:"expires"`     // the registration time in seconds; default 600
+	Codecs     []string `json:"codecs"`      // codecs in order of preference; default the codecs of channel.sip
+	Match      []string `json:"match"`       // IP addresses or prefixes of incoming calls; default the addresses and ports of Host and Proxy
+	Allow      []string `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
+	Deny       []string `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
 
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
 	MaxCallsHour int   `json:"max_calls_hour"` // new calls in 60 minutes; 0: no limit
@@ -34,29 +45,66 @@ type TrunkConfig struct {
 type trunk struct {
 	name   string
 	cfg    TrunkConfig
-	host   string // the host part of URIs
-	port   int    // 0 for the default
+	host   string           // the host part of URIs
+	port   int              // 0 for the default
+	match  []netip.Prefix   // from TrunkConfig.Match: any port
+	from   []netip.AddrPort // the default match: the addresses and ports of Host and Proxy
+	prefer []sdp.Codec      // nil: the codecs of the channel
 	policy guard.Policy
 	limits *guard.Trunk
+}
+
+// lookupTimeout is the time that newTrunk waits for DNS.
+const lookupTimeout = 5 * time.Second
+
+// resolveHost finds the IP addresses of a trunk host with DNS. Tests
+// replace it.
+var resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
 // newTrunk checks a trunk configuration.
 //
 //   - name: the name of the trunk in targets ("sip:number@name").
 //   - tc: its configuration.
-func newTrunk(name string, tc TrunkConfig) (*trunk, error) {
+//   - resolve: finds the IP addresses of a host name, for the default
+//     Match.
+func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, host string) ([]netip.Addr, error)) (*trunk, error) {
 	if tc.Host == "" {
 		return nil, fmt.Errorf("trunk %s: no host", name)
 	}
 	t := &trunk{name: name, cfg: tc, host: tc.Host}
-	if h, p, err := net.SplitHostPort(tc.Host); err == nil {
-		t.host = h
-		if t.port, err = strconv.Atoi(p); err != nil {
-			return nil, fmt.Errorf("trunk %s: port: %w", name, err)
-		}
+	var err error
+	if t.host, t.port, err = splitHostPort(tc.Host); err != nil {
+		return nil, fmt.Errorf("trunk %s: host: %w", name, err)
+	}
+	switch strings.ToLower(tc.Transport) {
+	case "", "udp":
+		t.cfg.Transport = "udp"
+	case "tcp", "tls":
+		t.cfg.Transport = strings.ToLower(tc.Transport)
+	default:
+		return nil, fmt.Errorf("trunk %s: transport %q is not udp, tcp or tls", name, tc.Transport)
+	}
+	if t.cfg.AuthUser == "" {
+		t.cfg.AuthUser = tc.User
+	}
+	if t.cfg.FromDomain == "" {
+		t.cfg.FromDomain = t.host
 	}
 	if t.cfg.Expires == 0 {
 		t.cfg.Expires = 600
+	}
+	if len(tc.Codecs) > 0 {
+		if t.prefer, err = parseCodecs(tc.Codecs); err != nil {
+			return nil, fmt.Errorf("trunk %s: %w", name, err)
+		}
+	}
+	if t.match, err = parsePrefixes(tc.Match); err != nil {
+		return nil, fmt.Errorf("trunk %s: match: %w", name, err)
+	}
+	if len(tc.Match) == 0 {
+		t.from = t.defaultMatch(resolve)
 	}
 	t.policy = guard.Policy{Allow: tc.Allow, Deny: tc.Deny}
 	t.limits = guard.NewTrunk(guard.TrunkLimits{
@@ -65,9 +113,104 @@ func newTrunk(name string, tc TrunkConfig) (*trunk, error) {
 	return t, nil
 }
 
-// uri returns the URI of a user or number at the provider.
+// splitHostPort splits "host" or "host:port". The port is 0 if there
+// is none.
+func splitHostPort(s string) (string, int, error) {
+	h, p, err := net.SplitHostPort(s)
+	if err != nil {
+		return s, 0, nil // no port
+	}
+	port, err := strconv.ParseUint(p, 10, 16) // 0 to 65535: fits a uint16
+	if err != nil {
+		return "", 0, fmt.Errorf("port %q: %w", p, err)
+	}
+	return h, int(port), nil
+}
+
+// defaultPort returns the SIP port of the transport of the trunk.
+func (t *trunk) defaultPort() int {
+	if t.cfg.Transport == "tls" {
+		return 5061
+	}
+	return 5060
+}
+
+// defaultMatch returns the addresses and ports of the provider host
+// and of the proxy. The port is part of the match, so that phones on
+// the same IP address as the provider are not taken for it. A host
+// that DNS cannot resolve gives no addresses: the calls from it then
+// need a Match.
+func (t *trunk) defaultMatch(resolve func(ctx context.Context, host string) ([]netip.Addr, error)) []netip.AddrPort {
+	hosts := []string{t.cfg.Host}
+	if t.cfg.Proxy != "" {
+		hosts = append(hosts, t.cfg.Proxy)
+	}
+	var out []netip.AddrPort
+	for _, hp := range hosts {
+		h, port, _ := splitHostPort(hp)
+		if port == 0 {
+			port = t.defaultPort()
+		}
+		addrs := []netip.Addr{}
+		if a, err := netip.ParseAddr(h); err == nil {
+			addrs = append(addrs, a)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+			addrs, err = resolve(ctx, h)
+			cancel()
+			if err != nil {
+				slog.Warn("sip: trunk host not resolved; incoming calls from it need match", "host", h, "err", err)
+			}
+		}
+		for _, a := range addrs {
+			out = append(out, netip.AddrPortFrom(a.Unmap(), uint16(port)))
+		}
+	}
+	return out
+}
+
+// matches tells if an incoming request from ap comes from the trunk.
+func (t *trunk) matches(ap netip.AddrPort) bool {
+	for _, p := range t.match {
+		if p.Contains(ap.Addr()) {
+			return true
+		}
+	}
+	for _, f := range t.from {
+		if f == ap {
+			return true
+		}
+	}
+	return false
+}
+
+// route sends a request to the proxy of the trunk, if it has one. The
+// request URI keeps the host of the provider.
+func (t *trunk) route(req *sip.Request) {
+	if t.cfg.Proxy != "" {
+		req.SetDestination(t.cfg.Proxy)
+	}
+}
+
+// uri returns the URI of a user or number at the provider, with the
+// transport of the trunk.
 func (t *trunk) uri(user string) sip.Uri {
-	return sip.Uri{Scheme: "sip", User: user, Host: t.host, Port: t.port}
+	u := sip.Uri{Scheme: "sip", User: user, Host: t.host, Port: t.port}
+	if t.cfg.Transport != "udp" {
+		u.UriParams = sip.NewParams()
+		u.UriParams.Add("transport", t.cfg.Transport)
+	}
+	return u
+}
+
+// fromUri returns the From address for a caller ID user.
+func (t *trunk) fromUri(user string) sip.Uri {
+	return sip.Uri{Scheme: "sip", User: user, Host: t.cfg.FromDomain}
+}
+
+// digest returns the credentials of the trunk.
+func (t *trunk) digest() sipgo.DigestAuth {
+	return sipgo.DigestAuth{Username: t.cfg.AuthUser, Password: t.cfg.Password}
 }
 
 // registerLoop registers with the provider and renews the registration
@@ -97,21 +240,25 @@ func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 func (c *Channel) registerOnce(ctx context.Context, t *trunk) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req := sip.NewRequest(sip.REGISTER, sip.Uri{Scheme: "sip", Host: t.host, Port: t.port})
-	to := &sip.ToHeader{Address: t.uri(t.cfg.User)}
-	req.AppendHeader(to)
-	from := &sip.FromHeader{Address: t.uri(t.cfg.User)}
+	req := sip.NewRequest(sip.REGISTER, t.uri(""))
+	aor := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: t.cfg.FromDomain}
+	req.AppendHeader(&sip.ToHeader{Address: aor})
+	from := &sip.FromHeader{Address: aor}
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
 	local := c.LocalAddr()
-	req.AppendHeader(&sip.ContactHeader{Address: sip.Uri{
-		Scheme: "sip", User: t.cfg.User, Host: c.client.Hostname(), Port: int(local.Port()),
-	}})
+	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: c.client.Hostname(), Port: int(local.Port())}
+	if t.cfg.Transport != "udp" {
+		contact.UriParams = sip.NewParams()
+		contact.UriParams.Add("transport", t.cfg.Transport)
+	}
+	req.AppendHeader(&sip.ContactHeader{Address: contact})
 	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(t.cfg.Expires)))
+	t.route(req)
 
 	res, err := c.client.Do(ctx, req)
 	if err == nil && (res.StatusCode == 401 || res.StatusCode == 407) {
-		res, err = c.client.DoDigestAuth(ctx, req, res, sipgo.DigestAuth{Username: t.cfg.User, Password: t.cfg.Password})
+		res, err = c.client.DoDigestAuth(ctx, req, res, t.digest())
 	}
 	if err != nil {
 		return 0, err

@@ -23,6 +23,7 @@ type call struct {
 	dlg     *sipgo.DialogServerSession
 	offer   *sdp.Session
 	trusted bool         // from a trusted address: no RTP latching
+	prefer  []sdp.Codec  // the codecs to answer with, in order of preference
 	caller  guard.Caller // the authenticated user, or the caller ID of a trusted source
 	local   netip.Addr   // the local IP address for the SDP
 
@@ -115,7 +116,7 @@ func (c *call) Answer(ctx context.Context) error {
 		return errors.New("sip: the call ended")
 	}
 
-	prefer := c.ch.prefer
+	prefer := c.prefer
 	switch {
 	case c.format.Codec != media.CodecUnknown:
 		prefer = []sdp.Codec{sdpCodec(c.format.Codec)}
