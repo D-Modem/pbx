@@ -105,6 +105,12 @@ func TestNumbers(t *testing.T) {
 	if _, err := d.ByNumber(ctx, "5550000"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown number: %v", err)
 	}
+	if n, ok := d.ClientOf(ctx, "+1-555-123-4567"); !ok || n != "Sydney" {
+		t.Errorf("ClientOf: %q, %v", n, ok)
+	}
+	if _, ok := d.ClientOf(ctx, "anonymous"); ok {
+		t.Error("ClientOf found a client for anonymous")
+	}
 	list, err := d.List(ctx)
 	if err != nil || len(list) != 3 || list[0].Name != "ext" || len(list[2].Numbers) != 1 || list[2].Numbers[0] != "+15551234567" {
 		t.Fatalf("list: %+v, %v", list, err)

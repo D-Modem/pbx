@@ -114,6 +114,18 @@ type Directory interface {
 	Credentials(user string) (Credentials, bool)
 }
 
+// Clients finds the client (a user of the BBS) of a phone number. The
+// core gives a host that implements it to all apps. A caller ID can be
+// false: use the result to greet a caller or to fill in a form, not to
+// give access.
+type Clients interface {
+	// ClientOf returns the user name of the client that has the
+	// number, and false if no client has it.
+	//
+	//   - number: the caller ID.
+	ClientOf(ctx context.Context, number string) (string, bool)
+}
+
 // Speaker makes speech from text, for prompts. The core gives a host
 // that implements it to all apps.
 type Speaker interface {

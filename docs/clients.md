@@ -37,6 +37,26 @@ the GUI has no clients page, and PPP cannot use the clients.
 D-PBX does not add or remove accounts, and it does not change
 passwords. Do that in the BBS.
 
+## Caller ID
+
+When the database has the `users` table, D-PBX finds the client of
+the caller ID of each call, from the phone numbers of the clients. A
+script gets the client name in `caller["client"]` (Starlark) or
+`caller.client` (Lua) ([scripting.md](scripting.md)). It is `""` if no
+client has the number.
+
+A caller can send a false caller ID. Use the client of a caller ID to
+greet the caller or to fill in a form, but not to give access. For
+access, ask for a password or a PIN.
+
+This script greets a known client by name:
+
+    answer()
+    if caller["client"]:
+        say("Welcome back, " + caller["client"] + ".")
+    else:
+        say("Welcome. Call our BBS to make an account.")
+
 ## PPP dial-up with the client accounts
 
 Set `clients` in the `"ppp"` object ([ppp.md](ppp.md)):

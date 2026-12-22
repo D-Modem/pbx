@@ -190,6 +190,18 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
 	}
+	if cfg.Store != nil {
+		// The apps find the client of a caller ID (module.Clients).
+		switch dir, st, err := openClients(ctx, cfg.Store); {
+		case err == nil:
+			sw.SetClients(dir)
+			defer st.Close()
+		case errors.Is(err, clients.ErrNoTable):
+			log.Info("dpbx: no clients: the database has no users table of the BBS")
+		default:
+			return err
+		}
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err
