@@ -18,6 +18,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/D-Modem/pbx/clients"
+	"github.com/D-Modem/pbx/clients/clientstest"
 	"github.com/D-Modem/pbx/store"
 	_ "github.com/D-Modem/pbx/store/sqlite"
 )
@@ -45,12 +47,23 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clients.DummyCost = bcrypt.MinCost
+	err = clientstest.Make(ctx, s,
+		clientstest.User{Name: "Sydney", Password: "pw", Sysop: true},
+		clientstest.User{Name: "newcaller", Password: "pw", Locked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := clients.Open(ctx, s, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
 	reloads := new(int)
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
 	gui, err := New(Config{PasswordHash: string(hash)}, Deps{
-		Store: s, Tenant: tenant, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store: s, Tenant: tenant, Clients: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
 		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
 		EndCall: func(id string) bool {
@@ -375,5 +388,69 @@ func TestHashPassword(t *testing.T) {
 	}
 	if _, err := New(Config{PasswordHash: "plain"}, Deps{}); err == nil {
 		t.Fatal("no error for a password_hash that is not a hash")
+	}
+}
+
+// TestClients checks the clients page: the list, the unlock of a
+// sign-up, a phone number, and the search.
+func TestClients(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+	get := func(path string) string {
+		t.Helper()
+		res, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %s", path, res.Status)
+		}
+		return body(t, res)
+	}
+	post := func(path string, v url.Values) string {
+		t.Helper()
+		v.Set("csrf", csrf)
+		res, err := c.PostForm(srv.URL+path, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body(t, res)
+		if res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%s: %s", path, res.Status)
+		}
+		return res.Header.Get("Location")
+	}
+
+	page := get("/clients")
+	if !strings.Contains(page, "Sydney (sysop)") || !strings.Contains(page, "Locked") || !strings.Contains(page, "locked accounts (1)") {
+		t.Fatalf("clients page:\n%s", page)
+	}
+	if p := get("/clients?show=pending"); strings.Contains(p, "Sydney") || !strings.Contains(p, "newcaller") {
+		t.Errorf("pending list:\n%s", p)
+	}
+	if loc := post("/clients/newcaller/lock", url.Values{"locked": {"0"}}); !strings.Contains(loc, "done=unlocked") {
+		t.Errorf("unlock: %s", loc)
+	}
+	if p := get("/clients?show=pending"); strings.Contains(p, "newcaller") {
+		t.Error("newcaller is still locked")
+	}
+	if loc := post("/clients/Sydney/numbers", url.Values{"number": {"+1 555 123 4567"}}); !strings.Contains(loc, "done=added") {
+		t.Errorf("add number: %s", loc)
+	}
+	if loc := post("/clients/nobody/numbers", url.Values{"number": {"5550000"}}); !strings.Contains(loc, "error=") {
+		t.Errorf("number of an unknown client: %s", loc)
+	}
+	if p := get("/clients?q=1234567"); !strings.Contains(p, "+15551234567") || strings.Contains(p, "newcaller") {
+		t.Errorf("search by number:\n%s", p)
+	}
+	if loc := post("/clients/Sydney/numbers/delete", url.Values{"number": {"+15551234567"}}); !strings.Contains(loc, "done=removed") {
+		t.Errorf("remove number: %s", loc)
+	}
+	// A POST without the CSRF token fails.
+	res, _ := c.PostForm(srv.URL+"/clients/Sydney/lock", url.Values{"locked": {"1"}})
+	body(t, res)
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("no CSRF: %s", res.Status)
 	}
 }

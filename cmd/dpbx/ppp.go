@@ -38,6 +38,10 @@ type pppConfig struct {
 	LockDir string `json:"lock_dir"`
 	// Users maps a user name to its password.
 	Users map[string]string `json:"users"`
+	// Clients lets the users of the BBS log in, from the users table of
+	// the database in "store" (clients.md). It needs auth "pap": the
+	// BBS keeps only password hashes. Users stays first.
+	Clients bool `json:"clients"`
 }
 
 // pppSettings is a checked pppConfig.
@@ -50,11 +54,12 @@ type pppSettings struct {
 	iface       string
 	lockDir     string
 	users       map[string]string
+	clients     bool
 }
 
 // check validates the configuration and fills the defaults.
 func (c *pppConfig) check() (*pppSettings, error) {
-	s := &pppSettings{mtu: c.MTU, iface: c.Interface, lockDir: c.LockDir, users: c.Users}
+	s := &pppSettings{mtu: c.MTU, iface: c.Interface, lockDir: c.LockDir, users: c.Users, clients: c.Clients}
 	switch c.Auth {
 	case "", "chap":
 		s.auth = ppp.AuthCHAP
@@ -101,7 +106,10 @@ func (c *pppConfig) check() (*pppSettings, error) {
 	if s.lockDir == "" {
 		s.lockDir = "/run/dpbx/ppp"
 	}
-	if s.auth != ppp.AuthNone && len(s.users) == 0 {
+	if s.clients && s.auth != ppp.AuthPAP {
+		return nil, errors.New(`ppp: clients needs auth "pap": the BBS keeps only password hashes, and CHAP needs the password`)
+	}
+	if s.auth != ppp.AuthNone && len(s.users) == 0 && !s.clients {
 		return nil, errors.New("ppp: no users for the authentication")
 	}
 	return s, nil
@@ -112,14 +120,19 @@ func (c *pppConfig) check() (*pppSettings, error) {
 // opens a TUN interface for the caller and copies the packets.
 //
 //   - cfg: the "ppp" object of the configuration file.
+//   - check: checks the password of a BBS user (ppp "clients"); nil if
+//     the configuration does not use the clients.
 //   - in, out: the stream; standard input and output for a modem call.
-func runPPP(ctx context.Context, cfg *pppConfig, in, out *os.File, log *slog.Logger) error {
+func runPPP(ctx context.Context, cfg *pppConfig, check func(user, password string) bool, in, out *os.File, log *slog.Logger) error {
 	if cfg == nil {
 		return errors.New("ppp: the configuration has no \"ppp\" object")
 	}
 	s, err := cfg.check()
 	if err != nil {
 		return err
+	}
+	if s.clients && check == nil {
+		return errors.New(`ppp: clients needs the "store" object`)
 	}
 	restore, err := makeRaw(in)
 	if err != nil {
@@ -145,6 +158,7 @@ func runPPP(ctx context.Context, cfg *pppConfig, in, out *os.File, log *slog.Log
 	}{in, out}, ppp.Config{
 		Auth:   s.auth,
 		Secret: func(u string) (string, bool) { pw, ok := s.users[u]; return pw, ok },
+		Check:  check,
 		Local:  s.local, Remote: lease.Addr, DNS: s.dns,
 		OnUp: n.up, OnDown: n.down, Log: log,
 	})

@@ -20,6 +20,11 @@ type Config struct {
 	Auth string
 	// Secret returns the password of a user, for PAP and CHAP.
 	Secret func(user string) (string, bool)
+	// Check checks a PAP password, for a user that Secret does not
+	// know. Use it for a directory that keeps only password hashes
+	// (CHAP needs the clear password). It can be slow: it runs in the
+	// goroutine of the link. Nil for none.
+	Check func(user, password string) bool
 	// Name is the name of the server in a CHAP challenge. The default
 	// is "dpbx".
 	Name string

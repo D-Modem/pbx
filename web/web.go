@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/store"
 )
@@ -55,6 +56,9 @@ type Deps struct {
 	Calls func() []Call
 	// EndCall stops a call by its ID and tells if it was found.
 	EndCall func(id string) bool
+	// Clients is the client directory (the users of the BBS). nil: no
+	// clients page.
+	Clients *clients.Directory
 	Log     *slog.Logger
 }
 
@@ -146,7 +150,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls"} {
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

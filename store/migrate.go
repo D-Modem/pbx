@@ -40,16 +40,27 @@ var schemaTable = Table{
 	},
 }
 
+// TableExists tells if the database has a table.
+//
+//   - name: the table name, for example "users".
+func (s *Store) TableExists(ctx context.Context, name string) (bool, error) {
+	var one int
+	err := s.DB.QueryRowContext(ctx, s.Dialect.tableExists, name).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("store: find %s: %w", name, err)
+	}
+	return true, nil
+}
+
 // Version returns the highest migration in the database, or 0 if the
 // database has no D-PBX schema.
 func (s *Store) Version(ctx context.Context) (int, error) {
-	var one int
-	err := s.DB.QueryRowContext(ctx, s.Dialect.tableExists, schemaTable.Name).Scan(&one)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, nil
-		}
-		return 0, fmt.Errorf("store: find %s: %w", schemaTable.Name, err)
+	ok, err := s.TableExists(ctx, schemaTable.Name)
+	if err != nil || !ok {
+		return 0, err
 	}
 	var v *int
 	if err := s.QueryRow(ctx, "SELECT MAX("+s.Dialect.Quote("version")+") FROM "+s.Dialect.Quote(schemaTable.Name)).Scan(&v); err != nil {

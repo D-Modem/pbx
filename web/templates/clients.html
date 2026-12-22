@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$csrf := .CSRF}}{{$v := .Items}}
+<h1>Clients</h1>
+<p class="hint">The users of the BBS. D-PBX, the BBS and dmodem-login use the same accounts. Add users in the BBS.</p>
+<form method="get" action="/clients" class="inline">
+  <label>Find <input type="search" name="q" value="{{$v.Query}}" placeholder="name or number"></label>
+  {{if $v.Pending}}<input type="hidden" name="show" value="pending">{{end}}
+  <button>Find</button>
+</form>
+<p>
+  {{if $v.Pending}}<a href="/clients">Show all clients</a>
+  {{else}}<a href="/clients?show=pending">Show locked accounts ({{$v.Waiting}})</a>{{end}}
+</p>
+<table>
+  <thead><tr><th>Name</th><th>Account</th><th>Level</th><th>Last log-in</th><th>Log-ins</th><th>Phone numbers</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.Clients}}
+    <tr>
+      <td class="mono">{{.Name}}{{if .Sysop}} (sysop){{end}}</td>
+      <td>{{if .Locked}}Locked{{else if .External}}Menu log-in only{{else}}Active{{end}}</td>
+      <td>{{.Level}}</td>
+      <td>{{if .LastLogin.IsZero}}Never{{else}}{{.LastLogin.Format "2006-01-02 15:04"}}{{end}}</td>
+      <td>{{.Logins}}</td>
+      <td>
+        {{$name := .Name}}
+        {{range .Numbers}}
+          <form class="inline" method="post" action="/clients/{{$name}}/numbers/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="number" value="{{.}}"><span class="mono">{{.}}</span> <button class="danger" aria-label="Remove {{.}}">Remove</button></form>
+        {{end}}
+        <form class="inline" method="post" action="/clients/{{$name}}/numbers"><input type="hidden" name="csrf" value="{{$csrf}}"><input name="number" size="14" aria-label="New number for {{$name}}" placeholder="+15551234567"> <button>Add</button></form>
+      </td>
+      <td>
+        <form class="inline" method="post" action="/clients/{{.Name}}/lock"><input type="hidden" name="csrf" value="{{$csrf}}">
+        {{if .Locked}}<input type="hidden" name="locked" value="0"><button>Unlock</button>
+        {{else}}<input type="hidden" name="locked" value="1"><button class="danger">Lock</button>{{end}}</form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No clients.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

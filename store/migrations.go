@@ -97,6 +97,24 @@ var Migrations = []Migration{
 			{Name: "context", Type: TypeString, Null: true}, // the dialplan context of incoming calls; NULL is "incoming"
 		})...)
 	}},
+	{Version: 4, Name: "client numbers", Tables: []Table{
+		{
+			// The phone numbers of the clients (the users of the BBS):
+			// a call from one of these numbers is from that client.
+			Name: "pbx_client_numbers",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "client", Type: TypeString}, // the user name in the users table of the BBS
+				{Name: "number", Type: TypeString}, // the caller ID, digits and +
+				{Name: "created", Type: TypeTime},
+			},
+			Indexes: []Index{
+				{Name: "pbx_client_numbers_number", Columns: []string{"tenant_id", "number"}, Unique: true},
+				{Name: "pbx_client_numbers_client", Columns: []string{"tenant_id", "client"}},
+			},
+		},
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column

@@ -17,6 +17,7 @@
     <a href="/extensions" {{if eq .Title "Extensions"}}aria-current="page"{{end}}>Extensions</a>
     <a href="/trunks" {{if eq .Title "Trunks"}}aria-current="page"{{end}}>Trunks</a>
     <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>
+    {{if .Clients}}<a href="/clients" {{if eq .Title "Clients"}}aria-current="page"{{end}}>Clients</a>{{end}}
   </nav>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
 </header>
