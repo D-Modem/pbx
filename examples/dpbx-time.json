@@ -1,0 +1,14 @@
+{
+  "sip": {
+    "users": { "201": "change-me-201" }
+  },
+  "routes": {
+    "123": { "app": "app.clock", "args": ["tim-pat-simmons", "Europe/London"] },
+    "124": { "app": "app.clock", "args": ["tim-gordon-gow", "Australia/Sydney"] },
+    "4774": { "app": "app.worker", "args": ["modem", "acts"] }
+  },
+  "apps": {
+    "app.clock": { "voices": "/opt/speaking-clock-voices" },
+    "app.worker": { "socket": "/run/dpbx/bus.sock" }
+  }
+}
