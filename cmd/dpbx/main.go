@@ -32,6 +32,7 @@ func main() {
 	migrate := flag.Bool("migrate", false, "make or update the database schema and stop")
 	config := flag.String("config", "", "receive calls with the SIP and dialplan configuration in this JSON file")
 	hash := flag.Bool("hash-password", false, "read a password from standard input, write its hash for web.password_hash and stop")
+	runPPPFlag := flag.Bool("ppp", false, "with -config: run a PPP server on standard input and output, for the program of a modem profile")
 	flag.Parse()
 
 	switch {
@@ -44,6 +45,17 @@ func main() {
 		}
 	case *migrate:
 		if err := runMigrate(*db, *dsn); err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
+	case *runPPPFlag && *config != "":
+		cfg, err := readConfig(*config)
+		if err == nil {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			err = runPPP(ctx, cfg.PPP, os.Stdin, os.Stdout, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+			stop()
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
 			os.Exit(1)
 		}
@@ -61,7 +73,7 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: give -config, -modules, -migrate or -hash-password")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate or -hash-password")
 		os.Exit(2)
 	}
 }

@@ -36,6 +36,8 @@ type fileConfig struct {
 	// Apps has the configuration of each app, by module ID, for
 	// example "app.worker".
 	Apps map[string]json.RawMessage `json:"apps"`
+	// PPP is the PPP server of "dpbx -ppp"; nil for none.
+	PPP *pppConfig `json:"ppp"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON

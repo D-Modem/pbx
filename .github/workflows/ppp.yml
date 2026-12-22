@@ -1,16 +1,18 @@
-# PPP: the ppp package against the Linux pppd. pppd connects as a
-# client, brings up a ppp interface and answers a ping.
+# PPP: the ppp package against the Linux pppd, and "dpbx -ppp" with a
+# TUN interface. pppd connects as a client, brings up a ppp interface
+# and answers a ping. Then the client of the ppp package pings the
+# server through the TUN interface of dpbx.
 #
-# It runs only when the ppp package or this workflow changes, because
-# it installs pppd and needs root.
+# It runs only when the PPP code or this workflow changes, because it
+# installs pppd and needs root.
 name: PPP
 
 on:
   push:
     branches: [main]
-    paths: ['ppp/**', '.github/workflows/ppp.yml']
+    paths: ['ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
   pull_request:
-    paths: ['ppp/**', '.github/workflows/ppp.yml']
+    paths: ['ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
   workflow_dispatch:
 
 permissions:
@@ -39,3 +41,9 @@ jobs:
         run: |
           go test -c -race -o ppp.test ./ppp
           sudo DPBX_TEST_PPPD=1 ./ppp.test -test.run TestPPPD -test.v -test.count=1
+      - name: Test the TUN interface and dpbx -ppp
+        run: |
+          go test -c -race -o tun.test ./ppp/tun
+          go test -c -race -o dpbx.test ./cmd/dpbx
+          sudo ./tun.test -test.v -test.count=1
+          sudo ./dpbx.test -test.run 'TestRunPPP|TestPPPConfig' -test.v -test.count=1
