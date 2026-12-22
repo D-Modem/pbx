@@ -319,7 +319,7 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 		Context: context, Dest: dest, App: t.App, Start: time.Now(),
 	}, cancel)
 	defer remove()
-	return app.Run(ctx, call, args)
+	return app.Run(module.WithDialled(ctx, dest), call, args)
 }
 
 // callerID returns the caller ID for "${CALLERID}": only digits,

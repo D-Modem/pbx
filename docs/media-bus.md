@@ -78,6 +78,18 @@ reason `ok`:
 - Ignore bytes after the last field of a body, except in `Audio`, where
   they are the payload. Later versions can add fields at the end.
 
+## Fields after version 1
+
+These fields come after the last field of version 1. A version 1
+reader ignores them. If a body ends before one of these fields, the
+field is empty. If a field starts but the body ends before the field
+ends, the message is incorrect.
+
+| Message | Field | Contents |
+| --- | --- | --- |
+| `Hello` | applications (string) | The applications of a worker, with a space between them, for example `modem fax`. The core sends an empty string. |
+| `Open` | caller (string), caller name (string), dialled number (string) | The caller ID, the caller ID name and the number that the caller dialled. D-PBX sends all three. A field that is not known is empty. |
+
 ## Workers in D-PBX
 
 The `app.worker` module is the core side of the bus.
@@ -87,7 +99,9 @@ The `app.worker` module is the core side of the bus.
 2. Workers connect and send `Hello` with role 2. A worker can connect
    at any time. More than one worker can connect.
 3. For each call, `app.worker` selects the worker with the fewest
-   calls. It sets the call to data mode, answers it, and sends `Open`.
+   calls from the workers that list the application of the route in
+   their `Hello`. A worker that lists no applications takes all
+   applications. It sets the call to data mode, answers it, and sends `Open`.
    The application in `Open` is the first argument of the route. The
    other arguments are the arguments in `Open`.
 4. It copies the audio between the call and the worker.
@@ -95,8 +109,12 @@ The `app.worker` module is the core side of the bus.
 6. If the worker sends `Close`, the call ends. Cause 16 is a normal end.
 7. If the worker connection fails, all calls on it end.
 
-If no worker is connected, the caller gets `503 Service Unavailable`
-(cause 34).
+If no worker for the application is connected, the caller gets
+`503 Service Unavailable` (cause 34).
+
+The worker events go to the log of D-PBX, with the worker name, the
+call ID, the kind and the text. Statistics events (kind 4) give the
+result of a fax or of a call to the debug line.
 
 Example route:
 

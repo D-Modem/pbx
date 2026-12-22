@@ -90,6 +90,40 @@ is the level of the digital milliwatt. The test measures the level of
 
 ## Modem and fax tests
 
-The D-Modem debug line (statistics of a modem connection on the
-terminal of the caller) and a fax test line need a modem or a fax
-receiver. These run in `dmodem-dpbx` and connect through `app.worker`.
+The D-Modem debug line and the fax test line need a softmodem or a fax
+receiver. These run in the D-Modem worker programs and connect through
+`app.worker` ([media-bus.md](media-bus.md)).
+
+    "9920": { "app": "app.worker", "args": ["diag", "diag-full"] },
+    "9921": { "app": "app.worker", "args": ["diag", "diag-slow"] },
+    "9930": { "app": "app.worker", "args": ["fax"] }
+
+| Number | Test |
+| --- | --- |
+| 9920 | Debug line: a modem connection with the full statistics of the line on the terminal of the caller |
+| 9921 | Debug line with a slow modulation, for a line with too much noise for 9920 |
+| 9930 | Fax test line: answers as a fax machine and keeps the fax |
+
+You can add AT commands after the profile of a debug line. For
+example, `["diag", "diag-full", "+MS=V34"]` sets V.34 for the call.
+
+These lines need two worker programs on the `app.worker` socket:
+
+| Program | Applications |
+| --- | --- |
+| `dmodem-dpbx` | `modem` (your modem routes) and `fax` |
+| `dmodem-dpbx-diag` | `diag` and `fax` |
+
+Each worker tells D-PBX its applications when it connects. D-PBX sends
+a `diag` call only to `dmodem-dpbx-diag`, and a `modem` call only to
+`dmodem-dpbx`. If no worker for the application is connected, the
+caller hears reorder (cause 34).
+
+The D-PBX log records the result of each test. Look for the
+`app.worker: event` lines with kind 4. A fax gives a line such as
+`fax=1 result=NO_ERROR pages=2 rate=14400`. A fax that arrives on a
+modem profile with fax on also goes to the fax receiver.
+
+D-PBX also sends the caller ID, the caller name and the dialled number
+to the worker. The debug line shows them, and uses the caller ID to
+keep a modulation for the next call of that caller.

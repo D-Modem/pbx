@@ -15,8 +15,9 @@ import (
 // ran is the error of app.core.ran: it tells which route ran, and for
 // which caller.
 type ran struct {
-	args   []string
-	caller guard.Caller
+	args    []string
+	caller  guard.Caller
+	dialled string // module.Dialled of the context of Run
 }
 
 func (r *ran) Error() string { return "ran " + strings.Join(r.args, " ") }
@@ -29,8 +30,8 @@ var ranInfo = module.Info{ID: "app.core.ran", New: func() module.Module { return
 func init() { module.Register(ranInfo) }
 
 func (ranApp) ModuleInfo() module.Info { return ranInfo }
-func (ranApp) Run(_ context.Context, c module.Call, args []string) error {
-	return &ran{args: args, caller: c.Caller()}
+func (ranApp) Run(ctx context.Context, c module.Call, args []string) error {
+	return &ran{args: args, caller: c.Caller(), dialled: module.Dialled(ctx)}
 }
 
 // route routes a call and returns the route that ran.
@@ -167,7 +168,7 @@ func TestFallbackAndVariables(t *testing.T) {
 	if r := route(t, d, nil, "1"); r.args[0] != "invalid" {
 		t.Errorf("fallback: %v", r.args)
 	}
-	if r := route(t, d, &guard.Caller{Authenticated: true, User: "+1 (555) <x>"}, "2"); r.args[0] != "+1555x/local/2" {
+	if r := route(t, d, &guard.Caller{Authenticated: true, User: "+1 (555) <x>"}, "2"); r.args[0] != "+1555x/local/2" || r.dialled != "2" {
 		t.Errorf("variables: %v", r.args)
 	}
 }

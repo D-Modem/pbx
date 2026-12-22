@@ -22,6 +22,12 @@ type Hello struct {
 	Role Role
 	Caps uint32 // capability bits; 0 in version 1
 	Name string // the program and its version, for the logs
+
+	// Apps lists the applications of a worker, with a space between
+	// them, for example "modem fax". It is a field after version 1:
+	// empty means that the worker did not send it, and the worker
+	// takes all applications.
+	Apps string
 }
 
 // Open starts a call on a worker.
@@ -30,6 +36,12 @@ type Open struct {
 	Mode   media.Mode
 	App    string // what the worker does: "modem", "fax", ...
 	Args   string // the arguments, for example a dmodem.conf profile name
+
+	// The fields after version 1. A body without them gives empty
+	// strings.
+	Caller     string // the caller ID
+	CallerName string // the caller ID name
+	Dialled    string // the number that the caller dialled
 }
 
 // Audio is one frame. Payload refers to the reader's buffer and is
@@ -93,7 +105,8 @@ func (*Pong) Type() Type { return TypePong }
 func (m *Hello) appendBody(b []byte) []byte {
 	b = append(b, byte(m.Role))
 	b = binary.BigEndian.AppendUint32(b, m.Caps)
-	return appendString(b, m.Name)
+	b = appendString(b, m.Name)
+	return appendString(b, m.Apps)
 }
 
 func (m *Hello) parseBody(b []byte) error {
@@ -101,6 +114,7 @@ func (m *Hello) parseBody(b []byte) error {
 	m.Role = Role(d.u8())
 	m.Caps = d.u32()
 	m.Name = d.str()
+	m.Apps = d.optStr()
 	return d.err
 }
 
@@ -110,7 +124,10 @@ func (m *Open) appendBody(b []byte) []byte {
 	b = binary.BigEndian.AppendUint32(b, uint32(m.Format.Ptime/time.Microsecond))
 	b = append(b, byte(m.Mode))
 	b = appendString(b, m.App)
-	return appendString(b, m.Args)
+	b = appendString(b, m.Args)
+	b = appendString(b, m.Caller)
+	b = appendString(b, m.CallerName)
+	return appendString(b, m.Dialled)
 }
 
 func (m *Open) parseBody(b []byte) error {
@@ -121,6 +138,9 @@ func (m *Open) parseBody(b []byte) error {
 	m.Mode = media.Mode(d.u8())
 	m.App = d.str()
 	m.Args = d.str()
+	m.Caller = d.optStr()
+	m.CallerName = d.optStr()
+	m.Dialled = d.optStr()
 	return d.err
 }
 
@@ -225,6 +245,15 @@ func (d *decoder) u64() uint64 {
 }
 
 func (d *decoder) str() string { return string(d.take(int(d.u16()))) }
+
+// optStr reads a string field that a later version added. If the body
+// ends before the field, it returns "" and it does not set err.
+func (d *decoder) optStr() string {
+	if d.err == nil && len(d.b) == 0 {
+		return ""
+	}
+	return d.str()
+}
 
 // rest returns the bytes that are left.
 func (d *decoder) rest() []byte {
