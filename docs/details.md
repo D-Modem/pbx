@@ -37,6 +37,7 @@ same dependency versions as the host.
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`: connects a call to another leg |
+| `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
 | `ppp/` | The PPP server for dial-up IP: framing, LCP, PAP, CHAP and IPCP ([ppp.md](ppp.md)) |

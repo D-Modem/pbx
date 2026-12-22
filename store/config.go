@@ -54,10 +54,34 @@ const (
 	DirectionIncoming = "in"  // calls from trunks and trusted addresses
 )
 
+// RouteContext returns the dialplan context of a route direction:
+// "local" for DirectionLocal, "incoming" for DirectionIncoming, and
+// any other direction is the name of the context.
+func RouteContext(direction string) string {
+	switch direction {
+	case DirectionLocal:
+		return "local"
+	case DirectionIncoming:
+		return "incoming"
+	}
+	return direction
+}
+
+// RouteDirection is the inverse of RouteContext.
+func RouteDirection(context string) string {
+	switch context {
+	case "local":
+		return DirectionLocal
+	case "incoming":
+		return DirectionIncoming
+	}
+	return context
+}
+
 // Route is a row of pbx_routes.
 type Route struct {
 	ID        int64
-	Direction string // DirectionLocal or DirectionIncoming
+	Direction string // DirectionLocal, DirectionIncoming, or the name of another context (RouteContext)
 	Pattern   string // a number, or a pattern that starts with "_"
 	Priority  int    // of two routes with the same pattern, the lower number wins
 	App       string // the module ID of the app

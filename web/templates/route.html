@@ -3,11 +3,9 @@
 <h1>{{if $.New}}New route{{else}}Route {{.Pattern}}{{end}}</h1>
 <form class="grid" method="post" action="{{if $.New}}/routes{{else}}/routes/{{.ID}}{{end}}">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <label for="direction">Calls from</label>
-  <select id="direction" name="direction">
-    <option value="out" {{if eq .Direction "out"}}selected{{end}}>Users (extensions)</option>
-    <option value="in" {{if eq .Direction "in"}}selected{{end}}>Outside (trunks)</option>
-  </select>
+  <label for="context">Context</label><input id="context" name="context" value="{{context .Direction}}" class="mono" required list="contexts">
+  <datalist id="contexts"><option value="local"><option value="incoming"></datalist>
+  <p class="hint">local: calls from users. incoming: calls from trunks. Another name makes a context of its own, for example a jail for anonymous calls.</p>
   <label for="pattern">Number or pattern</label><input id="pattern" name="pattern" value="{{.Pattern}}" class="mono" required placeholder="_1NXXNXXXXXX">
   <p class="hint">A pattern starts with _. X is 0-9, Z is 1-9, N is 2-9, . is one or more.</p>
   <label for="priority">Priority</label><input id="priority" name="priority" value="{{.Priority}}" inputmode="numeric">
@@ -17,6 +15,7 @@
     <option value="app.dial" {{if eq .App "app.dial"}}selected{{end}}>app.dial: call a user or a trunk</option>
     <option value="app.worker" {{if eq .App "app.worker"}}selected{{end}}>app.worker: a modem or other worker</option>
     <option value="app.echo" {{if eq .App "app.echo"}}selected{{end}}>app.echo: echo test</option>
+    <option value="app.goto" {{if eq .App "app.goto"}}selected{{end}}>app.goto: go to another context</option>
   </select>
   <label for="args">Arguments</label><textarea id="args" name="args">{{range .Args}}{{.}}
 {{end}}</textarea>

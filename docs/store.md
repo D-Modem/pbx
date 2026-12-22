@@ -63,7 +63,7 @@ users, the trunks and the routes. These rules apply:
 | --- | --- | --- |
 | `pbx_extensions` | `sip.users` | `sip_user` and `sip_secret` |
 | `pbx_trunks` | `sip.trunks` | One column for each trunk field ([sip.md](sip.md#trunks)). `username` is `user` and `secret` is `password`. The list columns (`codecs`, `match_from`, `allow_prefixes`, `deny_prefixes`) hold items separated by commas. |
-| `pbx_routes` | `routes` (`direction` `out`) or `incoming` (`direction` `in`) | `target` is a JSON array of the app and its arguments, for example `["app.dial","sip:${EXTEN}","30"]`. Of two routes with the same direction and pattern, the one with the lower `priority` is used. |
+| `pbx_routes` | `routes` (`direction` `out`), `incoming` (`direction` `in`), or the context of that name in `contexts` (any other `direction`) | `target` is a JSON array of the app and its arguments, for example `["app.dial","sip:${EXTEN}","30"]`. Of two routes with the same direction and pattern, the one with the lower `priority` is used. |
 
 The secrets are in the database as plain text, because SIP digest
 authentication needs them. Give the database user of D-PBX the only

@@ -9,11 +9,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -33,25 +35,40 @@ const (
 // ErrNoRoute tells that the dialplan has no route for a number.
 var ErrNoRoute = errors.New("core: no route")
 
-// Dialplan maps dialled numbers to apps. It implements module.Router.
-// It has the local routes, for calls from authenticated users, and the
-// incoming routes, for calls from trunks and trusted addresses. It is
-// safe for concurrent use. SetRoutes changes the routes while calls
-// run.
-type Dialplan struct {
-	tables atomic.Pointer[tables]
+// The contexts that every dialplan has. A context is a named set of
+// routes, as in Asterisk.
+const (
+	ContextLocal    = "local"    // the default for calls from authenticated users
+	ContextIncoming = "incoming" // the default for calls from trunks, trusted addresses and anonymous callers
+)
 
-	mu   sync.Mutex            // for apps when SetRoutes loads an app
+// maxJumps is the number of times that one call can go to another
+// context (module.Goto). It stops a loop of two contexts.
+const maxJumps = 16
+
+// Context is one named set of routes.
+type Context struct {
+	// Routes maps a dialled number or pattern to its target.
+	Routes map[string]Target `json:"routes"`
+	// Include names other contexts. A number that has no route here is
+	// looked up in them, in this order, as "include" in Asterisk.
+	Include []string `json:"include"`
+}
+
+// Dialplan maps dialled numbers to apps. It implements module.Router.
+// It has named contexts. The channel driver puts the context of a call
+// in guard.Caller.Context; if it is empty, a call from an
+// authenticated user uses ContextLocal, and other calls use
+// ContextIncoming. It is safe for concurrent use. SetContexts changes
+// the routes while calls run.
+type Dialplan struct {
+	contexts atomic.Pointer[map[string][]*table] // a context to its table and the tables of its includes, in search order
+
+	mu   sync.Mutex            // for apps when SetContexts loads an app
 	apps map[string]module.App // one loaded instance for each app ID; it only grows
 	host func(id string) module.Host
 
 	calls callTable // the calls that run now
-}
-
-// tables are the routes of a dialplan at one time.
-type tables struct {
-	local    *table
-	incoming *table // nil: incoming calls use local
 }
 
 // table is one set of routes.
@@ -105,42 +122,108 @@ func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*D
 
 // NewDialplanIn is NewDialplan with separate routes for incoming calls.
 //
-//   - local: the routes for calls from authenticated users.
-//   - incoming: the routes for calls from trunks and trusted addresses
-//     (module.Call.Caller is not authenticated). nil uses local.
+//   - local: the routes of ContextLocal.
+//   - incoming: the routes of ContextIncoming. nil makes
+//     ContextIncoming include ContextLocal.
 //   - host: makes the host of an app instance; nil gives no host.
 func NewDialplanIn(local, incoming map[string]Target, host func(id string) module.Host) (*Dialplan, error) {
+	return NewDialplanContexts(routeContexts(local, incoming), host)
+}
+
+// NewDialplanContexts makes a dialplan with named contexts.
+//
+//   - contexts: the context name to its routes and includes.
+//     ContextLocal and ContextIncoming are added if they are missing:
+//     ContextIncoming then includes ContextLocal.
+//   - host: makes the host of an app instance; nil gives no host.
+func NewDialplanContexts(contexts map[string]Context, host func(id string) module.Host) (*Dialplan, error) {
 	d := &Dialplan{apps: make(map[string]module.App), host: host}
-	if err := d.SetRoutes(local, incoming); err != nil {
+	if err := d.SetContexts(contexts); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
 	return d, nil
 }
 
-// SetRoutes replaces the routes. The calls that run keep their app.
-// SetRoutes loads the apps that the new routes need and the dialplan
-// does not have. The loaded apps stay loaded, so that an app with a
-// socket or a worker pool does not start again. If an app does not
-// load, the routes do not change.
+// routeContexts makes the two default contexts from route maps.
 //
-//   - local: the routes for calls from authenticated users.
-//   - incoming: the routes for calls from trunks and trusted
-//     addresses. nil uses local.
+//   - local: the routes of ContextLocal.
+//   - incoming: the routes of ContextIncoming; nil makes it include
+//     ContextLocal.
+func routeContexts(local, incoming map[string]Target) map[string]Context {
+	cs := map[string]Context{ContextLocal: {Routes: local}}
+	if incoming != nil {
+		cs[ContextIncoming] = Context{Routes: incoming}
+	}
+	return cs
+}
+
+// SetRoutes replaces the routes with the two default contexts. See
+// SetContexts.
+//
+//   - local: the routes of ContextLocal.
+//   - incoming: the routes of ContextIncoming. nil makes
+//     ContextIncoming include ContextLocal.
 func (d *Dialplan) SetRoutes(local, incoming map[string]Target) error {
+	return d.SetContexts(routeContexts(local, incoming))
+}
+
+// SetContexts replaces all contexts. The calls that run keep their
+// app. SetContexts loads the apps that the new routes need and the
+// dialplan does not have. The loaded apps stay loaded, so that an app
+// with a socket or a worker pool does not start again. If an app does
+// not load, or an include names a context that is not there, the
+// routes do not change.
+//
+//   - contexts: the context name to its routes and includes.
+//     ContextLocal and ContextIncoming are added if they are missing:
+//     ContextIncoming then includes ContextLocal.
+func (d *Dialplan) SetContexts(contexts map[string]Context) error {
+	cs := make(map[string]Context, len(contexts)+2)
+	maps.Copy(cs, contexts)
+	if _, ok := cs[ContextLocal]; !ok {
+		cs[ContextLocal] = Context{}
+	}
+	if _, ok := cs[ContextIncoming]; !ok {
+		cs[ContextIncoming] = Context{Include: []string{ContextLocal}}
+	}
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for _, routes := range []map[string]Target{local, incoming} {
-		for _, t := range routes {
+	tables := make(map[string]*table, len(cs))
+	for name, c := range cs {
+		for _, inc := range c.Include {
+			if _, ok := cs[inc]; !ok {
+				return fmt.Errorf("core: context %q includes %q, which is not there", name, inc)
+			}
+		}
+		for _, t := range c.Routes {
 			if err := d.loadApp(t.App); err != nil {
 				return err
 			}
 		}
+		tables[name] = newTable(c.Routes)
 	}
-	tb := &tables{local: newTable(local)}
-	if incoming != nil {
-		tb.incoming = newTable(incoming)
+	// Flatten the includes now, so that a call does no graph walk and
+	// a loop of includes is harmless.
+	search := make(map[string][]*table, len(cs))
+	for name := range cs {
+		var order []*table
+		seen := make(map[string]bool)
+		var walk func(n string)
+		walk = func(n string) {
+			if seen[n] {
+				return
+			}
+			seen[n] = true
+			order = append(order, tables[n])
+			for _, inc := range cs[n].Include {
+				walk(inc)
+			}
+		}
+		walk(name)
+		search[name] = order
 	}
-	d.tables.Store(tb)
+	d.contexts.Store(&search)
 	return nil
 }
 
@@ -169,16 +252,50 @@ func (d *Dialplan) loadApp(id string) error {
 }
 
 // Route runs the app of the route for dest. If there is no route, it
-// rejects the call with cause 1 (unallocated number).
+// rejects the call with cause 1 (unallocated number). If the app
+// returns a *module.Goto, Route runs the route of the new context and
+// number, at most maxJumps times.
 //
-//   - call: the incoming call. A call from a caller that is not
-//     authenticated uses the incoming routes.
+//   - call: the incoming call. guard.Caller.Context selects the
+//     context (see Dialplan).
 //   - dest: the dialled number.
 func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) error {
-	t, ok := d.lookup(call, dest)
-	if !ok {
-		return errors.Join(fmt.Errorf("%w for %q", ErrNoRoute, dest), call.Hangup(ctx, CauseUnallocated))
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	name := contextOf(call.Caller())
+	for jump := 0; ; jump++ {
+		t, ok := d.lookup(name, dest)
+		if !ok {
+			return errors.Join(fmt.Errorf("%w for %q in context %q", ErrNoRoute, dest, name), call.Hangup(ctx, CauseUnallocated))
+		}
+		err := d.run(ctx, call, name, dest, t, cancel)
+		g, isGoto := errors.AsType[*module.Goto](err)
+		if !isGoto {
+			return err
+		}
+		if jump == maxJumps {
+			return errors.Join(fmt.Errorf("core: more than %d jumps; the last went to %q", maxJumps, g.Context), call.Hangup(ctx, CauseNormal))
+		}
+		if g.Caller != nil {
+			call = &asCaller{Call: call, caller: *g.Caller}
+		}
+		if g.Context != "" {
+			name = g.Context
+		}
+		if g.Exten != "" {
+			dest = g.Exten
+		}
 	}
+}
+
+// run runs the app of one route and records the call in the call
+// table while it runs.
+//
+//   - call: the call.
+//   - context, dest: where the route is, for the call table.
+//   - t: the target of the route.
+//   - cancel: stops the call; the call table keeps it for EndCall.
+func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest string, t Target, cancel context.CancelFunc) error {
 	args := make([]string, len(t.Args))
 	for i, a := range t.Args {
 		args[i] = strings.ReplaceAll(a, "${EXTEN}", dest)
@@ -187,26 +304,50 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	app := d.apps[t.App]
 	d.mu.Unlock()
 
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	caller := call.Caller()
 	remove := d.calls.add(CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
-		Dest: dest, App: t.App, Start: time.Now(),
+		Context: context, Dest: dest, App: t.App, Start: time.Now(),
 	}, cancel)
 	defer remove()
 	return app.Run(ctx, call, args)
 }
 
-// lookup finds the target for a call in its table.
-func (d *Dialplan) lookup(call module.Call, dest string) (Target, bool) {
-	tbs := d.tables.Load()
-	tb := tbs.local
-	if tbs.incoming != nil && !call.Caller().Authenticated {
-		tb = tbs.incoming
+// contextOf returns the context of a caller: the context that the
+// channel set, or the default for the caller.
+func contextOf(c guard.Caller) string {
+	switch {
+	case c.Context != "":
+		return c.Context
+	case c.Authenticated:
+		return ContextLocal
+	default:
+		return ContextIncoming
 	}
-	return tb.lookup(dest)
 }
+
+// lookup finds the target for a number in a context and its includes.
+//
+//   - name: the context.
+//   - dest: the dialled number.
+func (d *Dialplan) lookup(name, dest string) (Target, bool) {
+	for _, tb := range (*d.contexts.Load())[name] {
+		if t, ok := tb.lookup(dest); ok {
+			return t, true
+		}
+	}
+	return Target{}, false
+}
+
+// asCaller is a call with another caller: the caller that an app
+// such as app.auth proved.
+type asCaller struct {
+	module.Call
+	caller guard.Caller
+}
+
+// Caller returns the new caller.
+func (c *asCaller) Caller() guard.Caller { return c.caller }
 
 // Close closes the app instances.
 func (d *Dialplan) Close() error {

@@ -14,6 +14,7 @@ type CallInfo struct {
 	From          string    // the user or the caller ID
 	Trunk         string    // the trunk of an incoming trunk call; empty if not
 	Authenticated bool      // the caller is an authenticated user
+	Context       string    // the dialplan context of the route
 	Dest          string    // the dialled number
 	App           string    // the app of the route
 	Start         time.Time // when the route started

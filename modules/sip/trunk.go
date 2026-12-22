@@ -36,6 +36,7 @@ type TrunkConfig struct {
 	Match      []string `json:"match"`       // IP addresses or prefixes of incoming calls; default the addresses and ports of Host and Proxy
 	Allow      []string `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
 	Deny       []string `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
+	Context    string   `json:"context"`     // the dialplan context of incoming calls; default "incoming"
 
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
 	MaxCallsHour int   `json:"max_calls_hour"` // new calls in 60 minutes; 0: no limit

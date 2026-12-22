@@ -40,6 +40,12 @@ var testRoutes = map[string]core.Target{
 // startPBX loads channel.sip on a free loopback port with testRoutes.
 func startPBX(t *testing.T, cfg Config) *Channel {
 	t.Helper()
+	return startPBXContexts(t, cfg, map[string]core.Context{core.ContextLocal: {Routes: testRoutes}})
+}
+
+// startPBXContexts is startPBX with a dialplan of named contexts.
+func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context) *Channel {
+	t.Helper()
 	cfg.Addr = "127.0.0.1:0"
 	sw := core.NewSwitch(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", testHost{cfg}.Decode))
@@ -48,7 +54,7 @@ func startPBX(t *testing.T, cfg Config) *Channel {
 	}
 	ch := m.(*Channel)
 	sw.AddChannel(ch)
-	dp, err := core.NewDialplan(testRoutes, func(id string) module.Host { return sw.Host(id, nil) })
+	dp, err := core.NewDialplanContexts(contexts, func(id string) module.Host { return sw.Host(id, nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +85,8 @@ type phone struct {
 //   - ans: how the phone answers calls; nil does not answer.
 func newPhone(t *testing.T, user string, ans *answerOpts) *phone {
 	t.Helper()
-	ua, err := sipgo.NewUA(sipgo.WithUserAgent("test-phone"))
+	// sipgo puts the UA name in From, as a phone puts its account.
+	ua, err := sipgo.NewUA(sipgo.WithUserAgent(user))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,4 +256,46 @@ func TestCallTrustedNoRoute(t *testing.T) {
 	if !errors.As(err, &resErr) || resErr.Res.StatusCode != 404 {
 		t.Fatalf("err %v, want a 404 response", err)
 	}
+}
+
+// TestCallAnonymous checks the jail context: a caller that does not
+// log in reaches only the routes of the Anonymous context, and a local
+// user still gets a challenge.
+func TestCallAnonymous(t *testing.T) {
+	ch := startPBXContexts(t, Config{Users: map[string]string{"201": "secret"}, Anonymous: "jail"}, map[string]core.Context{
+		core.ContextLocal: {Routes: testRoutes},
+		"jail":            {Routes: map[string]core.Target{"601": {App: "app.echo", Args: []string{"data"}}}},
+	})
+	stranger := newPhone(t, "stranger", nil)
+	dlg, _, err := dataCall(t, ch, stranger, "601", "")
+	if err != nil {
+		t.Fatalf("anonymous call to the jail: %v", err)
+	}
+	dlg.Bye(context.Background())
+	var resErr *sipgo.ErrDialogResponse
+	if _, _, err := dataCall(t, ch, stranger, "600", ""); !errors.As(err, &resErr) || resErr.Res.StatusCode != 404 {
+		t.Errorf("anonymous call to a local route: %v, want 404", err)
+	}
+	if _, _, err := dataCall(t, ch, newPhone(t, "201", nil), "601", "wrong"); !errors.As(err, &resErr) || resErr.Res.StatusCode != 403 {
+		t.Errorf("local user with a wrong password: %v, want 403", err)
+	}
+	dlg, _, err = dataCall(t, ch, newPhone(t, "201", nil), "600", "secret")
+	if err != nil {
+		t.Fatalf("local user: %v", err)
+	}
+	dlg.Bye(context.Background())
+}
+
+// TestCallTrustedContext checks that a call from a trusted address uses
+// TrustedContext.
+func TestCallTrustedContext(t *testing.T) {
+	ch := startPBXContexts(t, Config{Trusted: []string{"127.0.0.0/8"}, TrustedContext: "lab"}, map[string]core.Context{
+		core.ContextLocal: {Routes: testRoutes},
+		"lab":             {Routes: map[string]core.Target{"602": {App: "app.echo", Args: []string{"data"}}}},
+	})
+	dlg, _, err := dataCall(t, ch, newPhone(t, "gw", nil), "602", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dlg.Bye(context.Background())
 }

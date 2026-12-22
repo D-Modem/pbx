@@ -47,13 +47,13 @@ func TestDialplanIncoming(t *testing.T) {
 	defer d.Close()
 	user := new(moduletest.Call)
 	trunk := &moduletest.Call{From: &guard.Caller{User: "+15550001111", Trunk: "pstn"}}
-	if tg, _ := d.lookup(user, "15552234567"); tg.Args[0] != "local" {
+	if tg, _ := d.lookupCall(user, "15552234567"); tg.Args[0] != "local" {
 		t.Errorf("a user call went to %v", tg.Args)
 	}
-	if tg, _ := d.lookup(trunk, "15552234567"); tg.Args[0] != "did" {
+	if tg, _ := d.lookupCall(trunk, "15552234567"); tg.Args[0] != "did" {
 		t.Errorf("a trunk call went to %v", tg.Args)
 	}
-	if _, ok := d.lookup(trunk, "15552234568"); ok {
+	if _, ok := d.lookupCall(trunk, "15552234568"); ok {
 		t.Error("a trunk call used a local route")
 	}
 	if len(d.apps) != 1 {
@@ -74,14 +74,14 @@ func TestDialplanSetRoutes(t *testing.T) {
 	go func() {
 		defer close(done)
 		for range 1000 {
-			d.lookup(new(moduletest.Call), "600")
+			d.lookupCall(new(moduletest.Call), "600")
 		}
 	}()
 	if err := d.SetRoutes(map[string]Target{"600": {App: "app.echo", Args: []string{"new"}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	<-done
-	if tg, _ := d.lookup(new(moduletest.Call), "600"); tg.Args[0] != "new" {
+	if tg, _ := d.lookupCall(new(moduletest.Call), "600"); tg.Args[0] != "new" {
 		t.Errorf("600 went to %v after SetRoutes", tg.Args)
 	}
 	if d.apps["app.echo"] != app {
@@ -90,7 +90,12 @@ func TestDialplanSetRoutes(t *testing.T) {
 	if err := d.SetRoutes(map[string]Target{"1": {App: "app.nothing"}}, nil); err == nil {
 		t.Error("no error for an app that is not in the binary")
 	}
-	if tg, _ := d.lookup(new(moduletest.Call), "600"); tg.Args[0] != "new" {
+	if tg, _ := d.lookupCall(new(moduletest.Call), "600"); tg.Args[0] != "new" {
 		t.Error("a failed SetRoutes changed the routes")
 	}
+}
+
+// lookupCall finds the target for a call in the context of its caller.
+func (d *Dialplan) lookupCall(c module.Call, dest string) (Target, bool) {
+	return d.lookup(contextOf(c.Caller()), dest)
 }

@@ -1,7 +1,8 @@
 # Dialplan
 
 The dialplan tells D-PBX what to do with a dialled number. The
-`"routes"` and `"incoming"` objects of the configuration file hold it,
+`"routes"`, `"incoming"` and `"contexts"` objects of the configuration
+file hold it,
 and the `pbx_routes` table of the database adds to it
 ([store.md](store.md#configuration-in-the-database)).
 
@@ -30,6 +31,66 @@ numbers:
     }
 
 If `"incoming"` is empty, all calls use `"routes"`.
+
+## Contexts
+
+A context is a named set of routes, as a context in Asterisk. Each
+call starts in one context:
+
+| Caller | Context |
+| --- | --- |
+| A user that logged in | `local` |
+| A trunk | `incoming`, or the `context` of the trunk |
+| A `trusted` address | `incoming`, or `trusted_context` of `"sip"` |
+| A caller that did not log in, when `anonymous` of `"sip"` is set | the context in `anonymous` |
+
+`"routes"` is the context `local`, and `"incoming"` is the context
+`incoming`. The `"contexts"` object adds more contexts:
+
+    "contexts": {
+      "common": {
+        "routes": { "611": { "app": "app.echo" } }
+      },
+      "local": {
+        "include": ["common"]
+      },
+      "jail": {
+        "routes": { "600": { "app": "app.echo" } }
+      }
+    }
+
+- `routes`: the routes of the context. A route in `"routes"` or
+  `"incoming"` replaces a route with the same key in `local` or
+  `incoming`.
+- `include`: other contexts. If a number has no route in the context,
+  D-PBX looks in the included contexts, in this order. An include of
+  an include also counts. A loop of includes does no harm.
+
+If `incoming` is not set anywhere, it includes `local`. A number with
+no route in the context of the call gets cause 1 (SIP 404).
+
+### Go to another context
+
+`app.goto` sends the call to a route in another context, as `Goto` in
+Asterisk. The call does not hang up. `app.goto local 600` runs the
+route of 600 in `local`. Without the number, the call keeps the dialled
+number. One call can jump 16 times; then D-PBX hangs up, so that a loop
+of two contexts stops.
+
+### Jail anonymous calls
+
+Set `"anonymous": "jail"` in `"sip"`. Then a SIP call that does not
+log in goes to the context `jail` and does not get a password
+challenge. D-PBX does this only when:
+
+- The INVITE has no credentials.
+- The source is not a trunk and not a `trusted` address.
+- The From user is not in `"users"`. A known user always gets a
+  challenge, so that a phone that can log in never goes to the jail.
+
+Put only safe routes in the jail, for example an echo test or a
+log-in app. The toll fraud policy also blocks calls to trunks from a
+caller that did not log in ([security.md](security.md)).
 
 ## Patterns
 
@@ -60,6 +121,7 @@ D-PBX finds the route in this order:
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
 | `app.dial` | target, ring time in seconds (default 60), `data` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
+| `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## App configuration
 

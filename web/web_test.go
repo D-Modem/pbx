@@ -270,7 +270,7 @@ func TestEditTrunkAndRoute(t *testing.T) {
 		t.Errorf("a limit over 32 bits: %s", res.Status)
 	}
 
-	res, err = c.PostForm(srv.URL+"/routes", url.Values{"csrf": {csrf}, "direction": {"in"}, "pattern": {"15552234567"},
+	res, err = c.PostForm(srv.URL+"/routes", url.Values{"csrf": {csrf}, "context": {"incoming"}, "pattern": {"15552234567"},
 		"app": {"app.dial"}, "args": {"sip:201\r\n30\r\n"}, "enabled": {"on"}})
 	if err != nil {
 		t.Fatal(err)

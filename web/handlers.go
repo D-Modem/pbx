@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -464,7 +465,7 @@ func parseTrunk(r *http.Request) (store.Trunk, error) {
 func parseRoute(r *http.Request) (store.Route, error) {
 	f := form{r: r}
 	rt := store.Route{
-		Direction: f.str("direction", true), Pattern: f.str("pattern", true),
+		Direction: store.RouteDirection(f.str("context", true)), Pattern: f.str("pattern", true),
 		Priority: f.num("priority"), App: f.str("app", true), Enabled: f.check("enabled"),
 	}
 	for line := range strings.Lines(r.PostFormValue("args")) {
@@ -472,11 +473,14 @@ func parseRoute(r *http.Request) (store.Route, error) {
 			rt.Args = append(rt.Args, line)
 		}
 	}
-	if rt.Direction != store.DirectionLocal && rt.Direction != store.DirectionIncoming && f.err == nil {
-		f.err = errors.New("direction must be out or in")
+	if !contextName.MatchString(rt.Direction) && f.err == nil {
+		f.err = errors.New("a context name has 1 to 64 letters, digits, _ or -")
 	}
 	return rt, f.err
 }
+
+// contextName is the form of a context name.
+var contextName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // joinList joins items with sep, for the templates.
 func joinList(items []string, sep string) string { return strings.Join(items, sep) }
