@@ -1,8 +1,9 @@
 # Dialplan
 
-The dialplan tells D-PBX what to do with a dialled number. In this
-version, the `"routes"` object of the configuration file holds it. The
-database replaces the file in a later phase.
+The dialplan tells D-PBX what to do with a dialled number. The
+`"routes"` and `"incoming"` objects of the configuration file hold it,
+and the `pbx_routes` table of the database adds to it
+([store.md](store.md#configuration-in-the-database)).
 
 ## Routes
 
@@ -14,6 +15,21 @@ Each route maps a number to an app and its arguments:
     }
 
 In the arguments, `${EXTEN}` becomes the dialled number.
+
+## Incoming routes
+
+A call from a trunk or from a `trusted` address has no authenticated
+user. If `"incoming"` has routes, these calls use only `"incoming"`.
+Calls from users use only `"routes"`. Thus, a caller from outside can
+dial only the numbers that you put in `"incoming"`, usually your DID
+numbers:
+
+    "incoming": {
+      "15552234567": { "app": "app.dial", "args": ["sip:201", "30"] },
+      "15552234568": { "app": "app.worker", "args": ["modem", "bbs"] }
+    }
+
+If `"incoming"` is empty, all calls use `"routes"`.
 
 ## Patterns
 

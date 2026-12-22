@@ -1,0 +1,115 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/store"
+)
+
+// storeConfig is the "store" object of the configuration file: the
+// database that holds the users, trunks and routes.
+type storeConfig struct {
+	Database string `json:"database"` // sqlite, mysql, mariadb, postgres or sqlserver
+	DSN      string `json:"dsn"`      // the data source name, in the format of the driver
+	Tenant   string `json:"tenant"`   // the tenant to load; default "default"
+}
+
+// loadStore opens the database, applies the migrations and adds the
+// configuration of the tenant to cfg. An entry in the database replaces
+// an entry in the file with the same name, user or pattern.
+//
+//   - cfg: the configuration from the file. loadStore changes it.
+func loadStore(ctx context.Context, cfg *fileConfig) (int, error) {
+	sc := cfg.Store
+	if sc.Tenant == "" {
+		sc.Tenant = "default"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	s, err := store.Open(ctx, sc.Database, sc.DSN)
+	if err != nil {
+		return 0, err
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx, store.Migrations); err != nil {
+		return 0, err
+	}
+	tenant, err := s.Tenant(ctx, sc.Tenant, true)
+	if err != nil {
+		return 0, err
+	}
+	db, err := s.LoadConfig(ctx, tenant)
+	if err != nil {
+		return 0, err
+	}
+	if err := mergeSIP(cfg, db); err != nil {
+		return 0, err
+	}
+	mergeRoutes(cfg, db.Routes)
+	return len(db.Extensions) + len(db.Trunks) + len(db.Routes), nil
+}
+
+// mergeSIP adds the extensions and trunks of the database to the SIP
+// configuration of the file.
+//
+//   - cfg: the configuration from the file. Its SIP field changes.
+//   - db: the configuration from the database.
+func mergeSIP(cfg *fileConfig, db *store.Config) error {
+	var sc sip.Config
+	if len(cfg.SIP) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(cfg.SIP))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&sc); err != nil {
+			return fmt.Errorf("sip: %w", err)
+		}
+	}
+	if sc.Users == nil {
+		sc.Users = make(map[string]string)
+	}
+	for _, e := range db.Extensions {
+		sc.Users[e.SIPUser] = e.SIPSecret
+	}
+	if sc.Trunks == nil {
+		sc.Trunks = make(map[string]sip.TrunkConfig)
+	}
+	for _, t := range db.Trunks {
+		sc.Trunks[t.Name] = sip.TrunkConfig{
+			Host: t.Host, Transport: t.Transport, Proxy: t.Proxy,
+			User: t.User, AuthUser: t.AuthUser, Password: t.Password,
+			FromUser: t.FromUser, FromDomain: t.FromDomain,
+			Register: t.Register, Expires: t.Expires,
+			Codecs: t.Codecs, Match: t.Match, Allow: t.Allow, Deny: t.Deny,
+			MaxCalls: t.MaxCalls, MaxCallsHour: t.MaxCallsHour, MaxSpendDay: t.MaxSpendDay,
+		}
+	}
+	raw, err := json.Marshal(sc)
+	if err != nil {
+		return err
+	}
+	cfg.SIP = raw
+	return nil
+}
+
+// mergeRoutes adds the routes of the database to the routes of the
+// file: DirectionLocal to Routes and DirectionIncoming to Incoming.
+//
+//   - cfg: the configuration from the file. Its route maps change.
+//   - routes: the routes from the database.
+func mergeRoutes(cfg *fileConfig, routes []store.Route) {
+	for _, r := range routes {
+		m := &cfg.Routes
+		if r.Direction == store.DirectionIncoming {
+			m = &cfg.Incoming
+		}
+		if *m == nil {
+			*m = make(map[string]core.Target)
+		}
+		(*m)[r.Pattern] = core.Target{App: r.App, Args: r.Args}
+	}
+}

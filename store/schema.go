@@ -79,3 +79,17 @@ func (d *Dialect) createIndex(table string, ix Index) string {
 	}
 	return "CREATE " + kind + " " + d.Quote(ix.Name) + " ON " + d.Quote(table) + " (" + strings.Join(cols, ", ") + ")"
 }
+
+// AddColumn returns the statement that adds a column to a table. The
+// column must permit NULL, so that the rows that the table has already
+// need no value.
+//
+//   - table: the table name.
+//   - c: the column. Null must be true.
+func (d *Dialect) AddColumn(table string, c Column) string {
+	add := " ADD COLUMN "
+	if d == SQLServer {
+		add = " ADD "
+	}
+	return "ALTER TABLE " + d.Quote(table) + add + d.Quote(c.Name) + " " + d.types[c.Type]
+}

@@ -24,6 +24,38 @@ changes that the database does not have, and it records them in the
 All D-PBX tables have names that start with `pbx_`. Thus, D-PBX can use
 the same database as bbs and dmodem-login.
 
+## Configuration in the database
+
+Add a `"store"` object to the configuration file:
+
+    "store": {
+      "database": "sqlite",
+      "dsn": "/var/lib/dpbx/dpbx.db",
+      "tenant": "default"
+    }
+
+When D-PBX starts, it does these steps:
+
+1. It applies the migrations that the database does not have.
+2. It makes the tenant if it does not exist. The default tenant is
+   `default`.
+3. It reads the enabled rows of the tenant and adds them to the
+   configuration of the file. A row replaces an entry of the file with
+   the same SIP user, trunk name or route pattern.
+
+D-PBX reads the database only when it starts. Restart it after a
+change.
+
+| Table | Becomes | Notes |
+| --- | --- | --- |
+| `pbx_extensions` | `sip.users` | `sip_user` and `sip_secret` |
+| `pbx_trunks` | `sip.trunks` | One column for each trunk field ([sip.md](sip.md#trunks)). `username` is `user` and `secret` is `password`. The list columns (`codecs`, `match_from`, `allow_prefixes`, `deny_prefixes`) hold items separated by commas. |
+| `pbx_routes` | `routes` (`direction` `out`) or `incoming` (`direction` `in`) | `target` is a JSON array of the app and its arguments, for example `["app.dial","sip:${EXTEN}","30"]`. Of two routes with the same direction and pattern, the one with the lower `priority` is used. |
+
+The secrets are in the database as plain text, because SIP digest
+authentication needs them. Give the database user of D-PBX the only
+access to these tables.
+
 ## How the schema works
 
 - `store/schema.go` describes the tables with portable column types
