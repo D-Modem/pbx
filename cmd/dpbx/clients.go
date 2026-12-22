@@ -7,8 +7,12 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/clients"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/store"
 )
+
+// The apps find the client of a caller ID through the switch.
+var _ module.Clients = (*clients.Directory)(nil)
 
 // openClients opens the database of the configuration and the client
 // directory (the users of the BBS). It does not apply the migrations:

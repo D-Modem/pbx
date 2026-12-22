@@ -42,6 +42,12 @@ func (h *host) Speak(_ context.Context, text string) ([]int16, error) {
 func (*host) Credentials(user string) (module.Credentials, bool) {
 	return module.Credentials{PIN: "1234"}, user == "201"
 }
+func (*host) ClientOf(_ context.Context, number string) (string, bool) {
+	if number == "+15551234567" {
+		return "Sydney", true
+	}
+	return "", false
+}
 
 // said returns the texts so far.
 func (h *host) said() []string {
@@ -287,6 +293,24 @@ func TestExamples(t *testing.T) {
 		}
 		if err != nil {
 			t.Errorf("%s: %v", f, err)
+		}
+	}
+}
+
+// TestClient checks caller["client"]: the client of the caller ID.
+func TestClient(t *testing.T) {
+	scripts := map[string]string{
+		".star": `jump(exten=caller["client"] or "none")`,
+		".lua":  `if caller.client ~= "" then jump("", caller.client) else jump("", "none") end`,
+	}
+	for _, l := range languages {
+		app, _ := setup(t, l.app, l.ext, map[string]string{"c": scripts[l.ext]})
+		for number, want := range map[string]string{"+15551234567": "Sydney", "201": "none"} {
+			call := &moduletest.Call{From: &guard.Caller{User: number, Trunk: "pstn"}}
+			g, _ := errors.AsType[*module.Goto](app.Run(context.Background(), call, []string{"c" + l.ext}))
+			if g == nil || g.Exten != want {
+				t.Errorf("%s, %s: %+v, want %s", l.app, number, g, want)
+			}
 		}
 	}
 }

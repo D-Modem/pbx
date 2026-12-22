@@ -163,9 +163,14 @@ func seconds(name string, n, lo, hi int) (time.Duration, error) {
 // callerInfo returns the caller of the call for the "caller" global.
 func (s *session) callerInfo() map[string]any {
 	c := s.call.Caller()
+	client := ""
+	if s.env.clients != nil {
+		client, _ = s.env.clients.ClientOf(s.ctx, c.User)
+	}
 	return map[string]any{
 		"id": c.User, "name": c.Name, "authenticated": c.Authenticated,
 		"trunk": c.Trunk, "context": c.Context, "dialled": module.Dialled(s.ctx),
+		"client": client,
 	}
 }
 

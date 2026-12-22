@@ -48,6 +48,7 @@ type env struct {
 	fsys    fs.FS // the script directory (an os.Root)
 	speaker module.Speaker
 	dir     module.Directory // nil if the host has none
+	clients module.Clients   // nil if the host has none
 	pin     *pin.Checker
 	log     *slog.Logger
 	maxTime time.Duration
@@ -102,6 +103,9 @@ func provision[P any](eng engine[P]) func(module.Host) (module.RunFunc, error) {
 			}
 			if d, ok := host.(module.Directory); ok {
 				e.dir = d
+			}
+			if c, ok := host.(module.Clients); ok {
+				e.clients = c
 			}
 		}
 		if cfg.MaxTime <= 0 {

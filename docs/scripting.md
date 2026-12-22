@@ -58,7 +58,7 @@ Two values are also available:
 
 | Name | Contents |
 | --- | --- |
-| `caller` | `id` (the caller ID), `name`, `authenticated`, `trunk`, `context` and `dialled` (the number that the caller dialled) |
+| `caller` | `id` (the caller ID), `name`, `authenticated`, `trunk`, `context`, `dialled` (the number that the caller dialled) and `client` (the client of the caller ID, or `""`; refer to [clients.md](clients.md#caller-id)) |
 | `args` | The route arguments after the file name. In Starlark the first is `args[0]`; in Lua it is `args[1]`. |
 
 When the script ends without `jump` or `hangup`, the call ends.

@@ -18,6 +18,7 @@ type Switch struct {
 	channels map[string]module.Channel // by scheme
 	dir      atomic.Pointer[module.Directory]
 	speaker  atomic.Pointer[module.Speaker]
+	clients  atomic.Pointer[module.Clients]
 }
 
 // NewSwitch makes a switch with no channels.
@@ -59,6 +60,23 @@ func (s *Switch) Credentials(user string) (module.Credentials, bool) {
 	return module.Credentials{}, false
 }
 
+// SetClients sets the client directory of the hosts (the users of
+// the BBS).
+//
+//   - c: the directory; nil for none.
+func (s *Switch) SetClients(c module.Clients) { s.clients.Store(&c) }
+
+// ClientOf returns the client that has a phone number. With no client
+// directory, it returns false.
+//
+//   - number: the caller ID.
+func (s *Switch) ClientOf(ctx context.Context, number string) (string, bool) {
+	if c := s.clients.Load(); c != nil && *c != nil {
+		return (*c).ClientOf(ctx, number)
+	}
+	return "", false
+}
+
 // SetSpeaker sets the speech engine of the hosts.
 //
 //   - sp: the engine; nil for none.
@@ -74,7 +92,7 @@ func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
 }
 
 // Host returns the host of one module instance. The host implements
-// module.Switch, module.Directory and module.Speaker.
+// module.Switch, module.Directory, module.Clients and module.Speaker.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -103,6 +121,11 @@ func (h *host) Decode(v any) error {
 
 // Credentials returns the credentials of a user (module.Directory).
 func (h *host) Credentials(user string) (module.Credentials, bool) { return h.sw.Credentials(user) }
+
+// ClientOf returns the client of a phone number (module.Clients).
+func (h *host) ClientOf(ctx context.Context, number string) (string, bool) {
+	return h.sw.ClientOf(ctx, number)
+}
 
 // Speak makes speech (module.Speaker).
 func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }

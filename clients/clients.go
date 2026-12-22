@@ -276,6 +276,18 @@ func (d *Directory) ByNumber(ctx context.Context, number string) (string, error)
 	return name, err
 }
 
+// ClientOf returns the client of a phone number (module.Clients). An
+// error of the database counts as no client.
+//
+//   - number: the caller ID.
+func (d *Directory) ClientOf(ctx context.Context, number string) (string, bool) {
+	if Normalize(number) == "" {
+		return "", false
+	}
+	name, err := d.ByNumber(ctx, number)
+	return name, err == nil
+}
+
 // Normalize returns a phone number with only its digits, and a "+" if
 // the number starts with one. It returns "" if there are no digits.
 //
