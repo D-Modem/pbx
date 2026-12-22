@@ -55,7 +55,8 @@ fi
 # (A package that a change deleted is not in the list, and that is
 # correct: its importers changed too, or the build fails.)
 # "go list -test" lists each package and its test variants, so a
-# dependency of a test also counts.
+# dependency of a test also counts. An external test package (pkg_test)
+# counts as its package, which go test runs with it.
 declare -A hit=()
 while read -r pkg deps; do
 	for p in "$pkg" $deps; do
@@ -65,7 +66,7 @@ while read -r pkg deps; do
 		fi
 	done
 done < <(go list -test -f '{{.ImportPath}} {{join .Deps " "}}' ./... |
-	sed -E 's/^([^ ]+) \[[^]]*\]/\1/; s/^([^ ]+)\.test /\1 /' |
+	sed -E 's/^([^ ]+) \[[^]]*\]/\1/; s/^([^ ]+)\.test /\1 /; s/^([^ ]+)_test /\1 /' |
 	grep -v '^[^ ]*\.test$' || true)
 pkgs=("${!hit[@]}")
 
