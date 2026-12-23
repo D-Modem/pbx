@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/D-Modem/pbx/ldapdir"
 )
@@ -33,6 +34,15 @@ func (s directorySetting) Load() (ldapdir.Config, bool, error) {
 //   - ctx: the time limit of the test.
 //   - c: the setting to test. The file does not change.
 func (s directorySetting) Test(ctx context.Context, c ldapdir.Config) (string, error) {
+	return checkDirectory(ctx, c)
+}
+
+// checkDirectory reads the users of a directory and tells how many
+// there are and how many of them have an extension.
+//
+//   - ctx: the time limit of the test.
+//   - c: the setting of the directory.
+func checkDirectory(ctx context.Context, c ldapdir.Config) (string, error) {
 	d, err := ldapdir.New(c)
 	if err != nil {
 		return "", err
@@ -136,10 +146,7 @@ func setTopKey(doc []byte, key string, val []byte) ([]byte, error) {
 
 // splice returns doc with the bytes from start to end replaced by with.
 func splice(doc []byte, start, end int, with []byte) []byte {
-	out := make([]byte, 0, len(doc)-(end-start)+len(with))
-	out = append(out, doc[:start]...)
-	out = append(out, with...)
-	return append(out, doc[end:]...)
+	return slices.Concat(doc[:start], with, doc[end:])
 }
 
 // replaceFile writes b to a new file beside path, with the mode of
