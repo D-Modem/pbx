@@ -73,6 +73,58 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		}
 		return out
 	}
+	queueApp := func() (*dial.App, error) {
+		a, _ := dp.App("app.queue")
+		q, ok := a.(*dial.App)
+		if !ok {
+			return nil, errors.New("no route uses app.queue")
+		}
+		return q, nil
+	}
+	deps.Campaigns = func() []api.Campaign {
+		q, err := queueApp()
+		if err != nil {
+			return nil
+		}
+		var out []api.Campaign
+		for _, c := range q.Campaigns() {
+			out = append(out, api.Campaign(c))
+		}
+		return out
+	}
+	deps.CampaignNumbers = func(name string) ([]api.CampaignNumber, error) {
+		q, err := queueApp()
+		if err != nil {
+			return nil, err
+		}
+		nums, err := q.Numbers(name)
+		out := make([]api.CampaignNumber, len(nums))
+		for i, n := range nums {
+			out[i] = api.CampaignNumber{Number: n.Number, State: n.State, Tries: n.Tries, Cause: n.Cause, Agent: n.Agent, Next: n.Next, Ended: n.Ended}
+		}
+		return out, err
+	}
+	deps.AddNumbers = func(name string, numbers []string) (int, error) {
+		q, err := queueApp()
+		if err != nil {
+			return 0, err
+		}
+		return q.AddNumbers(name, numbers)
+	}
+	deps.ClearNumbers = func(name string) error {
+		q, err := queueApp()
+		if err != nil {
+			return err
+		}
+		return q.ClearNumbers(name)
+	}
+	deps.SetCampaign = func(name string, run bool) error {
+		q, err := queueApp()
+		if err != nil {
+			return err
+		}
+		return q.SetCampaign(name, run)
+	}
 	wakeApp := func() (*wakeup.App, bool) {
 		a, _ := dp.App("app.wakeup")
 		w, ok := a.(*wakeup.App)

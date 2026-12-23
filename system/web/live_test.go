@@ -253,6 +253,34 @@ type fakeLive struct {
 	agents []string // the agents of the queue "support"
 	muted  bool     // member 7 of the room "ops"
 	kicked bool
+	run    bool     // the campaign "renewals" runs
+	nums   []string // the numbers of "renewals"
+}
+
+func (f *fakeLive) Campaigns() []Campaign {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []Campaign{{Name: "renewals", Queue: "support", Running: f.run, Pending: len(f.nums), Abandoned: 1}}
+}
+
+func (f *fakeLive) SetCampaign(name string, run bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if name != "renewals" {
+		return errors.New("unknown campaign")
+	}
+	f.run = run
+	return nil
+}
+
+func (f *fakeLive) AddNumbers(name string, numbers []string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if name != "renewals" || slices.Contains(numbers, "bad") {
+		return 0, errors.New("bad number")
+	}
+	f.nums = append(f.nums, numbers...)
+	return len(numbers), nil
 }
 
 func (f *fakeLive) Queues() []Queue {
@@ -335,6 +363,31 @@ func TestQueuesAndConferences(t *testing.T) {
 	postForm(t, c, srv.URL+"/queues/support/agents", csrf, url.Values{"target": {"sip:202"}, "in": {"0"}})
 	if len(live.agents) != 0 {
 		t.Errorf("agents after log out: %v", live.agents)
+	}
+
+	// The campaigns: start, add numbers, and errors.
+	if !strings.Contains(page, "renewals") || !strings.Contains(page, ">Start</button>") || !strings.Contains(page, `<span class="bad">1</span>`) {
+		t.Errorf("campaigns:\n%s", page)
+	}
+	if loc := postForm(t, c, srv.URL+"/campaigns/renewals", csrf, url.Values{"run": {"1"}}); loc != "/queues?done=started" || !live.run {
+		t.Errorf("start: %s", loc)
+	}
+	if page := getOK(t, c, srv.URL+"/queues?done=started"); !strings.Contains(page, "The campaign is started.") || !strings.Contains(page, ">Stop</button>") {
+		t.Errorf("after start:\n%s", page)
+	}
+	if loc := postForm(t, c, srv.URL+"/campaigns/renewals/numbers", csrf, url.Values{"numbers": {"+1555 +1666,\r\n+1777"}}); loc != "/queues?added=3" || len(live.nums) != 3 {
+		t.Errorf("add: %s %v", loc, live.nums)
+	}
+	if page := getOK(t, c, srv.URL+"/queues?added=3"); !strings.Contains(page, "3 new numbers are in the campaign.") {
+		t.Errorf("after add:\n%s", page)
+	}
+	for _, v := range []url.Values{{"numbers": {"bad"}}, {"numbers": {" , "}}} {
+		if loc := postForm(t, c, srv.URL+"/campaigns/renewals/numbers", csrf, v); !strings.Contains(loc, "error=") {
+			t.Errorf("%v: %s", v, loc)
+		}
+	}
+	if loc := postForm(t, c, srv.URL+"/campaigns/nope", csrf, url.Values{"run": {"1"}}); !strings.Contains(loc, "error=") {
+		t.Errorf("unknown campaign: %s", loc)
 	}
 
 	if page := getOK(t, c, srv.URL+"/conferences"); !strings.Contains(page, "Ann &lt;201&gt;") || !strings.Contains(page, `value="mute"`) {

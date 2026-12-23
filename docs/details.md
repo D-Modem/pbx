@@ -92,6 +92,7 @@ The packages in each folder:
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/wakeup/` | `app.wakeup`: wake-up and reminder calls with snooze, tries and daily calls, kept in a file ([wakeup.md](wakeup.md)) |
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
+| `modules/dial/campaign.go` | Outbound campaigns of `app.queue`: a pacer for each campaign calls numbers when the queue has free members (times `ratio`, less the calls that ring), and each person that answers waits in the queue as the queue callback does ([queues.md](queues.md#outbound-campaigns)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
@@ -253,6 +254,7 @@ Other benchmarks:
 | MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |
 | Incoming SMS webhook, check and read: Telnyx (Ed25519) / Twilio (HMAC-SHA1) (`./modules/sms`) | 65 µs / 3.5 µs | 6 / 29 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
+| One pacer step of an outbound campaign with 100,000 numbers, half of them done (`./modules/dial`; 167 µs before the start index was kept) | 0.15 µs | 1 |
 
 The time of a G.722 or Opus conversion is almost all in the codec
 libraries. The GSM encoder is in D-PBX: the largest part of its time

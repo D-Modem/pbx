@@ -152,18 +152,24 @@ func (a *App) callback(ctx context.Context, q *queue, w *waiter, opts options, t
 			a.log.Info("dial: queue callback not answered", "queue", q.name, "target", target, "try", try+1, "err", err)
 			continue
 		}
-		a.callbackAnswered(ctx, q, w, opts, leg, caller)
+		a.inQueue(ctx, q, w, opts, leg, caller, callbackHello)
 		return
 	}
 	a.log.Warn("dial: queue callback failed", "queue", q.name, "target", target)
 }
 
-// callbackAnswered greets the caller of a callback and waits in the
-// queue with it, as the first caller, until a member answers.
-func (a *App) callbackAnswered(ctx context.Context, q *queue, w *waiter, opts options, leg module.Leg, caller guard.Caller) {
+// inQueue greets the person on an outgoing leg and waits in the queue
+// with it, as the caller of w, until a member answers. The queue
+// callback and the campaigns use it.
+//
+//   - hello: the text that the person hears first.
+//
+// It returns the member that took the call; empty if the person hung
+// up, or the wait ended, before a member answered.
+func (a *App) inQueue(ctx context.Context, q *queue, w *waiter, opts options, leg module.Leg, caller guard.Caller, hello string) string {
 	lc := &legCall{side: newSide(leg, nil), caller: caller}
 	defer lc.side.end(ctx)
-	// The wait ends when the caller hangs up: the key reader sees the
+	// The wait ends when the person hangs up: the key reader sees the
 	// end of the media. The bridge reads the media after release.
 	lctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
@@ -175,7 +181,7 @@ func (a *App) callbackAnswered(ctx context.Context, q *queue, w *waiter, opts op
 			select {
 			case <-handed:
 			default:
-				cancel() // the caller hung up
+				cancel() // the person hung up
 			}
 		case <-handed:
 		}
@@ -185,12 +191,15 @@ func (a *App) callbackAnswered(ctx context.Context, q *queue, w *waiter, opts op
 		keys.Stop()
 	})
 	defer release()
-	a.say(lctx, lc, callbackHello)
+	if hello != "" {
+		a.say(lctx, lc, hello)
+	}
 	if _, err := a.wait(lctx, lc, q, w, opts, nil, release); err != nil {
 		if _, ok := errors.AsType[*module.Goto](err); !ok {
-			a.log.Error("dial: queue callback", "queue", q.name, "err", err)
+			a.log.Error("dial: queue call", "queue", q.name, "err", err)
 		}
 	}
+	return w.member
 }
 
 // sleep waits for d, or returns the error of ctx.

@@ -47,7 +47,7 @@ On a new installation, the setup wizard does these steps for you
 | Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
 | History | The call records, with a filter, the voice quality and the recordings ([Call history](#call-history)). The page is there only when D-PBX writes the call records to the database. |
 | Voicemail | The voicemail boxes and their messages: listen, download, mark as heard, delete ([Voicemail](#voicemail)). The page is there only with a `"voicemail"` object. |
-| Queues | The call queues: the waiting callers, the members, and the log-in and log-out of agents ([Queues and conferences](#queues-and-conferences)). The page is there only when a route uses `app.queue`. |
+| Queues | The call queues: the waiting callers, the members, the log-in and log-out of agents, and the outbound campaigns ([Queues and conferences](#queues-and-conferences)). The page is there only when a route uses `app.queue`. |
 | Conferences | The conference rooms that have members: mute, unmute and remove a member ([Queues and conferences](#queues-and-conferences)). The page is there only when a route uses `app.conference`. |
 | Extensions | The SIP users: number, name, SIP user name and password, device profile, and the log-in PINs. "Make a new secret" makes a time-based PIN. Open the extension again to see the secret and the link that adds it to an authenticator app. |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
@@ -155,6 +155,13 @@ of the queue, or here: type the target, for example `sip:201`, and
 select "Log in". "Log out" removes an agent. A member of the
 configuration cannot log out. An agent log-in stays until D-PBX stops
 or the configuration loads again.
+
+Below the queues, the Campaigns table shows each outbound campaign
+with the count of its numbers in each state, also the numbers on the
+do-not-call list. "Start" and "Stop" change the campaign. Type numbers
+in the box below the table, one or more on each line, and select
+"Add". See
+[outbound campaigns](queues.md#outbound-campaigns).
 
 The Conferences page shows each room that has members, with the caller
 and the time in the room. "Mute" and "Unmute" change the audio of the

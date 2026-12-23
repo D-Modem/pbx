@@ -73,6 +73,38 @@ func (l liveApps) SetAgent(queue, target string, in bool) error {
 	return q.SetAgent(queue, target, in)
 }
 
+// Campaigns returns the outbound campaigns (web.Queues).
+func (l liveApps) Campaigns() []web.Campaign {
+	q, ok := l.queueApp()
+	if !ok {
+		return nil
+	}
+	var out []web.Campaign
+	for _, c := range q.Campaigns() {
+		out = append(out, web.Campaign{Name: c.Name, Queue: c.Queue, Running: c.Running, Pending: c.Pending,
+			Calling: c.Calling, Connected: c.Connected, Abandoned: c.Abandoned, Failed: c.Failed, Blocked: c.Blocked})
+	}
+	return out
+}
+
+// SetCampaign starts or stops a campaign (web.Queues).
+func (l liveApps) SetCampaign(name string, run bool) error {
+	q, ok := l.queueApp()
+	if !ok {
+		return errNoQueues
+	}
+	return q.SetCampaign(name, run)
+}
+
+// AddNumbers adds numbers to a campaign (web.Queues).
+func (l liveApps) AddNumbers(name string, numbers []string) (int, error) {
+	q, ok := l.queueApp()
+	if !ok {
+		return 0, errNoQueues
+	}
+	return q.AddNumbers(name, numbers)
+}
+
 // Rooms returns the rooms that have members (web.Conferences).
 func (l liveApps) Rooms() []web.Room {
 	c, ok := l.conferenceApp()

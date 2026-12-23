@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,7 +64,23 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			return "r2", nil
 		},
 		DeleteReminder: func(id string) bool { return id == "r1" },
-		Doors:          func() []string { return []string{"front", "gate"} },
+		Campaigns:      func() []Campaign { return []Campaign{{Name: "renewals", Queue: "sales", Pending: 2}} },
+		CampaignNumbers: func(string) ([]CampaignNumber, error) {
+			return []CampaignNumber{{Number: "+15551234567", State: "connected", Tries: 1, Agent: "sip:201"}}, nil
+		},
+		AddNumbers: func(name string, numbers []string) (int, error) {
+			if numbers[0] == "bad" {
+				return 0, errors.New("bad number")
+			}
+			log = append(log, "add "+name+" "+strings.Join(numbers, ","))
+			return len(numbers), nil
+		},
+		ClearNumbers: func(name string) error { log = append(log, "clear "+name); return nil },
+		SetCampaign: func(name string, run bool) error {
+			log = append(log, fmt.Sprint("run ", name, " ", run))
+			return nil
+		},
+		Doors: func() []string { return []string{"front", "gate"} },
 		OpenDoor: func(_ context.Context, name string) error {
 			if name == "gate" {
 				return errors.New("the station answered 500")
@@ -237,6 +254,36 @@ func TestReminders(t *testing.T) {
 	}
 	if got := (*log)[len(*log)-1]; got != "remind 202 2027-01-05T15:00:00Z Call the bank" {
 		t.Errorf("log %q", got)
+	}
+}
+
+// TestCampaigns checks the endpoints of the outbound campaigns.
+func TestCampaigns(t *testing.T) {
+	ts, _, log := newTest(t)
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		has, log           string
+	}{
+		{"GET", "/api/v1/campaigns", "", 200, `"pending":2`, ""},
+		{"GET", "/api/v1/campaigns/renewals/numbers", "", 200, `"agent":"sip:201"`, ""},
+		{"GET", "/api/v1/campaigns/nope/numbers", "", 404, "", ""},
+		{"POST", "/api/v1/campaigns/renewals/numbers", `{"numbers":["+1555","+1666"]}`, 200, `"added":2`, "add renewals +1555,+1666"},
+		{"POST", "/api/v1/campaigns/renewals/numbers", `{"numbers":["bad"]}`, 400, "", ""},
+		{"POST", "/api/v1/campaigns/renewals/numbers", `{"numbers":[]}`, 400, "", ""},
+		{"PUT", "/api/v1/campaigns/renewals", `{"running":true}`, 204, "", "run renewals true"},
+		{"PUT", "/api/v1/campaigns/renewals", `{}`, 400, "", ""},
+		{"PUT", "/api/v1/campaigns/nope", `{"running":true}`, 404, "", ""},
+		{"DELETE", "/api/v1/campaigns/renewals/numbers", "", 204, "", "clear renewals"},
+	} {
+		n := len(*log)
+		code, body := do(t, ts, c.method, c.path, c.body)
+		if code != c.code || !strings.Contains(body, c.has) {
+			t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
+		}
+		if c.log != "" && (len(*log) == n || (*log)[len(*log)-1] != c.log) {
+			t.Errorf("%s %s: log %q", c.method, c.path, *log)
+		}
 	}
 }
 

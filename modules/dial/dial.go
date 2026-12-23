@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -55,6 +56,10 @@ type App struct {
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
 	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
+
+	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
+	stopCampaigns func()               // stops the pacers; nil if none run
+	running       sync.WaitGroup       // the pacers of the campaigns
 }
 
 // Config is the configuration of app.dial and app.hunt.
@@ -64,6 +69,11 @@ type Config struct {
 	RecordDir string `json:"record_dir"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
+	// Campaigns are the outbound campaigns of app.queue, by name.
+	Campaigns map[string]CampaignConfig `json:"campaigns"`
+	// DoNotCall is a file of numbers that the campaigns never call,
+	// one on each line; empty for none.
+	DoNotCall string `json:"do_not_call"`
 	// Fax hands a caller that is a fax machine to a fax context, after
 	// a person answered (app.dial and app.hunt).
 	Fax FaxConfig `json:"fax"`
@@ -104,7 +114,10 @@ func (a *App) Provision(host module.Host) error {
 	a.speaker, _ = host.(module.Speaker)
 	switch a.info.ID {
 	case queueInfo.ID:
-		return a.provisionQueues()
+		if err := a.provisionQueues(); err != nil {
+			return err
+		}
+		return a.provisionCampaigns()
 	case lcrInfo.ID:
 		return a.provisionLCR()
 	}
@@ -126,6 +139,8 @@ type options struct {
 	// tariff is the price of the call on a trunk (app.lcr); nil if not
 	// known.
 	tariff *module.Tariff
+	// wait is the longest wait in a queue; 0 for the wait of the queue.
+	wait time.Duration
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial

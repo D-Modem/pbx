@@ -60,6 +60,11 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
 | `GET /api/v1/conferences` | The conference rooms that have members: `name`, `members`. See [conference.md](conference.md). |
 | `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), and `members` with `target`, `dynamic`, `busy`, `calls`. See [queues.md](queues.md). |
+| `GET /api/v1/campaigns` | The outbound campaigns: `name`, `queue`, `running`, and the count of numbers in each state. See [queues.md](queues.md#outbound-campaigns). |
+| `PUT /api/v1/campaigns/{name}` | Starts (`{"running": true}`) or stops (`{"running": false}`) a campaign. 204, 400 or 404. |
+| `GET /api/v1/campaigns/{name}/numbers` | The numbers of a campaign and their results |
+| `POST /api/v1/campaigns/{name}/numbers` | Adds numbers: `{"numbers": ["+15551234567"]}`. 200 with `added`, 400 or 404. |
+| `DELETE /api/v1/campaigns/{name}/numbers` | Removes the numbers that do not ring now. 204 or 404. |
 | `GET /api/v1/schedules` | The time condition schedules: `name`, `open`, `override`. See [timecond.md](timecond.md). |
 | `PUT /api/v1/schedules/{name}` | Sets the override of a schedule: `{"override": "open"}`, `"closed"`, `"auto"` or `"toggle"`. 204, or 400 with the error. |
 | `GET /api/v1/reminders` | The wake-up and reminder calls: `id`, `user`, `target`, `at`, `daily`, `text`. See [wakeup.md](wakeup.md). |

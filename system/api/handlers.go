@@ -267,6 +267,118 @@ func (s *Server) deleteReminder(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// campaigns answers GET /api/v1/campaigns: the outbound campaigns.
+func (s *Server) campaigns(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Campaigns == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Campaigns()
+	if out == nil {
+		out = []Campaign{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// campaign checks that the {name} of a campaign endpoint exists, and
+// writes 501 or 404 if not.
+//
+//   - have: the function of the endpoint is set.
+func (s *Server) campaign(w http.ResponseWriter, r *http.Request, have bool) (string, bool) {
+	if s.deps.Campaigns == nil || !have {
+		notImplemented(w)
+		return "", false
+	}
+	name := r.PathValue("name")
+	if !slices.ContainsFunc(s.deps.Campaigns(), func(c Campaign) bool { return c.Name == name }) {
+		writeError(w, http.StatusNotFound, "no such campaign")
+		return "", false
+	}
+	return name, true
+}
+
+// setCampaign answers PUT /api/v1/campaigns/{name} with the body
+// {"running": true} or {"running": false}.
+func (s *Server) setCampaign(w http.ResponseWriter, r *http.Request) {
+	name, ok := s.campaign(w, r, s.deps.SetCampaign != nil)
+	if !ok {
+		return
+	}
+	var body struct {
+		Running *bool `json:"running"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Running == nil {
+		writeError(w, http.StatusBadRequest, `the body must be {"running": true} or {"running": false}`)
+		return
+	}
+	if err := s.deps.SetCampaign(name, *body.Running); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// campaignNumbers answers GET /api/v1/campaigns/{name}/numbers: the
+// numbers and their results.
+func (s *Server) campaignNumbers(w http.ResponseWriter, r *http.Request) {
+	name, ok := s.campaign(w, r, s.deps.CampaignNumbers != nil)
+	if !ok {
+		return
+	}
+	out, err := s.deps.CampaignNumbers(name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if out == nil {
+		out = []CampaignNumber{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// maxNumbers is the most numbers in one POST.
+const maxNumbers = 100000
+
+// addNumbers answers POST /api/v1/campaigns/{name}/numbers with the
+// body {"numbers": ["+15551234567", ...]}.
+func (s *Server) addNumbers(w http.ResponseWriter, r *http.Request) {
+	name, ok := s.campaign(w, r, s.deps.AddNumbers != nil)
+	if !ok {
+		return
+	}
+	var body struct {
+		Numbers []string `json:"numbers"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad JSON: "+err.Error())
+		return
+	}
+	if len(body.Numbers) == 0 || len(body.Numbers) > maxNumbers {
+		writeError(w, http.StatusBadRequest, `"numbers" must have 1 to 100000 numbers`)
+		return
+	}
+	n, err := s.deps.AddNumbers(name, body.Numbers)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"added": n})
+}
+
+// clearNumbers answers DELETE /api/v1/campaigns/{name}/numbers: it
+// removes the numbers that do not ring now.
+func (s *Server) clearNumbers(w http.ResponseWriter, r *http.Request) {
+	name, ok := s.campaign(w, r, s.deps.ClearNumbers != nil)
+	if !ok {
+		return
+	}
+	if err := s.deps.ClearNumbers(name); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // doors answers GET /api/v1/doors: the names of the doors.
 func (s *Server) doors(w http.ResponseWriter, _ *http.Request) {
 	if s.deps.Doors == nil {
