@@ -96,3 +96,35 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte(offer))
 	f.Fuzz(func(t *testing.T, b []byte) { Parse(b) })
 }
+
+func TestCrypto(t *testing.T) {
+	key := "WVNfX19zZW1jdGwgKCkgewkyMjA7fQp9CnVubGVz" // 30 bytes
+	body := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=-\r\nc=IN IP4 192.0.2.1\r\nt=0 0\r\n" +
+		"m=audio 4000 RTP/SAVP 0\r\n" +
+		"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" + key + "|2^20|1:4\r\n" + // an MKI: not usable
+		"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" + key + " UNENCRYPTED_SRTP\r\n" + // a session parameter
+		"a=crypto:3 AES_CM_128_HMAC_SHA1_32 inline:" + key + "|2^31\r\n" +
+		"a=crypto:4 AES_CM_128_HMAC_SHA1_80 inline:" + key + "\r\n"
+	s, err := Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Proto != SAVP || !s.Secure() {
+		t.Errorf("proto %q, want %s", s.Proto, SAVP)
+	}
+	if len(s.Crypto) != 2 || s.Crypto[0].Tag != 3 || s.Crypto[1].Tag != 4 || len(s.Crypto[0].Key) != 30 {
+		t.Fatalf("crypto %+v, want tags 3 and 4 with 30-byte keys", s.Crypto)
+	}
+	again, err := Parse(s.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Proto != SAVP || len(again.Crypto) != 2 || string(again.Crypto[1].Key) != string(s.Crypto[1].Key) ||
+		again.Crypto[0].Suite != "AES_CM_128_HMAC_SHA1_32" {
+		t.Errorf("after Marshal: %+v", again)
+	}
+	plain, _ := Parse([]byte("v=0\r\nc=IN IP4 192.0.2.1\r\nm=audio 4000 RTP/AVP 0\r\n"))
+	if plain.Secure() || !strings.Contains(string(plain.Marshal()), "RTP/AVP 0") {
+		t.Errorf("plain: %+v", plain)
+	}
+}

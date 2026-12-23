@@ -46,6 +46,7 @@ fields are optional.
 | `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus` and `CLEARMODE`. See [Codecs](#codecs). |
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
+| `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
 | `tenants` | none | The tenants by name: each has its own SIP domain, users, context and trunks ([tenants.md](tenants.md)) |
@@ -85,6 +86,7 @@ specific provider. Each trunk in `"trunks"` has these fields:
 | `register` | false | Register with the provider, so that it sends incoming calls to D-PBX |
 | `expires` | 600 | The registration time in seconds |
 | `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
+| `srtp` | the `srtp` of `"sip"` | Encrypted media on this trunk: `off`, `optional` or `required` ([srtp.md](srtp.md)) |
 | `context` | `incoming` | The dialplan context of the incoming calls of this trunk |
 | `match` | the addresses and ports of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |

@@ -31,17 +31,20 @@ type Session struct {
 	paused  atomic.Bool // WriteFrame drops frames, for example while the call is on hold
 	noCN    atomic.Bool // comfort noise is off: the call is in data mode
 	held    atomic.Bool // the far end put the call on hold
+	cipher  atomic.Pointer[Cipher]
 
 	// Reader state.
 	inject  chan *media.Frame // event frames from SIP INFO, read before the socket
 	eventTS uint32            // the timestamp of the last injected event
 	rbuf    [1500]byte
+	dbuf    [1500]byte // the decrypted packet of an SRTP session
 	pkt     Packet
 	statsMu sync.Mutex
 	stats   *Stats
 
 	// Writer state.
 	wbuf      []byte
+	ebuf      []byte // the encrypted packet of an SRTP session
 	ssrc      uint32
 	started   bool
 	seqOffset uint16
@@ -65,6 +68,20 @@ type SessionConfig struct {
 	// that it receives, in place of Remote. This lets a phone behind
 	// NAT work. Keep it on unless the other side is a trusted trunk.
 	Latch bool
+	// Cipher encrypts and decrypts the packets (SRTP), or is nil for
+	// plain RTP.
+	Cipher Cipher
+}
+
+// Cipher encrypts the RTP packets that a session sends and decrypts the
+// packets that it receives, for example SRTP (RFC 3711). Encrypt and
+// Decrypt can run at the same time in two goroutines.
+type Cipher interface {
+	// Encrypt appends the encrypted form of the packet pkt to dst.
+	Encrypt(dst, pkt []byte) ([]byte, error)
+	// Decrypt appends the plain packet of the encrypted packet pkt to
+	// dst. It fails if the packet is not authentic.
+	Decrypt(dst, pkt []byte) ([]byte, error)
 }
 
 // Listen opens a UDP socket for a session.
@@ -80,12 +97,28 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, cnPT: cfg.CNPT, latch: cfg.Latch,
 		stats:  NewStats(cfg.Format.Clock()),
 		wbuf:   make([]byte, 0, HeaderSize+media.MaxPayload),
+		ebuf:   make([]byte, 0, HeaderSize+media.MaxPayload+16),
 		ssrc:   rand.Uint32(),
 		inject: make(chan *media.Frame, 16),
 	}
 	s.SetRemote(cfg.Remote)
+	s.SetCipher(cfg.Cipher)
 	return s, nil
 }
+
+// SetCipher sets the cipher of the session, for example when the SDP
+// answer brings the keys, or when a re-INVITE changes them. nil sends
+// and receives plain RTP.
+func (s *Session) SetCipher(c Cipher) {
+	if c == nil {
+		s.cipher.Store(nil)
+		return
+	}
+	s.cipher.Store(&c)
+}
+
+// Secure tells if the session encrypts its packets.
+func (s *Session) Secure() bool { return s.cipher.Load() != nil }
 
 // Configure sets the format, the payload types and the remote address
 // after the socket is open, for example when the SDP answer arrives
@@ -210,7 +243,15 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			}
 			return nil, err
 		}
-		if s.pkt.Parse(s.rbuf[:n]) != nil || len(s.pkt.Payload) > media.MaxPayload {
+		pkt := s.rbuf[:n]
+		if c := s.cipher.Load(); c != nil {
+			// A packet that is not authentic is dropped before the
+			// session latches to its address.
+			if pkt, err = (*c).Decrypt(s.dbuf[:0], pkt); err != nil {
+				continue
+			}
+		}
+		if s.pkt.Parse(pkt) != nil || len(s.pkt.Payload) > media.MaxPayload {
 			continue
 		}
 		event := s.evPT != 0 && s.pkt.PayloadType == s.evPT
@@ -274,7 +315,15 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 	if !remote.IsValid() || s.paused.Load() {
 		return nil // no address yet or on hold: drop, as a phone does
 	}
-	_, err := s.conn.WriteToUDPAddrPort(s.wbuf, remote)
+	out := s.wbuf
+	if c := s.cipher.Load(); c != nil {
+		var err error
+		if s.ebuf, err = (*c).Encrypt(s.ebuf[:0], s.wbuf); err != nil {
+			return err
+		}
+		out = s.ebuf
+	}
+	_, err := s.conn.WriteToUDPAddrPort(out, remote)
 	if errors.Is(err, net.ErrClosed) {
 		return media.ErrClosed
 	}

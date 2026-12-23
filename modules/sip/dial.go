@@ -167,6 +167,10 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	offer := &sdp.Session{
 		Origin: "dpbx", ID: uint64(time.Now().Unix()), Addr: netip.AddrPortFrom(local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: ptime, SendRecv: "sendrecv",
+		Crypto: offerSRTP(c.srtpMode(t)),
+	}
+	if len(offer.Crypto) > 0 {
+		offer.Proto = sdp.SAVP
 	}
 	req.SetBody(offer.Marshal())
 	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
@@ -202,6 +206,15 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		dlg.Bye(context.WithoutCancel(ctx))
 		return nil, &module.DialError{Cause: 79, Text: "answer SDP: " + err.Error()}
 	}
+	crypto, ciph, err := answeredSRTP(offer.Crypto, answer)
+	if err != nil {
+		sess.Close()
+		dlg.Bye(context.WithoutCancel(ctx))
+		return nil, &module.DialError{Cause: 88, Text: "answer SDP: " + err.Error()}
+	}
+	if ciph != nil {
+		sess.SetCipher(ciph)
+	}
 	format := answer.Codecs[0].Format(ptime)
 	if answer.Ptime > 0 {
 		format.Ptime = answer.Ptime
@@ -214,7 +227,12 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	sent := *offer
 	sent.Codecs = answer.Codecs // the codecs of the call, for an answer to a re-INVITE
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep}
+	sent.Crypto = nil
+	var remoteKey []byte
+	if crypto != nil {
+		sent.Crypto, remoteKey = []sdp.Crypto{*crypto}, usableCrypto(answer).Key
+	}
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey}
 	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.

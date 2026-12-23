@@ -27,6 +27,7 @@ type call struct {
 	ep      *endpoint // the SIP socket of the call
 	dlg     *sipgo.DialogServerSession
 	offer   *sdp.Session
+	srtp    string       // the SRTP setting of the call
 	trusted bool         // from a trusted address: no RTP latching
 	prefer  []sdp.Codec  // the codecs to answer with, in order of preference
 	caller  guard.Caller // the authenticated user, or the caller ID of a trusted source
@@ -177,8 +178,13 @@ func (c *call) Answer(ctx context.Context) error {
 		return err
 	}
 	format := codecs[0].Format(c.offer.Ptime)
+	crypto, ciph, err := answerSRTP(c.srtp, c.offer)
+	if err != nil {
+		c.reject(500, "Server Internal Error")
+		return err
+	}
 
-	sess, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted})
+	sess, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted, Cipher: ciph})
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -188,10 +194,16 @@ func (c *call) Answer(ctx context.Context) error {
 		Addr:   netip.AddrPortFrom(c.local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: c.offer.Ptime, SendRecv: "sendrecv",
 	}
+	var remoteKey []byte
+	if crypto != nil {
+		// The answer keeps the transport of the offer (RFC 3264).
+		answer.Proto, answer.Crypto = c.offer.Proto, []sdp.Crypto{*crypto}
+		remoteKey = usableCrypto(c.offer).Key
+	}
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey}
 	if cont := req.Contact(); cont != nil {
 		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
 	}

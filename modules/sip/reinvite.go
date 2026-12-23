@@ -26,6 +26,9 @@ type stream struct {
 	codec sdp.Codec    // the media codec of the call
 	local *sdp.Session // the last SDP that D-PBX sent
 	ref   *referable   // the transfer part of the call or leg; nil if none
+	// remoteKey is the SRTP key and salt of the far end; nil for plain
+	// RTP.
+	remoteKey []byte
 }
 
 // errCodecChange tells that a new offer does not have the codec of the
@@ -57,6 +60,10 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	if !hasCodec(offer, s.codec) {
 		return nil, errCodecChange
 	}
+	crypto, rekeyed, err := s.rekey(offer)
+	if err != nil {
+		return nil, err
+	}
 	// An address of 0.0.0.0 is the hold of RFC 2543: do not send.
 	held := offer.Addr.Addr().IsUnspecified()
 	if !held && offer.Addr.IsValid() {
@@ -69,8 +76,8 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	s.rtp.SetHeld(held || offer.SendRecv == "sendonly" || offer.SendRecv == "inactive")
 
 	next := *s.local
-	next.SendRecv = dir
-	if next.SendRecv != s.local.SendRecv {
+	next.SendRecv, next.Crypto = dir, crypto
+	if next.SendRecv != s.local.SendRecv || rekeyed {
 		next.Version = version(s.local) + 1 // RFC 3264 section 8: a changed SDP has a new version
 	}
 	s.local = &next

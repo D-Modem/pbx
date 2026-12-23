@@ -60,8 +60,12 @@ type Config struct {
 	// ComfortNoise negotiates comfort noise (RFC 3389) on voice calls;
 	// default true. Data-mode calls never negotiate it.
 	ComfortNoise *bool `json:"comfort_noise"`
-	RTPMin       int   `json:"rtp_min"` // the lowest RTP port; default 10000
-	RTPMax       int   `json:"rtp_max"` // the highest RTP port; default 20000
+	// SRTP is the SRTP setting of phones and of trunks with no setting
+	// of their own: "off", "optional" (the default) or "required".
+	// See docs/srtp.md.
+	SRTP   string `json:"srtp"`
+	RTPMin int    `json:"rtp_min"` // the lowest RTP port; default 10000
+	RTPMax int    `json:"rtp_max"` // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
 	// Tenants are the tenants by name. A tenant has its own SIP
@@ -209,6 +213,9 @@ func (c *Channel) parseConfig() error {
 		return fmt.Errorf("trusted: %w", err)
 	}
 	if c.prefer, err = parseCodecs(c.cfg.Codecs); err != nil {
+		return err
+	}
+	if err := checkSRTPMode(c.cfg.SRTP); err != nil {
 		return err
 	}
 	if c.cfg.RTPMin < 1024 || c.cfg.RTPMax > 65535 || c.cfg.RTPMin > c.cfg.RTPMax {
@@ -637,6 +644,12 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		c.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
+	srtpMode := c.srtpMode(from)
+	if err := checkOffer(srtpMode, offer); err != nil {
+		c.log.Info("sip: INVITE refused", "id", req.CallID().Value(), "err", err)
+		c.respond(req, tx, 488, "Not Acceptable Here")
+		return
+	}
 	dlg, err := ep.dialogs.ReadInvite(req, tx)
 	if err != nil {
 		c.respond(req, tx, 400, "Bad Request")
@@ -645,7 +658,7 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
-	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
+	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, srtp: srtpMode, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
 		ref: newReferable(caller, caller.Authenticated && caller.Trunk == "")}
 	if from != nil && from.prefer != nil {
 		call.prefer = from.prefer
