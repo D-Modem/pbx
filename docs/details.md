@@ -93,6 +93,7 @@ The packages in each folder:
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
+| `system/webhook/` | The webhooks: the call events by HTTP POST, with a signature and new tries ([api.md](api.md#webhooks)) |
 | `service/cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
 | `media/codec/` | Converts G.722, Opus and GSM to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
@@ -246,6 +247,7 @@ Other benchmarks:
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
 | Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
 | Control API token check of one request (`./api`) | 382 ns | 3 |
+| Webhook signature (HMAC-SHA256) of a 400-byte event (`./webhook`) | 1.3 µs | 10 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 The time of a G.722 or Opus conversion is almost all in the codec
