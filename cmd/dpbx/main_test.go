@@ -259,7 +259,9 @@ func TestGUIAddsUser(t *testing.T) {
 	c := &http.Client{Jar: jar, Timeout: 5 * time.Second}
 	base := "http://" + webAddr
 	var res *http.Response
-	for range 50 { // the GUI starts with the server
+	// The GUI starts after the migrations of the new database, which
+	// can take seconds on a busy CI machine with -race.
+	for range 500 {
 		if res, err = c.PostForm(base+"/login", url.Values{"user": {"admin"}, "password": {"secret"}}); err == nil {
 			break
 		}
