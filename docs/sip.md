@@ -47,6 +47,7 @@ fields are optional.
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus` and `CLEARMODE`. See [Codecs](#codecs). |
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |
+| `ice` | true | Answer an offer with ICE as an ICE-lite agent. See [ICE](#ice). |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
 | `tenants` | none | The tenants by name: each has its own SIP domain, users, context and trunks ([tenants.md](tenants.md)) |
@@ -277,12 +278,49 @@ The RTP session (`rtp.Session`) has these properties:
   an RFC 4733 event, so the apps and the other leg of a bridge get it as
   usual. Only the far end of the call or a trunk can send keys. Another
   INFO body gets 415. D-PBX does not send keys in SIP INFO.
+- **ICE.** See [ICE](#ice).
 - **Comfort noise.** On a voice call, D-PBX offers and answers `CN`
   (RFC 3389, payload type 13). The comfort noise packets go to the app
   as frames with `CN` set. If the call changes to data mode, for
   example for a modem app after a voice menu, D-PBX drops the comfort
   noise packets. A modem app thus gets audio only.
 - Packets with another payload type are dropped.
+
+## ICE
+
+ICE (RFC 8445) lets two sides behind NAT find a path for the media.
+D-PBX is an ICE-lite agent (RFC 8445 section 2.5). It does not send
+connectivity checks; it answers the checks of the far end. The far end
+must be a full ICE agent, for example a WebRTC client or a softphone.
+
+When an offer has `a=ice-ufrag` and `a=ice-pwd`, D-PBX answers with
+these items:
+
+- `a=ice-lite`, and a new `a=ice-ufrag` and `a=ice-pwd` for the call.
+- One `host` candidate: the address and port of the RTP socket. Set
+  `host` (or the `public` address of the network) to the public
+  address when D-PBX is behind NAT.
+- `a=rtcp-mux`, if the offer has it.
+
+The RTP socket answers each STUN binding request that has the correct
+user name and password (`MESSAGE-INTEGRITY`). When a check has
+`USE-CANDIDATE`, D-PBX sends the media to the address of that check.
+Before that, it sends to the address of the SDP. If the SDP has no
+address (`0.0.0.0`), it sends to the candidate with the highest
+priority.
+
+A re-INVITE with a new `a=ice-ufrag` is an ICE restart: D-PBX makes
+new credentials for its answer. With ICE, an address of `0.0.0.0` in a
+re-INVITE is not a hold.
+
+D-PBX does not do ICE in these cases:
+
+- `"ice": false` in the `"sip"` object.
+- The offer is from an ICE-lite agent. Two lite agents cannot do ICE.
+- The password of the offer is shorter than 22 characters.
+
+D-PBX does not put ICE in its own offers. It does not use TURN or
+trickle ICE.
 
 ## Codecs
 

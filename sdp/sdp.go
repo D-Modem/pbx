@@ -105,6 +105,45 @@ type Session struct {
 	// "RTP/SAVP" for SRTP.
 	Proto  string
 	Crypto []Crypto // the a=crypto lines (RFC 4568), in order of preference
+
+	// ICE (RFC 8839). ICEUfrag is empty if the side does not do ICE.
+	ICEUfrag   string
+	ICEPwd     string
+	ICELite    bool        // the side is an ICE-lite agent
+	Candidates []Candidate // the candidates of component 1 (RTP)
+	RTCPMux    bool        // RTCP goes on the RTP port (RFC 5761)
+}
+
+// Candidate is one a=candidate line of component 1 (RFC 8839 section
+// 5.1). D-PBX reads only UDP candidates.
+type Candidate struct {
+	Foundation string
+	Priority   uint32
+	Addr       netip.AddrPort
+	Type       string // "host", "srflx", "prflx" or "relay"
+}
+
+// HostPriority returns the priority of a host candidate (RFC 8445
+// section 5.1.2.1), with the highest type and local preference, for
+// component 1.
+func HostPriority() uint32 { return 126<<24 | 65535<<8 | (256 - 1) }
+
+// parseCandidate reads the value of an a=candidate attribute:
+// "foundation component transport priority address port typ type ...".
+// It returns false for another component, for TCP, and for an address
+// that is not an IP address (an mDNS name).
+func parseCandidate(arg string) (Candidate, bool) {
+	f := strings.Fields(arg)
+	if len(f) < 8 || f[1] != "1" || !strings.EqualFold(f[2], "udp") || f[6] != "typ" {
+		return Candidate{}, false
+	}
+	prio, err1 := strconv.ParseUint(f[3], 10, 32)
+	addr, err2 := netip.ParseAddr(f[4])
+	port, err3 := strconv.ParseUint(f[5], 10, 16)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return Candidate{}, false
+	}
+	return Candidate{Foundation: f[0], Priority: uint32(prio), Addr: netip.AddrPortFrom(addr, uint16(port)), Type: f[7]}, true
 }
 
 // The transports of an m= line.
@@ -246,6 +285,18 @@ func Parse(b []byte) (*Session, error) {
 				}
 			case "sendrecv", "sendonly", "recvonly", "inactive":
 				s.SendRecv = name
+			case "ice-ufrag":
+				s.ICEUfrag = arg
+			case "ice-pwd":
+				s.ICEPwd = arg
+			case "ice-lite":
+				s.ICELite = true
+			case "rtcp-mux":
+				s.RTCPMux = inAudio
+			case "candidate":
+				if c, ok := parseCandidate(arg); ok && inAudio {
+					s.Candidates = append(s.Candidates, c)
+				}
 			case "crypto":
 				if inAudio {
 					if c, ok := parseCrypto(arg); ok {
@@ -361,6 +412,9 @@ func (s *Session) Marshal() []byte {
 		version = s.ID
 	}
 	fmt.Fprintf(&b, "v=0\r\no=%s %d %d IN %s %s\r\ns=D-PBX\r\nc=IN %s %s\r\nt=0 0\r\n", origin, s.ID, version, ipv, addr, ipv, addr)
+	if s.ICELite && s.ICEUfrag != "" {
+		b.WriteString("a=ice-lite\r\n") // a session attribute (RFC 8839 section 5.3)
+	}
 	proto := s.Proto
 	if proto == "" {
 		proto = AVP
@@ -388,6 +442,15 @@ func (s *Session) Marshal() []byte {
 		sr = "sendrecv"
 	}
 	b.WriteString("a=" + sr + "\r\n")
+	if s.ICEUfrag != "" {
+		fmt.Fprintf(&b, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n", s.ICEUfrag, s.ICEPwd)
+		for _, c := range s.Candidates {
+			fmt.Fprintf(&b, "a=candidate:%s 1 UDP %d %s %d typ %s\r\n", c.Foundation, c.Priority, c.Addr.Addr().Unmap(), c.Addr.Port(), c.Type)
+		}
+	}
+	if s.RTCPMux {
+		b.WriteString("a=rtcp-mux\r\n")
+	}
 	for _, c := range s.Crypto {
 		fmt.Fprintf(&b, "a=crypto:%d %s inline:%s\r\n", c.Tag, c.Suite, base64.StdEncoding.EncodeToString(c.Key))
 	}
