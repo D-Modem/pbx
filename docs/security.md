@@ -15,6 +15,7 @@ gives D-PBX these protections. All of them are on by default.
 | Courtesy lines | A SIP call that does not log in from a `premises` address goes to the `courtesy` context, not to the jail of outside callers ([emergency.md](emergency.md)) | Off |
 | Emergency calls | 911 from the site always reaches the emergency trunk; 911 from outside gets a recording ([emergency.md](emergency.md)) | Off |
 | Jail for anonymous calls | A SIP call that does not log in reaches only the routes of the `anonymous` context ([dialplan.md](dialplan.md#jail-anonymous-calls)) | Off: such calls get a challenge |
+| DISA ban | A caller number that fails the `app.disa` log-in in two calls in one hour is refused for 60 minutes, with no answer | On with `app.disa` |
 | Keypad PIN lockout | After 5 failed PINs for one user in 15 minutes, `app.auth` refuses the user for 15 minutes | On |
 | Destination prefixes | Refuses numbers that start with a denied prefix. The longest matching prefix decides between Allow and Deny. | North America allowed; international, premium (900, 976) and Caribbean NANP area codes refused |
 | Calls at the same time | The maximum calls on a trunk (`max_calls`) | No limit |

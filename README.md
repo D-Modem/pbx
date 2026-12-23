@@ -23,7 +23,7 @@ gives modem and fax calls the same care as voice calls.
   between phones, ring groups, call forwarding, do not disturb,
   pickup, transfer, parking, voicemail with email, fax to email as
   PDF and email to fax, conference rooms,
-  call queues with callback, wake-up and reminder calls, paging and
+  call queues with callback, wake-up and reminder calls, DISA, paging and
   intercom, call monitoring (listen, whisper
   and barge), dial by name and a company phonebook for the phones,
   office hours and holidays, call

@@ -6,6 +6,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -17,15 +18,28 @@ import (
 	"github.com/D-Modem/pbx/pin"
 )
 
-// info is the registry entry of the module.
-var info = module.Info{ID: "app.auth", New: func() module.Module { return new(App) }}
+// The registry entries of app.auth and app.disa. init sets them,
+// because each New refers to its own entry.
+var info, disaInfo module.Info
 
-func init() { module.Register(info) }
+func init() {
+	info = module.Info{ID: "app.auth", New: func() module.Module { return &App{info: info} }}
+	disaInfo = module.Info{ID: "app.disa", New: func() module.Module { return &App{info: disaInfo} }}
+	module.Register(info)
+	module.Register(disaInfo)
+}
 
 // Config is the configuration of app.auth.
 type Config struct {
 	Tries int `json:"tries"` // the entries of one call before it hangs up; default 3
 	Wait  int `json:"wait"`  // the seconds to wait for the first key of an entry; default 10
+	// Callers are the caller numbers that can use app.disa, as
+	// prefixes, for example "+1555123"; empty for all.
+	Callers []string `json:"callers"`
+	// Ban is the minutes that app.disa refuses a caller number after
+	// Tries failed log-ins in one call; default 60. Two such calls in
+	// an hour start the ban.
+	Ban int `json:"ban"`
 }
 
 // The limits of an entry.
@@ -37,11 +51,15 @@ const (
 // causeRejected is the Q.850 cause of a call that does not log in.
 const causeRejected = 21
 
-// App is the log-in application.
+// App is app.auth or app.disa. The two apps share the log-in.
 type App struct {
-	cfg Config
-	dir module.Directory
-	pin *pin.Checker
+	info module.Info
+	cfg  Config
+	dir  module.Directory
+	pin  *pin.Checker
+	// bans are the caller numbers that failed the log-in of app.disa.
+	bans *guard.Banlist
+	log  *slog.Logger
 
 	// Tests change these.
 	now      func() time.Time
@@ -50,7 +68,7 @@ type App struct {
 }
 
 // ModuleInfo returns the registry entry of the module.
-func (*App) ModuleInfo() module.Info { return info }
+func (a *App) ModuleInfo() module.Info { return a.info }
 
 // Provision reads the configuration and keeps the directory of the
 // core.
@@ -68,8 +86,12 @@ func (a *App) Provision(host module.Host) error {
 	if !ok {
 		return errors.New("app.auth: the host has no user directory")
 	}
-	a.dir, a.pin, a.now = dir, &pin.Default, time.Now
+	a.dir, a.pin, a.now, a.log = dir, &pin.Default, time.Now, host.Logger()
 	a.wait, a.failTime = time.Duration(a.cfg.Wait)*time.Second, 2*time.Second
+	if a.cfg.Ban <= 0 {
+		a.cfg.Ban = 60
+	}
+	a.bans = guard.NewBanlist(2, time.Hour, time.Duration(a.cfg.Ban)*time.Minute, nil)
 	return nil
 }
 
@@ -84,6 +106,9 @@ func (a *App) Provision(host module.Host) error {
 //     keeps the dialled number. "data" in a later position answers in
 //     data mode, so that the answer prefers CLEARMODE.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
+	if a.info.ID == disaInfo.ID {
+		return a.disa(ctx, call, args)
+	}
 	if len(args) == 0 || args[0] == "" {
 		return errors.New("app.auth: no context")
 	}
@@ -95,48 +120,73 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}
-	ep := call.Media()
-	keys := dtmf.NewReader(ctx, ep)
-	defer keys.Stop() // the next app of a Goto reads the media
-	play := tone.NewPlayer(ep)
-	beeps := func(n int) tone.Source {
-		b := tone.Beep
-		b.Count = n
-		return b.Source()
+	s := a.session(ctx, call)
+	defer s.keys.Stop() // the next app of a Goto reads the media
+	user, err := a.login(ctx, s, "")
+	if err != nil || user == "" {
+		return errors.Join(err, call.Hangup(ctx, causeRejected))
 	}
+	g := &module.Goto{Context: args[0], Caller: &guard.Caller{Authenticated: true, User: user, Context: args[0]}}
+	if len(args) > 1 {
+		g.Exten = args[1] // empty keeps the number
+	}
+	return g
+}
 
+// session is the player and the key reader of a call.
+type session struct {
+	play *tone.Player
+	keys *dtmf.Reader
+}
+
+// session starts to read the keys of an answered call. Stop the
+// reader when the app returns.
+func (a *App) session(ctx context.Context, call module.Call) session {
+	ep := call.Media()
+	return session{play: tone.NewPlayer(ep), keys: dtmf.NewReader(ctx, ep)}
+}
+
+// beeps returns n beeps.
+func beeps(n int) tone.Source {
+	b := tone.Beep
+	b.Count = n
+	return b.Source()
+}
+
+// login asks for the user and the PIN, at most Tries times. It returns
+// the user that logged in, or "" after Tries failures.
+//
+//   - fixed: the user of the PIN; empty asks for the user too.
+func (a *App) login(ctx context.Context, s session, fixed string) (string, error) {
 	for range a.cfg.Tries {
-		keys.Flush()
-		if err := play.Play(ctx, beeps(1), 0); err != nil {
-			return err
+		s.keys.Flush()
+		user := fixed
+		if user == "" {
+			if err := s.play.Play(ctx, beeps(1), 0); err != nil {
+				return "", err
+			}
+			var err error
+			user, err = s.keys.Collect(ctx, maxKeys, '#', a.wait, between)
+			if err != nil && !errors.Is(err, dtmf.ErrTimeout) {
+				return "", err
+			}
 		}
-		user, err := keys.Collect(ctx, maxKeys, '#', a.wait, between)
+		if err := s.play.Play(ctx, beeps(2), 0); err != nil {
+			return "", err
+		}
+		entry, err := s.keys.Collect(ctx, maxKeys, '#', a.wait, between)
 		if err != nil && !errors.Is(err, dtmf.ErrTimeout) {
-			return err
-		}
-		if err := play.Play(ctx, beeps(2), 0); err != nil {
-			return err
-		}
-		entry, err := keys.Collect(ctx, maxKeys, '#', a.wait, between)
-		if err != nil && !errors.Is(err, dtmf.ErrTimeout) {
-			return err
+			return "", err
 		}
 		// Ask for the PIN also for an unknown user, so that the caller
 		// does not learn which users exist.
 		c, known := a.dir.Credentials(user)
 		if known && a.pin.Check(user, c, entry, a.now()) {
-			if err := play.Play(ctx, tone.Accept.Source(), 0); err != nil {
-				return err
-			}
-			g := &module.Goto{Context: args[0], Caller: &guard.Caller{Authenticated: true, User: user, Context: args[0]}}
-			if len(args) > 1 {
-				g.Exten = args[1] // empty keeps the number
-			}
-			return g
+			return user, s.play.Play(ctx, tone.Accept.Source(), 0)
 		}
-		if err := play.Play(ctx, tone.Reorder.Source(), a.failTime); err != nil {
-			return err
+		if err := s.play.Play(ctx, tone.Reorder.Source(), a.failTime); err != nil {
+			return "", err
 		}
 	}
-	return call.Hangup(ctx, causeRejected)
+	return "", nil
 }
