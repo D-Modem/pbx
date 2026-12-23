@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,6 +17,12 @@ import (
 // ring and retry times of the queue are short.
 func setupCampaign(t *testing.T, qc QueueConfig, cc CampaignConfig, targets map[string]behaviour) (*App, *fakeChannel) {
 	t.Helper()
+	return setupCampaignWith(t, qc, cc, "", targets)
+}
+
+// setupCampaignWith is setupCampaign with a do-not-call file.
+func setupCampaignWith(t *testing.T, qc QueueConfig, cc CampaignConfig, dnc string, targets map[string]behaviour) (*App, *fakeChannel) {
+	t.Helper()
 	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
 	ch := &fakeChannel{targets: targets}
 	sw.AddChannel(ch)
@@ -22,7 +30,7 @@ func setupCampaign(t *testing.T, qc QueueConfig, cc CampaignConfig, targets map[
 	if cc.Caller == "" {
 		cc.Caller = "sales"
 	}
-	raw, _ := json.Marshal(Config{Queues: map[string]QueueConfig{"q": qc}, Campaigns: map[string]CampaignConfig{"c": cc}})
+	raw, _ := json.Marshal(Config{Queues: map[string]QueueConfig{"q": qc}, Campaigns: map[string]CampaignConfig{"c": cc}, DoNotCall: dnc})
 	m, err := module.Load("app.queue", sw.Host("app.queue", func(v any) error { return json.Unmarshal(raw, v) }))
 	if err != nil {
 		t.Fatal(err)
@@ -173,6 +181,38 @@ func TestCampaignAbandon(t *testing.T) {
 	}
 	if q := a.Queues()[0]; q.Waiting != 0 {
 		t.Errorf("the person still waits: %+v", q)
+	}
+}
+
+// TestDoNotCall checks that a campaign does not call a number of the
+// do-not-call file, also one that the file gets after the add.
+func TestDoNotCall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dnc.txt")
+	os.WriteFile(path, []byte("# the list\n+1 (555) 000-0001\n"), 0o644)
+	a, ch := setupCampaignWith(t, QueueConfig{Members: []string{"sip:201"}}, CampaignConfig{}, path, map[string]behaviour{})
+	if n, _ := a.AddNumbers("c", []string{"+15550000001", "+15550000002"}); n != 2 {
+		t.Fatalf("added %d", n)
+	}
+	if s := status(a); s.Blocked != 1 || s.Pending != 1 {
+		t.Fatalf("%+v", s)
+	}
+	// The file changes: the list reads it at the next check.
+	os.WriteFile(path, []byte("15550000001\n15550000002\n"), 0o644)
+	future := time.Now().Add(time.Hour)
+	os.Chtimes(path, future, future)
+	c := a.campaigns["c"]
+	c.dnc.mu.Lock()
+	c.dnc.checked = time.Time{}
+	c.dnc.mu.Unlock()
+	a.SetCampaign("c", true)
+	waitFor(t, "blocked", func() bool { return status(a).Blocked == 2 })
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if len(ch.dialled) != 0 {
+		t.Errorf("dialled %v", ch.dialled)
+	}
+	if _, err := newDoNotCall(filepath.Join(t.TempDir(), "none")); err == nil {
+		t.Error("no error for a missing file")
 	}
 }
 

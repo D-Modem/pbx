@@ -34,6 +34,7 @@ type Campaign struct {
 	Connected int // the numbers that a member took
 	Abandoned int // the numbers that answered when no member was free
 	Failed    int // the numbers with no more tries
+	Blocked   int // the numbers on the do-not-call list
 }
 
 // Queues are the call queues of D-PBX, for the queues page.

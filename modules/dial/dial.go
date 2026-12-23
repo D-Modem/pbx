@@ -71,6 +71,9 @@ type Config struct {
 	Queues map[string]QueueConfig `json:"queues"`
 	// Campaigns are the outbound campaigns of app.queue, by name.
 	Campaigns map[string]CampaignConfig `json:"campaigns"`
+	// DoNotCall is a file of numbers that the campaigns never call,
+	// one on each line; empty for none.
+	DoNotCall string `json:"do_not_call"`
 	// Fax hands a caller that is a fax machine to a fax context, after
 	// a person answered (app.dial and app.hunt).
 	Fax FaxConfig `json:"fax"`

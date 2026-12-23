@@ -157,9 +157,10 @@ configuration cannot log out. An agent log-in stays until D-PBX stops
 or the configuration loads again.
 
 Below the queues, the Campaigns table shows each outbound campaign
-with the count of its numbers in each state. "Start" and "Stop" change
-the campaign. Type numbers in the box below the table, one or more on
-each line, and select "Add". See
+with the count of its numbers in each state, also the numbers on the
+do-not-call list. "Start" and "Stop" change the campaign. Type numbers
+in the box below the table, one or more on each line, and select
+"Add". See
 [outbound campaigns](queues.md#outbound-campaigns).
 
 The Conferences page shows each room that has members, with the caller

@@ -65,6 +65,7 @@ const (
 	NumberConnected = "connected" // a member took the call
 	NumberAbandoned = "abandoned" // answered, but no member took the call
 	NumberFailed    = "failed"    // no more tries
+	NumberBlocked   = "blocked"   // on the do-not-call list
 )
 
 // Number is one number of a campaign and its result.
@@ -91,6 +92,7 @@ type CampaignStatus struct {
 	Connected int    `json:"connected"`
 	Abandoned int    `json:"abandoned"`
 	Failed    int    `json:"failed"`
+	Blocked   int    `json:"blocked"`
 }
 
 // Errors of the campaign functions.
@@ -108,7 +110,8 @@ type campaign struct {
 	name   string
 	cfg    CampaignConfig
 	q      *queue
-	window [2]int // the minutes of the day of Hours; [0, 1440] for any time
+	dnc    *doNotCall // shared by all campaigns
+	window [2]int     // the minutes of the day of Hours; [0, 1440] for any time
 	loc    *time.Location
 
 	mu      sync.Mutex
@@ -183,6 +186,13 @@ func parseHours(s string) ([2]int, error) {
 // makes their state. They do not run until Start.
 func (a *App) provisionCampaigns() error {
 	a.campaigns = map[string]*campaign{}
+	if len(a.cfg.Campaigns) == 0 {
+		return nil
+	}
+	dnc, err := newDoNotCall(a.cfg.DoNotCall)
+	if err != nil {
+		return fmt.Errorf("app.queue: %w", err)
+	}
 	for name, cfg := range a.cfg.Campaigns {
 		if err := cfg.validate(a.queues); err != nil {
 			return fmt.Errorf("app.queue: campaign %q: %w", name, err)
@@ -197,7 +207,7 @@ func (a *App) provisionCampaigns() error {
 				return fmt.Errorf("app.queue: campaign %q: zone: %w", name, err)
 			}
 		}
-		a.campaigns[name] = &campaign{name: name, cfg: cfg, q: a.queues[cfg.Queue], window: w, loc: loc,
+		a.campaigns[name] = &campaign{name: name, cfg: cfg, q: a.queues[cfg.Queue], dnc: dnc, window: w, loc: loc,
 			changed: make(chan struct{}), now: time.Now}
 	}
 	if len(a.campaigns) > 0 {
@@ -295,6 +305,11 @@ func (c *campaign) next(room int) []*Number {
 			break
 		}
 		if x.State == NumberPending && !x.Next.After(now) {
+			// The list can change after the number was added.
+			if c.dnc.blocked(x.Number) {
+				x.State = NumberBlocked
+				continue
+			}
 			x.State, x.Next = NumberCalling, time.Time{}
 			x.Tries++
 			out = append(out, x)
@@ -428,7 +443,11 @@ func (a *App) AddNumbers(name string, numbers []string) (int, error) {
 	for _, n := range numbers {
 		if !have[n] {
 			have[n] = true
-			c.numbers = append(c.numbers, &Number{Number: n, State: NumberPending, idx: len(c.numbers)})
+			state := NumberPending
+			if c.dnc.blocked(n) {
+				state = NumberBlocked
+			}
+			c.numbers = append(c.numbers, &Number{Number: n, State: state, idx: len(c.numbers)})
 			added++
 		}
 	}
@@ -501,6 +520,8 @@ func (a *App) Campaigns() []CampaignStatus {
 				s.Abandoned++
 			case NumberFailed:
 				s.Failed++
+			case NumberBlocked:
+				s.Blocked++
 			}
 		}
 		c.mu.Unlock()

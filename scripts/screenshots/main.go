@@ -323,7 +323,7 @@ func (d demoLive) Queues() []web.Queue {
 func (demoLive) SetAgent(string, string, bool) error { return nil }
 
 func (demoLive) Campaigns() []web.Campaign {
-	return []web.Campaign{{Name: "renewals", Queue: "sales", Running: true, Pending: 412, Calling: 2, Connected: 57, Abandoned: 1, Failed: 23}}
+	return []web.Campaign{{Name: "renewals", Queue: "sales", Running: true, Pending: 412, Calling: 2, Connected: 57, Abandoned: 1, Failed: 23, Blocked: 6}}
 }
 
 func (demoLive) SetCampaign(string, bool) error { return nil }

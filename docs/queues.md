@@ -177,6 +177,26 @@ Each number has a state:
 | `connected` | A member took the call |
 | `abandoned` | The person answered, but no member took the call |
 | `failed` | No more tries, or the number does not exist (cause 1, 3, 22 or 28) |
+| `blocked` | The number is on the do-not-call list. D-PBX does not call it. |
+
+### Do-not-call list
+
+`do_not_call` in `app.queue` is a file of numbers that no campaign
+calls:
+
+    "app.queue": {
+      "do_not_call": "/etc/dpbx/do-not-call.txt",
+      "campaigns": { ... }
+    }
+
+The file has one number on each line. A line that starts with `#` is a
+comment. D-PBX compares only the digits, so `+1 (555) 123-4567` and
+`+15551234567` are the same number. Write the numbers with the same
+country code as the numbers of the campaigns.
+
+D-PBX checks each number when it is added, and again before each call.
+When the file changes, D-PBX reads it again in at most one minute. Thus
+you can add a number to the file while a campaign runs.
 
 D-PBX keeps the numbers in memory. A restart or a reload of the
 configuration removes them. Read the results with the control API

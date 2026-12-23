@@ -86,6 +86,7 @@ type Campaign struct {
 	Connected int    `json:"connected"`
 	Abandoned int    `json:"abandoned"`
 	Failed    int    `json:"failed"`
+	Blocked   int    `json:"blocked"`
 }
 
 // CampaignNumber is one number of a campaign and its result. The

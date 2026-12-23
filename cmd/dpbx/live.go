@@ -82,7 +82,7 @@ func (l liveApps) Campaigns() []web.Campaign {
 	var out []web.Campaign
 	for _, c := range q.Campaigns() {
 		out = append(out, web.Campaign{Name: c.Name, Queue: c.Queue, Running: c.Running, Pending: c.Pending,
-			Calling: c.Calling, Connected: c.Connected, Abandoned: c.Abandoned, Failed: c.Failed})
+			Calling: c.Calling, Connected: c.Connected, Abandoned: c.Abandoned, Failed: c.Failed, Blocked: c.Blocked})
 	}
 	return out
 }
