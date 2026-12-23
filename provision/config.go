@@ -19,22 +19,22 @@ type Config struct {
 	// Network is the network (from "networks") that the file servers
 	// listen on and that the devices are on; default: the first voice
 	// network, or all addresses if there are no networks.
-	Network   string   `json:"network"`
-	HTTPPort  uint16   `json:"http_port"`  // default 8088; 0 with HTTPSPort set for no HTTP
-	HTTPSPort uint16   `json:"https_port"` // default 8443
+	Network   string `json:"network"`
+	HTTPPort  uint16 `json:"http_port"`  // default 8088; 0 with HTTPSPort set for no HTTP
+	HTTPSPort uint16 `json:"https_port"` // default 8443
 	// TFTPPort is the TFTP port; 0 (the default) for no TFTP server.
 	// Devices use port 69, which needs CAP_NET_BIND_SERVICE on Linux.
 	TFTPPort uint16 `json:"tftp_port"`
 	// SSH is the client of the "ssh-push" method, for Cisco IOS
 	// gateways; nil for no SSH push.
-	SSH *SSHConfig `json:"ssh"`
-	Cert      string   `json:"cert"`       // a PEM certificate file; empty for a self-signed one
-	Key       string   `json:"key"`        // its PEM key file
-	Allow     []string `json:"allow"`      // source prefixes; default the private address ranges
-	Profiles  string   `json:"profiles"`   // a folder of more profiles; empty for the built-in ones
-	SIPHost   string   `json:"sip_host"`   // the SIP server for the devices; default the address of Network
-	SIPPort   int      `json:"sip_port"`   // default 5060
-	NTP       string   `json:"ntp"`        // the time server for the devices; empty for none
+	SSH      *SSHConfig `json:"ssh"`
+	Cert     string     `json:"cert"`     // a PEM certificate file; empty for a self-signed one
+	Key      string     `json:"key"`      // its PEM key file
+	Allow    []string   `json:"allow"`    // source prefixes; default the private address ranges
+	Profiles string     `json:"profiles"` // a folder of more profiles; empty for the built-in ones
+	SIPHost  string     `json:"sip_host"` // the SIP server for the devices; default the address of Network
+	SIPPort  int        `json:"sip_port"` // default 5060
+	NTP      string     `json:"ntp"`      // the time server for the devices; empty for none
 	// MinTLS is the lowest TLS version of the HTTPS server: "1.2"
 	// (the default) or "1.3". Devices with firmware that has only TLS
 	// 1.0 or 1.1 must use HTTP on the voice network.
