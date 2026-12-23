@@ -23,6 +23,7 @@
     <a href="/extensions" {{if eq .Title "Extensions"}}aria-current="page"{{end}}>Extensions</a>
     <a href="/trunks" {{if eq .Title "Trunks"}}aria-current="page"{{end}}>Trunks</a>
     <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>
+    {{if .Fax}}<a href="/fax" {{if eq .Title "Fax"}}aria-current="page"{{end}}>Fax</a>{{end}}
     {{if .Devices}}<a href="/devices" {{if eq .Title "Devices"}}aria-current="page"{{end}}>Devices</a>{{end}}
     {{if .Clients}}<a href="/clients" {{if eq .Title "Clients"}}aria-current="page"{{end}}>Clients</a>{{end}}
     {{if .Clients}}<a href="/online" {{if eq .Title "Online"}}aria-current="page"{{end}}>Online</a>{{end}}

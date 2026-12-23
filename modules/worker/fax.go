@@ -37,13 +37,17 @@ type FaxConfig struct {
 // maxFaxFile is the largest TIFF file that app.worker reads.
 const maxFaxFile = 64 << 20
 
-// validate checks the server and the addresses.
+// validate checks the server and the addresses. The SMTP server is
+// needed for fax to email; with "send" only, it is optional and sends
+// the results.
 func (c *FaxConfig) validate() error {
-	if err := c.SMTP.Validate(); err != nil {
-		return err
-	}
 	if len(c.To) == 0 && c.Default == "" && c.Send == nil {
 		return errors.New("no address: set to, default or send")
+	}
+	if c.SMTP.Addr != "" || c.Send == nil {
+		if err := c.SMTP.Validate(); err != nil {
+			return err
+		}
 	}
 	if c.Send != nil {
 		return c.Send.validate()

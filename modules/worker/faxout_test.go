@@ -163,10 +163,9 @@ func TestFaxSendConfig(t *testing.T) {
 		t.Fatalf("%v %+v", err, ok)
 	}
 	for name, change := range map[string]func(*FaxSendConfig){
-		"no imap":    func(c *FaxSendConfig) { c.IMAP.Addr = "" },
-		"no senders": func(c *FaxSendConfig) { c.Senders = nil },
-		"no number":  func(c *FaxSendConfig) { c.Target = "sip:1@pstn" },
-		"no caller":  func(c *FaxSendConfig) { c.Caller = "" },
+		"imap and no senders": func(c *FaxSendConfig) { c.Senders = nil },
+		"no number":           func(c *FaxSendConfig) { c.Target = "sip:1@pstn" },
+		"no caller":           func(c *FaxSendConfig) { c.Caller = "" },
 	} {
 		c := ok
 		change(&c)
@@ -174,7 +173,99 @@ func TestFaxSendConfig(t *testing.T) {
 			t.Errorf("%s is accepted", name)
 		}
 	}
+	web := FaxSendConfig{Target: "sip:{number}@pstn", Caller: "fax"}
+	if err := web.validate(); err != nil {
+		t.Errorf("web only: %v", err)
+	}
 	if !ok.allowed("A@B") || ok.allowed("ann@b") || ok.allowed("a@c") {
 		t.Error("allowed")
+	}
+}
+
+// TestWebFax sends a fax from the web GUI with no mailbox, and checks
+// the list of faxes and the bad uploads.
+func TestWebFax(t *testing.T) {
+	dir := t.TempDir()
+	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(dir, "bus.sock")
+	h := &dialHost{host: host{socket: socket, fax: &FaxConfig{
+		Send: &FaxSendConfig{Target: "sip:{number}@pstn", Caller: "fax", Spool: filepath.Join(dir, "spool")},
+	}}}
+	m, err := module.Load("app.worker", h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := m.(*App)
+	defer app.Close()
+	if !app.CanSendFax() {
+		t.Fatal("CanSendFax = false")
+	}
+	for name, u := range map[string]module.FaxUpload{
+		"bad number":     {Number: "call me", Files: []module.FaxFile{{Name: "a.tif", Data: tif}}},
+		"no files":       {Number: "5551234"},
+		"not a document": {Number: "5551234", Files: []module.FaxFile{{Name: "a.txt", Data: []byte("hello")}}},
+	} {
+		if _, err := app.SendFax(u); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	opened := make(chan *bus.Open, 1)
+	fakeFaxWorker(t, socket, "faxsend", 0, opened, "fax=1 send=1 result=NO_ERROR pages=1 rate=9600 file=x")
+	for app.Workers() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	// The name has no extension: the data shows that it is a TIFF file.
+	id, err := app.SendFax(module.FaxUpload{Number: "+1 (555) 123-4567", Files: []module.FaxFile{{Name: "scan", Data: tif}}, By: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case o := <-opened:
+		if o.Dialled != "+15551234567" {
+			t.Errorf("dialled %q", o.Dialled)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no fax call")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		f := app.Faxes()
+		if len(f) == 1 && f[0].ID == id && f[0].State == module.FaxSent {
+			if f[0].Source != "web" || f[0].By != "admin" || f[0].Pages != 1 || f[0].Tries != 1 {
+				t.Errorf("fax %+v", f[0])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("faxes %+v", f)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestSniffKind checks the type of an upload by its first bytes.
+func TestSniffKind(t *testing.T) {
+	for in, want := range map[string]string{"%PDF-1.7\n": "pdf", "II*\x00\x08": "tif", "MM\x00*\x00": "tif", "GIF89a": "", "": ""} {
+		if got := sniffKind([]byte(in)); got != want {
+			t.Errorf("sniffKind(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestFileKind checks the type of a document by media type and name.
+func TestFileKind(t *testing.T) {
+	for _, tc := range []struct{ mt, name, want string }{
+		{"application/pdf", "", "pdf"},
+		{"application/octet-stream", "Contract.PDF", "pdf"},
+		{"image/tiff", "", "tif"},
+		{"", "scan.tiff", "tif"},
+		{"text/plain; charset=utf-8", "notes.txt", ""},
+	} {
+		if got := fileKind(tc.mt, tc.name); got != tc.want {
+			t.Errorf("fileKind(%q, %q) = %q, want %q", tc.mt, tc.name, got, tc.want)
+		}
 	}
 }

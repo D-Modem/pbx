@@ -705,3 +705,40 @@ type Phonebook interface {
 	// not in the phonebook.
 	Name(number string) (string, bool)
 }
+
+// The states of a fax.
+const (
+	FaxQueued  = "queued"  // the fax waits for a free line or for the next try
+	FaxSending = "sending" // a call is up
+	FaxSent    = "sent"
+	FaxFailed  = "failed"
+)
+
+// FaxStatus is the state of one fax that D-PBX sends.
+type FaxStatus struct {
+	ID      string
+	Number  string
+	Source  string // "email" or "web"
+	By      string // the sender address or the GUI user
+	Files   int
+	State   string // FaxQueued, FaxSending, FaxSent or FaxFailed
+	Tries   int
+	Pages   int    // the pages that went, after FaxSent
+	Problem string // why the fax failed, or why the last try failed
+	Created time.Time
+	Updated time.Time
+}
+
+// FaxFile is one document of a fax from the web GUI.
+type FaxFile struct {
+	Name string // the file name, for the errors; the data tells PDF or TIFF
+	Data []byte
+}
+
+// FaxUpload is a fax from the web GUI.
+type FaxUpload struct {
+	Number string    // the fax number, with or without "+" and separators
+	Files  []FaxFile // the documents, in order
+	By     string    // the GUI user, for the log and the list
+	Notify string    // an email address for the result; "" for none
+}

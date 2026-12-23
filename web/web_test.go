@@ -1,9 +1,12 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -21,6 +24,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/clients/clientstest"
 	"github.com/D-Modem/pbx/metrics"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	_ "github.com/D-Modem/pbx/store/sqlite"
@@ -66,6 +70,8 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	}
 	prov := provision.NewServer(s, cat, provision.Options{Addresses: provision.Addresses{SIPHost: "10.0.0.1", SIPPort: 5060}})
 	reloads := new(int)
+	// The fax queue: SendFax accepts a fax to a number with digits.
+	var faxes []module.FaxStatus
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
@@ -80,6 +86,16 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 				Today:  metrics.Today{Answered: 40, Missed: 3, AvgAnswer: 9 * time.Second},
 			}
 		},
+		SendFax: func(u module.FaxUpload) (string, error) {
+			if !strings.ContainsAny(u.Number, "0123456789") {
+				return "", errors.New("the fax number is not valid")
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			faxes = append([]module.FaxStatus{{ID: "f1", Number: u.Number, Source: "web", By: u.By, Files: len(u.Files), State: module.FaxQueued, Created: time.Now()}}, faxes...)
+			return "f1", nil
+		},
+		Faxes: func() []module.FaxStatus { mu.Lock(); defer mu.Unlock(); return slices.Clone(faxes) },
 		EndCall: func(id string) bool {
 			mu.Lock()
 			defer mu.Unlock()
@@ -655,5 +671,56 @@ func TestPortal(t *testing.T) {
 	body(t, res)
 	if res.StatusCode != http.StatusSeeOther {
 		t.Errorf("administrator session on the portal: %s", res.Status)
+	}
+}
+
+// postFax posts the fax form with one file.
+func postFax(t *testing.T, c *http.Client, base, csrf, number, name string, data []byte) *http.Response {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	mw.WriteField("csrf", csrf)
+	mw.WriteField("number", number)
+	fw, _ := mw.CreateFormFile("files", name)
+	fw.Write(data)
+	mw.Close()
+	res, err := c.Post(base+"/fax", mw.FormDataContentType(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// TestFax sends a fax from the fax page, and checks a bad number and an
+// upload that is too large.
+func TestFax(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+	res, _ := c.Get(srv.URL + "/fax")
+	if page := body(t, res); res.StatusCode != 200 || !strings.Contains(page, "No faxes since D-PBX started") || !strings.Contains(page, `href="/fax" aria-current="page"`) {
+		t.Fatalf("GET /fax: %s\n%s", res.Status, page)
+	}
+
+	res = postFax(t, c, srv.URL, csrf, "+1 555 123 4567", "doc.pdf", []byte("%PDF-1.4"))
+	body(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/fax?sent=f1" {
+		t.Fatalf("POST /fax: %s %s", res.Status, res.Header.Get("Location"))
+	}
+	res, _ = c.Get(srv.URL + "/fax?sent=f1")
+	page := body(t, res)
+	if !strings.Contains(page, "The fax is in the queue") || !strings.Contains(page, "+1 555 123 4567") || !strings.Contains(page, "web: admin") || !strings.Contains(page, `http-equiv="refresh"`) {
+		t.Errorf("after the upload:\n%s", page)
+	}
+
+	res = postFax(t, c, srv.URL, csrf, "call me", "doc.pdf", []byte("%PDF-1.4"))
+	if page := body(t, res); res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "the fax number is not valid") || !strings.Contains(page, `value="call me"`) {
+		t.Errorf("bad number: %s\n%s", res.Status, page)
+	}
+
+	res = postFax(t, c, srv.URL, csrf, "5551234", "big.pdf", make([]byte, maxFaxUpload+1))
+	body(t, res)
+	if res.StatusCode < 400 {
+		t.Errorf("an upload over the limit: %s", res.Status)
 	}
 }

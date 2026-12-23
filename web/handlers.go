@@ -35,6 +35,7 @@ type page struct {
 	Refresh int  // if > 0, the page loads again after this many seconds
 	Clients bool // the GUI has the clients page
 	Devices bool // the GUI has the devices pages
+	Fax     bool // the GUI has the fax page
 	Portal  bool // a page of the client portal: User and CSRF are of the client
 }
 
@@ -54,6 +55,7 @@ func (s *Server) routes() {
 	s.portalRoutes()
 	s.deviceRoutes()
 	s.wallboardRoutes()
+	s.faxRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -114,6 +116,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	}
 	p.Clients = s.deps.Clients != nil
 	p.Devices = s.deps.Provision != nil
+	p.Fax = s.deps.SendFax != nil
 	if _, session, ok := sess.user(r); ok {
 		p.CSRF = sess.csrf(session)
 	}
