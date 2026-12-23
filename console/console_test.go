@@ -2,7 +2,11 @@ package console
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +40,16 @@ func (f *fakeSys) SetNetwork(c NetConfig) error { f.set = append(f.set, c); retu
 func (f *fakeSys) Reboot() error                { f.reboot = true; return nil }
 func (f *fakeSys) PowerOff() error              { f.off = true; return nil }
 
+// fakeStats gives one fixed sample.
+type fakeStats struct{}
+
+func (fakeStats) Sample() Sample {
+	return Sample{CPU: 0.5, Load: [3]float64{0.5, 0.4, 0.3}, CPUs: 4, MemTotal: 4e9, MemAvail: 1e9,
+		Disks: []Disk{{Mount: "/", Total: 30e9, Free: 12e9}},
+		Temps: []Temp{{Name: "coretemp Package id 0", C: 47}, {Name: "acpitz", C: 85}},
+		Net:   []NetRate{{Iface: "eth0", Rx: 1.2e6, Tx: 30e3, RxAll: 5e9, TxAll: 2e9}}}
+}
+
 // screen returns all rows of the current view as one text.
 func screen(a *App) string {
 	c := a.Draw()
@@ -60,7 +74,7 @@ func newTest(t *testing.T) (*App, *fakeSys) {
 		t.Fatal(err)
 	}
 	sys := &fakeSys{net: NetConfig{Iface: "eth0", DHCP: true}}
-	a := New(Config{Version: "v1.0.0", WebPort: "8080", PasswordHash: string(h)}, sys)
+	a := New(Config{Version: "v1.0.0", WebPort: "8080", PasswordHash: string(h)}, sys, fakeStats{})
 	a.Resize(100, 30)
 	a.ifaces = sys.Ifaces()
 	return a, sys
@@ -230,7 +244,7 @@ func TestRender(t *testing.T) {
 // BenchmarkRender measures one full draw and render of the status
 // screen at 80 x 25, the work of each refresh.
 func BenchmarkRender(b *testing.B) {
-	a := New(Config{Version: "v1", WebPort: "8080"}, &fakeSys{})
+	a := New(Config{Version: "v1", WebPort: "8080"}, &fakeSys{}, fakeStats{})
 	a.Resize(80, 25)
 	a.ifaces = (&fakeSys{}).Ifaces()
 	var buf bytes.Buffer
@@ -238,5 +252,107 @@ func BenchmarkRender(b *testing.B) {
 	for b.Loop() {
 		buf.Reset()
 		a.Draw().Render(&buf)
+	}
+}
+
+// TestMonitor checks that F3 opens the monitor with no log-in, with the
+// graphs and the values, and that a hot sensor shows as a warning.
+func TestMonitor(t *testing.T) {
+	a, _ := newTest(t)
+	for range 10 {
+		a.refresh(context.Background())
+	}
+	typeKeys(a, "\x1bOR")
+	s := screen(a)
+	for _, want := range []string{"System Monitor", "CPU  50%   Load 0.50 0.40 0.30", "Memory  3.0 GB of 4.0 GB used",
+		"Disk /  12.0 GB free of 30.0 GB", "acpitz", "85.0 °C", "eth0   rx 1.2 MB/s  tx 30.0 kB/s", "█"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("monitor has no %q:\n%s", want, s)
+		}
+	}
+	typeKeys(a, "\x1b")
+	if _, ok := a.view.(home); !ok {
+		t.Fatal("Esc does not go back")
+	}
+}
+
+// TestShell checks that the shell item runs the shell, and that the
+// menu shows its error.
+func TestShell(t *testing.T) {
+	a, _ := newTest(t)
+	runs := 0
+	a.cfg.Shell = func() error { runs++; return nil }
+	typeKeys(a, "\x1bOQsecret\r\x1b[A\r")
+	if runs != 1 {
+		t.Fatalf("shell runs %d", runs)
+	}
+	a.cfg.Shell = func() error { return errors.New("no shell") }
+	typeKeys(a, "\r")
+	if !strings.Contains(screen(a), "no shell") {
+		t.Fatal("no error box")
+	}
+}
+
+// TestGraph checks the steps of a graph of two rows.
+func TestGraph(t *testing.T) {
+	c := NewCanvas(4, 2)
+	c.Graph(0, 0, 4, 2, []float64{0, 1, 2, 4}, 4, stGraph)
+	if c.Row(0) != "   █" || c.Row(1) != " ▄██" {
+		t.Fatalf("%q %q", c.Row(0), c.Row(1))
+	}
+}
+
+// TestProc reads a fake /proc and /sys.
+func TestProc(t *testing.T) {
+	root := t.TempDir()
+	put := func(p, text string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+		os.WriteFile(filepath.Join(root, p), []byte(text), 0o644)
+	}
+	put("proc/stat", "cpu  100 0 100 800 0 0 0 0\ncpu0 50 0 50 400 0\ncpu1 50 0 50 400 0\n")
+	put("proc/loadavg", "0.25 0.50 0.75 1/100 42\n")
+	put("proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: 250 kB\n")
+	put("proc/net/dev", "Inter-|\n face |\n    lo: 1 0 0 0 0 0 0 0 1 0\n  eth0: 1000 0 0 0 0 0 0 0 500 0\n")
+	put("sys/class/thermal/thermal_zone0/temp", "45000\n")
+	put("sys/class/thermal/thermal_zone0/type", "x86_pkg_temp\n")
+	put("sys/class/hwmon/hwmon0/name", "nvme\n")
+	put("sys/class/hwmon/hwmon0/temp1_input", "38500\n")
+	put("sys/class/hwmon/hwmon0/temp1_label", "Composite\n")
+	p := &Proc{Root: root, Mounts: []string{"/"}}
+	p.Sample()
+	put("proc/stat", "cpu  200 0 200 900 0 0 0 0\ncpu0 1\ncpu1 1\n")
+	s := p.Sample()
+	if math.Abs(s.CPU-2.0/3) > 1e-9 || s.CPUs != 2 || s.Load[2] != 0.75 || s.MemTotal != 1024000 || s.MemAvail != 256000 {
+		t.Fatalf("%+v", s)
+	}
+	if len(s.Temps) != 2 || s.Temps[0].C != 45 || s.Temps[1].Name != "nvme Composite" || s.Temps[1].C != 38.5 {
+		t.Fatalf("temps %+v", s.Temps)
+	}
+	if len(s.Net) != 1 || s.Net[0].Iface != "eth0" || s.Net[0].RxAll != 1000 || s.Net[0].TxAll != 500 {
+		t.Fatalf("net %+v", s.Net)
+	}
+	if len(s.Disks) != 1 || s.Disks[0].Total == 0 {
+		t.Fatalf("disks %+v", s.Disks)
+	}
+}
+
+// BenchmarkProc measures one sample of a real /proc and /sys.
+func BenchmarkProc(b *testing.B) {
+	p := &Proc{}
+	b.ReportAllocs()
+	for b.Loop() {
+		p.Sample()
+	}
+}
+
+// TestFit checks that a full history fills each column with the mean of
+// its samples, and that a short history fills only the right columns.
+func TestFit(t *testing.T) {
+	got := fit([]float64{1, 3, 5, 7, 9, 11}, 6, 3, mean)
+	if len(got) != 3 || got[0] != 2 || got[1] != 6 || got[2] != 10 {
+		t.Fatalf("full: %v", got)
+	}
+	if got := fit([]float64{4, 8}, 6, 3, highest); len(got) != 1 || got[0] != 8 {
+		t.Fatalf("short: %v", got)
 	}
 }

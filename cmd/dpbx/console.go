@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime/debug"
 	"syscall"
@@ -74,6 +75,9 @@ func runConsole(path string) error {
 	}()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
+	// Ctrl+C in the shell must not stop the console. A caught signal,
+	// not an ignored one, goes back to the default in the shell.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
 	size := func() (int, int) {
 		w, h, err := term.GetSize(int(os.Stdout.Fd()))
 		if err != nil {
@@ -82,5 +86,28 @@ func runConsole(path string) error {
 		return w, h
 	}
 	os.Stdout.WriteString("\x1b[2J")
-	return console.New(consoleConfig(cfg), console.Alpine{}).Run(ctx, os.Stdin, os.Stdout, size)
+	cc := consoleConfig(cfg)
+	cc.Shell = func() error {
+		term.Restore(fd, old)
+		defer term.MakeRaw(fd)
+		os.Stdout.WriteString("\x1b[0m\x1b[2J\x1b[H\x1b[?25hD-PBX shell. Type exit to come back to the console.\n\n")
+		return shell().Run()
+	}
+	return console.New(cc, console.Alpine{}, &console.Proc{}).Run(ctx, os.Stdin, os.Stdout, size)
+}
+
+// shell returns the log-in shell of the console: bash if it is
+// installed, else sh. It uses the terminal of the console.
+func shell() *exec.Cmd {
+	path, err := exec.LookPath("bash")
+	if err != nil {
+		path = "/bin/sh"
+	}
+	c := exec.Command(path, "-l")
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	c.Env = append(os.Environ(), "TERM=linux")
+	if t := os.Getenv("TERM"); t != "" {
+		c.Env[len(c.Env)-1] = "TERM=" + t
+	}
+	return c
 }

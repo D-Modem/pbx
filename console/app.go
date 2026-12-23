@@ -20,6 +20,9 @@ type Config struct {
 	PasswordHash string        // the bcrypt hash of the web GUI password; empty: no log-in
 	Metrics      Metrics       // where the status comes from
 	Idle         time.Duration // the time after which the menu logs out; default 5 minutes
+	// Shell gives the terminal to a shell and returns when the shell
+	// ends. Nil: the menu has no shell.
+	Shell func() error
 }
 
 // App is the state of the console: the view on the screen, and the
@@ -27,6 +30,11 @@ type Config struct {
 type App struct {
 	cfg     Config
 	sys     System
+	stats   Stats
+	sample  Sample
+	cpu     history // the CPU part of each sample
+	calls   history // the calls of each sample
+	tick    time.Duration
 	view    view
 	status  Status
 	ifaces  []Iface
@@ -59,19 +67,26 @@ var (
 //
 //   - cfg: the setting.
 //   - sys: the machine.
-func New(cfg Config, sys System) *App {
+//   - stats: the load of the machine, for the monitor.
+func New(cfg Config, sys System, stats Stats) *App {
 	if cfg.Idle == 0 {
 		cfg.Idle = 5 * time.Minute
 	}
-	return &App{cfg: cfg, sys: sys, view: home{}, w: 80, h: 25}
+	// 2 seconds for each sample: 300 samples are 10 minutes of graph.
+	return &App{cfg: cfg, sys: sys, stats: stats, view: home{}, w: 80, h: 25,
+		tick: 2 * time.Second, cpu: history{size: 300}, calls: history{size: 300}}
 }
 
-// refresh reads the status and the interfaces again.
+// refresh reads the status, the interfaces and the load again, and adds
+// a value to each graph.
 //
 //   - ctx: the time limit of the metrics request.
 func (a *App) refresh(ctx context.Context) {
 	a.status = a.cfg.Metrics.Read(ctx)
 	a.ifaces = a.sys.Ifaces()
+	a.sample = a.stats.Sample()
+	a.cpu.add(a.sample.CPU)
+	a.calls.add(float64(a.status.Calls))
 }
 
 // Draw draws the current view on a new canvas.
@@ -95,7 +110,7 @@ func (a *App) Key(e Event) {
 func (a *App) Resize(w, h int) { a.w, a.h = max(w, 40), max(h, 12) }
 
 // Run shows the console until ctx ends. It reads keys from in and
-// draws on out, and reads the status again every 5 seconds.
+// draws on out, and reads the status again every 2 seconds.
 //
 //   - ctx: the life of the console.
 //   - in: the keyboard, in raw mode.
@@ -104,9 +119,18 @@ func (a *App) Resize(w, h int) { a.w, a.h = max(w, 40), max(h, 12) }
 func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() (int, int)) error {
 	a.out = out
 	keys := make(chan []byte)
+	// The reader reads only when the loop asks, so that it does not take
+	// the keys of a shell that runs on the same terminal.
+	want := make(chan struct{}, 1)
+	want <- struct{}{}
 	go func() {
 		defer close(keys)
 		for {
+			select {
+			case <-want:
+			case <-ctx.Done():
+				return
+			}
 			b := make([]byte, 64)
 			n, err := in.Read(b)
 			if err != nil {
@@ -119,7 +143,7 @@ func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() 
 			}
 		}
 	}()
-	tick := time.NewTicker(5 * time.Second)
+	tick := time.NewTicker(a.tick)
 	defer tick.Stop()
 	a.refresh(ctx)
 	for {
@@ -137,8 +161,9 @@ func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() 
 			for _, e := range Decode(b) {
 				a.Key(e)
 			}
+			want <- struct{}{}
 		case <-tick.C:
-			if _, ok := a.view.(home); !ok && time.Since(a.lastKey) > a.cfg.Idle {
+			if _, ok := a.view.(home); !ok && time.Since(a.lastKey) > a.cfg.Idle && !isMonitor(a.view) {
 				a.view = home{}
 			}
 			a.refresh(ctx)
@@ -274,14 +299,17 @@ func (home) draw(a *App, c *Canvas) {
 			c.Center(y+2+i, u, stBodyB)
 		}
 	}
-	keys(c, "F2", "Customize System/View Logs", "F12", "Shut Down/Restart")
+	keys(c, "F2", "Customize System/View Logs", "F3", "Monitor", "F12", "Shut Down/Restart")
 }
 
-// key opens the menu (F2) or the power box (F12), after the log-in.
+// key opens the menu (F2) or the power box (F12), after the log-in, or
+// the monitor (F3), which needs no log-in.
 func (home) key(a *App, e Event) {
 	switch e.Key {
 	case KeyF2:
 		a.login(&menu{})
+	case KeyF3:
+		a.view = monitor{}
 	case KeyF12:
 		a.login(power{})
 	}
@@ -382,6 +410,21 @@ var items = []item{
 	{"View System Logs", func(a *App) []string {
 		return []string{"Shows the last lines of the D-PBX log."}
 	}, func(a *App, m *menu) { a.view = &logs{lines: a.sys.Logs(1000), back: m} }},
+	{"Open a Shell", func(a *App) []string {
+		if a.cfg.Shell == nil {
+			return []string{"The shell is off."}
+		}
+		return []string{"Opens a root shell on this console.", "", "Type exit to come back to the menu."}
+	}, func(a *App, m *menu) {
+		if a.cfg.Shell == nil {
+			return
+		}
+		err := a.cfg.Shell()
+		a.lastKey = time.Now() // the time in the shell is not idle time
+		if err != nil {
+			a.view = message{title: "Error", text: err.Error(), back: m, err: true}
+		}
+	}},
 }
 
 // netInfo shows the addresses of the interfaces.
@@ -579,4 +622,13 @@ func (power) key(a *App, e Event) {
 	case KeyEsc:
 		a.view = home{}
 	}
+}
+
+// isMonitor reports whether a view is the monitor, which stays on the
+// screen with no key.
+//
+//   - v: the view.
+func isMonitor(v view) bool {
+	_, ok := v.(monitor)
+	return ok
 }
