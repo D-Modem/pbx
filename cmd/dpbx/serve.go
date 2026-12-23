@@ -30,6 +30,7 @@ import (
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/otp"
@@ -743,6 +744,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 	if cfg.PPP != nil {
 		deps.Limits = cfg.PPP.Limits
 	}
+	setFax(&deps, dp)
 	if reg, ok := ch.(registrar); ok {
 		deps.Registered = func(user string) (web.Registration, bool) {
 			b, ok := reg.Registered(user)
@@ -763,6 +765,36 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		}
 	}
 	return nil, errors.Join(err, s.Close())
+}
+
+// setFax gives the GUI the fax page when app.worker can send faxes (a
+// "send" object in its "fax" settings). The functions find the app at
+// each use, because a reload can make a new instance.
+//
+//   - deps: the dependencies of the GUI.
+//   - dp: the dialplan, which has the apps.
+func setFax(deps *web.Deps, dp *core.Dialplan) {
+	sender := func() (*worker.App, bool) {
+		a, _ := dp.App("app.worker")
+		w, ok := a.(*worker.App)
+		return w, ok && w.CanSendFax()
+	}
+	if _, ok := sender(); !ok {
+		return
+	}
+	deps.SendFax = func(u module.FaxUpload) (string, error) {
+		w, ok := sender()
+		if !ok {
+			return "", errors.New("fax sending is off in the configuration")
+		}
+		return w.SendFax(u)
+	}
+	deps.Faxes = func() []module.FaxStatus {
+		if w, ok := sender(); ok {
+			return w.Faxes()
+		}
+		return nil
+	}
 }
 
 // onNetwork moves a listen address to a network and keeps its port.

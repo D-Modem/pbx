@@ -127,8 +127,8 @@ result, if `smtp` is set.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `imap` | | The mailbox: `addr` (port 993, TLS), `user`, `password`, `mailbox` (default `INBOX`). `plain` turns TLS off, only for a server on the same machine. |
-| `senders` | | The addresses that can send faxes: `ann@example.com` or `*@example.com`. It must be set. |
+| `imap` | | The mailbox: `addr` (port 993, TLS), `user`, `password`, `mailbox` (default `INBOX`). `plain` turns TLS off, only for a server on the same machine. Without it, D-PBX sends faxes from the web GUI only. |
+| `senders` | | The addresses that can send faxes: `ann@example.com` or `*@example.com`. It must be set with `imap`. |
 | `target` | | What to dial. `{number}` is the fax number. |
 | `caller` | | The user of the fax calls. The toll fraud policy checks the number for this user, and the caller ID is this user. |
 | `poll` | 60 | Seconds between two reads of the mailbox |
@@ -151,6 +151,45 @@ Security:
   restart never sends a fax two times. A fax that a restart stops is
   not sent again.
 - Use a mailbox only for faxes. D-PBX marks all new email in it as read.
+
+## Fax from the web GUI
+
+The **Fax** page of the web GUI sends PDF and TIFF files as a fax. It
+uses the same `"send"` settings and the same D-Modem worker as email to
+fax. The page is there when the `"fax"` object of `app.worker` has
+`"send"`, and a route uses `app.worker`.
+
+1. Open **Fax** in the GUI.
+2. Type the fax number, for example `+1 555 123 4567`.
+3. Select the documents: at most 8 PDF or TIFF files, and 32 MB in all.
+   They go in the order that you select them, as one fax.
+4. Optional: type an email address for the result. D-PBX sends it only
+   if `"smtp"` is set.
+5. Click **Send fax**.
+
+The list under the form shows the last 50 faxes from the GUI and from
+email: the number, the state (`queued`, `sending`, `sent` or
+`failed`), the pages, the tries and the last problem. The page loads
+again every 10 seconds while a fax waits or goes. The list is in
+memory; a restart clears it.
+
+To send faxes from the GUI only, leave out `"imap"` and `"senders"`:
+
+    "fax": {
+      "send": {
+        "target": "sip:{number}@pstn",
+        "caller": "fax"
+      }
+    }
+
+Without `"to"` and `"default"`, `"smtp"` is optional.
+
+Security:
+
+- Only the GUI administrator can send faxes. The toll fraud policy
+  checks each number for the `caller` user, as for email to fax.
+- D-PBX reads the first bytes of each file. A file that is not a PDF or
+  a TIFF file is refused, whatever its name.
 
 ## Limits
 

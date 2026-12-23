@@ -20,6 +20,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/metrics"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/store"
 )
 
@@ -80,7 +81,12 @@ type Deps struct {
 	// Wallboard returns the live state of the switch for the
 	// wallboard. nil: no wallboard.
 	Wallboard func() metrics.Snapshot
-	Log       *slog.Logger
+	// SendFax queues a fax from the fax page and returns its ID. nil:
+	// no fax page.
+	SendFax func(u module.FaxUpload) (string, error)
+	// Faxes lists the last faxes, newest first.
+	Faxes func() []module.FaxStatus
+	Log   *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -176,7 +182,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard"} {
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

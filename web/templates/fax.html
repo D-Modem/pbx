@@ -1,0 +1,27 @@
+{{define "content"}}
+<h1>Fax</h1>
+<form class="grid" method="post" action="/fax" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="number">Fax number</label><input id="number" name="number" value="{{.Status.Number}}" inputmode="tel" required placeholder="+1 555 123 4567">
+  <label for="files">Documents</label><input id="files" name="files" type="file" accept=".pdf,.tif,.tiff,application/pdf,image/tiff" multiple required>
+  <p class="hint">PDF or TIFF files, at most 8 and 32 MB in all. They go in this order, as one fax.</p>
+  <label for="notify">Email the result to</label><input id="notify" name="notify" type="email" placeholder="you@example.com">
+  <p class="hint">Optional. D-PBX needs the SMTP server of the fax settings to send it.</p>
+  <div class="buttons"><button class="primary">Send fax</button></div>
+</form>
+<h2>Last faxes</h2>
+<table>
+  <thead><tr><th>Number</th><th>State</th><th>Pages</th><th>Tries</th><th>From</th><th>Queued</th><th>Problem</th></tr></thead>
+  <tbody>
+  {{range .Status.Faxes}}
+    <tr>
+      <td class="mono">{{.Number}}</td><td>{{.State}}</td>
+      <td>{{if eq .State "sent"}}{{.Pages}}{{end}}</td><td>{{.Tries}}</td>
+      <td>{{.Source}}: {{.By}}</td><td>{{since .Created}} ago</td><td class="small">{{.Problem}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No faxes since D-PBX started.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

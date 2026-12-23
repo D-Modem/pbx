@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,15 +28,19 @@ import (
 	"github.com/D-Modem/pbx/module"
 )
 
-// FaxSendConfig is email to fax: app.worker reads a mailbox, and sends
-// the PDF or TIFF files of each email from an allowed sender as a fax.
+// FaxSendConfig is the sending of faxes: app.worker reads a mailbox,
+// and sends the PDF or TIFF files of each email from an allowed sender
+// as a fax (email to fax). The web GUI can also send faxes.
 type FaxSendConfig struct {
+	// IMAP is the mailbox of email to fax; an empty Addr turns email
+	// to fax off, for faxes from the web GUI only.
 	IMAP imap.Config `json:"imap"`
 	// Poll is the time between two reads of the mailbox, in seconds;
 	// default 60.
 	Poll int `json:"poll"`
 	// Senders are the addresses that can send faxes: "ann@example.com"
-	// or "*@example.com". Email from other addresses is ignored.
+	// or "*@example.com". Email from other addresses is ignored. It
+	// must be set with IMAP.
 	Senders []string `json:"senders"`
 	// Target is what to dial; "{number}" is the fax number, for example
 	// "sip:{number}@pstn".
@@ -69,14 +74,13 @@ type FaxSendConfig struct {
 const (
 	maxFaxFiles  = 8
 	maxNumberLen = 20
+	keepFaxes    = 50 // the faxes that Faxes shows
 )
 
 // validate checks the settings and sets the defaults.
 func (c *FaxSendConfig) validate() error {
 	switch {
-	case c.IMAP.Addr == "":
-		return errors.New("send: no imap addr")
-	case len(c.Senders) == 0:
+	case c.IMAP.Addr != "" && len(c.Senders) == 0:
 		return errors.New("send: no senders: email from anyone would make calls")
 	case !strings.Contains(c.Target, "{number}"):
 		return errors.New(`send: the target has no "{number}"`)
@@ -124,12 +128,13 @@ func (c *FaxSendConfig) allowed(addr string) bool {
 	return false
 }
 
-// faxJob is one email to send as a fax.
+// faxJob is one fax to send, from an email or from the web GUI.
 type faxJob struct {
-	from   string   // the address of the sender, for the reply
+	from   string   // the address for the reply; "" for none
 	number string   // the fax number
 	files  []string // the TIFF files in the spool, in order
 	pages  int      // the pages of the last try, for the reply
+	status *module.FaxStatus
 }
 
 // faxSender reads the mailbox and sends the faxes. It runs from
@@ -141,8 +146,12 @@ type faxSender struct {
 	sw   module.Switch
 	slot chan struct{} // a token for each fax that can go now
 	stop context.CancelFunc
+	ctx  context.Context // ends at close
 	wg   sync.WaitGroup
 	seq  atomic.Int64 // for the spool file names
+
+	mu   sync.Mutex
+	jobs []*module.FaxStatus // the last keepFaxes faxes, oldest first
 }
 
 // startFaxSender starts email to fax.
@@ -154,14 +163,107 @@ func (a *App) startFaxSender(cfg *FaxConfig, sw module.Switch) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	fs := &faxSender{a: a, cfg: cfg.Send, sw: sw, slot: make(chan struct{}, cfg.Send.Parallel), stop: cancel}
+	fs := &faxSender{a: a, cfg: cfg.Send, sw: sw, slot: make(chan struct{}, cfg.Send.Parallel), stop: cancel, ctx: ctx}
 	if cfg.SMTP.Addr != "" {
 		fs.smtp = &cfg.SMTP
 	}
 	a.faxOut = fs
-	fs.wg.Add(1)
-	go fs.poll(ctx)
+	if cfg.Send.IMAP.Addr != "" {
+		fs.wg.Add(1)
+		go fs.poll(ctx)
+	}
 	return nil
+}
+
+// CanSendFax tells if the configuration has "send" in its "fax"
+// object, so that SendFax can send faxes.
+func (a *App) CanSendFax() bool { return a.faxOut != nil }
+
+// SendFax queues a fax from the web GUI. The PDF files become fax pages
+// with Convert. It returns the ID of the fax.
+//
+//   - u: the number, the documents and the sender.
+func (a *App) SendFax(u module.FaxUpload) (string, error) {
+	fs := a.faxOut
+	if fs == nil {
+		return "", errors.New(`fax sending is off: the "fax" object of app.worker has no "send"`)
+	}
+	number := cleanNumber(u.Number)
+	switch {
+	case fs.ctx.Err() != nil:
+		return "", errors.New("app.worker is closed")
+	case number == "":
+		return "", errors.New("the fax number is not valid")
+	case len(u.Files) == 0:
+		return "", errors.New("no PDF or TIFF file")
+	case len(u.Files) > maxFaxFiles:
+		return "", fmt.Errorf("more than %d files", maxFaxFiles)
+	}
+	job := &faxJob{from: u.Notify, number: number}
+	for _, f := range u.Files {
+		kind := sniffKind(f.Data)
+		if kind == "" {
+			removeAll(job.files)
+			return "", fmt.Errorf("%s is not a PDF or TIFF file", f.Name)
+		}
+		if len(f.Data) > maxFaxFile {
+			removeAll(job.files)
+			return "", fmt.Errorf("%s is larger than %d MB", f.Name, maxFaxFile>>20)
+		}
+		name, err := fs.store(kind, f.Data)
+		if err != nil {
+			removeAll(job.files)
+			return "", fmt.Errorf("%s: %w", f.Name, err)
+		}
+		job.files = append(job.files, name)
+	}
+	fs.start(job, "web", u.By)
+	a.log.Info("app.worker: fax from the web", "to", number, "by", u.By, "files", len(u.Files))
+	return job.status.ID, nil
+}
+
+// Faxes returns the last faxes that D-PBX sends or sent, newest first.
+func (a *App) Faxes() []module.FaxStatus {
+	fs := a.faxOut
+	if fs == nil {
+		return nil
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	out := make([]module.FaxStatus, len(fs.jobs))
+	for i, st := range fs.jobs {
+		out[len(fs.jobs)-1-i] = *st
+	}
+	return out
+}
+
+// start records a job in the list and starts its calls.
+//
+//   - job: the fax, with its files in the spool.
+//   - source: "email" or "web".
+//   - by: the sender.
+func (fs *faxSender) start(job *faxJob, source, by string) {
+	now := time.Now()
+	job.status = &module.FaxStatus{
+		ID: fmt.Sprintf("%s-%d", now.Format("20060102150405"), fs.seq.Add(1)), Number: job.number,
+		Source: source, By: by, Files: len(job.files), State: module.FaxQueued, Created: now, Updated: now,
+	}
+	fs.mu.Lock()
+	fs.jobs = append(fs.jobs, job.status)
+	if len(fs.jobs) > keepFaxes {
+		fs.jobs = slices.Delete(fs.jobs, 0, len(fs.jobs)-keepFaxes)
+	}
+	fs.mu.Unlock()
+	fs.wg.Add(1)
+	go fs.send(fs.ctx, job)
+}
+
+// update changes the state of a job.
+func (fs *faxSender) update(job *faxJob, fn func(st *module.FaxStatus)) {
+	fs.mu.Lock()
+	fn(job.status)
+	job.status.Updated = time.Now()
+	fs.mu.Unlock()
 }
 
 // close stops the reads and waits for the faxes that run.
@@ -218,8 +320,7 @@ func (fs *faxSender) readMailbox(ctx context.Context) error {
 		if job == nil {
 			continue // not from an allowed sender: no reply
 		}
-		fs.wg.Add(1)
-		go fs.send(ctx, job)
+		fs.start(job, "email", job.from)
 	}
 	return nil
 }
@@ -286,23 +387,33 @@ func faxNumber(h mail.Header) string {
 		candidates = append(candidates, subject)
 	}
 	for _, c := range candidates {
-		n := strings.Map(func(r rune) rune {
-			switch {
-			case r >= '0' && r <= '9', r == '+':
-				return r
-			case r == '-' || r == '.' || r == '(' || r == ')' || r == ' ':
-				return -1
-			}
-			return '?'
-		}, c)
-		if strings.ContainsRune(n, '?') || strings.LastIndexByte(n, '+') > 0 {
-			continue
-		}
-		if d := strings.TrimPrefix(n, "+"); len(d) >= 3 && len(n) <= maxNumberLen {
+		if n := cleanNumber(c); n != "" {
 			return n
 		}
 	}
 	return ""
+}
+
+// cleanNumber returns a fax number without its separators (space, "-",
+// ".", "(" and ")"), with a leading "+" kept. It returns "" if the text
+// is not a number.
+func cleanNumber(c string) string {
+	n := strings.Map(func(r rune) rune {
+		switch {
+		case r >= '0' && r <= '9', r == '+':
+			return r
+		case r == '-' || r == '.' || r == '(' || r == ')' || r == ' ':
+			return -1
+		}
+		return '?'
+	}, c)
+	if strings.ContainsRune(n, '?') || strings.LastIndexByte(n, '+') > 0 {
+		return ""
+	}
+	if d := strings.TrimPrefix(n, "+"); len(d) < 3 || len(n) > maxNumberLen {
+		return ""
+	}
+	return n
 }
 
 // saveAttachments writes the PDF and TIFF attachments of an email to the
@@ -329,13 +440,8 @@ func (fs *faxSender) saveAttachments(m *mail.Message) ([]string, error) {
 		}
 		_, dparams, _ := mime.ParseMediaType(disp)
 		name := strings.ToLower(dparams["filename"] + params["name"])
-		var kind string
-		switch {
-		case mt == "application/pdf" || strings.HasSuffix(name, ".pdf"):
-			kind = "pdf"
-		case mt == "image/tiff" || strings.HasSuffix(name, ".tif") || strings.HasSuffix(name, ".tiff"):
-			kind = "tif"
-		default:
+		kind := fileKind(mt, name)
+		if kind == "" {
 			return nil // the text of the email, or a file that is not a document
 		}
 		if len(files) == maxFaxFiles {
@@ -364,6 +470,33 @@ func (fs *faxSender) saveAttachments(m *mail.Message) ([]string, error) {
 		return nil, err
 	}
 	return files, nil
+}
+
+// fileKind returns "pdf" or "tif" for a document by its media type or
+// its file name, or "" for another file.
+func fileKind(mediaType, name string) string {
+	mediaType, _, _ = strings.Cut(mediaType, ";")
+	name = strings.ToLower(name)
+	switch {
+	case mediaType == "application/pdf" || strings.HasSuffix(name, ".pdf"):
+		return "pdf"
+	case mediaType == "image/tiff" || strings.HasSuffix(name, ".tif") || strings.HasSuffix(name, ".tiff"):
+		return "tif"
+	}
+	return ""
+}
+
+// sniffKind returns "pdf" or "tif" by the first bytes of a file, or ""
+// for another file. A web upload must pass this check: its name and
+// media type come from the browser.
+func sniffKind(data []byte) string {
+	switch {
+	case bytes.HasPrefix(data, []byte("%PDF-")):
+		return "pdf"
+	case bytes.HasPrefix(data, []byte("II*\x00")), bytes.HasPrefix(data, []byte("MM\x00*")):
+		return "tif"
+	}
+	return ""
 }
 
 // decodePart returns the decoded body of a MIME part.
@@ -413,12 +546,15 @@ func (fs *faxSender) send(ctx context.Context, job *faxJob) {
 		select {
 		case fs.slot <- struct{}{}:
 		case <-ctx.Done():
+			fs.update(job, func(st *module.FaxStatus) { st.State, st.Problem = module.FaxFailed, "D-PBX stopped" })
 			return
 		}
+		fs.update(job, func(st *module.FaxStatus) { st.State, st.Tries = module.FaxSending, try })
 		r, err := fs.call(ctx, job)
 		<-fs.slot
 		if err == nil && r.result == "NO_ERROR" {
 			job.pages = r.pages
+			fs.update(job, func(st *module.FaxStatus) { st.State, st.Pages, st.Problem = module.FaxSent, r.pages, "" })
 			fs.a.log.Info("app.worker: fax sent", "to", job.number, "pages", r.pages, "try", try)
 			fs.reply(ctx, job, "", r.remote)
 			return
@@ -427,15 +563,18 @@ func (fs *faxSender) send(ctx context.Context, job *faxJob) {
 		if err != nil {
 			last = err.Error()
 		}
+		fs.update(job, func(st *module.FaxStatus) { st.State, st.Problem = module.FaxQueued, last })
 		fs.a.log.Warn("app.worker: fax not sent", "to", job.number, "try", try, "reason", last)
 		if try < fs.cfg.Tries {
 			select {
 			case <-time.After(time.Duration(fs.cfg.Retry) * time.Second):
 			case <-ctx.Done():
+				fs.update(job, func(st *module.FaxStatus) { st.State = module.FaxFailed })
 				return
 			}
 		}
 	}
+	fs.update(job, func(st *module.FaxStatus) { st.State = module.FaxFailed })
 	fs.reply(ctx, job, fmt.Sprintf("not sent after %d tries: %s", fs.cfg.Tries, last), "")
 }
 
@@ -473,7 +612,7 @@ func (fs *faxSender) call(ctx context.Context, job *faxJob) (faxResult, error) {
 //   - problem: why the fax failed; "" if it went.
 //   - remote: the ID of the far fax machine.
 func (fs *faxSender) reply(ctx context.Context, job *faxJob, problem, remote string) {
-	if fs.smtp == nil || job == nil {
+	if fs.smtp == nil || job == nil || job.from == "" {
 		return
 	}
 	m := mailer.Message{To: job.from, Date: time.Now()}
