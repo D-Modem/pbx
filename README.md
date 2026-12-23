@@ -86,6 +86,16 @@ updates every day and can install them from the web GUI or the console
 and whisper run in a sandbox with their own limits
 ([sandbox guide](docs/sandbox.md)).
 
+## Install CD
+
+The install CD puts Alpine Linux and D-PBX on a disk with a setup
+wizard in the order of the Ubuntu Server installer. You can continue
+the setup from SSH, restore a D-PBX backup on the new system, or
+install with no questions from a cloud-init file
+([install guide](docs/install.md)).
+
+![The setup wizard](docs/images/install-storage.png)
+
 ## Console
 
 The local display shows the status of the system and the address of the

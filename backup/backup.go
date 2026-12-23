@@ -273,24 +273,47 @@ type Restored struct {
 	Skipped  int    // the files that were there already
 }
 
-// Restore reads a backup of Write and restores the parts of o.
-func Restore(ctx context.Context, r io.Reader, o RestoreOptions) (Restored, error) {
-	var res Restored
+// open reads the manifest at the start of a backup. It returns the
+// reader of the archive at the next entry.
+//
+//   - r: the .tar.gz file.
+func open(r io.Reader) (*tar.Reader, Manifest, error) {
+	var m Manifest
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return res, fmt.Errorf("backup: not a backup: %w", err)
+		return nil, m, fmt.Errorf("backup: not a backup: %w", err)
 	}
 	tr := tar.NewReader(gz)
 	h, err := tr.Next()
 	if err != nil || h.Name != manifestName {
-		return res, errors.New("backup: not a backup: no manifest")
+		return nil, m, errors.New("backup: not a backup: no manifest")
 	}
-	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&res.Manifest); err != nil {
-		return res, fmt.Errorf("backup: manifest: %w", err)
+	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&m); err != nil {
+		return nil, m, fmt.Errorf("backup: manifest: %w", err)
 	}
-	if res.Manifest.Format != format {
-		return res, fmt.Errorf("backup: format %d is not known", res.Manifest.Format)
+	if m.Format != format {
+		return nil, m, fmt.Errorf("backup: format %d is not known", m.Format)
 	}
+	return tr, m, nil
+}
+
+// ReadManifest reads only the manifest of a backup, for example to show
+// what a backup has before a restore.
+//
+//   - r: the .tar.gz file.
+func ReadManifest(r io.Reader) (Manifest, error) {
+	_, m, err := open(r)
+	return m, err
+}
+
+// Restore reads a backup of Write and restores the parts of o.
+func Restore(ctx context.Context, r io.Reader, o RestoreOptions) (Restored, error) {
+	var res Restored
+	tr, m, err := open(r)
+	if err != nil {
+		return res, err
+	}
+	res.Manifest = m
 	for {
 		if err := ctx.Err(); err != nil {
 			return res, err

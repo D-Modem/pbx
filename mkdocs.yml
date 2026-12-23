@@ -43,6 +43,8 @@ nav:
   - System updates: updates.md
   - Alpine packages: packages.md
   - Sandbox: sandbox.md
+  - Install CD: install.md
+  - Install CD details: install-details.md
   - Console: console.md
   - Directory users (LDAP): ldap.md
   - Metrics (Prometheus): metrics.md

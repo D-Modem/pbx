@@ -22,6 +22,7 @@ const (
 	KeyRight
 	KeyPgUp
 	KeyPgDn
+	KeyF1
 	KeyF2
 	KeyF3
 	KeyF4
@@ -41,6 +42,7 @@ var seqs = map[string]Key{
 	"[A": KeyUp, "[B": KeyDown, "[C": KeyRight, "[D": KeyLeft,
 	"OA": KeyUp, "OB": KeyDown, "OC": KeyRight, "OD": KeyLeft,
 	"[5~": KeyPgUp, "[6~": KeyPgDn,
+	"[[A": KeyF1, "OP": KeyF1, "[11~": KeyF1,
 	"[[B": KeyF2, "OQ": KeyF2, "[12~": KeyF2,
 	"[[C": KeyF3, "OR": KeyF3, "[13~": KeyF3,
 	"[[D": KeyF4, "OS": KeyF4, "[14~": KeyF4,

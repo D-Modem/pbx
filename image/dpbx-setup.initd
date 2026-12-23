@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# The shared setup wizard of the D-PBX install CD. The console on tty1
+# and the SSH log-ins of the installer user attach to its socket.
+
+name="D-PBX setup wizard"
+command=/usr/sbin/dpbx-setup
+command_args="-serve"
+command_background=yes
+pidfile=/run/dpbx-setup.pid
+output_log=/var/log/dpbx-setup.log
+error_log=/var/log/dpbx-setup.log
+
+depend() {
+	need localmount
+	after networking sshd
+}
+
+start_pre() {
+	# The installer user: sshd gives it the wizard, not a shell.
+	if ! getent passwd installer >/dev/null; then
+		addgroup -S installer
+		adduser -S -D -H -h /run/dpbx-setup -s /bin/sh -G installer -g "D-PBX installer" installer
+	fi
+	# The installer group can open the socket in this folder.
+	checkpath -d -m 0750 -o root:installer /run/dpbx-setup
+	# A new random password for SSH at each boot. The SSH help of the
+	# wizard (F1) shows it.
+	/usr/sbin/dpbx-setup -set-ssh-password
+}

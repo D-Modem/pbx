@@ -1,0 +1,21 @@
+# The packages of the live system of the install CD: the tools of the
+# setup wizard. One name on each line.
+alpine-base
+openssh
+openssh-server-pam
+doas
+sfdisk
+wipefs
+blkid
+e2fsprogs
+dosfstools
+xfsprogs
+btrfs-progs
+lvm2
+cryptsetup
+efibootmgr
+syslinux
+kbd-bkeymaps
+tzdata
+chrony
+ca-certificates
