@@ -54,6 +54,7 @@ The packages in each folder:
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
+| `media/baudot/` | The TTY (TDD) signal: encodes text to Baudot FSK tones at 45.45 baud, and decodes them with two tone filters ([tty.md](tty.md)) |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
@@ -93,6 +94,7 @@ The packages in each folder:
 | `modules/wakeup/` | `app.wakeup`: wake-up and reminder calls with snooze, tries and daily calls, kept in a file ([wakeup.md](wakeup.md)) |
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/dial/campaign.go` | Outbound campaigns of `app.queue`: a pacer for each campaign calls numbers when the queue has free members (times `ratio`, less the calls that ring), and each person that answers waits in the queue as the queue callback does ([queues.md](queues.md#outbound-campaigns)) |
+| `modules/tty/` | `app.tty`: a relay between a TTY caller and the SIP text messages of a phone, through an inbox of the call (`core/inbox.go`) ([tty.md](tty.md)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
@@ -253,6 +255,7 @@ Other benchmarks:
 | Webhook signature (HMAC-SHA256) of a 400-byte event (`./webhook`) | 1.3 µs | 10 |
 | MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |
 | Incoming SMS webhook, check and read: Telnyx (Ed25519) / Twilio (HMAC-SHA1) (`./modules/sms`) | 65 µs / 3.5 µs | 6 / 29 |
+| Decode one second of TTY Baudot sound (`./media/baudot`) | 0.10 ms | 0 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 | One pacer step of an outbound campaign with 100,000 numbers, half of them done (`./modules/dial`; 167 µs before the start index was kept) | 0.15 µs | 1 |
 

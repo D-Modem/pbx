@@ -168,6 +168,7 @@ type Channel struct {
 	mwi      mwiSubs                 // the message-summary and dialog subscriptions
 	presence presence                // the calls of each local user, for the busy lamps
 	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
+	inboxes  module.Inboxes          // the host, for the inboxes of apps; nil for none
 	desks    module.HotDesks         // the users at shared phones; nil for none
 }
 
@@ -185,6 +186,7 @@ func (c *Channel) Provision(host module.Host) error {
 			c.counts.Store(&cn)
 		}
 		c.texts, _ = host.(module.Texter)
+		c.inboxes, _ = host.(module.Inboxes)
 		c.desks, _ = host.(module.HotDesks)
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
