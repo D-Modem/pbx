@@ -82,6 +82,9 @@ gives modem and fax calls the same care as voice calls.
 - **Control for the sysop.** Limits of time and data for each client,
   a list of who is online, and a disconnect button. Other programs can
   control calls through an API.
+- **Company directory.** Users come from LDAP or Active Directory:
+  their extension, name and email, and log-ins for the administrators
+  ([LDAP guide](docs/ldap.md)).
 - **Your choice of database.** SQLite, MariaDB, MySQL, PostgreSQL or
   Microsoft SQL Server.
 - **Add only what you need.** Each function is a module.

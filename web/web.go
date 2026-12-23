@@ -60,6 +60,10 @@ type Registration struct {
 type Deps struct {
 	Store  *store.Store
 	Tenant int64
+	// Login checks a log-in that is not the administrator of the
+	// configuration, for example against a directory. nil: only the
+	// administrator of the configuration.
+	Login func(ctx context.Context, user, password string) bool
 	// Reload applies the store to the running D-PBX. nil: no reload.
 	Reload func(ctx context.Context) error
 	// Registered returns the registration of a SIP user. nil: the

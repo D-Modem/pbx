@@ -13,13 +13,18 @@ import (
 
 // Config is the setting of the console.
 type Config struct {
-	Version      string        // the D-PBX version on the status screen
-	WebPort      string        // the port of the web GUI; empty: no web GUI
-	WebTLS       bool          // the web GUI uses HTTPS
-	WebHost      string        // the address of the web GUI, if it listens on one address only
-	PasswordHash string        // the bcrypt hash of the web GUI password; empty: no log-in
-	Metrics      Metrics       // where the status comes from
-	Idle         time.Duration // the time after which the menu logs out; default 5 minutes
+	Version      string // the D-PBX version on the status screen
+	WebPort      string // the port of the web GUI; empty: no web GUI
+	WebTLS       bool   // the web GUI uses HTTPS
+	WebHost      string // the address of the web GUI, if it listens on one address only
+	PasswordHash string // the bcrypt hash of the web GUI password; empty: no log-in
+	AdminUser    string // the user name of the web GUI administrator, with Login
+	// Login checks a user name and password of a directory. With
+	// Login, the log-in box asks for a user name too. nil: only the
+	// password of the web GUI.
+	Login   func(user, password string) bool
+	Metrics Metrics       // where the status comes from
+	Idle    time.Duration // the time after which the menu logs out; default 5 minutes
 	// Shell gives the terminal to a shell and returns when the shell
 	// ends. Nil: the menu has no shell.
 	Shell func() error
@@ -206,7 +211,7 @@ func (a *App) do(text, done string, back view, fn func() error) {
 //
 //   - next: the view after a correct password.
 func (a *App) login(next view) {
-	if a.cfg.PasswordHash == "" {
+	if a.cfg.PasswordHash == "" && a.cfg.Login == nil {
 		a.view = next
 		return
 	}
@@ -334,11 +339,14 @@ func plural(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// login is the box that asks for the password of the web GUI.
+// login is the box that asks for the password of the web GUI, and the
+// user name when a directory can log in too.
 type login struct {
-	next view
-	pw   []rune
-	bad  bool
+	next  view
+	user  []rune
+	pw    []rune
+	field int // 0: the user name, 1: the password
+	bad   bool
 }
 
 // draw shows the home screen with the box on top.
@@ -348,36 +356,82 @@ func (l *login) draw(a *App, c *Canvas) {
 	x, y := (c.W-w)/2, (c.H-h)/2
 	c.Box(x, y, w, h, stBox)
 	c.Text(x+2, y+1, "Authentication Required", stBoxB)
-	c.Text(x+2, y+3, "Enter the password of the web GUI.", stBox)
-	c.Text(x+2, y+5, "Password:", stBox)
-	c.Fill(x+12, y+5, w-15, 1, stField)
-	c.Text(x+12, y+5, strings.Repeat("*", len(l.pw)), stField)
-	if l.bad {
-		c.Text(x+2, y+7, "The password is not correct.", stErr)
+	if a.cfg.Login == nil {
+		c.Text(x+2, y+3, "Enter the password of the web GUI.", stBox)
+	} else {
+		c.Text(x+2, y+2, "Enter the web GUI administrator or a user", stBox)
+		c.Text(x+2, y+3, "of the admin group of the directory.", stBox)
+		c.Text(x+2, y+4, "User:", stBox)
+		st := stBox
+		if l.field == 0 {
+			st = stField
+		}
+		c.Fill(x+12, y+4, w-15, 1, st)
+		c.Text(x+12, y+4, string(l.user), st)
 	}
-	keys(c, "Enter", "OK", "Esc", "Cancel")
+	c.Text(x+2, y+5, "Password:", stBox)
+	st := stField
+	if l.field == 0 {
+		st = stBox
+	}
+	c.Fill(x+12, y+5, w-15, 1, st)
+	c.Text(x+12, y+5, strings.Repeat("*", len(l.pw)), st)
+	if l.bad {
+		c.Text(x+2, y+7, "The log-in is not correct.", stErr)
+	}
+	keys(c, "Enter", "OK", "Tab", "Next field", "Esc", "Cancel")
 }
 
-// key edits the password, and checks it on Enter.
+// key edits the fields, and checks the log-in on Enter. With no
+// directory, the box has only the password field.
 func (l *login) key(a *App, e Event) {
+	if a.cfg.Login == nil {
+		l.field = 1
+	}
+	f := &l.pw
+	if l.field == 0 {
+		f = &l.user
+	}
 	switch e.Key {
 	case KeyRune:
-		if len(l.pw) < 128 {
-			l.pw = append(l.pw, e.Rune)
+		if len(*f) < 128 {
+			*f = append(*f, e.Rune)
 		}
 	case KeyBackspace:
-		if len(l.pw) > 0 {
-			l.pw = l.pw[:len(l.pw)-1]
+		if len(*f) > 0 {
+			*f = (*f)[:len(*f)-1]
+		}
+	case KeyTab, KeyUp, KeyDown:
+		if a.cfg.Login != nil {
+			l.field = 1 - l.field
 		}
 	case KeyEsc:
 		a.view = home{}
 	case KeyEnter:
-		if bcrypt.CompareHashAndPassword([]byte(a.cfg.PasswordHash), []byte(string(l.pw))) == nil {
+		if l.field == 0 {
+			l.field = 1
+			return
+		}
+		if l.check(a) {
 			a.view = l.next
 			return
 		}
+		// The user name stays; the password field takes the next try.
 		l.pw, l.bad = l.pw[:0], true
 	}
+}
+
+// check reports whether the log-in is correct: the password of the web
+// GUI (with no user name, or the administrator's), or a directory user.
+//
+//   - a: the console.
+func (l *login) check(a *App) bool {
+	user, pw := string(l.user), string(l.pw)
+	local := a.cfg.PasswordHash != "" && bcrypt.CompareHashAndPassword([]byte(a.cfg.PasswordHash), []byte(pw)) == nil
+	if local && (user == "" || user == a.cfg.AdminUser) {
+		return true
+	}
+	return a.cfg.Login != nil && user != "" && user != a.cfg.AdminUser && a.cfg.Login(user, pw)
 }
 
 // item is one line of the menu.

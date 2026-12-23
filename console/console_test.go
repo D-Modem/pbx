@@ -103,7 +103,7 @@ func TestLogin(t *testing.T) {
 		t.Fatal("F2 shows no log-in")
 	}
 	typeKeys(a, "wrong\r")
-	if !strings.Contains(screen(a), "The password is not correct.") {
+	if !strings.Contains(screen(a), "The log-in is not correct.") {
 		t.Fatal("a wrong password is accepted")
 	}
 	typeKeys(a, "secret\r")
@@ -354,5 +354,30 @@ func TestFit(t *testing.T) {
 	}
 	if got := fit([]float64{4, 8}, 6, 3, highest); len(got) != 1 || got[0] != 8 {
 		t.Fatalf("short: %v", got)
+	}
+}
+
+// TestDirectoryLogin checks the user field of the log-in box: a
+// directory user, the administrator with the web password, and a
+// directory user with the web password.
+func TestDirectoryLogin(t *testing.T) {
+	a, _ := newTest(t)
+	a.cfg.AdminUser = "admin"
+	a.cfg.Login = func(user, pw string) bool { return user == "ann" && pw == "annpw" }
+	typeKeys(a, "\x1bOQ")
+	if !strings.Contains(screen(a), "User:") {
+		t.Fatal("no user field")
+	}
+	typeKeys(a, "ann\rsecret\r")
+	if _, ok := a.view.(*menu); ok {
+		t.Fatal("a directory user logs in with the web password")
+	}
+	typeKeys(a, "annpw\r")
+	if _, ok := a.view.(*menu); !ok {
+		t.Fatalf("ann cannot log in:\n%s", screen(a))
+	}
+	typeKeys(a, "\x1b\x1bOQadmin\tsecret\r")
+	if _, ok := a.view.(*menu); !ok {
+		t.Fatal("admin cannot log in")
 	}
 }

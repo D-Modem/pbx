@@ -40,6 +40,7 @@ nav:
   - Time services: time.md
   - Web GUI: web.md
   - Console: console.md
+  - Directory users (LDAP): ldap.md
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
   - Least-cost routing: lcr.md
