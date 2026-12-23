@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -68,6 +69,17 @@ type fakeTexter struct {
 	err error // the answer of SendText
 }
 
+// ModuleInfo, Scheme and Dial make the fake a channel of the switch.
+func (*fakeTexter) ModuleInfo() module.Info { return module.Info{ID: "channel.gsm"} }
+
+// Scheme returns "gsm".
+func (*fakeTexter) Scheme() string { return "gsm" }
+
+// Dial fails: the fake has no calls.
+func (*fakeTexter) Dial(context.Context, string, module.DialOptions) (module.Leg, error) {
+	return nil, &module.DialError{Cause: 34}
+}
+
 // SendText records the target and the message.
 func (f *fakeTexter) SendText(_ context.Context, target string, t module.Text) error {
 	f.mu.Lock()
@@ -86,9 +98,9 @@ func (f *fakeTexter) fail(err error) {
 // TestMessageTrunk checks that a MESSAGE to a number goes to the text
 // trunk, and that SendText gives a message from a number to a phone.
 func TestMessageTrunk(t *testing.T) {
-	ch := startPBX(t, Config{Users: map[string]string{"201": "a", "202": "b"}, TextTrunk: "gsm@sim1"})
 	ft := &fakeTexter{got: make(chan string, 1)}
-	ch.texts = ft
+	ch := startPBXChannels(t, Config{Users: map[string]string{"201": "a", "202": "b"}, TextTrunk: "gsm@sim1"},
+		map[string]core.Context{core.ContextLocal: {Routes: testRoutes}}, ft)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	got := make(chan *sip.Request, 1)

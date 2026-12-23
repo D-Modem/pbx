@@ -59,6 +59,13 @@ func startPBX(t *testing.T, cfg Config) *Channel {
 // startPBXContexts is startPBX with a dialplan of named contexts.
 func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context) *Channel {
 	t.Helper()
+	return startPBXChannels(t, cfg, contexts)
+}
+
+// startPBXChannels is startPBXContexts with more channels in the
+// switch, for example a fake text trunk.
+func startPBXChannels(t *testing.T, cfg Config, contexts map[string]core.Context, more ...module.Channel) *Channel {
+	t.Helper()
 	cfg.Addr = "127.0.0.1:0"
 	sw := core.NewSwitch(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", testHost{cfg}.Decode))
@@ -67,6 +74,9 @@ func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context
 	}
 	ch := m.(*Channel)
 	sw.AddChannel(ch)
+	for _, m := range more {
+		sw.AddChannel(m)
+	}
 	sw.SetDirectory(testLogins)
 	dp, err := core.NewDialplanContexts(contexts, func(id string) module.Host { return sw.Host(id, nil) })
 	if err != nil {
