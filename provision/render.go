@@ -138,6 +138,8 @@ var funcs = template.FuncMap{
 	"xml":     xmlEscape,
 	"ios":     iosEscape,
 	"iosText": iosText,
+	"line":    lineValue,
+	"list":    func(v ...any) []any { return v },
 	"upper":   strings.ToUpper,
 	"lower":   strings.ToLower,
 	"default": func(def, v string) string { return cmpOr(v, def) },
@@ -211,6 +213,18 @@ func iosText(s string) (string, error) {
 		return "", fmt.Errorf("value %q has a character that IOS does not accept", s)
 	}
 	return s, nil
+}
+
+// lineValue makes a value safe for a file with one "key = value" on
+// each line (Yealink): control characters become spaces, so that a
+// value cannot add a key.
+func lineValue(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 // cmpOr returns v, or def if v is empty.

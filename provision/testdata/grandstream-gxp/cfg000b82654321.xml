@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gs_provision version="1">
+  <mac>000b82654321</mac>
+  <config version="1">
+    <!-- Account 1: extension 201 -->
+    <P271>1</P271>
+    <P47>10.20.0.1:5060</P47>
+    <P35>201</P35>
+    <P36>201</P36>
+    <P34>s3cret&#xA;201</P34>
+    <P3>Front &lt;desk&gt;</P3>
+    <!-- Account 2: extension 202 -->
+    <P401>1</P401>
+    <P402>10.20.0.1:5060</P402>
+    <P404>202</P404>
+    <P405>202</P405>
+    <P406>s3cret-202</P406>
+    <P407>Modem &amp; fax</P407>
+    <!-- Provisioning: 0 TFTP, 1 HTTP, 2 HTTPS; then the server path -->
+    <P212>2</P212>
+    <P237>10.20.0.1:8443/p/TOKEN</P237>
+  </config>
+</gs_provision>

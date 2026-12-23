@@ -1,0 +1,5 @@
+{
+  "extends": "grandstream-base",
+  "models": ["HT802", "HT801"],
+  "lines": {"kind": "fxs", "count": 2}
+}

@@ -1,0 +1,26 @@
+<flat-profile>
+  <Provision_Enable ua="na">Yes</Provision_Enable>
+  <Profile_Rule ua="na">https://10.20.0.1:8443/p/TOKEN/spa$MA.xml</Profile_Rule>
+  <Primary_NTP_Server ua="na">pool.ntp.org</Primary_NTP_Server>
+  <!-- FXS 1: extension 201 -->
+  <Line_Enable_1_ ua="na">Yes</Line_Enable_1_>
+  <Proxy_1_ ua="na">10.20.0.1:5060</Proxy_1_>
+  <Register_1_ ua="na">Yes</Register_1_>
+  <SIP_Transport_1_ ua="na">UDP</SIP_Transport_1_>
+  <Display_Name_1_ ua="na">Front &lt;desk&gt;</Display_Name_1_>
+  <User_ID_1_ ua="na">201</User_ID_1_>
+  <Password_1_ ua="na">s3cret&#xA;201</Password_1_>
+  <!-- FXS 2: extension 202 -->
+  <Line_Enable_2_ ua="na">Yes</Line_Enable_2_>
+  <Proxy_2_ ua="na">10.20.0.1:5060</Proxy_2_>
+  <Register_2_ ua="na">Yes</Register_2_>
+  <SIP_Transport_2_ ua="na">UDP</SIP_Transport_2_>
+  <Display_Name_2_ ua="na">Modem &amp; fax</Display_Name_2_>
+  <User_ID_2_ ua="na">202</User_ID_2_>
+  <Password_2_ ua="na">s3cret-202</Password_2_>
+  <!-- Data line: G.711 only, no silence suppression, no echo canceller -->
+  <Preferred_Codec_2_ ua="na">G711u</Preferred_Codec_2_>
+  <Use_Pref_Codec_Only_2_ ua="na">Yes</Use_Pref_Codec_Only_2_>
+  <Silence_Supp_Enable_2_ ua="na">No</Silence_Supp_Enable_2_>
+  <Echo_Canc_Enable_2_ ua="na">No</Echo_Canc_Enable_2_>
+</flat-profile>

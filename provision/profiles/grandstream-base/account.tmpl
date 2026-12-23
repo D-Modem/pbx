@@ -1,0 +1,16 @@
+{{- /*
+account.tmpl writes one SIP account of a Grandstream phone or ATA. The
+argument is a list: the line, the SIP server ("host:port"), then the
+P-value numbers of: account active, SIP server, SIP user ID,
+authenticate ID, password, display name.
+*/ -}}
+{{define "gs-account"}}
+{{- $l := index . 0}}
+    <!-- Account {{$l.Port}}: extension {{xml $l.Number}} -->
+    <P{{index . 2}}>1</P{{index . 2}}>
+    <P{{index . 3}}>{{xml (index . 1)}}</P{{index . 3}}>
+    <P{{index . 4}}>{{xml $l.User}}</P{{index . 4}}>
+    <P{{index . 5}}>{{xml $l.User}}</P{{index . 5}}>
+    <P{{index . 6}}>{{xml $l.Secret}}</P{{index . 6}}>
+    <P{{index . 7}}>{{xml $l.Name}}</P{{index . 7}}>
+{{- end}}

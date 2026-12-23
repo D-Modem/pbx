@@ -1,0 +1,12 @@
+{
+  "vendor": "Cisco",
+  "status": "untested",
+  "models": ["SPA112", "SPA122", "ATA191", "ATA192"],
+  "lines": {"kind": "fxs", "count": 2},
+  "identify": ["path-mac"],
+  "transports": ["https", "http", "tftp"],
+  "files": [
+    {"path": "spa{mac}.xml", "template": "spa.xml.tmpl", "secrets": true}
+  ],
+  "resync": {"method": "sip-notify", "event": "resync"}
+}

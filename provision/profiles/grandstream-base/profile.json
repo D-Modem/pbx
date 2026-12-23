@@ -1,5 +1,6 @@
 {
   "vendor": "Grandstream",
+  "oui": ["000b82", "c074ad", "ec74d7"],
   "abstract": true,
   "status": "untested",
   "identify": ["path-mac"],

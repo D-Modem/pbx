@@ -213,6 +213,7 @@ profile has `"abstract": true`; no device can use it.
 | `extends` | The parent profile |
 | `abstract` | `true` for a family profile |
 | `vendor`, `models` | The vendor and the model names |
+| `oui` | The first 6 hex digits (lower case) of the MAC addresses of the vendor. When the file names of two profiles match the request of an unknown device, the Devices page shows the profile with that OUI. |
 | `status` | `tested` or `untested` |
 | `class` | `voice` (default) or `network` |
 | `lines` | `kind` (`fxs`, `handset`, `account` or `key`), `count`, and `settings`: the setting keys of each line |
@@ -268,6 +269,8 @@ Template functions:
 | `once` | `{{once .Device.Token}}` | The one-time password of the `once` mode; masked in a preview |
 | `upper`, `lower` | `{{upper .MAC}}` | The text in upper or lower case |
 | `default` | `{{default "UTC" .Settings.tz}}` | The value, or the default if it is empty |
+| `line` | `{{line .Name}}` | The text with control characters as spaces, for files with one `key = value` on each line |
+| `list` | `{{template "gs-account" (list . 271 47)}}` | A list of the values, to give more than one value to a template |
 
 ## Built-in profiles
 
@@ -277,6 +280,18 @@ Template functions:
 | `grandstream-dp75x` | DP752, DP750 | untested | Account N on handset N, all accounts on SIP profile 1. One file for each handset, `ipei_<IPEI>.xml`. |
 | `cisco-ios` | (family) | | Stage 1 over TFTP, stage 2 over SSH. The setting `port_slot` gives the slot of the voice ports. |
 | `cisco-vg204` | VG204 | untested | 4 FXS ports, `0/0` to `0/3` |
+| `grandstream-gxp` | GXP2130, GXP2135, GXP2140, GXP2160, GXP2170, GRP2614, GRP2615, GRP2616 | untested | Accounts 1 to 4 |
+| `grandstream-ht80x` | HT801, HT802 | untested | FXS 1 and 2. The data-line settings of FXS 2 are not set: use `raw.` settings. |
+| `yealink-base` | (family) | | The `{mac}.cfg` file: one `key = value` on each line, and the `raw.` settings |
+| `yealink-t4x` | T43U, T46U, T48U, T53W, T54W, T57W | untested | Accounts 1 to 12. The T43U has 12 accounts; the other models have more. |
+| `polycom-vvx` | VVX 150, VVX 250, VVX 350, VVX 450 | untested | The master file `{mac}.cfg` names the phone file `phone{mac}.cfg`. A data line sets G.711 for all lines. |
+| `cisco-spa-ata` | SPA112, SPA122, ATA191, ATA192 | untested | FXS 1 and 2. Set the Profile Rule of a new ATA one time: `https://<server>:8443/p/<token>/spa$MA.xml`. |
+
+The keys of the Yealink, Poly, Cisco SPA and Grandstream GXP and HT80x
+profiles come from the administrator guides and configuration
+templates of the vendors. No device of these profiles was tested yet.
+If a device does not accept a value, set the correct value as a `raw.`
+device setting, and tell us the result.
 
 The P-values of the DP75x come from the BroadWorks partner
 configuration guide for the Grandstream DP7XX, firmware 1.0.9.1. The

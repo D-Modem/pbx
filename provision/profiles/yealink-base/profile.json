@@ -1,0 +1,12 @@
+{
+  "vendor": "Yealink",
+  "oui": ["001565", "805ec0", "805e0c"],
+  "abstract": true,
+  "status": "untested",
+  "identify": ["path-mac"],
+  "transports": ["https", "http", "tftp"],
+  "files": [
+    {"path": "{mac}.cfg", "template": "y.cfg.tmpl", "secrets": true}
+  ],
+  "resync": {"method": "sip-notify", "event": "check-sync"}
+}

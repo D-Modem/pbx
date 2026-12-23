@@ -1,0 +1,31 @@
+{{- /*
+config.tmpl is the "config" block of the Grandstream HT801 and HT802
+ATAs. FXS port N is line N.
+
+P-values: account active, SIP server, SIP user ID, authenticate ID,
+password, display name.
+  FXS 1: P271 P47  P35  P36  P34  P3
+  FXS 2: P401 P747 P735 P736 P734 P703
+For a data line on FXS 1: P50 (silence suppression) 0, and the vocoder
+choices P57 and P58 PCMU (0) and PCMA (8). The same settings of FXS 2
+are not in the templates that D-PBX used: set them as raw.P<n> device
+settings.
+*/ -}}
+{{define "config"}}
+{{- $srv := printf "%s:%d" .Server.SIPHost .Server.SIPPort}}
+{{- range .Lines}}
+{{- if eq .Port 1}}{{template "gs-account" (list . $srv 271 47 35 36 34 3)}}
+{{- if .ModemSafe}}
+    <!-- Data line: G.711 only, no silence suppression -->
+    <P50>0</P50>
+    <P57>0</P57>
+    <P58>8</P58>
+{{- end}}
+{{- else if eq .Port 2}}{{template "gs-account" (list . $srv 401 747 735 736 734 703)}}
+{{- if .ModemSafe}}
+    <!-- Data line: set G.711 only and no silence suppression for FXS 2
+         on the web page of the ATA, or as raw.P<n> device settings. -->
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
