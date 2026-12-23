@@ -239,6 +239,21 @@ var Migrations = []Migration{
 		{Name: "peer", Type: TypeString, Null: true},      // the target that answered, for example "sip:202"
 		{Name: "recording", Type: TypeString, Null: true}, // the file of the call recording
 	}}}},
+	{Version: 10, Name: "call quality", Add: []Addition{{"pbx_cdr", qualityColumns}}},
+}
+
+// qualityColumns are the media quality of the two legs of a call
+// record: from the caller, and from the peer ("peer_"). NULL is not
+// known.
+var qualityColumns = []Column{
+	{Name: "rtp_received", Type: TypeBigInt, Null: true}, // the packets received
+	{Name: "rtp_lost", Type: TypeBigInt, Null: true},     // the packets lost
+	{Name: "jitter_ms", Type: TypeInt, Null: true},       // the interarrival jitter in ms
+	{Name: "mos", Type: TypeInt, Null: true},             // the estimated MOS times 100; NULL for a data call
+	{Name: "peer_rtp_received", Type: TypeBigInt, Null: true},
+	{Name: "peer_rtp_lost", Type: TypeBigInt, Null: true},
+	{Name: "peer_jitter_ms", Type: TypeInt, Null: true},
+	{Name: "peer_mos", Type: TypeInt, Null: true},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column

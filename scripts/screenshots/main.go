@@ -235,6 +235,6 @@ func wallboard(now time.Time) metrics.Snapshot {
 			{Name: "support", Waiting: 3, Longest: 84 * time.Second, Members: 4, Busy: 4},
 		},
 		Conferences: []metrics.Conference{{Name: "staff", Members: 4}},
-		Today:       metrics.Today{Calls: 212, Inbound: 147, Answered: 139, Missed: 8, AvgAnswer: 11 * time.Second, LongestAnswer: 96 * time.Second},
+		Today:       metrics.Today{Calls: 212, Inbound: 147, Answered: 139, Missed: 8, AvgAnswer: 11 * time.Second, LongestAnswer: 96 * time.Second, AvgMOS: 4.31, PoorCalls: 2},
 	}
 }

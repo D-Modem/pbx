@@ -16,21 +16,24 @@ const (
 
 // CallRecord is the record of one call through the dialplan (a CDR).
 type CallRecord struct {
-	ID            string    // the call ID of the channel, for example the SIP Call-ID
-	Src           string    // the user or the caller ID
-	Trunk         string    // the trunk of an incoming trunk call; empty if not
-	Authenticated bool      // the caller is an authenticated user
-	Dst           string    // the number that the caller dialled
-	Context       string    // the dialplan context of the last route
-	App           string    // the app of the last route
-	Peer          string    // the target that answered, for example "sip:+15551234567@pstn"; empty if none
-	Mode          string    // "voice" or "data"
-	Disposition   string    // DispAnswered, DispBusy, DispNoAnswer or DispFailed
-	Cause         int       // the Q.850 cause of the hangup; 16 for a normal end
-	Recording     string    // the file of the call recording; empty if none
-	Started       time.Time // when the dialplan got the call
-	Answered      time.Time // when the call was answered; zero if not
-	Ended         time.Time // when the call ended
+	ID            string // the call ID of the channel, for example the SIP Call-ID
+	Src           string // the user or the caller ID
+	Trunk         string // the trunk of an incoming trunk call; empty if not
+	Authenticated bool   // the caller is an authenticated user
+	Dst           string // the number that the caller dialled
+	Context       string // the dialplan context of the last route
+	App           string // the app of the last route
+	Peer          string // the target that answered, for example "sip:+15551234567@pstn"; empty if none
+	Mode          string // "voice" or "data"
+	Disposition   string // DispAnswered, DispBusy, DispNoAnswer or DispFailed
+	Cause         int    // the Q.850 cause of the hangup; 16 for a normal end
+	Recording     string // the file of the call recording; empty if none
+	// Quality is what D-PBX got from the caller, and PeerQuality is what
+	// it got from the peer that answered. The zero value is not known.
+	Quality, PeerQuality MediaQuality
+	Started              time.Time // when the dialplan got the call
+	Answered             time.Time // when the call was answered; zero if not
+	Ended                time.Time // when the call ended
 }
 
 // Duration returns the time from the start to the end of the call.
@@ -43,6 +46,34 @@ func (r CallRecord) Billable() time.Duration {
 		return 0
 	}
 	return r.Ended.Sub(r.Answered)
+}
+
+// MediaQuality is the quality of the media that D-PBX got from one leg
+// of a call, at the end of the call.
+type MediaQuality struct {
+	Received uint64        // the packets received
+	Lost     int64         // the packets lost
+	Jitter   time.Duration // the interarrival jitter
+	MOS      float64       // the estimated mean opinion score, 1 to 4.5; 0 if not known (a data call)
+}
+
+// Known tells if the quality has data.
+func (q MediaQuality) Known() bool { return q.Received > 0 || q.Lost > 0 }
+
+// LossPercent returns the lost packets in percent of the expected
+// packets.
+func (q MediaQuality) LossPercent() float64 {
+	exp := float64(q.Received) + float64(max(q.Lost, 0))
+	if exp == 0 {
+		return 0
+	}
+	return float64(max(q.Lost, 0)) / exp * 100
+}
+
+// MediaReporter is a leg that measures the media that it gets, for
+// example a SIP leg with RTP.
+type MediaReporter interface {
+	MediaQuality() MediaQuality
 }
 
 // CallRecorder keeps call records, for example in the database.
@@ -59,6 +90,7 @@ type Notes struct {
 	mu        sync.Mutex
 	peer      string
 	recording string
+	peerLeg   Leg
 }
 
 // notesKey is the context key of the notes.
@@ -82,6 +114,31 @@ func (n *Notes) SetPeer(target string) {
 		n.peer = target
 		n.mu.Unlock()
 	}
+}
+
+// SetPeerLeg records the leg that answered, for the quality of its
+// media at the end of the call.
+func (n *Notes) SetPeerLeg(l Leg) {
+	if n != nil {
+		n.mu.Lock()
+		n.peerLeg = l
+		n.mu.Unlock()
+	}
+}
+
+// PeerQuality returns the media quality of the leg that answered; the
+// zero value if there is none or it does not measure.
+func (n *Notes) PeerQuality() MediaQuality {
+	if n == nil {
+		return MediaQuality{}
+	}
+	n.mu.Lock()
+	l := n.peerLeg
+	n.mu.Unlock()
+	if m, ok := As[MediaReporter](l); ok {
+		return m.MediaQuality()
+	}
+	return MediaQuality{}
 }
 
 // SetRecording records the file of the call recording.

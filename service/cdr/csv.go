@@ -15,6 +15,7 @@ import (
 var csvHeader = []string{
 	"call_id", "started", "answered", "ended", "duration", "billsec", "src", "dst",
 	"context", "app", "peer", "trunk", "disposition", "cause", "mode", "recording",
+	"mos", "jitter_ms", "loss_pct", "peer_mos", "peer_jitter_ms", "peer_loss_pct",
 }
 
 // CSVSink appends records to a CSV file, one line for each call. The
@@ -56,11 +57,26 @@ func (s *CSVSink) Close() error { return s.f.Close() }
 
 // csvRow returns the fields of a record, in the order of csvHeader.
 func csvRow(r module.CallRecord) []string {
-	return []string{
+	row := []string{
 		r.ID, stamp(r.Started), stamp(r.Answered), stamp(r.Ended),
 		secs(r.Duration()), secs(r.Billable()), r.Src, r.Dst,
 		r.Context, r.App, r.Peer, r.Trunk, r.Disposition, strconv.Itoa(r.Cause), r.Mode, r.Recording,
 	}
+	return append(row, append(qualityFields(r.Quality), qualityFields(r.PeerQuality)...)...)
+}
+
+// qualityFields returns the CSV fields of the quality of one leg: MOS
+// with two decimals, jitter in ms and loss in percent. A field that is
+// not known is "".
+func qualityFields(q module.MediaQuality) []string {
+	if !q.Known() {
+		return []string{"", "", ""}
+	}
+	mos := ""
+	if q.MOS > 0 {
+		mos = strconv.FormatFloat(q.MOS, 'f', 2, 64)
+	}
+	return []string{mos, strconv.FormatInt(int64(q.Jitter/time.Millisecond), 10), strconv.FormatFloat(q.LossPercent(), 'f', 1, 64)}
 }
 
 // stamp formats a time; the zero time is "".

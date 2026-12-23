@@ -384,3 +384,7 @@ func sipStatus(cause int) (int, string) {
 		return 500, "Server Internal Error"
 	}
 }
+
+// MediaQuality returns the quality of the RTP that the caller sent
+// (module.MediaReporter).
+func (c *call) MediaQuality() module.MediaQuality { return rtpQuality(c.rtp) }

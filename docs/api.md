@@ -109,7 +109,7 @@ a type and one line of JSON:
 | Event | Data |
 | --- | --- |
 | `call.start` | `call`: a route started. A call that goes to a different route gives a new `call.start`. |
-| `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields) |
+| `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
 A comment line comes every 30 seconds, so that a proxy does not close
 the connection. A client that does not read fast enough loses events.

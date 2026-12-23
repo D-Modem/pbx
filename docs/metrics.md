@@ -59,6 +59,7 @@ The Prometheus configuration:
 | `dpbx_trunk_calls_total` | counter | `trunk`, `disposition` | The calls from each trunk that ended |
 | `dpbx_call_duration_seconds` | histogram | | The talk time of answered calls |
 | `dpbx_call_answer_seconds` | histogram | | The time from the start of a call to its answer |
+| `dpbx_call_mos` | histogram | | The estimated MOS of each leg of a voice call ([cdr.md](cdr.md#call-quality)). Bounds 2.6, 3.1, 3.6, 4.0, 4.3, 4.5. |
 | `dpbx_start_time_seconds` | gauge | | The time when D-PBX started, in seconds since 1970 |
 | `go_goroutines` | gauge | | The goroutines of the process |
 

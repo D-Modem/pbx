@@ -99,6 +99,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 			case r.err == nil && won == nil:
 				won = legPeer{r.leg, r.target}
 				module.NotesFrom(ctx).SetPeer(r.target)
+				module.NotesFrom(ctx).SetPeerLeg(r.leg)
 				cancel()
 			case r.err == nil:
 				r.leg.Hangup(context.WithoutCancel(ctx), 16) // another target was first

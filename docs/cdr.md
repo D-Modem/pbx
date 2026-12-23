@@ -52,10 +52,45 @@ second record.
 | `cause` | `cause` | The Q.850 cause of the hangup, for example 16 (normal) or 17 (busy) |
 | `mode` | `mode` | `voice` or `data` (a modem or fax call) |
 | `recording` | `recording` | The file of the call recording, if there is one |
+| `mos` | `mos` | The estimated MOS of the media from the caller ([Call quality](#call-quality)). In the database, MOS times 100 (437 is 4.37). Empty or NULL for a data call. |
+| `jitter_ms` | `jitter_ms` | The jitter of the media from the caller, in ms |
+| `loss_pct` | `rtp_received`, `rtp_lost` | The lost packets from the caller: in percent in the CSV, as packet counts in the database |
+| `peer_mos`, `peer_jitter_ms`, `peer_loss_pct` | `peer_mos`, `peer_jitter_ms`, `peer_rtp_received`, `peer_rtp_lost` | The same for the media from the peer that answered |
 
 The CSV times are RFC 3339 in UTC. The database times are UTC.
 
 A caller that hangs up before an answer gives `no-answer`.
+
+The quality columns are new on 23 December 2026 (database migration 10).
+A CSV file from before has the old header line: start a new file, or
+add the six names to its header.
+
+### Call quality
+
+D-PBX measures the RTP that it gets on each SIP leg of a call: the
+packets received, the packets lost (from the sequence numbers) and the
+interarrival jitter (RFC 3550). At the end of the call, it estimates
+the MOS (mean opinion score) of each leg with the E-model of ITU-T
+G.107:
+
+- The loss and the codec give the equipment impairment, with the codec
+  values of ITU-T G.113: G.711 and G.722 Ie 0, Bpl 25.1; Opus Ie 0,
+  Bpl 20; GSM full rate Ie 20, Bpl 10.
+- D-PBX does not know the one-way delay of the network. The estimate
+  uses the delay of a jitter buffer: two times the jitter, one 20 ms
+  frame, and 10 ms.
+
+| MOS | What users hear |
+| --- | --- |
+| 4.3 to 4.5 | Very good. A clean G.711 call gives about 4.4. |
+| 4.0 to 4.3 | Good |
+| 3.6 to 4.0 | Some users are not satisfied |
+| Under 3.6 | Poor. The wallboard counts these calls. |
+
+The quality is what D-PBX receives, thus it shows the network between
+D-PBX and each phone or trunk. A data call (modem or fax) has the loss
+and the jitter, but no MOS. The quality is also in the `call.end`
+event of the control API and of the webhooks, and in `/metrics`.
 
 ## Call recording
 

@@ -428,3 +428,20 @@ var (
 	_ module.Transferable = (*leg)(nil)
 	_ module.Transferable = (*call)(nil)
 )
+
+// MediaQuality returns the quality of the RTP that the far end sent
+// (module.MediaReporter).
+func (l *leg) MediaQuality() module.MediaQuality { return rtpQuality(l.rtp) }
+
+// rtpQuality returns the receive statistics of an RTP session as a
+// media quality, with the MOS estimate of its codec. It is safe after
+// the session closes.
+//
+//   - s: the session; nil gives the zero value.
+func rtpQuality(s *rtp.Session) module.MediaQuality {
+	if s == nil {
+		return module.MediaQuality{}
+	}
+	r := s.Report()
+	return module.MediaQuality{Received: r.Received, Lost: r.Lost, Jitter: r.Jitter, MOS: r.MOS(s.Format().Codec)}
+}

@@ -11,6 +11,8 @@
   <div class="tile{{if .Today.Missed}} warn{{end}}"><span class="value">{{.Today.Missed}}</span><span class="label">Missed today</span></div>
   <div class="tile"><span class="value">{{dur .Today.AvgAnswer}}</span><span class="label">Mean time to answer</span></div>
   <div class="tile"><span class="value">{{.Registrations}}</span><span class="label">Phones registered</span></div>
+  <div class="tile{{if and .Today.AvgMOS (lt .Today.AvgMOS 3.6)}} bad{{end}}"><span class="value">{{if .Today.AvgMOS}}{{printf "%.1f" .Today.AvgMOS}}{{else}}-{{end}}</span><span class="label">Voice quality today (MOS)</span></div>
+  <div class="tile{{if .Today.PoorCalls}} warn{{end}}"><span class="value">{{.Today.PoorCalls}}</span><span class="label">Poor calls today</span></div>
 </div>
 {{if .Queues}}
 <h2>Queues</h2>

@@ -86,6 +86,8 @@ screen in the office. It loads again every 5 seconds.
 | Answered today, Missed today | The calls from trunks since midnight (local time) that a person answered, or that ended with no answer |
 | Mean time to answer | The mean time from the start of a call from a trunk to its answer, since midnight |
 | Phones registered | The SIP registrations that did not expire |
+| Voice quality today (MOS) | The mean estimated MOS of the legs of the voice calls since midnight ([cdr.md](cdr.md#call-quality)). It is red under 3.6. |
+| Poor calls today | The voice calls since midnight with a leg under MOS 3.6 |
 
 The queue table shows each queue with its callers, its longest wait,
 and the agents that are free and on a call. The conference table shows

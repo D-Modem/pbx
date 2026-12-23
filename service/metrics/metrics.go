@@ -56,7 +56,15 @@ type Today struct {
 	Missed        int           // the inbound calls that were not answered
 	AvgAnswer     time.Duration // the mean time to answer an inbound call
 	LongestAnswer time.Duration // the longest time to answer an inbound call
+	// The voice quality of the voice calls with a measure: the mean MOS
+	// of all their legs, and the calls with a leg under PoorMOS.
+	AvgMOS    float64
+	PoorCalls int
 }
+
+// PoorMOS is the MOS under which the voice of a leg is poor: most
+// users are not satisfied (ITU-T G.107, R under 70).
+const PoorMOS = 3.6
 
 // Snapshot is the state of the switch at one time.
 type Snapshot struct {
@@ -112,15 +120,19 @@ type Collector struct {
 	trunks   map[trunkKey]uint64
 	duration histogram // the talk time of answered calls
 	answer   histogram // the time to answer
+	mos      histogram // the MOS of each leg of the voice calls
 	day      int       // the local day of today, as yyyymmdd
 	today    Today
 	waitSum  time.Duration // the sum of the times to answer of today
+	mosSum   float64       // the sum of the MOS of the legs of today
+	mosLegs  int           // the legs of today with a MOS
 }
 
 // The bounds of the histograms, in seconds.
 var (
 	durationBounds = []float64{10, 30, 60, 120, 300, 600, 1800, 3600}
 	answerBounds   = []float64{1, 2, 5, 10, 20, 30, 60, 120}
+	mosBounds      = []float64{2.6, 3.1, 3.6, 4.0, 4.3, 4.5}
 )
 
 // New makes a collector.
@@ -131,6 +143,7 @@ func New(src Sources) *Collector {
 		src: src, start: time.Now(), now: time.Now,
 		calls: make(map[callKey]uint64), trunks: make(map[trunkKey]uint64),
 		duration: newHistogram(durationBounds), answer: newHistogram(answerBounds),
+		mos: newHistogram(mosBounds),
 	}
 }
 
@@ -144,7 +157,7 @@ func dayOf(t time.Time) int {
 // c.mu.
 func (c *Collector) rollLocked() {
 	if d := dayOf(c.now()); d != c.day {
-		c.day, c.today, c.waitSum = d, Today{}, 0
+		c.day, c.today, c.waitSum, c.mosSum, c.mosLegs = d, Today{}, 0, 0, 0
 	}
 }
 
@@ -160,6 +173,7 @@ func (c *Collector) RecordCall(r module.CallRecord) {
 		c.trunks[trunkKey{r.Trunk, r.Disposition}]++
 	}
 	c.today.Calls++
+	c.qualityLocked(r)
 	if answered {
 		c.duration.observe(r.Billable().Seconds())
 		c.answer.observe(r.Answered.Sub(r.Started).Seconds())
@@ -177,6 +191,27 @@ func (c *Collector) RecordCall(r module.CallRecord) {
 	c.waitSum += wait
 	c.today.AvgAnswer = c.waitSum / time.Duration(c.today.Answered)
 	c.today.LongestAnswer = max(c.today.LongestAnswer, wait)
+}
+
+// qualityLocked counts the MOS of the legs of a call. The caller holds
+// c.mu.
+func (c *Collector) qualityLocked(r module.CallRecord) {
+	poor := false
+	for _, q := range []module.MediaQuality{r.Quality, r.PeerQuality} {
+		if q.MOS == 0 {
+			continue // a data call, or no media
+		}
+		c.mos.observe(q.MOS)
+		c.mosSum += q.MOS
+		c.mosLegs++
+		poor = poor || q.MOS < PoorMOS
+	}
+	if c.mosLegs > 0 {
+		c.today.AvgMOS = c.mosSum / float64(c.mosLegs)
+	}
+	if poor {
+		c.today.PoorCalls++
+	}
 }
 
 // Snapshot returns the state of the switch now.
