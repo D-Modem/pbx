@@ -96,6 +96,7 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 			return "f1", nil
 		},
 		Faxes: func() []module.FaxStatus { mu.Lock(); defer mu.Unlock(); return slices.Clone(faxes) },
+		Login: func(_ context.Context, user, pw string) bool { return user == "ann" && pw == "annpw" },
 		EndCall: func(id string) bool {
 			mu.Lock()
 			defer mu.Unlock()
@@ -722,5 +723,23 @@ func TestFax(t *testing.T) {
 	body(t, res)
 	if res.StatusCode < 400 {
 		t.Errorf("an upload over the limit: %s", res.Status)
+	}
+}
+
+// TestDirectoryLogin checks that Deps.Login lets a directory user in,
+// and that it does not take the name of the administrator.
+func TestDirectoryLogin(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	for _, c := range []struct {
+		user, pw string
+		code     int
+	}{{"ann", "annpw", http.StatusSeeOther}, {"ann", "secret", http.StatusUnauthorized}, {"admin", "annpw", http.StatusUnauthorized}} {
+		res, err := client(t).PostForm(srv.URL+"/login", url.Values{"user": {c.user}, "password": {c.pw}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body(t, res); res.StatusCode != c.code {
+			t.Errorf("%s/%s: %s, want %d", c.user, c.pw, res.Status, c.code)
+		}
 	}
 }

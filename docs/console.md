@@ -51,7 +51,10 @@ A bar or a temperature shows in red at 90 % in use or at 80 °C.
 
 ## The menu
 
-F2 asks for the password of the web GUI (`web.password_hash`). With no
+F2 asks for the password of the web GUI (`web.password_hash`). With a
+directory ([ldap.md](ldap.md)), it also asks for a user name: the
+administrator of the web GUI, or a member of the admin group of the
+directory with the directory password. With no
 password hash, the menu opens with no log-in. The menu has a root
 shell, thus set a password on a machine that other persons can get to. After 5 minutes with no
 key, the console goes back to the status screen.

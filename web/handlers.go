@@ -170,7 +170,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Always compare the hash, so that the time does not tell if the
 	// user name is correct.
 	pwErr := bcrypt.CompareHashAndPassword([]byte(s.cfg.PasswordHash), []byte(pw))
-	if user != s.cfg.User || pwErr != nil {
+	ok := user == s.cfg.User && pwErr == nil
+	if !ok && s.deps.Login != nil && user != s.cfg.User {
+		ok = s.deps.Login(r.Context(), user, pw)
+	}
+	if !ok {
 		if s.ban.Fail(ip) {
 			s.deps.Log.Warn("web: banned after failed logins", "ip", ip)
 		}

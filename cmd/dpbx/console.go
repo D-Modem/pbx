@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -35,7 +37,10 @@ func consoleConfig(cfg *fileConfig) console.Config {
 			}
 		}
 		c.WebHost, c.WebPort, c.WebTLS = host, port, w.Secure
-		c.PasswordHash = w.PasswordHash
+		c.PasswordHash, c.AdminUser = w.PasswordHash, w.User
+		if c.AdminUser == "" {
+			c.AdminUser = "admin"
+		}
 	}
 	if m := cfg.Metrics; m != nil && m.Listen != "" {
 		host, port, _ := net.SplitHostPort(m.Listen)
@@ -87,6 +92,13 @@ func runConsole(path string) error {
 	}
 	os.Stdout.WriteString("\x1b[2J")
 	cc := consoleConfig(cfg)
+	if login := ldapLogin(cfg, slog.New(slog.DiscardHandler)); login != nil {
+		cc.Login = func(user, password string) bool {
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return login(ctx, user, password)
+		}
+	}
 	cc.Shell = func() error {
 		term.Restore(fd, old)
 		defer term.MakeRaw(fd)

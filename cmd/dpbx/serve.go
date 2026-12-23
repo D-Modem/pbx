@@ -24,6 +24,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/ldapdir"
 	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
@@ -125,6 +126,9 @@ type fileConfig struct {
 	Backup *backup.Config `json:"backup"`
 	// Cluster joins this server to other D-PBX servers, for failover.
 	Cluster *cluster.Config `json:"cluster"`
+	// LDAP reads the users from a directory server ([ldapdir]); nil for
+	// none.
+	LDAP *ldapdir.Config `json:"ldap"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -195,6 +199,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 			return err
 		}
 		log.Info("dpbx: configuration from the store", "database", cfg.Store.Database, "entries", n)
+	}
+	if cfg.LDAP != nil {
+		if err := loadLDAP(ctx, cfg, log); err != nil {
+			return err
+		}
 	}
 	if err := buildPhonebook(cfg); err != nil {
 		return err
@@ -516,6 +525,26 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer applyMu.Unlock()
 		return apply(ctx, rc, dp, sw, reread, log)
 	}
+	if cfg.LDAP != nil {
+		// Read the directory again on a timer, so that new and removed
+		// users take effect with no reload by hand.
+		if d, err := ldapdir.New(*cfg.LDAP); err == nil {
+			go func() {
+				t := time.NewTicker(d.RefreshEvery())
+				defer t.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-t.C:
+						if err := doApply(ctx); err != nil {
+							log.Error("dpbx: the directory refresh failed; the old configuration stays", "err", err)
+						}
+					}
+				}
+			}()
+		}
+	}
 	if reload != nil {
 		go func() {
 			for {
@@ -723,7 +752,8 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: collector.Snapshot}
+	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: collector.Snapshot,
+		Login: ldapLogin(cfg, log)}
 	if prov != nil {
 		deps.Provision = prov // not a nil pointer in the interface
 	}
