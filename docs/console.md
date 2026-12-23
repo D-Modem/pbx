@@ -64,6 +64,7 @@ key, the console goes back to the status screen.
 | Item | What it does |
 | --- | --- |
 | Configure Management Network | Sets DHCP or a static IPv4 address, the gateway and the DNS servers of an interface. It writes `/etc/network/interfaces` and `/etc/resolv.conf`, then takes the interface down and up. |
+| Configure Directory (LDAP) | Sets the directory of the users ([ldap.md](ldap.md)). See [The directory form](#the-directory-form). |
 | Restart D-PBX | `rc-service dpbx restart`. Calls in progress end. |
 | Troubleshooting: SSH | Starts or stops the SSH server, now and at boot (`rc-update`). |
 | View System Logs | The last 1,000 lines of `/var/log/dpbx.log` |
@@ -71,16 +72,39 @@ key, the console goes back to the status screen.
 
 Each change asks Yes or No first.
 
+## The directory form
+
+Configure Directory (LDAP) shows the `ldap` object of the configuration
+file as a form. The password shows as stars.
+
+![The directory form](images/console-ldap.png)
+
+1. Set "Use a directory" to on with Space.
+2. Type the server URL, the bind DN and password, and the base DN. Empty
+   fields use the defaults of [ldap.md](ldap.md#settings).
+3. Push F4 to test the setting. The test reads the users and shows how
+   many there are and how many have an extension. The test does not
+   change the file.
+4. Push Enter, then Y. The console writes the `ldap` object to the
+   configuration file and restarts D-PBX. Calls in progress end.
+
+The console changes only the `ldap` object. The other objects of the
+file and their order stay as they are. The form does not show
+`name_attribute`, `email_attribute`, `sip_secret_attribute`, `refresh`
+and `timeout`; the console keeps their values. To remove the directory,
+set "Use a directory" to off and push Enter.
+
 ## Keys
 
 | Key | Use |
 | --- | --- |
 | F2 | The menu (on the status screen); Shut Down (in the F12 box) |
 | F3 | The monitor |
+| F4 | Test the directory setting (in the directory form) |
 | F11 | Restart (in the F12 box) |
 | F12 | Shut Down/Restart, after the password |
 | Up, Down, Tab | Select an item or a field |
-| Space, Left, Right | DHCP or Static |
+| Space, Left, Right | DHCP or Static; on or off |
 | Enter | Open, apply, OK |
 | Esc | Back; on the menu, log out |
 | Y, N | Yes, No |

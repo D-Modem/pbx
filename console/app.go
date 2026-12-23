@@ -25,6 +25,9 @@ type Config struct {
 	Login   func(user, password string) bool
 	Metrics Metrics       // where the status comes from
 	Idle    time.Duration // the time after which the menu logs out; default 5 minutes
+	// Directory reads, tests and saves the "ldap" setting. nil: the
+	// menu cannot change it.
+	Directory DirectorySetting
 	// Shell gives the terminal to a shell and returns when the shell
 	// ends. Nil: the menu has no shell.
 	Shell func() error
@@ -444,6 +447,17 @@ type item struct {
 // items are the lines of the System Customization menu.
 var items = []item{
 	{"Configure Management Network", netInfo, func(a *App, m *menu) { a.view = newNet(a, m) }},
+	{"Configure Directory (LDAP)", func(a *App) []string {
+		if a.cfg.Directory == nil {
+			return []string{"The directory setting is not available."}
+		}
+		return []string{"Reads the users from an LDAP directory,", "for example Active Directory.", "",
+			"F4 tests the connection. Enter saves", "the setting and restarts D-PBX."}
+	}, func(a *App, m *menu) {
+		if a.cfg.Directory != nil {
+			a.view = newDirForm(a, m)
+		}
+	}},
 	{"Restart D-PBX", func(a *App) []string {
 		return []string{"Restarts the D-PBX service.", "", "Calls in progress end."}
 	}, func(a *App, m *menu) {
@@ -530,7 +544,7 @@ func (m *menu) draw(a *App, c *Canvas) {
 	}
 	for i, line := range items[m.sel].info(a) {
 		if 3+i < c.H-3 {
-			c.Text(left+2, 3+i, line, stBody)
+			c.Text(left+2, 3+i, line[:min(len(line), c.W-left-4)], stBody)
 		}
 	}
 	keys(c, "Up/Down", "Select", "Enter", "Change", "Esc", "Log Out")

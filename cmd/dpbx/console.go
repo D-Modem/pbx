@@ -99,6 +99,7 @@ func runConsole(path string) error {
 			return login(ctx, user, password)
 		}
 	}
+	cc.Directory = directorySetting{path: path}
 	cc.Shell = func() error {
 		term.Restore(fd, old)
 		defer term.MakeRaw(fd)

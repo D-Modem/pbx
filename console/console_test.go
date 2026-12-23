@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/ldapdir"
 )
 
 // fakeSys is a System that records the actions.
@@ -121,7 +123,7 @@ func TestLogin(t *testing.T) {
 func TestMenuActions(t *testing.T) {
 	a, sys := newTest(t)
 	typeKeys(a, "\x1b[[Bsecret\r")
-	typeKeys(a, "\x1b[B\r") // Restart D-PBX
+	typeKeys(a, "\x1b[B\x1b[B\r") // Restart D-PBX
 	if !strings.Contains(screen(a), "Restart now?") {
 		t.Fatal("no confirm box")
 	}
@@ -379,5 +381,63 @@ func TestDirectoryLogin(t *testing.T) {
 	typeKeys(a, "\x1b\x1bOQadmin\tsecret\r")
 	if _, ok := a.view.(*menu); !ok {
 		t.Fatal("admin cannot log in")
+	}
+}
+
+// fakeDir is a DirectorySetting in memory.
+type fakeDir struct {
+	c     ldapdir.Config
+	on    bool
+	saves int
+}
+
+func (d *fakeDir) Load() (ldapdir.Config, bool, error) { return d.c, d.on, nil }
+func (d *fakeDir) Test(_ context.Context, c ldapdir.Config) (string, error) {
+	if c.URL == "ldap://bad" {
+		return "", errors.New("connection refused")
+	}
+	return "The connection is good. 3 users.", nil
+}
+func (d *fakeDir) Save(c ldapdir.Config, on bool) error {
+	d.c, d.on = c, on
+	d.saves++
+	return nil
+}
+
+// TestDirectoryForm edits the directory setting, tests it, saves it and
+// checks the restart.
+func TestDirectoryForm(t *testing.T) {
+	a, sys := newTest(t)
+	dir := &fakeDir{c: ldapdir.Config{URL: "ldap://bad", BaseDN: "dc=example,dc=com", BindDN: "cn=pbx", BindPassword: "pw", Refresh: 5}}
+	a.cfg.Directory = dir
+	typeKeys(a, "\x1bOQsecret\r\x1b[B\r")
+	s := screen(a)
+	if !strings.Contains(s, "Configure Directory (LDAP)") || !strings.Contains(s, "ldap://bad") || strings.Contains(s, "pw ") {
+		t.Fatalf("form:\n%s", s)
+	}
+	if !strings.Contains(s, "**") {
+		t.Fatal("the password is not masked")
+	}
+	typeKeys(a, "\x1bOS") // F4
+	if !strings.Contains(screen(a), "connection refused") {
+		t.Fatalf("no test error:\n%s", screen(a))
+	}
+	// Fix the URL: down to the URL field, erase "bad", type "dc1".
+	typeKeys(a, "\r\x1b[B\x7f\x7f\x7fdc1\x1bOS")
+	if !strings.Contains(screen(a), "3 users") {
+		t.Fatalf("no test result:\n%s", screen(a))
+	}
+	// Turn the directory on; then the digits must be a number.
+	typeKeys(a, "\r\x1b[A \x1b[A\x1b[A\x1b[Ax\r") // Use a directory, then Extension digits
+	if !strings.Contains(screen(a), "extension digits") {
+		t.Fatalf("no error:\n%s", screen(a))
+	}
+	typeKeys(a, "\x7f")
+	typeKeys(a, "\ry")
+	if dir.saves != 1 || !dir.on || dir.c.URL != "ldap://dc1" || dir.c.Refresh != 5 || sys.restarts != 1 {
+		t.Fatalf("save %d %+v, restarts %d:\n%s", dir.saves, dir, sys.restarts, screen(a))
+	}
+	if !strings.Contains(screen(a), "The directory setting is saved.") {
+		t.Fatal("no done box")
 	}
 }
