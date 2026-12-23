@@ -1,0 +1,247 @@
+# The setup wizard: technical details
+
+This file is the technical data of the setup wizard of the install CD.
+[install.md](install.md) tells how to use it.
+
+## Parts
+
+| Part | Function |
+| --- | --- |
+| `installer/plan.go` | `Plan`: all the answers of an install, the default partitions, and the checks |
+| `installer/cloudconfig.go` | Reads and writes a plan as a cloud-init file with an `autoinstall` key |
+| `installer/disk.go` | The disks of `/sys/block`, the disk match of a cloud-init file, the `sfdisk` input, the devices of the partitions and the logical volumes |
+| `installer/engine.go` | `Engine`: the steps of the install (partition, LVM and LUKS, format, mount, copy, configure, boot loader, restore, late commands) |
+| `installer/crypt.go` | The SHA-512 crypt hash (`$6$`) of the root password |
+| `installer/backups.go` | Finds D-PBX backups on the drives and copies a backup into memory |
+| `installer/ui.go`, `pages.go`, `wizard.go` | The screens: fields, lists, the pages of the steps, the boxes and the progress page |
+| `installer/session.go` | The shared wizard: one wizard for all the terminals, through a Unix socket |
+| `installer/env.go` | `LiveEnv`: the actions on the install CD (network, keyboard, mirror test, key import, SSH help), and the search for a cloud-init file |
+| `cmd/dpbx-setup` | The command: the service, the terminal client, the text mode |
+| `image/` | The files of the live system of the CD: the OpenRC service, the SSH and doas settings, the package lists |
+
+The wizard uses the `Canvas` and the key decoder of the `console`
+package. It uses the same colors as the D-PBX console.
+
+## The steps
+
+The steps have the order of the Ubuntu Server installer (subiquity).
+The name of each step is its name in `interactive-sections`.
+
+| Step | Screen | Notes |
+| --- | --- | --- |
+| `keyboard` | Keyboard configuration | Layouts of `/usr/share/bkeymaps` (package `kbd-bkeymaps`). Done loads the layout on the console of the CD. The new system loads it at boot (`loadkmap`). |
+| `source` | Choose the type of installation | A new system, or a new system with a D-PBX backup. |
+| `network` | Network configuration | One interface: DHCP, a static IPv4 address, or no network. Done applies the setting to the CD too, so that SSH and the mirror test work. |
+| `proxy` | Proxy configuration | An http(s) proxy. apk on the CD and the new system use it. |
+| `apk` | Alpine archive mirror configuration | Done gets `APKINDEX.tar.gz` of the main repository from the mirror. If the test fails, a second Done keeps the mirror. |
+| `timezone` | Time zone | Ubuntu Server has no time zone screen (it uses GeoIP). D-PBX asks, because the time of the call records and the time conditions use it. |
+| `restore` | Restore a D-PBX backup | Only for a restore. The backups on the drives, or a path or URL. |
+| `storage` | Guided storage configuration | The disk, LVM, LUKS and its passphrase. |
+| `storage-layout` | Storage configuration | The partitions: size, file system, add and remove. |
+| (box) | Confirm destructive action | Continue starts the install. The steps before it do not open again. |
+| `identity` | Profile configuration | The host name and the root password. |
+| `ssh` | SSH configuration | The OpenSSH server, password log-in, and keys from GitHub or Launchpad. |
+| `packages` | Optional packages | Only if the CD has the file `/usr/share/dpbx-setup/optional`. This is the "featured snaps" screen of Ubuntu. |
+| (page) | Installing system | The steps, the end of the log, "View full log", then "Reboot Now". |
+
+F1 opens the help menu on all screens: About this installer, Keyboard
+shortcuts, Help on SSH access, Enter shell, and View the full log.
+
+### Differences from the Ubuntu installer
+
+| Ubuntu | D-PBX | Reason |
+| --- | --- | --- |
+| Language | No screen | The wizard and Alpine have English only. |
+| Installer update | No screen | The CD has one version of the wizard. |
+| A user with sudo | The root password | D-PBX runs as root on its own machine. |
+| Ubuntu Pro | No screen | Not applicable. |
+| Bonds, VLANs, IPv6 | One interface, IPv4 | The D-PBX console sets the same items. |
+| `apt` key | `apk: {mirror: URL}` | Alpine uses apk. |
+| No time zone screen | Time zone screen | See the `timezone` step. |
+
+## The install
+
+The install starts after "Confirm destructive action". It runs these
+steps. Each step and each command goes to the log.
+
+| Step | Commands |
+| --- | --- |
+| Get the backup | Only for a restore with no copy yet (autoinstall). The copy goes to `/run/dpbx-setup/dpbx-restore.tar.gz`. |
+| Partition the disk | `wipefs -a`, `sfdisk` (GPT for UEFI, MBR for BIOS), `mdev -s` |
+| Make the logical volumes | Only with LVM: `cryptsetup luksFormat` and `open` (LUKS2), `pvcreate`, `vgcreate dpbx`, one `lvcreate` for each partition. The volume with the remaining space is the last (`-l 100%FREE`). |
+| Format the partitions | `mkfs.vfat -F 32`, `mkswap`, `mkfs.ext4`, `mkfs.xfs` or `mkfs.btrfs`. The labels are `EFI`, `dpbx-root` and `dpbx-NAME`. |
+| Mount the file systems | The root on `/mnt`, then the others; then `/proc`, `/sys` and `/dev` |
+| Copy the system | `apk add --root /mnt --initdb` with the repositories and keys of the CD. `/etc/mkinitfs/mkinitfs.conf` comes first, with the features of the disks, the file systems, `lvm` and `cryptsetup`. |
+| (wait) | The install waits for the profile, SSH and package screens. |
+| Configure the system | `fstab` (by UUID), host name, `hosts`, network, `resolv.conf`, time zone, apk repositories of the channel, proxy, keyboard, the D-PBX console on tty1, the OpenRC services, the root password (`chpasswd -e`), SSH, cloud-init, and a copy of the plan |
+| Install the boot loader | UEFI: a unified kernel image. BIOS: extlinux. |
+| Install the selected packages | The packages of the optional packages screen |
+| Restore the backup | Only for a restore: `dpbx -config /etc/dpbx/dpbx.json -restore FILE -replace -overwrite` in the new system. The configuration of the backup replaces the default one. |
+| Run the late commands | `late-commands` of the cloud-init file, in the new system |
+
+At the end, or after an error, the install unmounts all, deactivates the
+volume group and closes the LUKS device. After an error, it runs the
+`error-commands`.
+
+The CD keeps the full log in `/var/log/dpbx-setup-install.log`.
+
+### The boot loader
+
+- **UEFI.** The file `/etc/kernel-hooks.d/50-dpbx-uki.hook` makes a
+  unified kernel image with `ukify`: the kernel, the initramfs,
+  `/etc/kernel/cmdline`, `/etc/os-release` and the D-PBX splash
+  (`/usr/share/dpbx/boot/splash.bmp`). It writes
+  `\EFI\Linux\dpbx.efi` and a copy at the removable path
+  `\EFI\BOOT\BOOTX64.EFI`. The package `kernel-hooks` runs the hook
+  again after each kernel update. `efibootmgr` adds a "D-PBX" boot
+  entry; if the firmware refuses it, the removable path boots.
+- **BIOS.** `extlinux --install /boot` and `mbr.bin` on the disk. With
+  LVM, `/boot` is a partition, because extlinux cannot read LVM.
+
+The kernel command line has `root=UUID=...`, or the path of the logical
+volume with LVM. With LUKS, it has `cryptroot=UUID=... cryptdm=dpbx-crypt`:
+the initramfs asks for the passphrase at boot.
+
+## The cloud-init file
+
+The file is a `#cloud-config` document with an `autoinstall` key. The
+keys are a subset of the Ubuntu autoinstall keys, with some D-PBX keys.
+
+```yaml
+#cloud-config
+autoinstall:
+  version: 1
+  interactive-sections: [identity]   # the steps to show; "*" for all
+  keyboard: {layout: de, variant: de-nodeadkeys}
+  proxy: http://proxy.example:3128/
+  apk: {mirror: https://dl-cdn.alpinelinux.org/alpine}
+  early-commands: ["echo on the CD, before the install"]
+  network:                           # cloud-init network version 2
+    version: 2
+    ethernets:
+      eth0:
+        dhcp4: false
+        addresses: [192.0.2.10/24]
+        routes: [{to: default, via: 192.0.2.1}]
+        nameservers: {addresses: [192.0.2.53]}
+  timezone: Europe/Berlin
+  storage:
+    layout:
+      name: lvm                      # or direct
+      password: a-luks-passphrase    # encrypts the LVM group
+      match: {size: largest}         # or path, model, serial
+    boot: uefi                       # default: the firmware of the machine
+    partitions:                      # default: ESP, 2G swap, the root
+      - {mount: /boot/efi, fs: vfat, size: 512M}
+      - {mount: swap, fs: swap, size: 4G}
+      - {mount: /var/spool/dpbx, fs: xfs, size: 50G}
+      - {mount: /, fs: ext4, size: -1}
+  identity:
+    hostname: pbx1
+    password: "$6$..."               # SHA-512 crypt: mkpasswd -m sha-512
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys: ["ssh-ed25519 AAAA... admin@example"]
+  restore: {source: https://backup.example/dpbx-20261223.tar.gz}
+  packages: [htop]
+  late-commands: ["echo in the new system"]
+  error-commands: ["echo on the CD, after a failed install"]
+  user-data:                         # cloud-init on the first boot
+    runcmd: [[touch, /root/first-boot]]
+  shutdown: reboot                   # or poweroff
+```
+
+| Key | Ubuntu | Notes |
+| --- | --- | --- |
+| `version`, `interactive-sections`, `keyboard`, `proxy`, `network`, `timezone`, `early-commands`, `late-commands`, `error-commands`, `user-data`, `shutdown` | Same | `network` has one ethernet. |
+| `storage.layout` | Same names (`direct`, `lvm`, `password`, `match`) | `match.size` is `largest` (default) or `smallest`. A removable disk matches only by `path`. |
+| `storage.boot`, `storage.partitions` | D-PBX | A size is `K`, `M`, `G` or `T`, or `-1` for the remaining space. |
+| `identity` | `hostname` and `password` | The password is that of root. There is no user. |
+| `ssh` | Same | |
+| `apk.mirror` | In place of `apt` | |
+| `packages` | Same | apk packages |
+| `mode`, `restore.source` | D-PBX | `restore.source` sets `mode: restore`. |
+| `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, for the Alpine branch of the CD, or `edge` for the edge channel. |
+
+The new system keeps the plan of each install in
+`/var/log/dpbx-setup/autoinstall-user-data` (mode 0600). It has the
+hash of the root password, but not the LUKS passphrase.
+
+### Where the CD finds the file
+
+The CD looks in this order, as the Ubuntu installer does:
+
+1. `ds=nocloud;s=URL/` on the kernel command line: the file
+   `URL/user-data`.
+2. A file system with the label `CIDATA` or `cidata` (the NoCloud
+   drive of cloud-init), with a `user-data` file.
+3. `autoinstall.yaml` at the top of the install medium.
+
+With 2 or 3, the wizard asks "Continue with autoinstall?" before it
+erases a disk, unless the kernel command line has the word
+`autoinstall`. "No" shows all the screens, with the answers of the
+file.
+
+`dpbx-setup -autoinstall FILE` uses a file. `dpbx-setup -autoinstall
+FILE -text` installs with no screens and writes the log to standard
+output.
+
+## The shared wizard and SSH
+
+The live system of the CD runs one wizard (the OpenRC service
+`dpbx-setup`, `dpbx-setup -serve`). Each terminal attaches to it through
+the socket `/run/dpbx-setup/wizard.sock` with `dpbx-setup -attach`:
+
+- tty1 (`/etc/inittab`).
+- Each SSH log-in of the user `installer`. `sshd` runs `dpbx-setup
+  -attach` for that user (`ForceCommand`), not a shell.
+
+All the terminals show the same screen, each at its own size (80 x 24 or
+larger). A key of any terminal goes to the wizard. The terminal sends
+its keys and its size; the wizard sends the full screen after each
+change. A frame on the socket is one type byte, a 4-byte length and the
+data.
+
+| Item | Value |
+| --- | --- |
+| The user | `installer`, group `installer`. The service makes the user at the first start. |
+| The password | New and random at each boot (16 letters and digits). F1, "Help on SSH access" shows it, with the addresses and the fingerprints of the host keys. |
+| The socket | Mode 0660, group `installer`, in a folder with mode 0750 |
+| Enter shell | A root shell on that terminal. Over SSH, `doas /bin/sh -l` (`/etc/doas.d/dpbx-installer.conf`), as the installer user of Ubuntu has sudo. The other terminals wait. |
+
+The other consoles of the CD (Alt+F2 to Alt+F6) keep a root log-in.
+
+## The live system of the CD
+
+| File | Use |
+| --- | --- |
+| `/usr/sbin/dpbx-setup` | The wizard |
+| `/etc/init.d/dpbx-setup` | The service (`image/dpbx-setup.initd`) |
+| `/etc/ssh/sshd_config.d/50-dpbx-installer.conf` | The SSH setting of the installer user (`image/sshd-installer.conf`) |
+| `/etc/doas.d/dpbx-installer.conf` | The shell of the installer user (`image/doas-installer.conf`) |
+| `/etc/dpbx-release` | `CHANNEL=stable` or `edge`, and `VERSION=` |
+| `/etc/apk/repositories`, `/etc/apk/keys` | The repository on the CD, with all the packages of a new system |
+| `/usr/share/dpbx-setup/packages` | The base packages of a new system, one on each line. Without it, the wizard uses `installer.BasePackages`. |
+| `/usr/share/dpbx-setup/optional` | The optional packages: a name and a description on each line |
+| `/usr/share/dpbx-setup/splash.bmp` | The splash of the unified kernel image |
+
+`image/live-packages` lists the packages of the live system: the tools
+of the steps above. `image/setup-live.sh` puts the files on a live
+system.
+
+The repository on the CD must have a `noarch` folder (a link to the
+folder of the architecture): apk 3 gets the `noarch` packages from it.
+
+## Tests
+
+| Test | What it does |
+| --- | --- |
+| `go test ./installer` | The SHA-512 crypt vectors of the specification; the cloud-init keys and a round trip; the disk match, the partitions and LVM; the install of UEFI, BIOS, restore and error plans with a fake runner; all the screens with the keyboard, with a fake CD; the autoinstall question; two terminals on one wizard |
+| VM test | On 2026-12-23: a UEFI live system in QEMU with OVMF, the wizard over SSH (`installer@`) and on tty1 at the same time, LVM with LUKS on a second disk |
+| Container test | An unattended UEFI install into a disk image in an Alpine 3.25 container; the disk then boots in QEMU with OVMF to the log-in prompt, with the unified kernel image, cloud-init and the SSH setting |
+
+One SHA-512 crypt hash (5,000 rounds) takes about 1.1 ms. One draw and
+render of a screen at 80 x 24 for one terminal takes about 47 µs
+(`BenchmarkScreen`); the session does this for each terminal after each
+change. The install commands take all the other time.

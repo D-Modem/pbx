@@ -63,6 +63,7 @@ func newSession(ctx context.Context, o options, live installer.Live) (*installer
 		}
 	}
 	w := installer.NewWizard(p, live, env, auto, ask)
+	w.LogFile = "/var/log/dpbx-setup-install.log"
 	s := installer.NewSession(w)
 	s.Do(func(w *installer.Wizard) { w.Begin() })
 	return s, nil

@@ -36,6 +36,8 @@ func (f *fakeRunner) Run(ctx context.Context, log func(string), stdin, name stri
 		for _, s := range []string{"devfs", "networking", "chronyd", "sshd"} {
 			os.WriteFile(filepath.Join(f.target, "etc/init.d", s), nil, 0o755)
 		}
+		os.MkdirAll(filepath.Join(f.target, "usr/bin"), 0o755)
+		os.WriteFile(filepath.Join(f.target, "usr/bin/dpbx"), nil, 0o755)
 		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("tty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
 	}
 	return nil
@@ -75,7 +77,7 @@ func TestInstallUEFI(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"Partition the disk", "Format the partitions", "Mount the file systems", "Copy the system",
-		"Configure the system", "Install the boot loader", "Run the late commands"}
+		"Configure the system", "Install the boot loader", "Install the selected packages", "Run the late commands"}
 	if !slices.Equal(steps, want) {
 		t.Errorf("steps: %v", steps)
 	}

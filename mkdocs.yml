@@ -39,6 +39,8 @@ nav:
   - Dialplan scripts: scripting.md
   - Time services: time.md
   - Web GUI: web.md
+  - Install CD: install.md
+  - Install CD details: install-details.md
   - Console: console.md
   - Directory users (LDAP): ldap.md
   - Metrics (Prometheus): metrics.md

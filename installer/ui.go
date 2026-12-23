@@ -113,6 +113,7 @@ type choice struct {
 	options []string
 	sel     int
 	hide    func() bool
+	check   bool // a check box of "off" and "on"
 }
 
 // toggle returns a choice of off and on.
@@ -120,7 +121,7 @@ type choice struct {
 //   - label: the label.
 //   - on: the value.
 func toggle(label string, on bool) *choice {
-	return &choice{label: label, options: []string{"[ ] No", "[X] Yes"}, sel: boolInt(on)}
+	return &choice{label: label, options: []string{"off", "on"}, sel: boolInt(on), check: true}
 }
 
 // on reports whether a toggle is on.
@@ -140,12 +141,16 @@ func (f *choice) draw(w *Wizard, c *console.Canvas, x, y, width int, focus bool)
 	if focus {
 		ls, vs = stBodyB, stSel
 	}
-	c.Text(x, y, f.label, ls)
-	val := f.options[f.sel]
-	if len(f.options) > 2 || !strings.HasPrefix(val, "[") {
-		val = "< " + val + " >"
+	if f.check {
+		// A check box: the box, then the label, as in the Ubuntu
+		// installer.
+		box := map[bool]string{true: "[X]", false: "[ ]"}[f.on()]
+		c.Text(x, y, box, vs)
+		c.Text(x+4, y, f.label, ls)
+		return
 	}
-	c.Text(x+labelW, y, val, vs)
+	c.Text(x, y, f.label, ls)
+	c.Text(x+labelW, y, "< "+f.options[f.sel]+" >", vs)
 }
 
 func (f *choice) key(w *Wizard, e console.Event) bool {
@@ -286,10 +291,11 @@ func (l *list) draw(w *Wizard, c *console.Canvas, x, y, width int, focus bool) {
 
 func (l *list) key(w *Wizard, e console.Event) bool {
 	items, idx := l.shown()
-	old := l.sel
+	// The search changes the item under the selection too.
+	old := l.selected()
 	defer func() {
-		if l.moved != nil && l.sel != old && l.sel < len(idx) {
-			l.moved(idx[l.sel])
+		if now := l.selected(); l.moved != nil && now >= 0 && now != old {
+			l.moved(now)
 		}
 	}()
 	switch e.Key {

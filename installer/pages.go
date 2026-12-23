@@ -64,6 +64,9 @@ func keyboardPage(w *Wizard) *page {
 		if len(variant.options) == 0 {
 			variant.options = []string{layout}
 		}
+		if want == "" {
+			want = layout // the base variant has the name of the layout
+		}
 		variant.sel = max(slices.Index(variant.options, want), 0)
 	}
 	lay := &list{label: "Layout:", items: layouts, search: true, rows: 8}
@@ -148,7 +151,6 @@ func networkPage(w *Wizard) *page {
 	addr := &textField{label: "Subnet and address (CIDR):", hide: static}
 	gw := &textField{label: "Gateway:", hide: static}
 	dns := &textField{label: "Name servers:", hide: static}
-	host := &textField{label: "Server name (host name):", text: w.Plan.Hostname, max: 63}
 	load := func(i int) {
 		c := w.Plan.Network
 		if c.Iface != ifaces[i].Name {
@@ -171,17 +173,12 @@ func networkPage(w *Wizard) *page {
 		help:  []string{"F4", "Refresh"},
 	}
 	if len(ifaces) == 0 {
-		p.widgets = []widget{staticNote(stErr, "No network interface found. Continue without network."), host}
+		p.widgets = []widget{staticNote(stErr, "No network interface found. Continue without network.")}
 	} else {
-		p.widgets = []widget{lst, mode, addr, gw, dns, host}
+		p.widgets = []widget{lst, mode, addr, gw, dns}
 	}
 	p.keys = map[console.Key]func(*Wizard){console.KeyF4: func(w *Wizard) { w.page = networkPage(w) }}
 	p.done = func(w *Wizard) error {
-		h := strings.TrimSpace(host.text)
-		if !hostRe.MatchString(h) {
-			return fmt.Errorf("%q is not a host name: use letters, digits and \"-\"", h)
-		}
-		w.Plan.Hostname = h
 		i := lst.selected()
 		w.netOff = mode.sel == 2
 		if len(ifaces) == 0 || mode.sel == 2 || i < 0 {

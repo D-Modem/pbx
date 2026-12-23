@@ -164,7 +164,7 @@ func TestWizardFlow(t *testing.T) {
 	h.expect("Choose the type of installation")
 	h.keys("{Enter}")
 	h.expect("Network configuration")
-	h.keys("{Tab}{Right}{Tab}192.0.2.10/24{Tab}192.0.2.1{Tab}192.0.2.53{Tab}{BS}{BS}{BS}{BS}pbx1{Enter}")
+	h.keys("{Tab}{Right}{Tab}192.0.2.10/24{Tab}192.0.2.1{Tab}192.0.2.53{Enter}")
 	h.expect("Proxy configuration")
 	h.keys("{Enter}")
 	h.expect("Alpine archive mirror configuration")
@@ -184,7 +184,7 @@ func TestWizardFlow(t *testing.T) {
 	h.expect("Confirm destructive action")
 	h.keys("{Enter}")
 	h.expect("Profile configuration")
-	h.keys("{Tab}rootpass1{Tab}rootpass1{Enter}")
+	h.keys("{BS}{BS}{BS}{BS}pbx1{Tab}rootpass1{Tab}rootpass1{Enter}")
 	h.expect("SSH configuration")
 	h.keys("{Tab}{Tab}{Right}{Tab}octocat{Enter}")
 	h.expect("Confirm SSH keys")
@@ -293,4 +293,29 @@ func TestSessionTerminals(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatalf("the terminals did not show the next page:\n%q", seen[1])
+}
+
+// BenchmarkScreen measures one draw of the storage layout page for one
+// terminal at 80 x 24, the work of the session for each key.
+func BenchmarkScreen(b *testing.B) {
+	p := NewPlan(BootUEFI, "stable")
+	w := NewWizard(p, Live{Boot: BootUEFI}, &fakeEnv{}, false, false)
+	s := NewSession(w)
+	s.Do(func(w *Wizard) { w.Begin(); w.disk = Disk{Size: 20480}; w.cur = 8; w.show() })
+	var out bytesBuffer
+	for b.Loop() {
+		s.Do(func(w *Wizard) {
+			out = out[:0]
+			s.Screen(80, 24).Render(&out)
+		})
+	}
+}
+
+// TestCleanLine checks the cleanup of the log lines.
+func TestCleanLine(t *testing.T) {
+	for in, want := range map[string]string{"a\tb": "a    b", "10%\r50%": "50%", "x\x1b[0my": "x[0my", "ok\r": "ok"} {
+		if got := cleanLine(in); got != want {
+			t.Errorf("cleanLine(%q) = %q", in, got)
+		}
+	}
 }

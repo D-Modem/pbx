@@ -96,9 +96,9 @@ func (e *Engine) steps() []step {
 		{"Configure the system", e.configure},
 		{"Install the boot loader", e.bootLoader},
 	}...)
-	if len(e.Plan.Packages) > 0 {
-		s = append(s, step{"Install the selected packages", e.extraPackages})
-	}
+	// The packages screen comes after the start of the install: the
+	// step is always there, and does nothing with no packages.
+	s = append(s, step{"Install the selected packages", e.extraPackages})
 	if e.Plan.Mode == ModeRestore {
 		s = append(s, step{"Restore the backup", e.restore})
 	}
@@ -666,8 +666,14 @@ func (e *Engine) timezone() error {
 	return os.Symlink("/usr/share/zoneinfo/"+e.Plan.Timezone, lt)
 }
 
-// inittab puts the D-PBX console on tty1 in place of its getty.
+// inittab puts the D-PBX console on tty1 in place of its getty. A
+// system with no dpbx (a test, or a base list with no D-PBX) keeps the
+// getty.
 func (e *Engine) inittab() error {
+	if _, err := os.Stat(e.path("/usr/bin/dpbx")); err != nil {
+		e.Log("keep the getty on tty1: /usr/bin/dpbx is not installed")
+		return nil
+	}
 	b, err := os.ReadFile(e.path("/etc/inittab"))
 	if err != nil {
 		return err
@@ -836,6 +842,10 @@ func (e *Engine) extlinux(ctx context.Context, cmdline string) error {
 // extraPackages installs the packages that the plan adds to the base,
 // for example the packages of the optional packages screen.
 func (e *Engine) extraPackages(ctx context.Context) error {
+	if len(e.Plan.Packages) == 0 {
+		e.Log("No packages were selected.")
+		return nil
+	}
 	return e.apkAdd(ctx, false, e.Plan.Packages)
 }
 

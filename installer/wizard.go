@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -77,6 +78,9 @@ type Wizard struct {
 	// Shell gives the terminal of the last key to a shell. Nil: no
 	// shell.
 	Shell func()
+	// LogFile, if set, gets a copy of the install log, as
+	// /var/log/installer of the Ubuntu installer.
+	LogFile string
 
 	disk      Disk // the disk of the storage screen
 	steps     []string
@@ -261,7 +265,7 @@ func (w *Wizard) confirmErase(yes func()) {
 		title: "Confirm destructive action",
 		lines: []string{
 			"Selecting Continue will start the installation process.",
-			"This erases ALL the data on " + w.Plan.Disk + " (" + w.disk.Model + ").",
+			"This erases ALL the data on " + strings.TrimSpace(w.Plan.Disk+" "+w.disk.Model) + ".",
 			"You cannot go back to the previous screens after this.",
 		},
 		yesLabel: "Continue", noLabel: "Back",
@@ -285,7 +289,15 @@ func (w *Wizard) start() {
 	w.inst = in
 	e := w.Env.Engine(w.Plan.Clone())
 	e.Staged = w.staged
+	var logf *os.File
+	if w.LogFile != "" {
+		logf, _ = os.OpenFile(w.LogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	}
 	e.Log = func(l string) {
+		l = cleanLine(l)
+		if logf != nil {
+			logf.WriteString(l + "\n")
+		}
 		w.Sync(func() {
 			in.log = append(in.log, l)
 			if len(in.log) > 5000 {
@@ -620,4 +632,22 @@ func (w *Wizard) async(text string, work func() error, then func()) {
 			then()
 		})
 	}()
+}
+
+// cleanLine makes a line of command output safe for the screen: a tab
+// becomes spaces, and other control characters (a carriage return of a
+// progress line, an escape sequence) are removed.
+//
+//   - l: the line.
+func cleanLine(l string) string {
+	l = strings.ReplaceAll(l, "\t", "    ")
+	if i := strings.LastIndexByte(l, '\r'); i >= 0 && i < len(l)-1 {
+		l = l[i+1:] // the text after the last return is what a terminal shows
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, l)
 }
