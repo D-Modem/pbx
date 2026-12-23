@@ -6,6 +6,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/D-Modem/pbx/ss7/sctp"
 )
 
 func TestMessageRoundTrip(t *testing.T) {
@@ -44,7 +46,7 @@ func udpPair(t *testing.T) (net.Conn, net.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PeerConn(ca, cb.LocalAddr().(*net.UDPAddr)), cb
+	return sctp.PeerConn(ca, cb.LocalAddr().(*net.UDPAddr)), cb
 }
 
 // pair makes two associations over SCTP over UDP on loopback: an ASP
@@ -52,14 +54,14 @@ func udpPair(t *testing.T) (net.Conn, net.Conn) {
 func pair(t *testing.T, asp, srv Config, ah, sh Handler) (*Association, *Association) {
 	t.Helper()
 	ca, cb := udpPair(t)
-	var server Conn
+	var server sctp.Conn
 	done := make(chan error, 1)
 	go func() {
 		var err error
-		server, err = AcceptUDP(cb)
+		server, err = sctp.AcceptUDP(cb, PPID)
 		done <- err
 	}()
-	client, err := DialUDP(ca)
+	client, err := sctp.DialUDP(ca, PPID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,13 +148,13 @@ func TestAssociation(t *testing.T) {
 func TestWrongRoutingContext(t *testing.T) {
 	ca, cb := udpPair(t)
 	go func() {
-		server, err := AcceptUDP(cb)
+		server, err := sctp.AcceptUDP(cb, PPID)
 		if err == nil {
 			s, _ := Start(context.Background(), server, Config{Role: RoleServer, RoutingContext: 1}, Handler{})
 			t.Cleanup(func() { s.Close() })
 		}
 	}()
-	client, err := DialUDP(ca)
+	client, err := sctp.DialUDP(ca, PPID)
 	if err != nil {
 		t.Fatal(err)
 	}

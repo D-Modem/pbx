@@ -1,4 +1,7 @@
-package m3ua
+// Package sctp carries the messages of SIGTRAN protocols (M3UA, M2PA)
+// on SCTP associations: the SCTP of the Linux kernel, or SCTP in user
+// space over UDP.
+package sctp
 
 import (
 	"errors"
@@ -7,15 +10,12 @@ import (
 	"time"
 
 	"github.com/pion/logging"
-	"github.com/pion/sctp"
+	psctp "github.com/pion/sctp"
 )
 
-// PPID is the SCTP payload protocol identifier of M3UA.
-const PPID = 3
-
-// Conn is an SCTP association that carries M3UA messages. Each message
-// is one SCTP message on a stream. Stream 0 carries management
-// messages; DATA messages use the other streams.
+// Conn is an SCTP association that carries the messages of one
+// protocol. Each message is one SCTP message on a stream, with the
+// payload protocol identifier (PPID) of the protocol.
 type Conn interface {
 	// Recv reads the next message into buf, and returns its length and
 	// its stream.
@@ -28,18 +28,22 @@ type Conn interface {
 	Close() error
 }
 
+// MaxLen is the longest message that a Conn reads.
+const MaxLen = 64 << 10
+
 // ErrClosed tells that the association is closed.
-var ErrClosed = errors.New("m3ua: association closed")
+var ErrClosed = errors.New("sctp: association closed")
 
 // pionConn is SCTP in user space (pion/sctp) over a packet connection,
 // for example SCTP over UDP (RFC 6951). D-PBX uses it where the kernel
 // has no SCTP, and in the tests.
 type pionConn struct {
-	a       *sctp.Association
+	a       *psctp.Association
 	streams uint16
+	ppid    psctp.PayloadProtocolIdentifier
 
 	mu   sync.Mutex
-	open map[uint16]*sctp.Stream // the streams that this end opened or accepted
+	open map[uint16]*psctp.Stream // the streams that this end opened or accepted
 
 	in   chan received
 	done chan struct{}
@@ -53,36 +57,38 @@ type received struct {
 	err    error
 }
 
-// streamCount is the number of streams that D-PBX uses in each
-// direction: 0 for management and 1 to 15 for DATA.
+// streamCount is the number of streams that D-PBX asks for in each
+// direction.
 const streamCount = 16
 
 // DialUDP makes an SCTP association over a UDP socket, as a client.
 //
 //   - pc: the UDP socket, connected to the far end.
-func DialUDP(pc net.Conn) (Conn, error) {
-	a, err := sctp.Client(sctp.Config{NetConn: pc, LoggerFactory: logging.NewDefaultLoggerFactory()})
+//   - ppid: the payload protocol identifier of the messages.
+func DialUDP(pc net.Conn, ppid uint32) (Conn, error) {
+	a, err := psctp.Client(psctp.Config{NetConn: pc, LoggerFactory: logging.NewDefaultLoggerFactory()})
 	if err != nil {
 		return nil, err
 	}
-	return newPionConn(a), nil
+	return newPionConn(a, ppid), nil
 }
 
 // AcceptUDP waits for an SCTP association over a UDP socket, as a
 // server.
 //
 //   - pc: the UDP socket, connected to the far end.
-func AcceptUDP(pc net.Conn) (Conn, error) {
-	a, err := sctp.Server(sctp.Config{NetConn: pc, LoggerFactory: logging.NewDefaultLoggerFactory()})
+//   - ppid: the payload protocol identifier of the messages.
+func AcceptUDP(pc net.Conn, ppid uint32) (Conn, error) {
+	a, err := psctp.Server(psctp.Config{NetConn: pc, LoggerFactory: logging.NewDefaultLoggerFactory()})
 	if err != nil {
 		return nil, err
 	}
-	return newPionConn(a), nil
+	return newPionConn(a, ppid), nil
 }
 
 // newPionConn starts to accept the streams of the far end.
-func newPionConn(a *sctp.Association) *pionConn {
-	c := &pionConn{a: a, streams: streamCount, open: make(map[uint16]*sctp.Stream),
+func newPionConn(a *psctp.Association, ppid uint32) *pionConn {
+	c := &pionConn{a: a, streams: streamCount, ppid: psctp.PayloadProtocolIdentifier(ppid), open: make(map[uint16]*psctp.Stream),
 		in: make(chan received, 64), done: make(chan struct{})}
 	go c.accept()
 	return c
@@ -106,7 +112,7 @@ func (c *pionConn) accept() {
 }
 
 // read gives each message of a stream to Recv.
-func (c *pionConn) read(s *sctp.Stream) {
+func (c *pionConn) read(s *psctp.Stream) {
 	for {
 		buf := make([]byte, MaxLen)
 		n, _, err := s.ReadSCTP(buf)
@@ -148,7 +154,7 @@ func (c *pionConn) Send(stream uint16, b []byte) error {
 	s, ok := c.open[stream]
 	if !ok {
 		var err error
-		if s, err = c.a.OpenStream(stream, sctp.PayloadProtocolIdentifier(PPID)); err != nil {
+		if s, err = c.a.OpenStream(stream, c.ppid); err != nil {
 			// The far end opened the stream first: accept gives it.
 			c.mu.Unlock()
 			if s = c.waitStream(stream); s == nil {
@@ -161,13 +167,13 @@ func (c *pionConn) Send(stream uint16, b []byte) error {
 		}
 	}
 	c.mu.Unlock()
-	_, err := s.WriteSCTP(b, sctp.PayloadProtocolIdentifier(PPID))
+	_, err := s.WriteSCTP(b, c.ppid)
 	return err
 }
 
 // waitStream waits up to one second for accept to get a stream that
 // the far end opened, and returns it, or nil.
-func (c *pionConn) waitStream(id uint16) *sctp.Stream {
+func (c *pionConn) waitStream(id uint16) *psctp.Stream {
 	for range 100 {
 		c.mu.Lock()
 		s := c.open[id]
@@ -184,9 +190,27 @@ func (c *pionConn) waitStream(id uint16) *sctp.Stream {
 func (c *pionConn) Streams() uint16 { return c.streams }
 
 // Close ends the association.
+//
+// It first waits up to one second for the far end to get the messages
+// that were sent, for example a last status message.
 func (c *pionConn) Close() error {
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && c.buffered() > 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
 	c.once.Do(func() { close(c.done) })
 	return c.a.Close()
+}
+
+// buffered returns the bytes that are sent but not acknowledged.
+func (c *pionConn) buffered() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var n uint64
+	for _, s := range c.open {
+		n += s.BufferedAmount()
+	}
+	return n
 }
 
 // PeerConn makes a UDP socket that reads only from one peer and writes

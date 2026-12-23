@@ -1,15 +1,17 @@
 # SS7 signalling
 
-D-PBX connects to SS7 networks over IP with SIGTRAN M3UA (RFC 4666).
-It sets up the signalling links, routes the messages by point code
+D-PBX connects to SS7 networks over IP with SIGTRAN: M3UA (RFC
+4666) or M2PA (RFC 4165). It sets up the signalling links, routes the messages by point code
 (MTP3), and makes and takes calls on ISUP circuits.
 
 ## How it works
 
 1. D-PBX makes an SCTP association to each far end in `links`, or
    waits for it.
-2. On each association, the M3UA client (the ASP) sends ASPUP and
-   ASPAC. When the server answers both, the link is active.
+2. On an M3UA association, the client (the ASP) sends ASPUP and
+   ASPAC. When the server answers both, the link is active. On an
+   M2PA association, the two ends align and prove the link, and then
+   it is in service.
 3. The MTP3 router sends each message to a link that reaches its
    destination point code (DPC). The signalling link selection (SLS)
    shares the load between the active links and keeps the order of
@@ -54,7 +56,8 @@ Each link:
 | `remote` | | The far end, `address:port`. M3UA uses port 2905. For a server link, only the address must match. |
 | `local` | | The local address. It is necessary for `udp`. |
 | `transport` | `sctp` | `sctp` (the SCTP of the Linux kernel) or `udp` (SCTP over UDP, RFC 6951) |
-| `role` | `asp` | `asp`: D-PBX sends ASPUP and ASPAC. `server`: the far end sends them. |
+| `protocol` | `m3ua` | `m3ua` or `m2pa` |
+| `role` | `asp` | `asp`: D-PBX connects, and with M3UA sends ASPUP and ASPAC. `server`: the far end does. |
 | `routingContext` | 0 | The routing context that the far end gave. 0 sends none. |
 | `trafficMode` | | `override`, `loadshare` or `broadcast`. Empty sends none. |
 | `heartbeat` | 0 | The BEAT interval in seconds. With no answer in 3 intervals, the link goes down. 0 sends no BEAT. |
@@ -62,6 +65,32 @@ Each link:
 
 A client link connects again 5 seconds after each failure. A change to
 the `ss7` object needs a restart of `dpbx serve`.
+
+## M2PA links
+
+M2PA is an SS7 signalling link between two signalling points, as a
+link on an E1 or T1 line, but over SCTP. Use it to connect to an STP,
+or to another D-PBX with its own point code. M2PA uses the SCTP port
+3565.
+
+    {"name": "stp-a", "protocol": "m2pa", "remote": "198.51.100.40:3565",
+     "routes": ["2-200-1", "2-200-2"]}
+
+An M2PA link with the role `server` waits for the far end on its own
+`local` address, for example `"local": "0.0.0.0:3565"`. Then `listen`
+is not necessary for it.
+
+When the link starts, the two ends send Alignment, then Proving for 2
+seconds, then Ready. The link is in service when both ends are ready.
+If the far end sends Out of Service, the link goes down and connects
+again.
+
+## Signal transfer point
+
+With `"stp": true`, D-PBX sends on each message for another point code
+on a link that reaches that point code. This connects, for example,
+an M2PA link to one network and an M3UA link to another. Give each
+link the point codes behind it in `routes`.
 
 ## SCTP
 
@@ -80,7 +109,9 @@ accept only the SCTP of the kernel.
   application server groups of more than one ASP.
 - D-PBX does not answer DAUD with the state of each point code: it
   reports all of them as available.
-- There is no M2PA and no SS7 over E1 or T1 cards yet.
+- There is no SS7 over E1 or T1 cards yet.
+- D-PBX does not send or answer the MTP3 network management messages
+  (for example TFP and TFA) on M2PA links.
 - ISUP uses the ITU format. ANSI ISUP is not available.
 
 ## ISUP calls

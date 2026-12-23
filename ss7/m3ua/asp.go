@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/D-Modem/pbx/ss7/sctp"
 )
 
 // Role is the side of an association.
@@ -62,7 +64,7 @@ type Handler struct {
 // Association is one M3UA association: the ASP state machine on an
 // SCTP association. It is safe for concurrent use.
 type Association struct {
-	conn Conn
+	conn sctp.Conn
 	cfg  Config
 	h    Handler
 	log  *slog.Logger
@@ -87,7 +89,7 @@ var ErrNotActive = errors.New("m3ua: ASP not active")
 //   - conn: the SCTP association; Close closes it.
 //   - cfg: the configuration.
 //   - h: the event handler.
-func Start(ctx context.Context, conn Conn, cfg Config, h Handler) (*Association, error) {
+func Start(ctx context.Context, conn sctp.Conn, cfg Config, h Handler) (*Association, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 2 * time.Second
 	}
