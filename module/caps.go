@@ -255,3 +255,60 @@ func Close(m Module) error {
 	}
 	return nil
 }
+
+// UserFeatures are the call settings that a user sets from the phone
+// with feature codes: do not disturb and call forwarding.
+type UserFeatures struct {
+	DND             bool   // do not disturb: calls to the user are busy
+	ForwardAll      string // the number that gets all calls; empty for none
+	ForwardBusy     string // the number that gets calls when the user is busy; empty for none
+	ForwardNoAnswer string // the number that gets calls that the user does not answer; empty for none
+}
+
+// Features keeps the UserFeatures of the users. The core gives a host
+// that implements it to all apps.
+type Features interface {
+	// UserFeatures returns the settings of a user. A user with no
+	// settings gets the zero value.
+	//
+	//   - user: the number of the user, for example "201".
+	UserFeatures(ctx context.Context, user string) (UserFeatures, error)
+	// SetUserFeatures replaces the settings of a user.
+	//
+	//   - user: the number of the user.
+	//   - f: the new settings.
+	SetUserFeatures(ctx context.Context, user string, f UserFeatures) error
+}
+
+// Handoff is a call that one app lends to another app, for example a
+// call that picks up a call that rings another phone. The app that
+// takes the call answers it and uses it. The lender keeps the call
+// until Release, and then ends it.
+type Handoff struct {
+	Call Call
+	// Release gives the call back. err is nil if the other app used
+	// the call, or tells why it did not.
+	Release func(err error)
+}
+
+// Pickup lets a user answer a call that rings another user. The core
+// gives a host that implements it to all apps.
+type Pickup interface {
+	// Ringing records that a call rings some users. A call from Pick
+	// comes on picks. Call done when the users stop ringing; then
+	// release each handoff that is still on picks.
+	//
+	//   - users: the numbers of the users, for example ["201", "202"].
+	Ringing(users ...string) (picks <-chan Handoff, done func())
+	// Pick gives a call to a call that rings a user. It tells if a
+	// ringing call took it.
+	//
+	//   - user: the user that rings; "" picks the call that has rung
+	//     for the longest time.
+	//   - h: the call that picks up.
+	Pick(user string, h Handoff) bool
+}
+
+// ErrNotPicked tells a call that picks up that the ringing call
+// stopped, or that the two calls have no common codec.
+var ErrNotPicked = errors.New("module: the call was not picked up")

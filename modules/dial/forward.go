@@ -1,0 +1,50 @@
+package dial
+
+import (
+	"context"
+	"strings"
+
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/module"
+)
+
+// localUser returns the user of a target that rings a registered
+// phone, for example "201" for "sip:201", or "" for a trunk target or
+// another channel.
+func localUser(target string) string {
+	u, ok := strings.CutPrefix(target, "sip:")
+	if !ok || strings.Contains(u, "@") {
+		return ""
+	}
+	return u
+}
+
+// userFeatures returns the settings of a user. With no settings store,
+// no user, or an error, the user has no settings: the call rings.
+func (a *App) userFeatures(ctx context.Context, user string) module.UserFeatures {
+	if a.features == nil || user == "" {
+		return module.UserFeatures{}
+	}
+	f, err := a.features.UserFeatures(ctx, user)
+	if err != nil {
+		a.log.Warn("dial: user features", "user", user, "err", err)
+	}
+	return f
+}
+
+// forward sends a call to the forward number of a user. The number
+// goes through the local context, as if the user dialled it, so that
+// the routes and the toll fraud policy of the user apply. The far end
+// sees the user as the caller, because most trunks accept only their
+// own numbers. The dialplan stops a loop of forwards after some jumps.
+//
+//   - user: the user that forwards.
+//   - number: the forward number.
+func forward(call module.Call, user, number string) error {
+	return &module.Goto{
+		Context: core.ContextLocal,
+		Exten:   number,
+		Caller:  &guard.Caller{Authenticated: true, User: user, Name: call.Caller().Name},
+	}
+}

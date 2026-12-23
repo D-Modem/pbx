@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Dialplan: dialplan.md
+  - Phone features: features.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
   - Music on hold: moh.md

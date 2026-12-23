@@ -163,6 +163,24 @@ var Migrations = []Migration{
 			Indexes: []Index{{Name: "pbx_online_tenant", Columns: []string{"tenant_id", "seen"}}},
 		},
 	}},
+	{Version: 7, Name: "user features", Tables: []Table{
+		{
+			// The settings that a user sets with feature codes: do not
+			// disturb and call forwarding (package features).
+			Name: "pbx_features",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "number", Type: TypeString},                       // the number of the user
+				{Name: "dnd", Type: TypeBool},                            // do not disturb
+				{Name: "forward_all", Type: TypeString, Null: true},      // the number for all calls
+				{Name: "forward_busy", Type: TypeString, Null: true},     // the number when the user is busy
+				{Name: "forward_noanswer", Type: TypeString, Null: true}, // the number when the user does not answer
+				{Name: "updated", Type: TypeTime},
+			},
+			Indexes: []Index{{Name: "pbx_features_number", Columns: []string{"tenant_id", "number"}, Unique: true}},
+		},
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column
