@@ -1,0 +1,145 @@
+{{define "content"}}
+{{if eq .Step "code"}}
+<div class="login">
+<h1>Set up D-PBX</h1>
+<p class="hint">The console of this machine and the D-PBX log show the setup code.</p>
+<form class="grid" method="post" action="/setup/code">
+  <label for="code">Setup code</label>
+  <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+  <div class="buttons"><button class="primary">Start</button></div>
+</form>
+</div>
+{{else}}
+<h1>Set up D-PBX</h1>
+<ol class="steps">
+{{range $i, $s := .Steps}}<li{{if eq $i $.Index}} aria-current="step"{{else if lt $i $.Index}} class="done"{{end}}>{{inc $i}}. {{$s.Title}}</li>{{end}}
+</ol>
+{{if .Done}}
+<p class="notice" role="status">The setup is complete. D-PBX starts with the new settings.</p>
+<p>The web GUI opens in a few seconds. Log in as <strong>{{.R.AdminUser}}</strong>. If the page does not change, <a href="/">open the web GUI</a>.</p>
+{{else}}
+<form class="grid setup" method="post" action="/setup/{{.Step}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+
+{{if eq .Step "admin"}}
+  <p class="wide">The super administrator can change all the settings of D-PBX in the web GUI and on the console.</p>
+  <label for="user">User name</label>
+  <input id="user" name="user" value="{{.R.AdminUser}}" autocomplete="username" required autofocus>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+  <p class="hint">10 characters or more</p>
+  <label for="password2">Password again</label>
+  <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="10" required>
+
+{{else if eq .Step "hardware"}}
+  {{if not .Spans}}
+  <p class="wide">D-PBX found no telephony cards (DAHDI). If this machine has no cards, push Next. If it has cards, download the firmware or load the drivers, then push Rescan.</p>
+  {{else}}
+  <table class="wide">
+    <tr><th>Span</th><th>Card</th><th>Type</th><th>Channels</th><th>Alarms</th><th>ISDN line</th><th>Side</th></tr>
+    {{range .Spans}}{{$sp := index $.ISDN .Number}}
+    <tr>
+      <td class="mono">{{.Number}}</td>
+      <td>{{.Description}}</td>
+      <td class="mono">{{.Type}}{{range .Ports}}<br>{{.}}{{end}}</td>
+      <td class="mono">{{.BaseChan}}–{{sub (inc (add .BaseChan .Channels)) 2}}</td>
+      <td class="mono">{{.Alarms}}</td>
+      {{if .Digital}}
+      <td><input type="checkbox" name="isdn{{.Number}}" aria-label="Use span {{.Number}} as an ISDN line" {{if $sp.Span}}checked{{end}}> {{.ISDNType}}, {{.Law}}</td>
+      <td><select name="side{{.Number}}" aria-label="Side of span {{.Number}}">
+        <option value="user" {{if ne $sp.Side "network"}}selected{{end}}>User (line from the telephone company)</option>
+        <option value="network" {{if eq $sp.Side "network"}}selected{{end}}>Network (D-PBX is the exchange)</option>
+      </select></td>
+      {{else}}<td colspan="2" class="small">Analog ports are not used by D-PBX yet.</td>{{end}}
+    </tr>
+    {{end}}
+  </table>
+  <label for="echo">Echo canceller</label>
+  <select id="echo" name="echo">
+    <option value="oslec" {{if eq .R.EchoCanceller "oslec"}}selected{{end}}>OSLEC (software, recommended)</option>
+    <option value="mg2" {{if eq .R.EchoCanceller "mg2"}}selected{{end}}>MG2 (software)</option>
+    <option value="none" {{if eq .R.EchoCanceller "none"}}selected{{end}}>None</option>
+  </select>
+  <p class="hint">A card with a hardware echo canceller (VPM or Octasic module) uses it in place of the software. The hardware needs its firmware.</p>
+  {{end}}
+  <div class="buttons">
+    <button name="action" value="rescan" formnovalidate>Rescan</button>
+    <button name="action" value="firmware" formnovalidate>Download card firmware</button>
+  </div>
+  {{if .Output}}<pre class="wide output">{{.Output}}</pre>{{end}}
+
+{{else if eq .Step "data"}}
+  <h2 class="wide">Database</h2>
+  <p class="wide">The database holds the extensions, trunks and routes that the web GUI changes.</p>
+  <label for="database">Database</label>
+  <select id="database" name="database">
+    <option value="sqlite" {{if eq .R.Database "sqlite"}}selected{{end}}>SQLite (on this machine)</option>
+    <option value="postgres" {{if eq .R.Database "postgres"}}selected{{end}}>PostgreSQL</option>
+    <option value="mysql" {{if eq .R.Database "mysql"}}selected{{end}}>MySQL</option>
+    <option value="mariadb" {{if eq .R.Database "mariadb"}}selected{{end}}>MariaDB</option>
+    <option value="sqlserver" {{if eq .R.Database "sqlserver"}}selected{{end}}>SQL Server</option>
+  </select>
+  <label for="dsn">Data source name</label>
+  <input id="dsn" name="dsn" value="{{.R.DSN}}" class="mono" required>
+  <p class="hint">SQLite: a file. PostgreSQL: postgres://user:password@host/dpbx. MySQL and MariaDB: user:password@tcp(host:3306)/dpbx. SQL Server: sqlserver://user:password@host?database=dpbx.</p>
+  <div class="buttons"><button name="action" value="test-db">Test the database</button></div>
+
+  <h2 class="wide">Directory (LDAP)</h2>
+  <p class="wide">Optional. D-PBX reads its users from an LDAP directory, for example Active Directory.</p>
+  <label for="ldap">Use a directory</label>
+  <input id="ldap" name="ldap" type="checkbox" {{if .LDAPOn}}checked{{end}}>
+  <label for="url">Server URL</label>
+  <input id="url" name="url" value="{{.LDAP.URL}}" placeholder="ldaps://dc1.example.com" class="mono">
+  <label for="starttls">StartTLS</label>
+  <input id="starttls" name="starttls" type="checkbox" {{if .LDAP.StartTLS}}checked{{end}}>
+  <label for="bind_dn">Bind DN</label>
+  <input id="bind_dn" name="bind_dn" value="{{.LDAP.BindDN}}" class="mono">
+  <label for="bind_password">Bind password</label>
+  <input id="bind_password" name="bind_password" type="password" autocomplete="off" placeholder="{{if .LDAP.BindPassword}}(unchanged){{end}}">
+  <label for="base_dn">Base DN</label>
+  <input id="base_dn" name="base_dn" value="{{.LDAP.BaseDN}}" class="mono">
+  <label for="login_attribute">Login attribute</label>
+  <input id="login_attribute" name="login_attribute" value="{{.LDAP.LoginAttribute}}" class="mono">
+  <label for="number_attribute">Number attribute</label>
+  <input id="number_attribute" name="number_attribute" value="{{.LDAP.NumberAttribute}}" class="mono">
+  <label for="admin_group">Admin group DN</label>
+  <input id="admin_group" name="admin_group" value="{{.LDAP.AdminGroup}}" class="mono">
+  <p class="hint">The members of this group can log in to the web GUI and the console.</p>
+  <label for="voicemail">Voicemail boxes</label>
+  <input id="voicemail" name="voicemail" type="checkbox" {{if .LDAP.Voicemail}}checked{{end}}>
+  <div class="buttons"><button name="action" value="test-ldap">Test the directory</button></div>
+
+{{else if eq .Step "user"}}
+  <p class="wide">The first extension, for the first phone.{{if .R.LDAP}} The users of the directory also become extensions.{{end}}</p>
+  <label for="add">Add a user</label>
+  <input id="add" name="add" type="checkbox" {{if .UserOn}}checked{{end}}>
+  <label for="number">Extension</label>
+  <input id="number" name="number" value="{{.U.Number}}" inputmode="numeric" class="mono">
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{.U.Name}}">
+  <label for="secret">SIP password</label>
+  <input id="secret" name="secret" value="{{.U.SIPSecret}}" class="mono" autocomplete="off">
+  <p class="hint">Type this password in the phone. The SIP user name is the extension.</p>
+  <label for="pin">PIN</label>
+  <input id="pin" name="pin" value="{{.U.PIN}}" inputmode="numeric" class="mono" autocomplete="off">
+  <p class="hint">Optional. The user types it to log in on a phone (app.auth).</p>
+
+{{else if eq .Step "finish"}}
+  <p class="wide">Push Finish to apply these settings. D-PBX then starts with them.</p>
+  <dl class="wide summary">
+    <dt>Administrator</dt><dd class="mono">{{.R.AdminUser}}</dd>
+    <dt>Telephony cards</dt><dd>{{if .R.EchoCanceller}}{{len .Spans}} spans, echo canceller {{.R.EchoCanceller}}, {{len .R.ISDN}} ISDN lines{{else}}None{{end}}</dd>
+    <dt>Database</dt><dd class="mono">{{.R.Database}}: {{.R.DSN}}</dd>
+    <dt>Directory</dt><dd class="mono">{{if .R.LDAP}}{{.R.LDAP.URL}}{{else}}None{{end}}</dd>
+    <dt>First user</dt><dd class="mono">{{if .R.User}}{{.R.User.Number}} {{.R.User.Name}}{{else}}None{{end}}</dd>
+  </dl>
+{{end}}
+
+  <div class="buttons nav">
+    {{if gt .Index 0}}<button name="action" value="back" formnovalidate>Back</button>{{end}}
+    <button class="primary" name="action" value="next">{{if eq .Step "finish"}}Finish{{else}}Next{{end}}</button>
+  </div>
+</form>
+{{end}}
+{{end}}
+{{end}}

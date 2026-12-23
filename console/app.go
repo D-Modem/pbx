@@ -25,6 +25,9 @@ type Config struct {
 	Login   func(user, password string) bool
 	Metrics Metrics       // where the status comes from
 	Idle    time.Duration // the time after which the menu logs out; default 5 minutes
+	// SetupCode returns the code of the setup wizard of the web GUI
+	// while the wizard waits, else "". nil: no wizard.
+	SetupCode func() string
 	// Directory reads, tests and saves the "ldap" setting. nil: the
 	// menu cannot change it.
 	Directory DirectorySetting
@@ -299,7 +302,11 @@ func (home) draw(a *App, c *Canvas) {
 	case len(urls) == 0:
 		c.Center(y, "No network address. Press F2 to set up the network.", stBody)
 	default:
-		c.Center(y, "Manage this system from a web browser:", stBody)
+		msg := "Manage this system from a web browser:"
+		if code := a.setupCode(); code != "" {
+			msg = "Set up this system from a web browser, with the setup code " + code + ":"
+		}
+		c.Center(y, msg, stBody)
 		for i, u := range urls {
 			if y+2+i >= c.H-2 {
 				break
@@ -493,6 +500,15 @@ var items = []item{
 			a.view = message{title: "Error", text: err.Error(), back: m, err: true}
 		}
 	}},
+}
+
+// setupCode returns the code of the setup wizard, or "" when no wizard
+// waits.
+func (a *App) setupCode() string {
+	if a.cfg.SetupCode == nil {
+		return ""
+	}
+	return a.cfg.SetupCode()
 }
 
 // netInfo shows the addresses of the interfaces.

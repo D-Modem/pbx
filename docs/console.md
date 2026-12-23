@@ -49,6 +49,9 @@ nothing. It stays on the screen until you press Esc.
 
 A bar or a temperature shows in red at 90 % in use or at 80 °C.
 
+While the setup wizard of the web GUI waits ([setup.md](setup.md)),
+the status screen shows the setup code.
+
 ## The menu
 
 F2 asks for the password of the web GUI (`web.password_hash`). With a
