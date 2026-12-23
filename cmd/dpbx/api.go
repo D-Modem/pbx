@@ -12,6 +12,7 @@ import (
 	"github.com/D-Modem/pbx/modules/auth"
 	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/dial"
+	"github.com/D-Modem/pbx/modules/door"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/modules/timecond"
 	"github.com/D-Modem/pbx/modules/wakeup"
@@ -98,6 +99,25 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	deps.DeleteReminder = func(id string) bool {
 		w, ok := wakeApp()
 		return ok && w.Remove(id)
+	}
+	doorApp := func() (*door.App, bool) {
+		a, _ := dp.App("app.door")
+		d, ok := a.(*door.App)
+		return d, ok
+	}
+	deps.Doors = func() []string {
+		d, ok := doorApp()
+		if !ok {
+			return nil // no route uses app.door
+		}
+		return d.Names()
+	}
+	deps.OpenDoor = func(ctx context.Context, name string) error {
+		d, ok := doorApp()
+		if !ok {
+			return errors.New("no route uses app.door")
+		}
+		return d.Open(ctx, name, "api")
 	}
 	// The hot desks come from the switch. A logout goes through
 	// app.hotdesk, if a route uses it, so that its file changes too.

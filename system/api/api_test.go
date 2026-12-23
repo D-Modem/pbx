@@ -63,11 +63,19 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			return "r2", nil
 		},
 		DeleteReminder: func(id string) bool { return id == "r1" },
-		HotDesks:       func() []HotDesk { return []HotDesk{{Desk: "desk1", User: "201"}} },
-		HotLogout:      func(desk string) bool { return desk == "desk1" },
-		Cluster:        func() []ClusterNode { return []ClusterNode{{Name: "pbx1", Self: true, Up: true, Active: true}} },
-		Reload:         func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
-		Events:         hub,
+		Doors:          func() []string { return []string{"front", "gate"} },
+		OpenDoor: func(_ context.Context, name string) error {
+			if name == "gate" {
+				return errors.New("the station answered 500")
+			}
+			log = append(log, "open "+name)
+			return nil
+		},
+		HotDesks:  func() []HotDesk { return []HotDesk{{Desk: "desk1", User: "201"}} },
+		HotLogout: func(desk string) bool { return desk == "desk1" },
+		Cluster:   func() []ClusterNode { return []ClusterNode{{Name: "pbx1", Self: true, Up: true, Active: true}} },
+		Reload:    func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
+		Events:    hub,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -228,6 +236,22 @@ func TestReminders(t *testing.T) {
 		t.Errorf("delete unknown: %d", code)
 	}
 	if got := (*log)[len(*log)-1]; got != "remind 202 2027-01-05T15:00:00Z Call the bank" {
+		t.Errorf("log %q", got)
+	}
+}
+
+// TestDoors checks the list of doors and the open endpoint.
+func TestDoors(t *testing.T) {
+	ts, _, log := newTest(t)
+	if code, body := do(t, ts, "GET", "/api/v1/doors", ""); code != 200 || body != `["front","gate"]`+"\n" {
+		t.Errorf("list: %d %q", code, body)
+	}
+	for path, want := range map[string]int{"front": 204, "gate": 502, "back": 404} {
+		if code, _ := do(t, ts, "POST", "/api/v1/doors/"+path+"/open", ""); code != want {
+			t.Errorf("open %s: %d, want %d", path, code, want)
+		}
+	}
+	if got := (*log)[len(*log)-1]; got != "open front" {
 		t.Errorf("log %q", got)
 	}
 }

@@ -54,7 +54,7 @@ The packages in each folder:
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
-| `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
+| `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
@@ -70,6 +70,7 @@ The packages in each folder:
 | `internal/lru/` | A small cache of the most recently used values |
 | `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
+| `modules/door/` | `app.door`: a feature code that opens a door, with an HTTP request to the relay of the door station or with a call that sends the DTMF door code ([door.md](door.md)) |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |

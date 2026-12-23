@@ -142,6 +142,10 @@ type Deps struct {
 	// DeleteReminder removes a wake-up or reminder call, and tells if
 	// it was found.
 	DeleteReminder func(id string) bool
+	// Doors lists the names of the doors (app.door), sorted.
+	Doors func() []string
+	// OpenDoor opens a door. The name is one of Doors.
+	OpenDoor func(ctx context.Context, name string) error
 	// HotDesks lists the users at shared phones (app.hotdesk).
 	HotDesks func() []HotDesk
 	// HotLogout logs out the user of a desk, and tells if a user was
@@ -210,6 +214,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/reminders", s.reminders)
 	s.handle("POST /api/v1/reminders", s.addReminder)
 	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
+	s.handle("GET /api/v1/doors", s.doors)
+	s.handle("POST /api/v1/doors/{name}/open", s.openDoor)
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("GET /api/v1/cluster", s.cluster)

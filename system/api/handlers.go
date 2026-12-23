@@ -267,6 +267,38 @@ func (s *Server) deleteReminder(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// doors answers GET /api/v1/doors: the names of the doors.
+func (s *Server) doors(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Doors == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Doors()
+	if out == nil {
+		out = []string{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// openDoor answers POST /api/v1/doors/{name}/open: 204 when the door
+// opens, 404 for an unknown door, 502 when the station fails.
+func (s *Server) openDoor(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Doors == nil || s.deps.OpenDoor == nil {
+		notImplemented(w)
+		return
+	}
+	name := r.PathValue("name")
+	if !slices.Contains(s.deps.Doors(), name) {
+		writeError(w, http.StatusNotFound, "no such door")
+		return
+	}
+	if err := s.deps.OpenDoor(r.Context(), name); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // hotDesks answers GET /api/v1/hotdesks: the users at shared phones,
 // sorted by desk.
 func (s *Server) hotDesks(w http.ResponseWriter, _ *http.Request) {

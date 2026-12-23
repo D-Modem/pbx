@@ -17,6 +17,7 @@ D-PBX has the usual features of an office phone system:
   page goes to many phones, one way. An intercom call goes to one
   phone, both ways.
 - **Wake-up and reminder calls:** see [wakeup.md](wakeup.md).
+- **Door phones:** see [door.md](door.md).
 - **Dial by name and phonebook:** see [phonebook.md](phonebook.md).
 - **Call monitoring:** a supervisor listens to the call of a user, and
   can whisper to the user or join the call (barge).

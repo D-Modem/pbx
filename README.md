@@ -26,6 +26,7 @@ exactly as it arrives. Fax can also go as T.38.
   languages, office hours, wake-up calls and a speaking clock.
 - Busy lamps, text messages, a company phonebook, call records and
   call recording.
+- Door phones: a feature code or the API opens the door.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
   the callback number.
 
