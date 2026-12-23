@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -47,7 +48,30 @@ type app struct {
 	log     *slog.Logger
 	// maxMessage is the longest message.
 	maxMessage time.Duration
+	// faxContext is the context that a fax caller goes to; "" for no
+	// fax detection.
+	faxContext string
+	// faxSilence is the silence after the beep that shows a fax sent by
+	// hand; 0 for none.
+	faxSilence time.Duration
 }
+
+// config is the configuration of app.voicemail.
+type config struct {
+	// Fax is the dialplan context of a caller that is a fax machine.
+	// When app.voicemail hears the calling tone of a fax (CNG), or the
+	// caller asks for T.38, the call goes to this context with the
+	// number of the box. Empty: no fax detection.
+	Fax string `json:"fax"`
+	// FaxSilence is the seconds of silence after the beep that send the
+	// call to Fax: a fax machine that a person started by hand sends no
+	// calling tone, and waits for the answer tone of a fax. Default 5;
+	// -1 turns it off.
+	FaxSilence int `json:"fax_silence"`
+}
+
+// defaultFaxSilence is the default of config.FaxSilence.
+const defaultFaxSilence = 5
 
 // maxer is the optional interface of a store that limits the length of
 // a message.
@@ -61,7 +85,18 @@ func provision(run func(a *app, s *session, args []string) error) func(module.Ho
 			return nil, errors.New("voicemail: the host has no voicemail store")
 		}
 		sp, _ := host.(module.Speaker)
-		a := &app{vm: vm, speaker: sp, log: host.Logger(), maxMessage: defaultMaxMessage}
+		var cfg config
+		if err := host.Decode(&cfg); err != nil {
+			return nil, err
+		}
+		a := &app{vm: vm, speaker: sp, log: host.Logger(), maxMessage: defaultMaxMessage, faxContext: cfg.Fax}
+		switch {
+		case cfg.Fax == "" || cfg.FaxSilence < 0:
+		case cfg.FaxSilence == 0:
+			a.faxSilence = defaultFaxSilence * time.Second
+		default:
+			a.faxSilence = time.Duration(cfg.FaxSilence) * time.Second
+		}
 		return func(ctx context.Context, call module.Call, args []string) error {
 			if m, ok := a.vm.(maxer); ok {
 				a.maxMessage = m.MaxDuration()
@@ -78,6 +113,17 @@ type session struct {
 	call module.Call
 	p    *tone.Player
 	keys *dtmf.Reader
+	// Fax detection (watchFax): the watcher of the audio of the
+	// caller, the flag of a fax, and the end of the work of the app.
+	fax    *tone.FaxWatcher
+	isFax  atomic.Bool
+	cancel context.CancelFunc
+	// The silence watch of the recording (watchSilence): the silence
+	// to wait for, the silence so far, and if the caller made a sound.
+	silenceMu sync.Mutex
+	silence   time.Duration
+	quiet     time.Duration
+	sound     bool
 }
 
 // start answers the call and starts the player and the key reader.
@@ -88,14 +134,110 @@ func (s *session) start() error {
 	}
 	s.p = tone.NewPlayer(s.call.Media())
 	s.keys = dtmf.NewReader(s.ctx, s.call.Media())
+	s.setTap(nil)
 	return nil
 }
 
-// stop stops the key reader.
+// stop stops the key reader and the fax detection.
 func (s *session) stop() {
 	if s.keys != nil {
 		s.keys.Stop()
 	}
+	if s.cancel != nil {
+		s.cancel()
+	}
+}
+
+// watchFax turns on fax detection. A CNG tone from the caller, or a
+// request of the caller to change to T.38, ends the work of the app:
+// its prompts and its recording stop, and faxHeard is true. Call it
+// before start.
+func (s *session) watchFax() {
+	s.ctx, s.cancel = context.WithCancel(s.ctx)
+	s.fax = tone.NewFaxWatcher(0)
+	r, ok := module.As[module.FaxRelay](s.call)
+	if !ok {
+		return
+	}
+	switches, ctx := r.T38Switches(), s.ctx
+	go func() {
+		select {
+		case sw := <-switches:
+			// Refuse: the fax continues on audio, which the fax
+			// receiver takes.
+			sw.Reply(module.T38Params{}, false)
+			s.faxFound("T.38 request")
+		case <-ctx.Done():
+		}
+	}()
+}
+
+// faxFound records a fax caller and stops the work of the app.
+//
+//   - why: what showed the fax, for the log.
+func (s *session) faxFound(why string) {
+	if s.isFax.CompareAndSwap(false, true) {
+		s.a.log.Info("voicemail: fax caller", "by", why)
+		s.cancel()
+	}
+}
+
+// watchSilence starts the silence watch: if the caller makes no sound
+// for the silence time of the app from now, the caller is a fax that a
+// person started by hand. Call it before the recording.
+func (s *session) watchSilence() {
+	if s.fax == nil || s.a.faxSilence <= 0 {
+		return
+	}
+	s.silenceMu.Lock()
+	s.silence, s.quiet, s.sound = s.a.faxSilence, 0, false
+	s.silenceMu.Unlock()
+}
+
+// feedSilence checks one frame for the silence watch. A frame of comfort
+// noise is silence; a key press is a sound.
+func (s *session) feedSilence(f *media.Frame) {
+	s.silenceMu.Lock()
+	defer s.silenceMu.Unlock()
+	if s.silence <= 0 || s.sound {
+		return
+	}
+	if f.Event || (!f.CN && tone.Level(f.Format.Codec, f.Payload) >= tone.SilenceLevel) {
+		s.sound = true
+		return
+	}
+	if f.CN {
+		s.quiet += 20 * time.Millisecond // one packet of comfort noise
+	} else {
+		s.quiet += time.Duration(len(f.Payload)) * time.Second / 8000 // G.711: one byte for each sample
+	}
+	if s.quiet >= s.silence {
+		s.silence = 0
+		s.faxFound("silence after the beep")
+	}
+}
+
+// faxHeard tells if the caller is a fax machine.
+func (s *session) faxHeard() bool { return s.isFax.Load() }
+
+// setTap sets the function that gets each frame of the caller, after
+// the fax watcher.
+//
+//   - fn: the function; nil for none.
+func (s *session) setTap(fn func(f *media.Frame)) {
+	if s.fax == nil {
+		s.keys.Tap(fn)
+		return
+	}
+	s.keys.Tap(func(f *media.Frame) {
+		if !f.CN && !f.Event && s.fax.Feed(f.Format.Codec, f.Payload) {
+			s.faxFound("CNG tone")
+		}
+		s.feedSilence(f)
+		if fn != nil {
+			fn(f)
+		}
+	})
 }
 
 // speech returns the speech of a text, or a beep with no speech engine.
@@ -149,7 +291,7 @@ func (s *session) record(max time.Duration) (samples []int16, key byte, hungUp b
 	full := make(chan struct{})
 	var once sync.Once
 	s.keys.Flush()
-	s.keys.Tap(func(f *media.Frame) {
+	s.setTap(func(f *media.Frame) {
 		if f.CN {
 			return
 		}
@@ -163,7 +305,7 @@ func (s *session) record(max time.Duration) (samples []int16, key byte, hungUp b
 			samples = append(samples, decode(b))
 		}
 	})
-	defer s.keys.Tap(nil)
+	defer s.setTap(nil)
 
 	// Wait for a key on a context that a full recording cancels.
 	nctx, cancel := context.WithCancel(s.ctx)
@@ -186,7 +328,7 @@ func (s *session) record(max time.Duration) (samples []int16, key byte, hungUp b
 	}
 	key = r.k
 	hungUp = r.err != nil && !errors.Is(r.err, dtmf.ErrTimeout) && (s.ctx.Err() != nil || nctx.Err() == nil)
-	s.keys.Tap(nil)
+	s.setTap(nil)
 	mu.Lock()
 	defer mu.Unlock()
 	return samples, key, hungUp

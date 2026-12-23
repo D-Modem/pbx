@@ -47,8 +47,9 @@ type App struct {
 	workers map[*conn]struct{}
 	nextID  atomic.Uint32
 	wg      sync.WaitGroup
-	mails   sync.WaitGroup // the faxes that go by email
-	faxOut  *faxSender     // email to fax; nil for none
+	mails   sync.WaitGroup      // the faxes that go by email
+	faxOut  *faxSender          // email to fax; nil for none
+	boxes   module.MailboxEmail // the addresses of the voicemail boxes; nil for none
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -60,6 +61,7 @@ func (a *App) Provision(host module.Host) error {
 	a.log = slog.Default()
 	a.cfg.Socket = "dpbx-bus.sock"
 	if host != nil {
+		a.boxes, _ = host.(module.MailboxEmail)
 		a.log = host.Logger()
 		if err := host.Decode(&a.cfg); err != nil {
 			return err

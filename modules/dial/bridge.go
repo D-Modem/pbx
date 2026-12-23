@@ -140,6 +140,7 @@ type session struct {
 	spies  chan spyReq
 	mon    monitor
 	native atomic.Bool
+	fax    *faxWatch // finds a fax caller; nil for none
 }
 
 // connect bridges two sides until the call ends. A phone can transfer
@@ -155,6 +156,9 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 	s := &session{a: a, opts: opts, sides: [2]*side{near, far}, near: true,
 		takes: make(chan takeReq), spies: make(chan spyReq), done: make(chan struct{})}
 	defer close(s.done)
+	if opts.mode == media.ModeVoice {
+		s.fax = newFaxWatch(a.cfg.Fax)
+	}
 	if opts.rec {
 		if s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate); s.rec != nil {
 			defer func() {
@@ -189,8 +193,24 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			<-errc
 		}
 		switch ev.kind {
-		case evMedia, evEnded:
+		case evMedia:
+			// The person hung up on a fax caller: the caller goes on to
+			// the fax context.
+			if s.fax.isFax() && s.near && ctx.Err() == nil && sideUp(s.sides[0]) {
+				s.sides[0] = nil // not hung up by the deferred end
+				return a.toFax(ctx)
+			}
 			return mediaEnd(ctx, ev.err)
+		case evEnded:
+			return mediaEnd(ctx, ev.err)
+		case evFax:
+			// Mode "now": the person hears a beep, and the caller goes
+			// on to the fax context.
+			stopVideo()
+			s.beepPerson(base)
+			s.sides[1].end(base)
+			s.sides[0], s.sides[1] = nil, nil
+			return a.toFax(ctx)
 		case evTransfer:
 			stopVideo() // the video belongs to the two sides of the start
 			if g, done := s.transfer(ctx, ev.from, ev.xfer); done {
@@ -208,7 +228,11 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			if s.switchT38(base, ev.from, ev.t38) {
 				return mediaEnd(ctx, s.relayFax(ctx, base))
 			}
-			// The other side refused: the call stays on audio.
+			// The other side refused: the call stays on audio. A T.38
+			// request of the caller shows a fax caller.
+			if ev.from == 0 && s.near && s.fax != nil {
+				s.fax.found()
+			}
 		}
 	}
 }
@@ -243,6 +267,9 @@ func (s *session) run(bctx context.Context) error {
 	}
 	s.native.Store(false)
 	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
+	if s.near {
+		near = s.fax.tap(near)
+	}
 	if s.rec != nil {
 		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)
 	}
@@ -290,6 +317,7 @@ const (
 	evTake            // another session takes a side
 	evT38             // a side asks to change to T.38 fax
 	evSpy             // a supervisor joined a bridge with no conversion
+	evFax             // the caller is a fax machine, in fax mode "now"
 )
 
 // event is why the media of a session stopped.
@@ -323,6 +351,7 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 	if s.sides[0].fax != nil && s.sides[1].fax != nil && s.rec == nil {
 		f0, f1 = s.sides[0].fax.T38Switches(), s.sides[1].fax.T38Switches()
 	}
+	faxNow := s.fax.nowChan()
 	for {
 		select {
 		case err := <-errc:
@@ -343,6 +372,11 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 			if s.accept(r) {
 				return event{kind: evSpy}
 			}
+		case <-faxNow:
+			if s.near {
+				return event{kind: evFax}
+			}
+			faxNow = nil
 		}
 	}
 }

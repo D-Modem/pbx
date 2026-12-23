@@ -742,3 +742,13 @@ type FaxUpload struct {
 	By     string    // the GUI user, for the log and the list
 	Notify string    // an email address for the result; "" for none
 }
+
+// MailboxEmail is an optional interface of the voicemail boxes: the
+// email address of the owner of each box. Fax to email and email to fax
+// use it to give each user a personal fax machine.
+type MailboxEmail interface {
+	// Email returns the address of a box, or "" for none.
+	Email(box string) string
+	// BoxOfEmail returns the box that has an address, ignoring case.
+	BoxOfEmail(addr string) (string, bool)
+}

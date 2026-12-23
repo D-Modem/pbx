@@ -82,6 +82,10 @@ The caller hears the greeting, then a beep. The caller speaks, then
 hangs up or presses a key. A key during the greeting skips the
 greeting. A message shorter than one second is not kept.
 
+With `"app.voicemail": { "fax": "fax" }`, a caller that is a fax
+machine goes to the fax receiver, and the fax goes to the address of
+the box ([fax.md](fax.md#a-personal-fax-machine-for-each-user)).
+
 The greeting is the recorded greeting of the box. With no recorded
 greeting, D-PBX says the extension number.
 

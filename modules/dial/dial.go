@@ -64,6 +64,9 @@ type Config struct {
 	RecordDir string `json:"record_dir"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
+	// Fax hands a caller that is a fax machine to a fax context, after
+	// a person answered (app.dial and app.hunt).
+	Fax FaxConfig `json:"fax"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -85,6 +88,9 @@ func (a *App) Provision(host module.Host) error {
 	}
 	if a.cfg.RecordDir == "" {
 		a.cfg.RecordDir = "/var/spool/dpbx/recordings"
+	}
+	if err := a.cfg.Fax.check(); err != nil {
+		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	a.music, _ = host.(module.Music)
 	a.features, _ = host.(module.Features)

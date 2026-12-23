@@ -84,7 +84,8 @@ converts the file to PDF and sends it by email.
 | --- | --- | --- |
 | `smtp` | | The mail server, as for voicemail to email ([voicemail.md](voicemail.md)) |
 | `to` | | The address for each dialled number |
-| `default` | none | The address of a number that is not in `to`. Empty: such a fax is not sent. |
+| `voicemail` | false | Send a fax to the address of the voicemail box of the dialled number, if `to` has no entry ([Personal fax machine](#a-personal-fax-machine-for-each-user)) |
+| `default` | none | The address of a number that is not in `to` and has no box address. Empty: such a fax is not sent. |
 | `keep` | false | Keep the TIFF file after the email. Without it, D-PBX deletes the file. |
 
 The email has the caller ID, the ID of the far fax machine, the number,
@@ -128,7 +129,8 @@ result, if `smtp` is set.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `imap` | | The mailbox: `addr` (port 993, TLS), `user`, `password`, `mailbox` (default `INBOX`). `plain` turns TLS off, only for a server on the same machine. Without it, D-PBX sends faxes from the web GUI only. |
-| `senders` | | The addresses that can send faxes: `ann@example.com` or `*@example.com`. It must be set with `imap`. |
+| `senders` | | The addresses that can send faxes: `ann@example.com` or `*@example.com`. It must be set with `imap`, unless `users` is on. |
+| `users` | false | The address of each voicemail box can send faxes. The fax goes as the user of the box: the caller ID is the box number, and the toll fraud policy checks that user. |
 | `target` | | What to dial. `{number}` is the fax number. |
 | `caller` | | The user of the fax calls. The toll fraud policy checks the number for this user, and the caller ID is this user. |
 | `poll` | 60 | Seconds between two reads of the mailbox |
@@ -151,6 +153,75 @@ Security:
   restart never sends a fax two times. A fax that a restart stops is
   not sent again.
 - Use a mailbox only for faxes. D-PBX marks all new email in it as read.
+
+## A personal fax machine for each user
+
+Each extension can also be the fax machine of its user. A fax to the
+extension goes to the user as a PDF by email, and the user can send
+faxes with the extension number as the caller ID. D-PBX finds a fax
+caller in three ways:
+
+| The call | What D-PBX does |
+| --- | --- |
+| Voicemail answers | The caller audio continues while the greeting plays. At the calling tone of a fax (CNG, 1100 Hz), or a T.38 request, the greeting or the recording stops, and the call goes to the fax receiver. |
+| Voicemail answers a fax that a person started by hand | Such a fax sends no calling tone. If the caller makes no sound for 5 seconds after the beep, the call goes to the fax receiver. The fax receiver sends the answer tone, and the fax starts. |
+| The user answers | D-PBX listens to the caller for 30 seconds. At the calling tone, or a T.38 request that the phone refuses, the caller is a fax. When the user hangs up, the caller stays on the line and goes to the fax receiver. A fax machine tries to start the fax for about 35 seconds, so the user must hang up in that time. |
+
+A calling fax machine sends no tone before the answer. Thus, D-PBX can
+only find a fax after a person or the voicemail answers.
+
+Set it up:
+
+1. Give each user a voicemail box with an address
+   ([voicemail.md](voicemail.md)).
+2. Add a `fax` context that sends each number to the fax receiver:
+
+       "contexts": {
+         "fax": { "routes": {
+           "_X.": { "app": "app.worker", "args": ["fax"] }
+         } }
+       }
+
+3. Turn on fax detection in `app.voicemail` and `app.dial`, and send
+   faxes to the box addresses:
+
+       "apps": {
+         "app.voicemail": { "fax": "fax" },
+         "app.dial": { "fax": { "context": "fax" } },
+         "app.worker": {
+           "fax": {
+             "smtp": { "addr": "smtp.example.com:587", "from": "D-PBX <pbx@example.com>" },
+             "voicemail": true,
+             "send": {
+               "imap": { "addr": "imap.example.com:993", "user": "fax@example.com", "password": "secret" },
+               "users": true,
+               "target": "sip:{number}@pstn",
+               "caller": "fax"
+             }
+           }
+         }
+       }
+
+The call goes to the `fax` context with the dialled number. Thus the
+fax goes to the address of the box of that number.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `app.voicemail` `fax` | none | The context of a fax caller. Empty: no fax detection in voicemail. |
+| `app.voicemail` `fax_silence` | 5 | The seconds of silence after the beep that show a fax that a person started by hand. -1 turns this off. |
+| `app.dial` `fax.context` | none | The context of a fax caller after the user answered. Empty: no fax detection in `app.dial` and `app.hunt`. |
+| `app.dial` `fax.listen` | 30 | The seconds after the answer in which D-PBX listens for the calling tone |
+| `app.dial` `fax.mode` | `hangup` | `hangup`: the caller goes to the fax receiver when the user hangs up. `now`: at once, after a short beep for the user. |
+
+To send a fax, the user sends an email from the address of the box to
+the fax mailbox, as in [Email to fax](#email-to-fax).
+
+Limits:
+
+- A user who stays silent for 5 seconds after the voicemail beep also
+  goes to the fax receiver. Such a caller leaves no message.
+- Fax detection works on G.711 calls. A call with a wideband codec
+  between two phones is not checked; a fax machine uses G.711.
 
 ## Fax from the web GUI
 

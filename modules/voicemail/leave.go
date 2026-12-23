@@ -12,6 +12,10 @@ import (
 // ends the message. The caller can press "#" during the greeting to
 // skip it.
 //
+// With the "fax" setting, a caller that is a fax machine goes to the
+// fax context with the number of the box, also during the greeting and
+// the recording.
+//
 //   - args: the box (optional; the default is the dialled number).
 func leave(a *app, s *session, args []string) error {
 	box := module.Dialled(s.ctx)
@@ -22,10 +26,17 @@ func leave(a *app, s *session, args []string) error {
 		a.log.Info("voicemail: no box", "box", box)
 		return s.call.Hangup(s.ctx, causeUnallocated)
 	}
+	if a.faxContext != "" {
+		s.watchFax()
+	}
 	if err := s.start(); err != nil {
 		return err
 	}
 	defer s.stop()
+	toFax := func() error {
+		a.log.Info("voicemail: the caller is a fax machine", "box", box, "context", a.faxContext)
+		return &module.Goto{Context: a.faxContext, Exten: box}
+	}
 
 	// The greeting: the recorded one, or a spoken one.
 	var k byte
@@ -36,16 +47,26 @@ func leave(a *app, s *session, args []string) error {
 		k, err = s.say("The person at extension " + spokenNumber(box) +
 			" is not available. Please leave a message after the tone. When you are done, hang up or press any key.")
 	}
+	if s.faxHeard() {
+		return toFax()
+	}
 	if err != nil {
 		return nil // the caller hung up
 	}
 	_ = k // any key skips the rest of the greeting
 	if err := s.beep(); err != nil {
+		if s.faxHeard() {
+			return toFax()
+		}
 		return nil
 	}
 
 	start := time.Now()
+	s.watchSilence()
 	samples, _, hungUp := s.record(a.maxMessage)
+	if s.faxHeard() {
+		return toFax()
+	}
 	samples = trimEnd(samples)
 	if len(samples) < int(minMessage/time.Second*8000) && time.Since(start) < minMessage*2 {
 		a.log.Info("voicemail: no message", "box", box)
