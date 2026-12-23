@@ -235,7 +235,7 @@ type Autoinstall struct {
 }
 
 // FindAutoinstall looks for a cloud-init file with an "autoinstall" key,
-// as the Ubuntu installer does, in this order:
+// in this order:
 //
 //  1. The NoCloud data source on the kernel command line:
 //     "ds=nocloud;s=URL/" (the file URL/user-data).

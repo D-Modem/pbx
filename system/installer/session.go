@@ -15,8 +15,7 @@ import (
 // (the console on tty1, and each SSH log-in of the installer user)
 // attaches to it through a Unix socket. All the terminals show the same
 // screen, and a key of any terminal goes to the wizard. Thus an install
-// that starts on the console can continue over SSH, as with the Ubuntu
-// installer.
+// that starts on the console can continue over SSH.
 //
 // A frame on the socket is one type byte, a 4-byte big-endian length,
 // then the data.

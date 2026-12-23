@@ -59,7 +59,7 @@ type Engine struct {
 	// Ready, if set, waits for the rest of the answers (profile, SSH,
 	// packages) before the install configures the system, and returns
 	// the full plan. The wizard starts the install after the storage
-	// screens, as the Ubuntu installer does, and asks the rest while the
+	// screens, and asks the rest while the
 	// copy runs.
 	Ready func(ctx context.Context) (*Plan, error)
 

@@ -142,8 +142,7 @@ func (f *choice) draw(w *Wizard, c *console.Canvas, x, y, width int, focus bool)
 		ls, vs = stBodyB, stSel
 	}
 	if f.check {
-		// A check box: the box, then the label, as in the Ubuntu
-		// installer.
+		// A check box: the box, then the label.
 		box := map[bool]string{true: "[X]", false: "[ ]"}[f.on()]
 		c.Text(x, y, box, vs)
 		c.Text(x+4, y, f.label, ls)
