@@ -155,6 +155,41 @@ func (s *Server) queues(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// schedules answers GET /api/v1/schedules: the time condition
+// schedules, sorted by name.
+func (s *Server) schedules(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Schedules == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Schedules()
+	if out == nil {
+		out = []Schedule{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// setSchedule answers PUT /api/v1/schedules/{name} with the body
+// {"override": "open"}: day and night mode.
+func (s *Server) setSchedule(w http.ResponseWriter, r *http.Request) {
+	if s.deps.SetSchedule == nil {
+		notImplemented(w)
+		return
+	}
+	var body struct {
+		Override string `json:"override"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad JSON")
+		return
+	}
+	if err := s.deps.SetSchedule(r.PathValue("name"), body.Override); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // reload answers POST /api/v1/reload: apply the configuration again.
 func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Reload == nil {

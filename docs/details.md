@@ -50,6 +50,7 @@ same dependency versions as the host.
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
+| `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
 | `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
@@ -169,6 +170,7 @@ Other benchmarks:
 | Opus to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 111 µs | 101 |
 | Conference mix, one 20 ms tick for each member that talks: decode, sum, encode and send (`./modules/conference`; 57 µs for 50 members) | 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
+| Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
 | Control API token check of one request (`./api`) | 382 ns | 3 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 

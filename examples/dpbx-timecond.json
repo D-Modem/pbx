@@ -1,0 +1,27 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202"
+    }
+  },
+  "apps": {
+    "app.timecond": {
+      "zone": "America/New_York",
+      "schedules": {
+        "office": {
+          "hours": ["mon-fri 09:00-17:00", "sat 10:00-14:00"],
+          "holidays": ["01-01", "07-04", "12-25", "2026-11-26"]
+        }
+      }
+    }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] },
+    "0": { "app": "app.timecond", "args": ["office", "600", "601"] },
+    "600": { "app": "app.dial", "args": ["sip:201&sip:202", "30"] },
+    "601": { "app": "app.dial", "args": ["sip:202", "20"] },
+    "*28": { "app": "app.timecond", "args": ["office", "set", "toggle"] }
+  }
+}

@@ -186,6 +186,7 @@ D-PBX finds the route in this order:
 | `app.conference` | room | The caller goes in a conference room ([conference.md](conference.md)) |
 | `app.page` | targets, `ring=seconds` | One-way page to phones that answer at once on the speaker ([features.md](features.md#paging-and-intercom)) |
 | `app.queue` | queue, `agent` (optional) | The caller waits in a call queue, or a member logs in or out ([queues.md](queues.md)) |
+| `app.timecond` | schedule, open number, closed number; or schedule, `set`, mode | Goes to a number by the time of day, or sets day and night mode ([timecond.md](timecond.md)) |
 | `app.voicemail` | box (optional; the default is the dialled number) | The caller leaves a message in the box ([voicemail.md](voicemail.md)) |
 | `app.vmmain` | box (optional; the default is the user of the caller) | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)) |
 | `app.park` | space (optional; the default is the dialled number), `time=seconds`, `moh=class` | Parks the call in the space, or connects to the call in the space ([call parking](features.md#call-parking)) |

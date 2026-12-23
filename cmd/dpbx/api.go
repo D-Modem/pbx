@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/modules/timecond"
 )
 
 // startAPI starts the control API of the "api" object.
@@ -62,6 +64,30 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 			out = append(out, aq)
 		}
 		return out
+	}
+	timeApp := func() (*timecond.App, bool) {
+		a, _ := dp.App("app.timecond")
+		t, ok := a.(*timecond.App)
+		return t, ok
+	}
+	deps.Schedules = func() []api.Schedule {
+		t, ok := timeApp()
+		if !ok {
+			return nil // no route uses time conditions
+		}
+		var out []api.Schedule
+		for _, s := range t.States() {
+			out = append(out, api.Schedule{Name: s.Name, Open: s.Open, Override: s.Override.String()})
+		}
+		return out
+	}
+	deps.SetSchedule = func(name, mode string) error {
+		t, ok := timeApp()
+		if !ok {
+			return errors.New("no route uses app.timecond")
+		}
+		_, err := t.Set(name, mode)
+		return err
 	}
 	if s, ok := ch.(*sip.Channel); ok {
 		deps.Registrations = func() []api.Registration {

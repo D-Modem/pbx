@@ -75,6 +75,13 @@ type QueueMember struct {
 	Calls   int    `json:"calls"`
 }
 
+// Schedule is the state of a time condition schedule.
+type Schedule struct {
+	Name     string `json:"name"`
+	Open     bool   `json:"open"`     // open now, with the override
+	Override string `json:"override"` // "auto", "open" or "closed"
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -94,6 +101,11 @@ type Deps struct {
 	Conferences func() []Conference
 	// Queues lists the call queues.
 	Queues func() []Queue
+	// Schedules lists the time condition schedules.
+	Schedules func() []Schedule
+	// SetSchedule sets the override of a schedule: "open", "closed",
+	// "auto" or "toggle".
+	SetSchedule func(name, mode string) error
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -150,6 +162,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)
 	s.handle("GET /api/v1/conferences", s.conferences)
 	s.handle("GET /api/v1/queues", s.queues)
+	s.handle("GET /api/v1/schedules", s.schedules)
+	s.handle("PUT /api/v1/schedules/{name}", s.setSchedule)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }
