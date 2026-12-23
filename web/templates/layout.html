@@ -27,6 +27,7 @@
     {{if .Devices}}<a href="/devices" {{if eq .Title "Devices"}}aria-current="page"{{end}}>Devices</a>{{end}}
     {{if .Clients}}<a href="/clients" {{if eq .Title "Clients"}}aria-current="page"{{end}}>Clients</a>{{end}}
     {{if .Clients}}<a href="/online" {{if eq .Title "Online"}}aria-current="page"{{end}}>Online</a>{{end}}
+    {{if ge .Updates 0}}<a href="/updates" {{if eq .Title "Updates"}}aria-current="page"{{end}}>Updates{{if gt .Updates 0}} <span class="badge">{{.Updates}}</span>{{end}}</a>{{end}}
   </nav>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
 </header>

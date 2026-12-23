@@ -61,3 +61,5 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; }
 form.grid.setup { max-width: none; }
 form.grid table.wide { margin-bottom: 0.4rem; background: var(--bg); }
 form.grid table.wide td.mono { white-space: nowrap; }
+.badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700; text-align: center; }
+pre.output { white-space: pre-wrap; }
