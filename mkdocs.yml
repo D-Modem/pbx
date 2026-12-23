@@ -21,6 +21,7 @@ nav:
   - Voicemail: voicemail.md
   - Conference rooms: conference.md
   - Call queues: queues.md
+  - Time conditions: timecond.md
   - Call records and recording: cdr.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md

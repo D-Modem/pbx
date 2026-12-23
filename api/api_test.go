@@ -46,6 +46,14 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 		},
 		Voicemail:   fakeVM{},
 		Conferences: func() []Conference { return []Conference{{Name: "staff", Members: 3}} },
+		Schedules:   func() []Schedule { return []Schedule{{Name: "office", Open: true, Override: "auto"}} },
+		SetSchedule: func(name, mode string) error {
+			if mode == "maybe" {
+				return errors.New("bad mode")
+			}
+			log = append(log, "schedule "+name+" "+mode)
+			return nil
+		},
 		Queues: func() []Queue {
 			return []Queue{{Name: "sales", Waiting: 2, Members: []QueueMember{{Target: "sip:201", Calls: 4}}}}
 		},
@@ -95,6 +103,9 @@ func TestEndpoints(t *testing.T) {
 		{"GET", "/api/v1/voicemail/999", "", 404, "no such box"},
 		{"GET", "/api/v1/conferences", "", 200, `[{"name":"staff","members":3}]`},
 		{"GET", "/api/v1/queues", "", 200, `"waiting":2`},
+		{"GET", "/api/v1/schedules", "", 200, `"override":"auto"`},
+		{"PUT", "/api/v1/schedules/office", `{"override":"closed"}`, 204, ""},
+		{"PUT", "/api/v1/schedules/office", `{"override":"maybe"}`, 400, "bad mode"},
 		{"POST", "/api/v1/reload", "", 500, "bad file"},
 	} {
 		status, body := do(t, ts, c.method, c.path, c.body)
@@ -102,7 +113,7 @@ func TestEndpoints(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, status, body)
 		}
 	}
-	want := []string{"end c1", "end nope", "originate sip:201 15551234567 api local 30s", "originate sip:busy 1 api local 5m0s", "reload"}
+	want := []string{"end c1", "end nope", "originate sip:201 15551234567 api local 30s", "originate sip:busy 1 api local 5m0s", "schedule office closed", "reload"}
 	if strings.Join(*log, "|") != strings.Join(want, "|") {
 		t.Errorf("calls: %q", *log)
 	}
