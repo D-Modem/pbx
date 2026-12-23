@@ -42,13 +42,15 @@ type Config struct {
 	// Exec is a command (sh -c) that gets the data of each call on its
 	// standard input and output. Exec is used when TCP is empty.
 	Exec string `json:"exec"`
-	// Modulation is the fastest modulation, as the +MS name: V22B (the
-	// default), V22, B212, V21 or B103.
+	// Modulation is the fastest modulation, as the +MS name: V32B,
+	// V32, V22B (the default), V22, B212, V21 or B103. V32B and V32 fall
+	// back to V.22bis, V.21 and V.23 when the caller does not do V.32.
 	Modulation string `json:"modulation"`
 }
 
 // modulations maps the +MS names to the pumps of the Go modem.
 var modulations = map[string]pump.ID{
+	"V32B": pump.V32bis, "V32": pump.V32,
 	"V22B": pump.V22bis, "V22": pump.V22, "B212": pump.Bell212A,
 	"V21": pump.V21, "B103": pump.Bell103,
 }
@@ -145,7 +147,7 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := &session{log: log, cfg: cfg, connected: make(chan struct{})}
-	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, OnEvent: s.event})
+	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, Automode: true, OnEvent: s.event})
 	defer m.Close()
 	s.m = m
 	m.Answer()
