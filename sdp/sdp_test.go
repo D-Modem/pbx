@@ -163,3 +163,26 @@ func TestICE(t *testing.T) {
 		t.Errorf("after Marshal: %+v", again)
 	}
 }
+
+func TestOtherMediaAndDTLS(t *testing.T) {
+	body := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 1 0\r\n" +
+		"m=video 5000 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 198.51.100.1\r\na=mid:1\r\na=rtpmap:96 VP8/90000\r\na=ice-ufrag:video\r\n" +
+		"m=audio 4000 UDP/TLS/RTP/SAVPF 0\r\nc=IN IP4 192.0.2.1\r\na=mid:0\r\na=setup:actpass\r\n" +
+		"a=fingerprint:sha-256 AB:CD\r\n" +
+		"m=application 6000 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2\r\n"
+	s, err := Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.DTLS() || s.Setup != "actpass" || s.MID != "0" || !s.Bundle || s.Index != 1 || s.ICEUfrag != "" || s.Addr.String() != "192.0.2.1:4000" {
+		t.Fatalf("parse: %+v", s)
+	}
+	if len(s.Other) != 2 || s.Other[0].MID != "1" || s.Other[0].Index != 0 || s.Other[1].Media != "application" || s.Other[1].Fmt != "webrtc-datachannel" {
+		t.Fatalf("other: %+v", s.Other)
+	}
+	out := string(s.Marshal())
+	v, a, d := strings.Index(out, "m=video 0 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n"), strings.Index(out, "m=audio 4000"), strings.Index(out, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2")
+	if v < 0 || a < v || d < a {
+		t.Fatalf("the m= lines are not in the order of the offer:\n%s", out)
+	}
+}

@@ -3,6 +3,7 @@ package rtp
 import (
 	"context"
 	"errors"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/netip"
@@ -33,6 +34,7 @@ type Session struct {
 	held    atomic.Bool // the far end put the call on hold
 	cipher  atomic.Pointer[Cipher]
 	checker atomic.Pointer[Checker]
+	dtls    atomic.Pointer[DTLSHandler]
 
 	// Reader state.
 	inject  chan *media.Frame // event frames from SIP INFO, read before the socket
@@ -86,6 +88,18 @@ type Checker interface {
 	Handle(pkt []byte, from netip.AddrPort) ([]byte, bool, error)
 }
 
+// DTLSHandler takes the DTLS packets that arrive on the socket, for
+// DTLS-SRTP. Only the reader goroutine of the session calls it.
+type DTLSHandler interface {
+	// Handle takes one DTLS packet from the address from. It must copy
+	// the packet if it keeps it.
+	Handle(pkt []byte, from netip.AddrPort)
+}
+
+// isDTLS tells if a packet is DTLS: the first byte is 20 to 63 (RFC
+// 7983).
+func isDTLS(pkt []byte) bool { return len(pkt) > 0 && pkt[0] >= 20 && pkt[0] <= 63 }
+
 // isSTUN tells if a packet is STUN, not RTP: STUN starts with a byte of
 // 0 to 3 (RFC 7983), and RTP with 0x80 or higher.
 func isSTUN(pkt []byte) bool { return len(pkt) >= 20 && pkt[0] < 4 }
@@ -122,6 +136,32 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	s.SetCipher(cfg.Cipher)
 	s.SetChecker(cfg.Checker)
 	return s, nil
+}
+
+// SetDTLS sets the DTLS handler of the session. nil drops DTLS
+// packets.
+func (s *Session) SetDTLS(h DTLSHandler) {
+	if h == nil {
+		s.dtls.Store(nil)
+		return
+	}
+	s.dtls.Store(&h)
+}
+
+// WritePacket sends a packet that is not RTP, for example DTLS, on the
+// socket.
+//
+//   - pkt: the packet.
+//   - to: the address; if it is not valid, the remote address.
+func (s *Session) WritePacket(pkt []byte, to netip.AddrPort) error {
+	if !to.IsValid() {
+		to = *s.remote.Load()
+	}
+	if !to.IsValid() {
+		return nil
+	}
+	_, err := s.conn.WriteToUDPAddrPort(pkt, to)
+	return err
 }
 
 // SetChecker sets the ICE checker of the session. nil drops STUN
@@ -276,6 +316,12 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			s.check(pkt, from)
 			continue
 		}
+		if isDTLS(pkt) {
+			if h := s.dtls.Load(); h != nil {
+				(*h).Handle(pkt, from)
+			}
+			continue
+		}
 		if c := s.cipher.Load(); c != nil {
 			// A packet that is not authentic is dropped before the
 			// session latches to its address.
@@ -386,5 +432,13 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 	return err
 }
 
-// Close closes the socket.
-func (s *Session) Close() error { return s.conn.Close() }
+// Close closes the socket, and the DTLS handler if it has a Close
+// method.
+func (s *Session) Close() error {
+	if h := s.dtls.Load(); h != nil {
+		if c, ok := (*h).(io.Closer); ok {
+			c.Close()
+		}
+	}
+	return s.conn.Close()
+}
