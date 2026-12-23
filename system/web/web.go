@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/pin"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -44,6 +45,10 @@ type Config struct {
 	// on, usually the management network. dpbx puts the address of
 	// the network in Addr and keeps the port of Addr. Empty: Addr.
 	Network string `json:"network"`
+	// UserPortal opens the user portal at /phone: a user logs in with
+	// the extension number and its PIN, and sets do not disturb and
+	// call forwarding, and sees the own voicemail and calls.
+	UserPortal bool `json:"user_portal"`
 	// WallboardKey lets a screen show the wallboard with no log-in, at
 	// /wallboard?key=KEY. Empty: only a logged-in administrator.
 	WallboardKey string `json:"wallboard_key"`
@@ -105,7 +110,10 @@ type Deps struct {
 	Queues Queues
 	// Conferences are the conference rooms. nil: no conferences page.
 	Conferences Conferences
-	Log         *slog.Logger
+	// Features are do not disturb and the call forwards of the users,
+	// for the user portal. nil: the portal has no settings.
+	Features module.Features
+	Log      *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -124,9 +132,12 @@ type Server struct {
 	deps  Deps
 	sess  *sessions // the administrator
 	csess *sessions // the clients in the portal
+	psess *sessions // the users in the user portal
 	pages map[string]*template.Template
 	ban   *guard.Banlist // failed logins by IP address
 	cban  *guard.Banlist // failed portal logins by IP address
+	pban  *guard.Banlist // failed user portal logins by IP address
+	pins  *pin.Checker   // the PIN check of the user portal, shared with the phones
 	mux   *http.ServeMux
 }
 
@@ -155,8 +166,11 @@ func New(cfg Config, deps Deps) (*Server, error) {
 		cfg: cfg, deps: deps, pages: pages,
 		sess:  newSessions(cfg.Secure, sessionCookie, "/"),
 		csess: newSessions(cfg.Secure, clientCookie, "/me"),
+		psess: newSessions(cfg.Secure, phoneCookie, "/phone"),
 		ban:   guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
 		cban:  guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		pban:  guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		pins:  &pin.Default,
 		mux:   http.NewServeMux(),
 	}
 	s.routes()
@@ -203,7 +217,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v }}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "conferences"} {
+		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

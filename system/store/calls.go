@@ -31,6 +31,7 @@ type CallRow struct {
 type CallFilter struct {
 	From, To    time.Time // started at or after From, and before To
 	Number      string    // a part of src, dst or peer
+	User        string    // only the calls of this user: src or dst is the user, or peer is "sip:" and the user
 	Disposition string    // for example "answered"
 	Before      int64     // only rows with a smaller id, for the next page
 	Limit       int       // the most rows; default 50
@@ -65,6 +66,10 @@ func (s *Store) ListCalls(ctx context.Context, tenant int64, f CallFilter) ([]Ca
 	}
 	if f.Disposition != "" {
 		add("c.disposition = ?", f.Disposition)
+	}
+	if f.User != "" {
+		where = append(where, userCond)
+		args = append(args, f.User, f.User, "sip:"+f.User)
 	}
 	if f.Before > 0 {
 		add("c.id < ?", f.Before)
@@ -102,16 +107,27 @@ func (s *Store) ListCalls(ctx context.Context, tenant int64, f CallFilter) ([]Ca
 	return out, rows.Err()
 }
 
+// userCond selects the calls of one user: the arguments are the user,
+// the user, and "sip:" and the user.
+const userCond = "(c.src = ? OR c.dst = ? OR c.peer = ?)"
+
 // CallRecording returns the file of the recording of a call record.
 //
 //   - tenant: the tenant of the record.
 //   - id: the id of the record.
+//   - user: only a call of this user, as CallFilter.User; "" for all.
 //
-// It returns ErrNotFound if the record does not exist or has no
-// recording.
-func (s *Store) CallRecording(ctx context.Context, tenant, id int64) (string, error) {
+// It returns ErrNotFound if the record does not exist, is not a call of
+// the user, or has no recording.
+func (s *Store) CallRecording(ctx context.Context, tenant, id int64, user string) (string, error) {
+	q := "SELECT c." + s.Dialect.Quote("recording") + " FROM " + s.Dialect.Quote("pbx_cdr") + " c WHERE c.id = ? AND c.tenant_id = ?"
+	args := []any{id, tenant}
+	if user != "" {
+		q += " AND " + userCond
+		args = append(args, user, user, "sip:"+user)
+	}
 	var path sql.NullString
-	err := s.QueryRow(ctx, "SELECT "+s.Dialect.Quote("recording")+" FROM "+s.Dialect.Quote("pbx_cdr")+" WHERE id = ? AND tenant_id = ?", id, tenant).Scan(&path)
+	err := s.QueryRow(ctx, q, args...).Scan(&path)
 	if err == sql.ErrNoRows || err == nil && path.String == "" {
 		return "", ErrNotFound
 	}

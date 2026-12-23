@@ -86,7 +86,12 @@ func (s *Server) mailbox(w http.ResponseWriter, r *http.Request) {
 // the web does not mark the message as heard: the user of the box must
 // still see it as new on the phone.
 func (s *Server) messageAudio(w http.ResponseWriter, r *http.Request) {
-	box, id := r.PathValue("box"), r.PathValue("id")
+	s.sendMessageAudio(w, r, r.PathValue("box"), r.PathValue("id"))
+}
+
+// sendMessageAudio sends the audio of a message of a box as a WAV file.
+// "download=1" asks the browser to save the file.
+func (s *Server) sendMessageAudio(w http.ResponseWriter, r *http.Request, box, id string) {
 	audio, err := s.deps.Voicemail.Audio(box, id)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, module.ErrNoVoicemail) {
@@ -113,21 +118,33 @@ func (s *Server) messageAudio(w http.ResponseWriter, r *http.Request) {
 //   - done: "heard" or "deleted".
 func (s *Server) messageChange(done string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		box, id := r.PathValue("box"), r.PathValue("id")
-		var err error
-		if done == "heard" {
-			err = s.deps.Voicemail.MarkOld(box, id)
-		} else {
-			err = s.deps.Voicemail.Delete(box, id)
-		}
+		box := r.PathValue("box")
 		user, _, _ := s.sess.user(r)
-		query := "?done=" + done
-		if err != nil {
-			s.deps.Log.Warn("web: voicemail change", "user", user, "box", box, "id", id, "err", err)
-			query = "?error=" + url.QueryEscape("The message was not changed: "+err.Error())
-		} else {
-			s.deps.Log.Info("web: voicemail "+done, "user", user, "box", box, "id", id)
-		}
+		query := s.changeMessage(user, box, r.PathValue("id"), done)
 		http.Redirect(w, r, "/voicemail/"+url.PathEscape(box)+query, http.StatusSeeOther)
 	}
+}
+
+// changeMessage marks a message as heard or deletes it, and logs the
+// change.
+//
+//   - by: who makes the change, for the log.
+//   - box, id: the message.
+//   - done: "heard" or "deleted".
+//
+// It returns the query of the page after the change: "?done=" or
+// "?error=".
+func (s *Server) changeMessage(by, box, id, done string) string {
+	var err error
+	if done == "heard" {
+		err = s.deps.Voicemail.MarkOld(box, id)
+	} else {
+		err = s.deps.Voicemail.Delete(box, id)
+	}
+	if err != nil {
+		s.deps.Log.Warn("web: voicemail change", "user", by, "box", box, "id", id, "err", err)
+		return "?error=" + url.QueryEscape("The message was not changed: "+err.Error())
+	}
+	s.deps.Log.Info("web: voicemail "+done, "user", by, "box", box, "id", id)
+	return "?done=" + done
 }

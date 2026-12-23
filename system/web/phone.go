@@ -1,0 +1,247 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/system/store"
+)
+
+// phoneCookie is the session cookie of the user portal.
+const phoneCookie = "dpbx_phone"
+
+// maxForward is the longest forward number.
+const maxForward = 32
+
+// phoneNotices are the notices of the user portal, by the "done" value
+// of the query.
+var phoneNotices = map[string]string{
+	"saved":   "Your settings are saved.",
+	"heard":   "The message is marked as heard.",
+	"deleted": "The message is deleted.",
+}
+
+// phoneRoutes registers the user portal at /phone, if the configuration
+// opens it.
+func (s *Server) phoneRoutes() {
+	if !s.cfg.UserPortal {
+		return
+	}
+	s.mux.HandleFunc("GET /phone/login", s.phoneLoginPage)
+	s.mux.HandleFunc("POST /phone/login", s.phoneLogin)
+	s.mux.HandleFunc("POST /phone/logout", s.phoneAuth(s.phoneLogout))
+	s.mux.HandleFunc("GET /phone", s.phoneAuth(s.phoneHome))
+	s.mux.HandleFunc("POST /phone/features", s.phoneAuth(s.phoneFeatures))
+	if s.deps.History {
+		s.mux.HandleFunc("GET /phone/calls/{id}/recording", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.sendRecording(w, r, phoneUser(r).Number)
+		}))
+	}
+	if s.deps.Voicemail != nil {
+		s.mux.HandleFunc("GET /phone/voicemail/{id}/audio", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
+			s.sendMessageAudio(w, r, phoneUser(r).Number, r.PathValue("id"))
+		}))
+		s.mux.HandleFunc("POST /phone/voicemail/{id}/heard", s.phoneAuth(s.phoneMessage("heard")))
+		s.mux.HandleFunc("POST /phone/voicemail/{id}/delete", s.phoneAuth(s.phoneMessage("deleted")))
+	}
+}
+
+// phoneKey is the context key of the extension of a portal request.
+type phoneKey struct{}
+
+// phoneAuth lets a request through only with a valid session of an
+// extension that is enabled and has a PIN: a change in the GUI ends the
+// access at the next request. A POST also needs the CSRF token of the
+// session. The handler gets the extension with phoneUser.
+func (s *Server) phoneAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		number, session, ok := s.psess.user(r)
+		if !ok {
+			http.Redirect(w, r, "/phone/login", http.StatusSeeOther)
+			return
+		}
+		if r.Method == http.MethodPost && r.PostFormValue("csrf") != s.psess.csrf(session) {
+			http.Error(w, "the form is not valid: load the page again", http.StatusForbidden)
+			return
+		}
+		e, err := s.extension(r.Context(), number)
+		if err != nil || !canLogIn(e) {
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.deps.Log.Error("web: user portal", "user", number, "err", err)
+				http.Error(w, "the database is not available", http.StatusServiceUnavailable)
+				return
+			}
+			s.psess.end(w)
+			http.Redirect(w, r, "/phone/login", http.StatusSeeOther)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, e)))
+	}
+}
+
+// phoneUser returns the extension of a request that phoneAuth let
+// through.
+func phoneUser(r *http.Request) store.Extension {
+	return r.Context().Value(phoneKey{}).(store.Extension)
+}
+
+// canLogIn tells if an extension can log in to the user portal: it is
+// enabled and has a PIN or a time-based PIN.
+func canLogIn(e store.Extension) bool { return e.Enabled && (e.PIN != "" || e.TOTP != "") }
+
+// extension returns the extension of a number.
+//
+// It returns store.ErrNotFound if no extension has the number.
+func (s *Server) extension(ctx context.Context, number string) (store.Extension, error) {
+	list, err := s.deps.Store.ListExtensions(ctx, s.deps.Tenant)
+	if err != nil {
+		return store.Extension{}, err
+	}
+	for _, e := range list {
+		if e.Number == number {
+			return e, nil
+		}
+	}
+	return store.Extension{}, store.ErrNotFound
+}
+
+// phoneLoginPage shows the log-in form of the user portal.
+func (s *Server) phoneLoginPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "phone-login", page{Title: "Log in", Phone: true})
+}
+
+// phoneLogin checks the extension number and its PIN, and starts a
+// session. The PIN check is the check of the phone (package pin): one
+// lockout for the phone and the web. Five failures from one address in
+// 10 minutes also ban the address for one hour.
+func (s *Server) phoneLogin(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	fail := func(code int, msg string) {
+		w.WriteHeader(code)
+		s.render(w, r, "phone-login", page{Title: "Log in", Phone: true, Error: msg})
+	}
+	if s.pban.Banned(ip) {
+		fail(http.StatusTooManyRequests, "Too many failed logins. Try again later.")
+		return
+	}
+	number := strings.TrimSpace(r.PostFormValue("user"))
+	e, err := s.extension(r.Context(), number)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.deps.Log.Error("web: user portal", "err", err)
+		fail(http.StatusServiceUnavailable, "The database is not available. Try again later.")
+		return
+	}
+	creds := module.Credentials{PIN: e.PIN, TOTP: e.TOTP}
+	if err != nil || !canLogIn(e) || !s.pins.Check(number, creds, r.PostFormValue("pin"), time.Now()) {
+		if s.pban.Fail(ip) {
+			s.deps.Log.Warn("web: user portal: banned after failed logins", "ip", ip)
+		}
+		fail(http.StatusUnauthorized, "The extension or the PIN is not correct.")
+		return
+	}
+	s.pban.Success(ip)
+	s.psess.start(w, e.Number)
+	s.deps.Log.Info("web: user portal log-in", "user", e.Number, "ip", ip)
+	http.Redirect(w, r, "/phone", http.StatusSeeOther)
+}
+
+// phoneLogout ends the session.
+func (s *Server) phoneLogout(w http.ResponseWriter, r *http.Request) {
+	s.psess.end(w)
+	http.Redirect(w, r, "/phone/login", http.StatusSeeOther)
+}
+
+// phoneView is the data of the user portal page.
+type phoneView struct {
+	Ext       store.Extension
+	Settings  bool // the portal can change Features
+	Features  module.UserFeatures
+	Voicemail bool // the user has a voicemail box
+	Messages  []module.VoicemailMessage
+	History   bool // the portal shows the calls
+	Calls     []store.CallRow
+	Poor      float64
+}
+
+// phoneHome shows the settings, the voicemail and the last 20 calls of
+// the user.
+func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
+	ctx, e := r.Context(), phoneUser(r)
+	q := r.URL.Query()
+	p := page{Title: "Your phone", Phone: true, Notice: phoneNotices[q.Get("done")], Error: q.Get("error")}
+	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History}
+	var errs []error
+	if v.Settings = s.deps.Features != nil; v.Settings {
+		f, err := s.deps.Features.UserFeatures(ctx, e.Number)
+		errs = append(errs, err)
+		v.Features = f
+	}
+	if vm := s.deps.Voicemail; vm != nil && vm.HasMailbox(e.Number) {
+		msgs, err := vm.Messages(e.Number)
+		errs = append(errs, err)
+		v.Voicemail, v.Messages = true, msgs
+	}
+	if v.History {
+		calls, err := s.deps.Store.ListCalls(ctx, s.deps.Tenant, store.CallFilter{User: e.Number, Limit: 20})
+		errs = append(errs, err)
+		v.Calls = calls
+	}
+	if err := errors.Join(errs...); err != nil {
+		s.deps.Log.Error("web: user portal", "user", e.Number, "err", err)
+		p.Error = "A part of the page is not available: " + err.Error()
+	}
+	p.Item = v
+	s.render(w, r, "phone", p)
+}
+
+// phoneFeatures saves do not disturb and the forward numbers of the
+// form.
+func (s *Server) phoneFeatures(w http.ResponseWriter, r *http.Request) {
+	e := phoneUser(r)
+	if s.deps.Features == nil {
+		http.NotFound(w, r)
+		return
+	}
+	f := module.UserFeatures{
+		DND:             r.PostFormValue("dnd") == "1",
+		ForwardAll:      strings.TrimSpace(r.PostFormValue("forward_all")),
+		ForwardBusy:     strings.TrimSpace(r.PostFormValue("forward_busy")),
+		ForwardNoAnswer: strings.TrimSpace(r.PostFormValue("forward_noanswer")),
+	}
+	for _, n := range []string{f.ForwardAll, f.ForwardBusy, f.ForwardNoAnswer} {
+		if !validForward(n) {
+			http.Redirect(w, r, "/phone?error="+url.QueryEscape("A forward number can have only digits, +, * and #, at most 32."), http.StatusSeeOther)
+			return
+		}
+	}
+	if err := s.deps.Features.SetUserFeatures(r.Context(), e.Number, f); err != nil {
+		s.deps.Log.Error("web: user portal features", "user", e.Number, "err", err)
+		http.Redirect(w, r, "/phone?error="+url.QueryEscape("The settings are not saved: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	s.deps.Log.Info("web: user portal features", "user", e.Number, "dnd", f.DND, "all", f.ForwardAll, "busy", f.ForwardBusy, "noanswer", f.ForwardNoAnswer)
+	http.Redirect(w, r, "/phone?done=saved", http.StatusSeeOther)
+}
+
+// validForward tells if a forward number has only the keys of a phone.
+// An empty number is valid: no forward.
+func validForward(n string) bool {
+	return len(n) <= maxForward && strings.Trim(n, "0123456789+*#") == ""
+}
+
+// phoneMessage returns the handler that marks a message of the user's
+// box as heard or deletes it.
+//
+//   - done: "heard" or "deleted".
+func (s *Server) phoneMessage(done string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		box := phoneUser(r).Number
+		http.Redirect(w, r, "/phone"+s.changeMessage(box, box, r.PathValue("id"), done), http.StatusSeeOther)
+	}
+}

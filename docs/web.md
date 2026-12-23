@@ -33,6 +33,7 @@ On a new installation, the setup wizard does these steps for you
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
 | `portal` | false | Open the client portal at `/me` ([clients.md](clients.md#client-portal)). It needs the `users` table of the BBS. |
+| `user_portal` | false | Open the user portal at `/phone`: each user sets call forwarding and do not disturb, and sees the own voicemail and calls ([User portal](#user-portal)) |
 | `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
 
 ## Pages
@@ -160,6 +161,26 @@ and the time in the room. "Mute" and "Unmute" change the audio of the
 member, and the member hears the same tone as for "*". "Remove" hangs
 up the call of the member.
 
+## User portal
+
+With `"user_portal": true`, each user of an extension can open
+`/phone`. The user logs in with the extension number and the PIN of
+the extension. With a time-based PIN, the user types the fixed PIN and
+then the 6 digits of the authenticator app. An extension with no PIN,
+or an extension that is not enabled, cannot log in.
+
+![The user portal](images/gui-phone.png)
+
+| Part | Function |
+| --- | --- |
+| Calls to your phone | Do not disturb, and the forward numbers for all calls, for busy and for no answer. These are the same settings as the feature codes of `app.features` ([features.md](features.md)). A forward number has only digits, `+`, `*` and `#`. |
+| Voicemail | The messages of the box with the number of the extension: listen, download, mark as heard, delete. The part is there only when the box exists. |
+| Your last calls | The last 20 calls from or to the extension, with the recordings. The part is there only with the call history ([Call history](#call-history)). |
+
+The PIN check is the check of the phone: five wrong PINs in 15 minutes
+lock the extension for 15 minutes, on the phone and on the web. The
+portal also has its own list of failed logins by address.
+
 ## Security
 
 Do these steps before you make the GUI available on a network:
@@ -188,6 +209,11 @@ The GUI has these protections:
   cookie (`dpbx_client`, path `/me`). A client session cannot open
   the administrator pages, and the administrator session cannot open
   the portal. The portal has its own list of failed logins.
+- **User portal.** The user portal has its own key and cookie
+  (`dpbx_phone`, path `/phone`), the same as the client portal. A
+  user sees only the own voicemail box and the own calls. A change of
+  the extension in the GUI (disabled, or no PIN) ends the access at the
+  next request.
 
 The SIP passwords are in the database as plain text, because SIP
 digest authentication needs them ([store.md](store.md)). The GUI does

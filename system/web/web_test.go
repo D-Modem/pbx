@@ -118,7 +118,7 @@ func testGUIWith(t *testing.T, change func(*Deps)) (*httptest.Server, *store.Sto
 	if change != nil {
 		change(&deps)
 	}
-	gui, err := New(Config{PasswordHash: string(hash), Portal: true, WallboardKey: "tv-key"}, deps)
+	gui, err := New(Config{PasswordHash: string(hash), Portal: true, UserPortal: true, WallboardKey: "tv-key"}, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
