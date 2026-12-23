@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/guard"
@@ -79,6 +80,7 @@ type Server struct {
 	store   Store
 	catalog *Catalog
 	opt     Options
+	notify  atomic.Pointer[Notifier] // the SIP channel for "sip-notify"; nil until SetNotifier
 }
 
 // privateRanges are the default Allow prefixes.

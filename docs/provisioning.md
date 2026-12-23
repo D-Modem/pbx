@@ -5,7 +5,7 @@ its database. A device gets its file from D-PBX when it starts. Then
 it registers its lines with no manual setup.
 
 This page gives the configuration, the Devices page, the profile format
-and the security rules. The SIP NOTIFY resync comes in a later version.
+and the security rules.
 
 ## How a device gets its file
 
@@ -105,7 +105,7 @@ DECT handset) must be set. Without it, the line gets no file.
 | --- | --- |
 | A file name | Shows the file with the passwords masked |
 | **With passwords**, **Download** | Shows or saves the file as the device gets it |
-| **Resync now** | Starts the resync method of the profile, for example the SSH push of a Cisco gateway. The page shows the result. |
+| **Resync now** | Starts the resync method of the profile. The page shows the result. `sip-notify` (for example the Grandstream DP75x) sends a SIP NOTIFY with the event of the profile (default `check-sync`) to the SIP user of each line, until one line answers. Thus, at least one line must be registered. `ssh-push` (Cisco gateways) sends the configuration over SSH. |
 | **Change the token** | Gives the device a new token. The old URL stops at once: set the new URL in the device. |
 
 ## Cisco IOS gateways

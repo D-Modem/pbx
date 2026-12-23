@@ -324,6 +324,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		defer func() { err = errors.Join(err, stop()) }()
+		// The "sip-notify" resync sends NOTIFY through the SIP channel.
+		if ch, ok := m.(*sip.Channel); ok {
+			prov.SetNotifier(ch.Notify)
+		}
 	}
 
 	if cfg.Web != nil {

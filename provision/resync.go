@@ -13,8 +13,8 @@ import (
 // device to fetch its files, or it sends them.
 type Resyncer func(ctx context.Context, s *Server, dev store.Device) error
 
-// resyncers are the resync methods by name. cmd/dpbx adds "sip-notify"
-// with RegisterResyncer, because it needs the SIP channel.
+// resyncers are the resync methods by name. More methods can be added
+// with RegisterResyncer.
 var resyncers = map[string]Resyncer{
 	"ssh-push": func(ctx context.Context, s *Server, dev store.Device) error {
 		if s.opt.SSH == nil {
@@ -22,11 +22,42 @@ var resyncers = map[string]Resyncer{
 		}
 		return s.opt.SSH.Push(ctx, s, dev)
 	},
-	// sip-notify needs the SIP channel: cmd/dpbx replaces this one with
-	// RegisterResyncer.
-	"sip-notify": func(context.Context, *Server, store.Device) error {
+	"sip-notify": sipNotify,
+}
+
+// Notifier sends an out-of-dialog SIP NOTIFY to a registered user, for
+// example (*sip.Channel).Notify.
+type Notifier func(ctx context.Context, user, event string) error
+
+// SetNotifier gives the server the SIP channel for the "sip-notify"
+// resync method. Until then, that method returns an error.
+func (s *Server) SetNotifier(n Notifier) { s.notify.Store(&n) }
+
+// sipNotify sends the NOTIFY event of the profile (default "check-sync")
+// to the SIP user of each line, until one line answers. One registered
+// account is enough: the device then fetches all its files.
+func sipNotify(ctx context.Context, s *Server, dev store.Device) error {
+	n := s.notify.Load()
+	if n == nil {
 		return errors.New("provision: sip-notify: no SIP channel")
-	},
+	}
+	event := cmpOr(s.catalog.Profile(dev.Profile).Resync.Event, "check-sync")
+	lines, err := s.store.DeviceLines(ctx, dev.ID)
+	if err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		return errors.New("provision: sip-notify: the device has no lines")
+	}
+	var errs []error
+	for _, l := range lines {
+		err := (*n)(ctx, l.Extension.SIPUser, event)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", l.Extension.SIPUser, err))
+	}
+	return fmt.Errorf("provision: sip-notify: %w", errors.Join(errs...))
 }
 
 // RegisterResyncer adds a resync method that manifests can name. Call it
