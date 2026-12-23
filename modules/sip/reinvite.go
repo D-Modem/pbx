@@ -31,6 +31,7 @@ type stream struct {
 	// RTP.
 	remoteKey []byte
 	ice       *ice.Agent // nil if the call does not use ICE
+	remoteFP  string     // the DTLS fingerprint of the far end; empty without DTLS-SRTP
 }
 
 // errCodecChange tells that a new offer does not have the codec of the

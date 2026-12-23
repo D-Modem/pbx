@@ -152,7 +152,11 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			o.gotSRTP <- crypto != nil
 		}
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
-			t.Error(err)
+			// D-PBX sends ACK and then BYE to a plain answer to an SRTP
+			// offer. The BYE handler can run before the ACK handler.
+			if !o.noSRTP {
+				t.Error(err)
+			}
 			return
 		}
 		if o.gotDlg != nil {

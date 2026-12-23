@@ -1,7 +1,14 @@
 # Encrypted media (SRTP)
 
-D-PBX can encrypt the audio of a call with SRTP (RFC 3711). The two
-sides send their keys in the SDP, in `a=crypto` lines (SDES, RFC 4568).
+D-PBX can encrypt the audio of a call with SRTP (RFC 3711). It gets
+the keys in one of two ways:
+
+- **SDES** (RFC 4568). The two sides send their keys in the SDP, in
+  `a=crypto` lines. Phones and trunks use this method.
+- **DTLS-SRTP** (RFC 5763, RFC 5764). The two sides make the keys with
+  a DTLS handshake on the RTP port. The SDP has only the fingerprint
+  of the certificate of each side. WebRTC uses this method. See
+  [DTLS-SRTP](#dtls-srtp).
 
 ## What SRTP protects
 
@@ -9,8 +16,8 @@ SRTP encrypts the RTP packets and adds an authentication tag to each
 packet. A person who can see the RTP packets cannot hear the call, and
 cannot change or replay the packets.
 
-The keys are in the SIP messages. Thus SRTP gives no protection from a
-person who can read the SIP messages:
+With SDES, the keys are in the SIP messages. Thus SDES gives no
+protection from a person who can read the SIP messages:
 
 - Phones connect to D-PBX with SIP over UDP. The keys of a phone call
   are not encrypted. On a voice VLAN that only the phones use, SRTP
@@ -92,10 +99,40 @@ also drops a packet that has a bad authentication tag. A session with
 latching (a phone behind NAT) learns the address of the phone only from
 an authentic packet.
 
+## DTLS-SRTP
+
+An offer with the transport `UDP/TLS/RTP/SAVP` or `UDP/TLS/RTP/SAVPF`
+and an `a=fingerprint` line uses DTLS-SRTP. The `srtp` setting
+`optional` or `required` accepts it; `off` refuses it with 488.
+
+D-PBX answers with these items:
+
+- The transport of the offer.
+- `a=fingerprint` with the SHA-256 hash of its certificate. D-PBX
+  makes a new self-signed certificate (ECDSA P-256) when it starts.
+- `a=setup:passive`: the far end starts the handshake, normally after
+  ICE. If the offer has `a=setup:passive`, D-PBX answers
+  `a=setup:active` and starts the handshake.
+
+The certificates are self-signed. Each side checks the certificate of
+the other side against the fingerprint in the SDP. A certificate that
+does not agree stops the handshake, and the call has no audio. Until
+the handshake is complete, D-PBX drops all RTP packets and sends none.
+
+D-PBX accepts only SHA-256 fingerprints. The SRTP profiles are
+`SRTP_AES128_CM_HMAC_SHA1_80` and `SRTP_AES128_CM_HMAC_SHA1_32`. The
+handshake needs the extended master secret (RFC 7627).
+
+A re-INVITE must have the same fingerprint. A new fingerprint needs a
+new handshake, which D-PBX does not do in a call: the re-INVITE gets
+488.
+
+The handshake has 30 seconds to complete.
+
 ## Limits
 
 - D-PBX does not send or read RTCP, so it does not use SRTCP.
-- No DTLS-SRTP (RFC 5763). WebRTC needs DTLS-SRTP.
+- DTLS-SRTP only in answers: D-PBX does not offer it.
 - No MIKEY (RFC 3830) and no ZRTP (RFC 6189).
 
 ## Performance

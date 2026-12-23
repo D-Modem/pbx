@@ -21,7 +21,7 @@ standards that D-PBX does not implement.
 | RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `voicemail/mail.go` |
 | RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
-| RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
+| RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. The answer refuses other streams with port 0, in the order of the offer (section 6). A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
 | RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
@@ -38,10 +38,16 @@ standards that D-PBX does not implement.
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
 | RFC 3711 | The Secure Real-time Transport Protocol (SRTP) | Part. SRTP with AES counter mode and HMAC-SHA1 (80 and 32 bits), with replay protection. No SRTCP. The ciphers come from the `pion/srtp` library. | `srtp`, `rtp` |
 | RFC 4568 | SDP Security Descriptions for Media Streams | Part. `a=crypto` with one inline key in offers and answers, `RTP/SAVP`, and new keys in a re-INVITE. No MKI and no session parameters. | `sdp`, `modules/sip/srtp.go` |
+| RFC 5763 | Framework for Establishing an SRTP Security Context Using DTLS | Part. DTLS-SRTP in answers: the fingerprint check of self-signed certificates, `a=setup` passive or active. | `dtlssrtp`, `modules/sip/srtp.go` |
+| RFC 5764 | DTLS Extension to Establish Keys for SRTP | The `use_srtp` extension and the keys from the DTLS exporter. DTLS comes from the `pion/dtls` library. | `dtlssrtp` |
+| RFC 8122 | Connection-Oriented Media Transport over TLS in SDP | Part. `a=fingerprint` with SHA-256 only. | `sdp`, `dtlssrtp` |
+| RFC 4145 | TCP-Based Media Transport in SDP | Part. Only the `a=setup` attribute, for the DTLS role. | `sdp`, `modules/sip/srtp.go` |
+| RFC 5888 | The SDP Grouping Framework | Part. `a=mid` of the audio stream and of refused streams. | `sdp` |
+| RFC 9143 | Negotiating Media Multiplexing Using SDP (BUNDLE) | Part. The answer has a BUNDLE group with the audio stream only. | `sdp` |
 | RFC 8445 | Interactive Connectivity Establishment (ICE) | Part. An ICE-lite agent (section 2.5) for answers: one host candidate, the answers to checks, nomination with USE-CANDIDATE, and ICE restart. No ICE in offers. | `ice`, `modules/sip/ice.go` |
 | RFC 8839 | SDP Offer/Answer Procedures for ICE | Part. `a=ice-ufrag`, `a=ice-pwd`, `a=ice-lite` and `a=candidate` (UDP, component 1). No trickle ICE. | `sdp` |
 | RFC 8489 | Session Traversal Utilities for NAT (STUN) | Part. The server side of the binding request on the RTP socket, with short-term credentials and `FINGERPRINT`. The messages come from the `pion/stun` library. | `ice` |
-| RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | Part. STUN and RTP on one socket: the first byte of the packet. | `rtp` |
+| RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | STUN, DTLS and RTP on one socket: the first byte of the packet. | `rtp` |
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
 | ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |

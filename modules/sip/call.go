@@ -13,6 +13,7 @@ import (
 
 	"github.com/emiago/sipgo"
 
+	"github.com/D-Modem/pbx/dtlssrtp"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
@@ -199,8 +200,23 @@ func (c *call) Answer(ctx context.Context) error {
 		Addr:   netip.AddrPortFrom(c.local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: c.offer.Ptime, SendRecv: "sendrecv",
 	}
+	// The answer has the m= lines of the offer, in the same order
+	// (RFC 3264 section 6); the other media are refused.
+	answer.MID, answer.Bundle, answer.Index, answer.Other = c.offer.MID, c.offer.Bundle, c.offer.Index, c.offer.Other
 	if agent != nil {
 		setICE(answer, iceCreds, c.offer)
+	}
+	tr, err := answerDTLS(c.srtp, c.offer, answer, sess.WritePacket)
+	if err != nil {
+		sess.Close()
+		c.reject(500, "Server Internal Error")
+		return err
+	}
+	var remoteFP string
+	if tr != nil {
+		sess.SetCipher(tr)
+		sess.SetDTLS(tr)
+		remoteFP, _ = dtlssrtp.ParseFingerprint(c.offer.Fingerprint)
 	}
 	var remoteKey []byte
 	if crypto != nil {
@@ -211,7 +227,7 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP}
 	if cont := req.Contact(); cont != nil {
 		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
 	}

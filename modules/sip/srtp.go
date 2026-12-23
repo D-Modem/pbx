@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/netip"
 
+	"github.com/D-Modem/pbx/dtlssrtp"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
 	"github.com/D-Modem/pbx/srtp"
@@ -66,13 +68,18 @@ func usableCrypto(s *sdp.Session) *sdp.Crypto {
 //   - offer: the SDP offer.
 func checkOffer(mode string, offer *sdp.Session) error {
 	switch {
-	case mode == srtpOff && offer.Proto == sdp.SAVP:
+	case mode == srtpOff && offer.SecureProto():
 		return errNoSRTP
 	case mode == srtpOff:
 		return nil
+	case offer.DTLS():
+		if _, err := dtlssrtp.ParseFingerprint(offer.Fingerprint); err != nil {
+			return errNoSRTP
+		}
+		return nil
 	case usableCrypto(offer) != nil:
 		return nil
-	case offer.Proto == sdp.SAVP || mode == srtpRequired:
+	case offer.SecureProto() || mode == srtpRequired:
 		return errNoSRTP
 	}
 	return nil
@@ -85,7 +92,7 @@ func checkOffer(mode string, offer *sdp.Session) error {
 //   - offer: the SDP offer.
 func answerSRTP(mode string, offer *sdp.Session) (*sdp.Crypto, rtp.Cipher, error) {
 	remote := usableCrypto(offer)
-	if mode == srtpOff || remote == nil {
+	if mode == srtpOff || remote == nil || offer.DTLS() {
 		return nil, nil, nil
 	}
 	local := &sdp.Crypto{Tag: remote.Tag, Suite: remote.Suite, Key: srtp.NewKey()}
@@ -135,6 +142,7 @@ func answeredSRTP(offered []sdp.Crypto, answer *sdp.Session) (*sdp.Crypto, rtp.C
 }
 
 // rekey applies the SRTP part of a new offer in a call (a re-INVITE).
+// A DTLS-SRTP call must keep the certificate of the far end.
 // A plain call stays plain; a secure call must stay secure. When the
 // far end changes its key, D-PBX makes a new key too, so that it never
 // starts a new cipher with an old key.
@@ -144,8 +152,16 @@ func answeredSRTP(offered []sdp.Crypto, answer *sdp.Session) (*sdp.Crypto, rtp.C
 // It returns the crypto lines of the answer and true if they changed.
 // The caller holds s.mu.
 func (s *stream) rekey(offer *sdp.Session) ([]sdp.Crypto, bool, error) {
+	if s.local.Fingerprint != "" {
+		// DTLS-SRTP: the keys stay. A new certificate needs a new
+		// handshake, which D-PBX does not do in a call.
+		if fp, err := dtlssrtp.ParseFingerprint(offer.Fingerprint); err != nil || fp != s.remoteFP {
+			return nil, false, errNoSRTP
+		}
+		return nil, false, nil
+	}
 	if len(s.local.Crypto) == 0 {
-		if offer.Proto == sdp.SAVP {
+		if offer.SecureProto() {
 			return nil, false, errNoSRTP
 		}
 		return nil, false, nil
@@ -168,4 +184,39 @@ func (s *stream) rekey(offer *sdp.Session) ([]sdp.Crypto, bool, error) {
 		return []sdp.Crypto{next}, true, nil
 	}
 	return nil, false, errNoSRTP
+}
+
+// answerDTLS makes the DTLS-SRTP part of an answer (RFC 5763) for an
+// offer with DTLS. It returns nil for another offer. D-PBX takes the
+// passive role, so that the far end starts the handshake after ICE,
+// unless the offer is passive. Call checkOffer first.
+//
+//   - mode: the SRTP setting of the call.
+//   - offer: the SDP offer.
+//   - answer: the SDP answer; answerDTLS sets its DTLS attributes.
+//   - write: sends a packet on the RTP socket of the call.
+func answerDTLS(mode string, offer, answer *sdp.Session, write func([]byte, netip.AddrPort) error) (*dtlssrtp.Transport, error) {
+	if mode == srtpOff || !offer.DTLS() {
+		return nil, nil
+	}
+	remote, err := dtlssrtp.ParseFingerprint(offer.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	_, local, err := dtlssrtp.Certificate()
+	if err != nil {
+		return nil, err
+	}
+	role, setup := dtlssrtp.Server, "passive"
+	if offer.Setup == "passive" {
+		role, setup = dtlssrtp.Client, "active"
+	}
+	answer.Proto, answer.Fingerprint, answer.Setup = offer.Proto, local, setup
+	tr := dtlssrtp.New(remote, role, write)
+	if role == dtlssrtp.Client {
+		// No address: the packets go to the media address of the
+		// session, which follows the ICE nomination.
+		tr.Start(netip.AddrPort{})
+	}
+	return tr, nil
 }

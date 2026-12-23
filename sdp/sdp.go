@@ -112,6 +112,27 @@ type Session struct {
 	ICELite    bool        // the side is an ICE-lite agent
 	Candidates []Candidate // the candidates of component 1 (RTP)
 	RTCPMux    bool        // RTCP goes on the RTP port (RFC 5761)
+
+	// DTLS-SRTP (RFC 5763). Fingerprint is empty if the side does not
+	// do DTLS.
+	Fingerprint string // for example "sha-256 AB:CD:..."
+	Setup       string // "actpass", "active" or "passive" (RFC 4145)
+
+	MID    string  // the a=mid of the audio stream (RFC 5888), or empty
+	Bundle bool    // the SDP has a=group:BUNDLE (RFC 9143)
+	Index  int     // the position of the audio stream in the m= lines
+	Other  []Other // the other m= lines, which D-PBX refuses
+}
+
+// Other is an m= line that is not the audio stream of D-PBX, for
+// example video. An answer must have the same m= lines in the same
+// order (RFC 3264 section 6), so the answer refuses it with port 0.
+type Other struct {
+	Index int    // the position in the m= lines
+	Media string // for example "video"
+	Proto string
+	Fmt   string // the formats of the offer
+	MID   string
 }
 
 // Candidate is one a=candidate line of component 1 (RFC 8839 section
@@ -161,10 +182,20 @@ type Crypto struct {
 	Key   []byte // the master key followed by the master salt
 }
 
-// Secure tells if the stream uses SRTP: the transport is RTP/SAVP, or
+// Secure tells if the stream uses SRTP: the transport is secure, or
 // the stream has a=crypto lines (some phones put the keys in an
 // RTP/AVP offer).
-func (s *Session) Secure() bool { return s.Proto == SAVP || len(s.Crypto) > 0 }
+func (s *Session) Secure() bool { return s.SecureProto() || len(s.Crypto) > 0 }
+
+// SecureProto tells if the transport of the m= line is secure:
+// "RTP/SAVP", "RTP/SAVPF" or "UDP/TLS/RTP/SAVPF".
+func (s *Session) SecureProto() bool { return strings.Contains(s.Proto, "SAVP") }
+
+// DTLS tells if the stream uses DTLS-SRTP (RFC 5764): the transport is
+// "UDP/TLS/RTP/SAVP" or "UDP/TLS/RTP/SAVPF", with a fingerprint.
+func (s *Session) DTLS() bool {
+	return strings.HasPrefix(s.Proto, "UDP/TLS/RTP/SAVP") && s.Fingerprint != ""
+}
 
 // parseCrypto reads the value of an a=crypto attribute:
 // "1 AES_CM_128_HMAC_SHA1_80 inline:KEY[|lifetime][|mki:len]". It
@@ -209,6 +240,8 @@ func Parse(b []byte) (*Session, error) {
 	s := &Session{SendRecv: "sendrecv"}
 	var sessAddr, mediaAddr netip.Addr
 	inAudio, found := false, false
+	var other *Other        // the current m= line if it is not the audio stream
+	index := 0              // the number of m= lines before this one
 	byPT := map[uint8]int{} // payload type to index in Codecs
 
 	for line := range strings.Lines(string(b)) {
@@ -232,19 +265,25 @@ func Parse(b []byte) (*Session, error) {
 			}
 			if inAudio {
 				mediaAddr = a
-			} else if !found {
+			} else if index == 0 {
 				sessAddr = a
 			}
 		case 'm':
-			if found {
-				inAudio = false
-				continue // only the first audio stream
-			}
 			f := strings.Fields(val)
-			if len(f) < 4 || f[0] != "audio" || f[1] == "0" {
+			index++
+			if found || len(f) < 4 || f[0] != "audio" || f[1] == "0" {
+				// Only the first audio stream; refuse the others.
 				inAudio = false
+				o := Other{Index: index - 1}
+				if len(f) >= 3 {
+					o.Media, o.Proto, o.Fmt = f[0], f[2], strings.Join(f[3:], " ")
+				}
+				s.Other = append(s.Other, o)
+				other = &s.Other[len(s.Other)-1]
 				continue
 			}
+			other = nil
+			s.Index = index - 1
 			port, err := strconv.ParseUint(f[1], 10, 16)
 			if err != nil {
 				return nil, fmt.Errorf("sdp: bad port %q", f[1])
@@ -261,11 +300,22 @@ func Parse(b []byte) (*Session, error) {
 				s.Codecs = append(s.Codecs, staticCodec(uint8(pt)))
 			}
 		case 'a':
-			if !inAudio && found {
+			name, arg, _ := strings.Cut(val, ":")
+			if other != nil {
+				if name == "mid" {
+					other.MID = arg
+				}
 				continue
 			}
-			name, arg, _ := strings.Cut(val, ":")
 			switch name {
+			case "fingerprint":
+				s.Fingerprint = arg
+			case "setup":
+				s.Setup = arg
+			case "mid":
+				s.MID = arg
+			case "group":
+				s.Bundle = strings.HasPrefix(arg, "BUNDLE")
 			case "rtpmap":
 				pt, enc, ok := strings.Cut(arg, " ")
 				n, err := strconv.ParseUint(pt, 10, 7)
@@ -415,27 +465,53 @@ func (s *Session) Marshal() []byte {
 	if s.ICELite && s.ICEUfrag != "" {
 		b.WriteString("a=ice-lite\r\n") // a session attribute (RFC 8839 section 5.3)
 	}
+	if s.Bundle && s.MID != "" {
+		b.WriteString("a=group:BUNDLE " + s.MID + "\r\n")
+	}
+	others := s.Other
+	for len(others) > 0 && others[0].Index < s.Index {
+		others[0].marshal(&b)
+		others = others[1:]
+	}
+	s.marshalAudio(&b)
+	for _, o := range others {
+		o.marshal(&b)
+	}
+	return []byte(b.String())
+}
+
+// marshal writes a refused m= line: port 0, with its a=mid.
+func (o Other) marshal(b *strings.Builder) {
+	fmt.Fprintf(b, "m=%s 0 %s %s\r\n", o.Media, o.Proto, o.Fmt)
+	if o.MID != "" {
+		fmt.Fprintf(b, "a=mid:%s\r\n", o.MID)
+	}
+}
+
+// marshalAudio writes the m= line of the audio stream and its
+// attributes.
+func (s *Session) marshalAudio(b *strings.Builder) {
 	proto := s.Proto
 	if proto == "" {
 		proto = AVP
 	}
-	fmt.Fprintf(&b, "m=audio %d %s", s.Addr.Port(), proto)
+	fmt.Fprintf(b, "m=audio %d %s", s.Addr.Port(), proto)
 	for _, c := range s.Codecs {
-		fmt.Fprintf(&b, " %d", c.PT)
+		fmt.Fprintf(b, " %d", c.PT)
 	}
 	b.WriteString("\r\n")
 	for _, c := range s.Codecs {
-		fmt.Fprintf(&b, "a=rtpmap:%d %s/%d", c.PT, c.Name, c.Rate)
+		fmt.Fprintf(b, "a=rtpmap:%d %s/%d", c.PT, c.Name, c.Rate)
 		if c.Channels > 0 {
-			fmt.Fprintf(&b, "/%d", c.Channels)
+			fmt.Fprintf(b, "/%d", c.Channels)
 		}
 		b.WriteString("\r\n")
 		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
-			fmt.Fprintf(&b, "a=fmtp:%d 0-16\r\n", c.PT)
+			fmt.Fprintf(b, "a=fmtp:%d 0-16\r\n", c.PT)
 		}
 	}
 	if s.Ptime > 0 {
-		fmt.Fprintf(&b, "a=ptime:%d\r\n", s.Ptime/time.Millisecond)
+		fmt.Fprintf(b, "a=ptime:%d\r\n", s.Ptime/time.Millisecond)
 	}
 	sr := s.SendRecv
 	if sr == "" {
@@ -443,16 +519,21 @@ func (s *Session) Marshal() []byte {
 	}
 	b.WriteString("a=" + sr + "\r\n")
 	if s.ICEUfrag != "" {
-		fmt.Fprintf(&b, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n", s.ICEUfrag, s.ICEPwd)
+		fmt.Fprintf(b, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n", s.ICEUfrag, s.ICEPwd)
 		for _, c := range s.Candidates {
-			fmt.Fprintf(&b, "a=candidate:%s 1 UDP %d %s %d typ %s\r\n", c.Foundation, c.Priority, c.Addr.Addr().Unmap(), c.Addr.Port(), c.Type)
+			fmt.Fprintf(b, "a=candidate:%s 1 UDP %d %s %d typ %s\r\n", c.Foundation, c.Priority, c.Addr.Addr().Unmap(), c.Addr.Port(), c.Type)
 		}
 	}
 	if s.RTCPMux {
 		b.WriteString("a=rtcp-mux\r\n")
 	}
-	for _, c := range s.Crypto {
-		fmt.Fprintf(&b, "a=crypto:%d %s inline:%s\r\n", c.Tag, c.Suite, base64.StdEncoding.EncodeToString(c.Key))
+	if s.MID != "" {
+		b.WriteString("a=mid:" + s.MID + "\r\n")
 	}
-	return []byte(b.String())
+	if s.Fingerprint != "" {
+		fmt.Fprintf(b, "a=fingerprint:%s\r\na=setup:%s\r\n", s.Fingerprint, s.Setup)
+	}
+	for _, c := range s.Crypto {
+		fmt.Fprintf(b, "a=crypto:%d %s inline:%s\r\n", c.Tag, c.Suite, base64.StdEncoding.EncodeToString(c.Key))
+	}
 }
