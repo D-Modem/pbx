@@ -45,6 +45,8 @@ fields are optional.
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
 | `trusted_context` | `incoming` | The dialplan context of calls from `trusted` addresses |
 | `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
+| `premises` | none | The IP prefixes of the site. Calls from them are on the site for emergency calls ([emergency.md](emergency.md)). |
+| `courtesy` | none | The dialplan context of calls that do not log in from a `premises` address, for example a lobby phone. Empty: such calls go to `anonymous`. |
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus`, `GSM` and `CLEARMODE`. See [Codecs](#codecs). |
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |

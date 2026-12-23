@@ -34,6 +34,10 @@ gives modem and fax calls the same care as voice calls.
   basic rate lines on DAHDI cards, as a phone company line or as the
   exchange for an old ISDN PBX. Data calls at 64 kbit/s go through
   unchanged.
+- **Emergency calls.** 911 from every phone and courtesy line on the
+  site reaches the 911 service with the caller's callback number, and
+  the front desk gets a text. Callers from outside cannot use the PBX
+  to call 911.
 - **Fewer robocalls.** Block and allow lists, caller names from a CNAM
   service, and the STIR/SHAKEN result of the carrier. Doubtful calls go
   to a menu that asks the caller to press a key.

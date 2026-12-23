@@ -11,9 +11,11 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/D-Modem/pbx/api"
 	"github.com/D-Modem/pbx/asr"
@@ -55,6 +57,9 @@ type fileConfig struct {
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
+	// Emergency is the handling of 911 and other emergency numbers;
+	// nil for none.
+	Emergency *core.Emergency `json:"emergency"`
 	// GSM are the USB cellular modems; nil for none.
 	GSM *gsmch.Config `json:"gsm"`
 	// Routes maps a dialled number to an app, for calls from users.
@@ -154,6 +159,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if cfg.Screen != nil { // check it before a reload changes anything
 		if _, err := screen.New(*cfg.Screen, log); err != nil {
+			return err
+		}
+	}
+	if cfg.Emergency != nil {
+		if err := cfg.Emergency.Validate(); err != nil {
 			return err
 		}
 	}
@@ -394,6 +404,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := setScreen(dp, cfg.Screen, log); err != nil {
 		return err
 	}
+	if err := setEmergency(dp, sw, cfg.Emergency, log); err != nil {
+		return err
+	}
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
 	var recorders []module.CallRecorder
@@ -539,6 +552,9 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, sw *core.Swi
 	if err := setScreen(dp, cfg.Screen, log); err != nil {
 		return err
 	}
+	if err := setEmergency(dp, sw, cfg.Emergency, log); err != nil {
+		return err
+	}
 	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
 	return nil
 }
@@ -559,6 +575,26 @@ func setScreen(dp *core.Dialplan, cfg *screen.Config, log *slog.Logger) error {
 	}
 	dp.SetScreener(s)
 	return nil
+}
+
+// setEmergency applies the "emergency" object: nil turns it off. Each
+// emergency call from the site is logged as a warning, and its alert
+// goes as a text to each target in Notify.
+func setEmergency(dp *core.Dialplan, sw *core.Switch, cfg *core.Emergency, log *slog.Logger) error {
+	if cfg == nil {
+		return dp.SetEmergency(nil, nil)
+	}
+	notify := slices.Clone(cfg.Notify)
+	return dp.SetEmergency(cfg, func(a core.EmergencyAlert) {
+		log.Warn("dpbx: emergency call", "user", a.Caller.User, "number", a.Number, "callback", a.Callback, "location", a.Location)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		for _, to := range notify {
+			if err := sw.SendText(ctx, to, module.Text{From: a.Callback, Name: "EMERGENCY", To: to, Body: a.Text()}); err != nil {
+				log.Error("dpbx: emergency alert", "to", to, "err", err)
+			}
+		}
+	})
 }
 
 // guiCalls returns the function that gives the active calls of the

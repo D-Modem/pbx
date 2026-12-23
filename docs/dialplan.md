@@ -96,6 +96,15 @@ Put only safe routes in the jail, for example an echo test or a
 log-in app. The toll fraud policy also blocks calls to trunks from a
 caller that did not log in ([security.md](security.md)).
 
+### Courtesy lines
+
+A phone in a lobby or a hall often does not log in. Set `"premises"`
+and `"courtesy"` in `"sip"`. Then a call that does not log in from an
+address of the site goes to the `courtesy` context, and a call from
+other networks goes to the `anonymous` jail. The two contexts can have
+different routes. Emergency numbers work from both on the site
+([emergency.md](emergency.md)).
+
 ### Log in from the jail
 
 `app.auth` lets a caller in the jail log in with the keypad. With the

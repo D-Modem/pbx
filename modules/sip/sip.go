@@ -19,6 +19,7 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,9 +57,18 @@ type Config struct {
 	// in: no credentials, from an address that is not a trunk or
 	// trusted, with a From user that is not in Users. Empty: such a
 	// call gets a challenge, and fails if it does not log in.
-	Anonymous      string   `json:"anonymous"`
-	TrustedContext string   `json:"trusted_context"` // the context of calls from Trusted addresses; default "incoming"
-	Codecs         []string `json:"codecs"`          // codecs in order of preference; default PCMU, PCMA
+	Anonymous      string `json:"anonymous"`
+	TrustedContext string `json:"trusted_context"` // the context of calls from Trusted addresses; default "incoming"
+	// Premises are the IP prefixes of the site, for emergency calls.
+	// A call from them that is not from a trunk is on the site
+	// (guard.OriginPremises); all other calls are outside. Empty: the
+	// core decides (a user that logged in is on the site).
+	Premises []string `json:"premises"`
+	// Courtesy is the context of a call that does not log in from a
+	// Premises address, for example a lobby phone. Such a call goes
+	// to Anonymous if Courtesy is empty.
+	Courtesy string   `json:"courtesy"`
+	Codecs   []string `json:"codecs"` // codecs in order of preference; default PCMU, PCMA
 	// ComfortNoise negotiates comfort noise (RFC 3389) on voice calls;
 	// default true. Data-mode calls never negotiate it.
 	ComfortNoise *bool `json:"comfort_noise"`
@@ -134,6 +144,7 @@ type Channel struct {
 	log     *slog.Logger
 	host    netip.Addr // from Config.Host; not valid if empty
 	trusted []netip.Prefix
+	onSite  []netip.Prefix // from Config.Premises
 	prefer  []sdp.Codec
 	eps     []*endpoint // the SIP sockets; eps[0] is the default
 
@@ -231,6 +242,9 @@ func (c *Channel) parseConfig() error {
 		if c.host, err = netip.ParseAddr(c.cfg.Host); err != nil {
 			return fmt.Errorf("host: %w", err)
 		}
+	}
+	if c.onSite, err = parsePrefixes(c.cfg.Premises); err != nil {
+		return fmt.Errorf("premises: %w", err)
 	}
 	if c.trusted, err = parsePrefixes(c.cfg.Trusted); err != nil {
 		return fmt.Errorf("trusted: %w", err)
@@ -499,20 +513,45 @@ func (c *Channel) source(src string) (t *trunk, trusted bool) {
 	return nil, false
 }
 
-// anonymous tells if an INVITE goes to the Anonymous context: the
-// context is set, the request has no credentials, and its From user is
-// not a local user. A local user always gets a challenge, so that a
-// phone that can log in is never put in the jail.
-func (c *Channel) anonymous(req *sip.Request) bool {
-	if c.cfg.Anonymous == "" || req.GetHeader("Proxy-Authorization") != nil {
-		return false
+// anonymous returns the context of an INVITE that does not log in:
+// Courtesy for a Premises address, if it is set, else Anonymous. It
+// returns false if that context is not set, the request has
+// credentials, or its From user is a local user. A local user always
+// gets a challenge, so that a phone that can log in is never put in
+// the jail.
+//
+//   - onSite: the source is a Premises address.
+func (c *Channel) anonymous(req *sip.Request, onSite bool) (string, bool) {
+	name := c.cfg.Anonymous
+	if onSite && c.cfg.Courtesy != "" {
+		name = c.cfg.Courtesy
+	}
+	if name == "" || req.GetHeader("Proxy-Authorization") != nil {
+		return "", false
 	}
 	from := req.From()
 	if from == nil {
-		return true
+		return name, true
 	}
 	_, known := (*c.users.Load())[qualify(from.Address.User, c.requestTenant(req))]
-	return !known
+	return name, !known
+}
+
+// origin returns where the caller of an INVITE is (guard.Caller.Origin),
+// or "" when Premises is empty.
+//
+//   - ip: the source address.
+//   - trunk: the call comes from a trunk.
+func (c *Channel) origin(ip string, trunk bool) string {
+	if len(c.onSite) == 0 {
+		return ""
+	}
+	if !trunk {
+		if a, err := netip.ParseAddr(ip); err == nil && slices.ContainsFunc(c.onSite, func(p netip.Prefix) bool { return p.Contains(a) }) {
+			return guard.OriginPremises
+		}
+	}
+	return guard.OriginOutside
 }
 
 // authorize does digest authentication for a request. It returns the
@@ -646,8 +685,8 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 			caller.Trunk, caller.Context = from.name, from.cfg.Context
 		}
 		caller.Attest = attestation(req)
-	} else if c.anonymous(req) {
-		caller = guard.Caller{User: req.From().Address.User, Context: c.cfg.Anonymous}
+	} else if name, ok := c.anonymous(req, c.origin(ip, false) == guard.OriginPremises); ok {
+		caller = guard.Caller{User: req.From().Address.User, Context: name}
 	} else {
 		user, ok := c.authorize(req, tx, ip, true)
 		if !ok {
@@ -659,6 +698,7 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		}
 	}
 	caller.Name = req.From().DisplayName
+	caller.Origin = c.origin(ip, caller.Trunk != "")
 	offer, err := sdp.Parse(req.Body())
 	if err != nil {
 		c.respond(req, tx, 488, "Not Acceptable Here")
