@@ -69,7 +69,7 @@ steps. Each step and each command goes to the log.
 | Mount the file systems | The root on `/mnt`, then the others; then `/proc`, `/sys` and `/dev` |
 | Copy the system | `apk add --root /mnt --initdb` with the repositories and keys of the CD. `/etc/mkinitfs/mkinitfs.conf` comes first, with the features of the disks, the file systems, `lvm` and `cryptsetup`. |
 | (wait) | The install waits for the profile, SSH and package screens. |
-| Configure the system | `fstab` (by UUID), host name, `hosts`, network, `resolv.conf`, time zone, apk repositories of the channel, proxy, keyboard, the D-PBX console on tty1, the kernel log on tty12, the boot logo, the console colors and font, the colors of nano, screen and btop, the OpenRC services, the root password (`chpasswd -e`), SSH, cloud-init, and a copy of the plan |
+| Configure the system | `fstab` (by UUID), host name, `hosts`, network, `resolv.conf`, time zone, apk repositories of the channel (Alpine and D-Modem), proxy, keyboard, the D-PBX console on tty1, the kernel log on tty12, the boot logo, the console colors and font, the colors of nano, screen and btop, the OpenRC services, the root password (`chpasswd -e`), SSH, cloud-init, and a copy of the plan |
 | Install the boot loader | UEFI: a unified kernel image. BIOS: extlinux. |
 | Install the selected packages | The packages of the optional packages screen |
 | Restore the backup | Only for a restore: `dpbx -config /etc/dpbx/dpbx.json -restore FILE -replace -overwrite` in the new system. The configuration of the backup replaces the default one. |
@@ -158,7 +158,7 @@ autoinstall:
 | `apk.mirror` | D-PBX | |
 | `packages` | Common | apk packages |
 | `mode`, `restore.source` | D-PBX | `restore.source` sets `mode: restore`. |
-| `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, for the Alpine branch of the CD, or `edge` for the edge channel. |
+| `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, and the D-Modem repositories of D-PBX, dmodem-login and the BBS, for the Alpine branch of the CD, or `edge` for the edge channel. |
 
 The new system keeps the plan of each install in
 `/var/log/dpbx-setup/autoinstall-user-data` (mode 0600). It has the

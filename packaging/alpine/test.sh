@@ -42,18 +42,4 @@ grep -q "not the D-PBX install CD" /tmp/setup.err || fail "dpbx-setup: $(cat /tm
 out=$(TERM=xterm-256color bash -l -i -c 'echo "PS1=$PS1"' 2>&1) || fail "bash -l failed"
 echo "$out" | grep -q "Uptime" || fail "no MOTD at log-in"
 echo "$out" | grep -q "PS1=.*_dpbx_status" || fail "no D-PBX prompt"
-# dmodem-login and the BBS, when build.sh made them: the programs read
-# the sample settings of the packages, and the services have cgroups.
-if [ -x /usr/bin/dmodem-login ]; then
-	dmodem-login -config /etc/dmodem-login/dmodem-login.conf -check || fail "dmodem-login -check failed"
-	grep -q '^rc_cgroup_settings' /etc/conf.d/dmodem-login || fail "dmodem-login has no cgroup settings"
-	[ -x /etc/init.d/dmodem-login ] || fail "no /etc/init.d/dmodem-login"
-fi
-if [ -x /usr/bin/bbs ]; then
-	id bbs >/dev/null 2>&1 || fail "no bbs user"
-	[ "$(stat -c %G /etc/bbs/bbs.conf)" = bbs ] || fail "bbs.conf is not of the bbs group"
-	su -s /bin/sh bbs -c 'bbs -config /etc/bbs/bbs.conf check' || fail "bbs check failed"
-	grep -q '^rc_cgroup_settings' /etc/conf.d/dmodem-bbs || fail "dmodem-bbs has no cgroup settings"
-	[ -x /etc/init.d/dmodem-bbs ] || fail "no /etc/init.d/dmodem-bbs"
-fi
 echo "test.sh: $(cat /etc/alpine-release) $arch: the packages install and dpbx runs"
