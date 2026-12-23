@@ -17,13 +17,19 @@ import (
 	"github.com/D-Modem/pbx/system/console"
 )
 
+// version is the version of the package, which the package build sets
+// with -ldflags "-X main.version=...". Empty: the version of the Go
+// module.
+var version string
+
 // consoleConfig makes the setting of the console from the configuration
 // file: the address of the web GUI, its password and the metrics.
 //
 //   - cfg: the configuration file.
 func consoleConfig(cfg *fileConfig) console.Config {
-	c := console.Config{AssetTag: cfg.AssetTag}
-	if bi, ok := debug.ReadBuildInfo(); ok {
+	c := console.Config{AssetTag: cfg.AssetTag, Version: version,
+		Uptime: &console.UptimeRecord{Path: "/var/lib/dpbx/uptime-record"}}
+	if bi, ok := debug.ReadBuildInfo(); ok && c.Version == "" {
 		c.Version = bi.Main.Version
 	}
 	if w := cfg.Web; w != nil {
@@ -116,6 +122,34 @@ func runConsole(path string) error {
 		return shell().Run()
 	}
 	return console.New(cc, console.Alpine{}, &console.Proc{}).Run(ctx, os.Stdin, os.Stdout, size)
+}
+
+// runMOTD writes the message of the day on standard output. It shows
+// what it can: with no readable configuration file, only the machine.
+//
+//   - path: the configuration file of D-PBX, or "".
+func runMOTD(path string) {
+	cfg := &fileConfig{}
+	if path != "" {
+		if c, err := readConfig(path); err == nil {
+			cfg = c
+		}
+	}
+	cc := consoleConfig(cfg)
+	if u := newUpdater(cfg, slog.New(slog.DiscardHandler)); u != nil {
+		cc.Updates = u
+	}
+	cc.SetupCode = func() string {
+		b, _ := os.ReadFile(setupCodeFile)
+		return strings.TrimSpace(string(b))
+	}
+	width := 80
+	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+		width = w
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	console.New(cc, console.Alpine{}, &console.Proc{}).MOTD(ctx, os.Stdout, console.TermDepth(os.Getenv), width)
 }
 
 // shell returns the log-in shell of the console: bash if it is

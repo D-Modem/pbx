@@ -532,3 +532,16 @@ func TestAssetTag(t *testing.T) {
 		t.Fatalf("home:\n%s", s)
 	}
 }
+
+// TestDuration checks that duration leaves out the leading zero parts.
+func TestDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		17 * time.Minute:           "17 minutes",
+		2 * time.Hour:              "2 hours, 0 minutes",
+		25*time.Hour + time.Minute: "1 day, 1 hour, 1 minute",
+	} {
+		if got := duration(d); got != want {
+			t.Errorf("duration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

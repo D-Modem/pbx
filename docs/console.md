@@ -16,8 +16,13 @@ standard input and output. On Alpine Linux, put it on tty1 in
 
     tty1::respawn:/usr/bin/dpbx -console -config /etc/dpbx/dpbx.json
 
-The other consoles (Alt+F2 and higher) keep their getty for a shell
-log-in.
+The other consoles (Alt+F2 to Alt+F6) keep their getty for a shell
+log-in. The installer puts the kernel log on tty12 (Alt+F12):
+
+    tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager
+
+This needs the `dmesg` package (util-linux): the dmesg of BusyBox
+cannot follow the log.
 
 ## The status screen
 
@@ -102,6 +107,96 @@ file and their order stay as they are. The form does not show
 `name_attribute`, `email_attribute`, `sip_secret_attribute`, `refresh`
 and `timeout`; the console keeps their values. To remove the directory,
 set "Use a directory" to off and push Enter.
+
+## The shell
+
+The `dpbx` package sets up the shell of the sysop. It changes nothing
+for shells that are not interactive.
+
+### Message of the day
+
+![The message of the day](images/motd.png)
+
+At each log-in (SSH, a getty or the shell of the menu),
+`/etc/profile.d/dpbx-motd.sh` runs `dpbx -motd`. The message shows:
+
+| Line | Meaning |
+| --- | --- |
+| Bar | The version of D-PBX and the FQDN of the machine |
+| Under the bar | The asset tag and the hardware |
+| D-PBX | The service and its calls, trunk calls and registered phones |
+| Cluster | The role of this node, in a cluster only |
+| Uptime, Load, Memory | The time since the boot, the load average and the used memory. "(!)" follows an uptime that is longer than the uptime of each previous boot, or longer than 100 days. |
+| Disk | The used and free space of each file system |
+| Temp | The highest temperature of the sensors |
+| Interfaces | The addresses of each interface |
+| Web GUI or Setup | The addresses of the web GUI, or the setup code while the setup wizard waits |
+| Updates | The number of available updates, and a restart after a new kernel |
+
+The load, memory, disk and temperature lines are green below 75%,
+yellow below 90% and red at 90% or more. `DPBX_CONFIG` sets a different
+configuration file. An empty `/etc/motd` removes the text of Alpine:
+the installer writes it.
+
+### Prompt and colors
+
+`/etc/bash/dpbx.sh` sets the prompt for each interactive bash. It has
+the layout of Debian and Ubuntu: `user@host:folder#` for root and
+`user@host:folder$` for the other users. The user name is red for root
+and green for the other users. The host name is purple. A command that
+fails shows its exit status in red before the next prompt.
+
+The prompt and the message of the day use the D-PBX palette. They use
+24-bit color when `COLORTERM` is `truecolor` or `24bit`, 256 colors
+when `TERM` contains `256color`, and the 16 colors of the Linux console
+in other terminals. `NO_COLOR` or a `dumb` terminal turns the color off.
+
+ls, grep and ip use the colors of Debian and Ubuntu: the default colors
+of GNU `dircolors` and `--color=auto`. The file also sets:
+
+| Command | Use |
+| --- | --- |
+| `dpbx-console` | The status screen of tty1 on this terminal |
+| `dpbx-log` | Follow the log of D-PBX (`less +F /var/log/dpbx.log`) |
+| `ll`, `la`, `l` | `ls -alF`, `ls -A` and `ls -CF` |
+
+A new system has `bash-completion`. The `dpbx` package adds the
+completion of the `dpbx` flags and their files.
+
+### Sysop tools
+
+A new system has these tools, in addition to the base of Alpine:
+
+| Tool | Use |
+| --- | --- |
+| `htop`, `btop` | Processes, CPU and memory |
+| `iotop-c` | Disk input and output of each process |
+| `iftop` | Network traffic of each connection |
+| `nethogs` | Network traffic of each process |
+| `screen` | Sessions that continue after you disconnect |
+| `dmesg` (util-linux) | The kernel log; tty12 shows it |
+| `7z` (7zip) | Archives |
+| `sngrep`, `tcpdump` | SIP calls and packets |
+| GNU tools | coreutils, findutils, grep, sed, diffutils, procps-ng, psmisc |
+
+## The boot and the colors
+
+The installer sets the boot of a new system to show D-Modem, not Linux:
+
+| Part | What it does |
+| --- | --- |
+| Kernel options | `quiet logo.nologo console=tty12` and the console palette (`vt.default_red`, `vt.default_grn`, `vt.default_blu`) |
+| tty1 | `dpbx-splash` (sysinit) clears tty1 and draws the D-Modem logo with `fbsplash` until the status screen starts. With no framebuffer, it does nothing. |
+| tty12 | The boot messages of OpenRC, in the D-PBX colors (`EINFO_COLOR` in `/etc/inittab`), then the message of the day (`/etc/local.d/dpbx-ready.start`), then the kernel log |
+| Console palette | The 16 colors of the Linux console come from the brand palette: black is navy `#0a0f1c` and magenta is purple `#a66bff`. Each program that uses the 16 colors (htop, the status screen, the prompt) gets them. |
+| Console font | Terminus 8x16 (`font-terminus`, the `consolefont` service) |
+| `/etc/issue` | The log-in banner of Alt+F2 to Alt+F6: D-PBX, the host and its addresses. `dpbx-ready.start` writes it at each boot. |
+| nano | The syntax colors of `nano-syntax`, line numbers and purple bars (`/usr/share/dpbx/nanorc`, added to `/etc/nanorc`) |
+| screen | A status bar with the host, the windows and the time (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
+| btop | The `dpbx` theme for root (`/root/.config/btop/btop.conf`). On the Linux console, btop uses its 16-color mode. |
+
+The uptime record is in `/var/lib/dpbx/uptime-record`. Remove the file
+to start a new record.
 
 ## Keys
 

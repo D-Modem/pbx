@@ -1,0 +1,4 @@
+#!/bin/sh
+# dpbx-console shows the full-screen status screen of D-PBX on this
+# terminal, the same screen as tty1.
+exec dpbx -config "${DPBX_CONFIG:-/etc/dpbx/dpbx.json}" -console "$@"

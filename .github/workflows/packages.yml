@@ -91,7 +91,8 @@ jobs:
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
           GOARM: ${{ matrix.goarm }}
-        run: go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
       - if: matrix.arch != 'x86_64' && matrix.arch != 'x86'
         uses: docker/setup-qemu-action@v4
       - name: Package

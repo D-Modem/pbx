@@ -12,7 +12,9 @@ arch="x86_64 x86 aarch64 armv7"
 license="AGPL-3.0-only"
 depends="d-modem-keys"
 subpackages="$pkgname-openrc d-modem-keys:keys:noarch"
-source="dpbx dpbx.initd dpbx.confd d-modem-alpine.pub"
+source="dpbx dpbx.initd dpbx.confd dpbx-console dpbx-bashrc.sh dpbx-motd.sh dpbx-completion.bash
+	dpbx.nanorc dpbx.screenrc dpbx.theme
+	dpbx-splash.initd dpbx-logo.ppm dpbx-ready.start d-modem-alpine.pub"
 builddir="$srcdir"
 # The Go tests run in the Go CI. The program is already stripped.
 options="!check !strip"
@@ -21,6 +23,22 @@ package() {
 	install -Dm755 "$srcdir"/dpbx "$pkgdir"/usr/bin/dpbx
 	install -Dm755 "$srcdir"/dpbx.initd "$pkgdir"/etc/init.d/dpbx
 	install -Dm644 "$srcdir"/dpbx.confd "$pkgdir"/etc/conf.d/dpbx
+	# The shell of the sysop: the status screen command, the prompt and
+	# colors of bash, and the message of the day at log-in.
+	install -Dm755 "$srcdir"/dpbx-console "$pkgdir"/usr/bin/dpbx-console
+	install -Dm644 "$srcdir"/dpbx-bashrc.sh "$pkgdir"/etc/bash/dpbx.sh
+	install -Dm644 "$srcdir"/dpbx-motd.sh "$pkgdir"/etc/profile.d/dpbx-motd.sh
+	install -Dm644 "$srcdir"/dpbx-completion.bash \
+		"$pkgdir"/usr/share/bash-completion/completions/dpbx
+	# The colors of nano, screen and btop. The installer turns them on.
+	install -Dm644 "$srcdir"/dpbx.nanorc "$pkgdir"/usr/share/dpbx/nanorc
+	install -Dm644 "$srcdir"/dpbx.screenrc "$pkgdir"/usr/share/dpbx/screenrc
+	install -Dm644 "$srcdir"/dpbx.theme "$pkgdir"/usr/share/btop/themes/dpbx.theme
+	# The boot: the logo on tty1 and the status at the end of the boot
+	# log. abuild moves the init script to dpbx-openrc.
+	install -Dm755 "$srcdir"/dpbx-splash.initd "$pkgdir"/etc/init.d/dpbx-splash
+	install -Dm644 "$srcdir"/dpbx-logo.ppm "$pkgdir"/usr/share/dpbx/logo.ppm
+	install -Dm755 "$srcdir"/dpbx-ready.start "$pkgdir"/etc/local.d/dpbx-ready.start
 	install -dm750 "$pkgdir"/etc/dpbx "$pkgdir"/var/lib/dpbx
 }
 

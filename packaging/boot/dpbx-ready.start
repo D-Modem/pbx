@@ -1,0 +1,21 @@
+#!/bin/sh
+# The end of the boot: the package installs this file as
+# /etc/local.d/dpbx-ready.start, which the "local" service runs at the
+# end of the boot.
+[ -x /usr/bin/dpbx ] || exit 0
+. /etc/conf.d/dpbx 2>/dev/null
+
+# The log-in banner of the consoles (Alt+F2 to Alt+F6), with the
+# addresses of now: D-PBX in purple, then the host, the addresses and
+# the other screens.
+ips=$(ip -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); printf "%s ", $4}')
+{
+	printf '\n\033[1;37;45m D-PBX \033[0m \033[1m%s\033[0m\n' "$(hostname -f 2>/dev/null || hostname)"
+	[ -n "$ips" ] && printf '        %s\n' "$ips"
+	printf '\033[37m        Status screen: Alt+F1    Kernel log: Alt+F12\033[0m\n\n'
+} >/etc/issue
+
+# The last lines of the boot log on the console (tty12): the message
+# of the day of D-PBX, with its status, its load and the address of the
+# web GUI.
+TERM=linux /usr/bin/dpbx -config "${DPBX_CONFIG:-/etc/dpbx/dpbx.json}" -motd

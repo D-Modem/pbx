@@ -32,7 +32,7 @@ then on.
 
 | Package | Contents |
 | --- | --- |
-| `dpbx` | The `dpbx` program in `/usr/bin`, and the folders `/etc/dpbx` and `/var/lib/dpbx` |
+| `dpbx` | The `dpbx` and `dpbx-console` programs in `/usr/bin`, the folders `/etc/dpbx` and `/var/lib/dpbx`, the bash prompt (`/etc/bash/dpbx.sh`) and the message of the day (`/etc/profile.d/dpbx-motd.sh`). See [The shell](console.md#the-shell). |
 | `dpbx-openrc` | The OpenRC service (`/etc/init.d/dpbx`, `/etc/conf.d/dpbx`). apk installs it when OpenRC is installed. |
 | `d-modem-keys` | The public signing key in `/etc/apk/keys`. `dpbx` needs it, so apk keeps the key up to date. |
 
