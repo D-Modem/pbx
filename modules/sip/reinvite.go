@@ -8,6 +8,7 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 
+	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
 )
@@ -29,6 +30,7 @@ type stream struct {
 	// remoteKey is the SRTP key and salt of the far end; nil for plain
 	// RTP.
 	remoteKey []byte
+	ice       *ice.Agent // nil if the call does not use ICE
 }
 
 // errCodecChange tells that a new offer does not have the codec of the
@@ -64,9 +66,10 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// An address of 0.0.0.0 is the hold of RFC 2543: do not send.
-	held := offer.Addr.Addr().IsUnspecified()
-	if !held && offer.Addr.IsValid() {
+	// An address of 0.0.0.0 is the hold of RFC 2543: do not send. With
+	// ICE, it only tells that the address is not known yet.
+	held := offer.Addr.Addr().IsUnspecified() && s.ice == nil
+	if !held && offer.Addr.IsValid() && !offer.Addr.Addr().IsUnspecified() {
 		s.rtp.Move(offer.Addr)
 	}
 	dir := answerDirection(offer.SendRecv)
@@ -77,7 +80,8 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 
 	next := *s.local
 	next.SendRecv, next.Crypto = dir, crypto
-	if next.SendRecv != s.local.SendRecv || rekeyed {
+	restarted := s.restartICE(offer, &next)
+	if next.SendRecv != s.local.SendRecv || rekeyed || restarted {
 		next.Version = version(s.local) + 1 // RFC 3264 section 8: a changed SDP has a new version
 	}
 	s.local = &next

@@ -184,7 +184,12 @@ func (c *call) Answer(ctx context.Context) error {
 		return err
 	}
 
-	sess, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted, Cipher: ciph})
+	agent, iceCreds := answerICE(c.ch.iceEnabled(), c.offer)
+	cfg := rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: remoteAddr(c.offer), Latch: !c.trusted, Cipher: ciph}
+	if agent != nil {
+		cfg.Checker = agent
+	}
+	sess, err := c.ch.openRTP(c.ep.bind, cfg)
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -193,6 +198,9 @@ func (c *call) Answer(ctx context.Context) error {
 		Origin: "dpbx", ID: uint64(time.Now().Unix()),
 		Addr:   netip.AddrPortFrom(c.local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: c.offer.Ptime, SendRecv: "sendrecv",
+	}
+	if agent != nil {
+		setICE(answer, iceCreds, c.offer)
 	}
 	var remoteKey []byte
 	if crypto != nil {
@@ -203,7 +211,7 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent}
 	if cont := req.Contact(); cont != nil {
 		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
 	}

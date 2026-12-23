@@ -32,6 +32,7 @@ type Session struct {
 	noCN    atomic.Bool // comfort noise is off: the call is in data mode
 	held    atomic.Bool // the far end put the call on hold
 	cipher  atomic.Pointer[Cipher]
+	checker atomic.Pointer[Checker]
 
 	// Reader state.
 	inject  chan *media.Frame // event frames from SIP INFO, read before the socket
@@ -71,7 +72,23 @@ type SessionConfig struct {
 	// Cipher encrypts and decrypts the packets (SRTP), or is nil for
 	// plain RTP.
 	Cipher Cipher
+	// Checker answers the ICE connectivity checks (STUN) that arrive
+	// on the socket, or is nil if ICE is not negotiated.
+	Checker Checker
 }
+
+// Checker answers the STUN connectivity checks of ICE on the RTP
+// socket. Only the reader goroutine of the session calls it.
+type Checker interface {
+	// Handle answers one STUN packet from the address from. It returns
+	// the response, and true if the check nominates from as the
+	// address of the media.
+	Handle(pkt []byte, from netip.AddrPort) ([]byte, bool, error)
+}
+
+// isSTUN tells if a packet is STUN, not RTP: STUN starts with a byte of
+// 0 to 3 (RFC 7983), and RTP with 0x80 or higher.
+func isSTUN(pkt []byte) bool { return len(pkt) >= 20 && pkt[0] < 4 }
 
 // Cipher encrypts the RTP packets that a session sends and decrypts the
 // packets that it receives, for example SRTP (RFC 3711). Encrypt and
@@ -103,7 +120,18 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	}
 	s.SetRemote(cfg.Remote)
 	s.SetCipher(cfg.Cipher)
+	s.SetChecker(cfg.Checker)
 	return s, nil
+}
+
+// SetChecker sets the ICE checker of the session. nil drops STUN
+// packets.
+func (s *Session) SetChecker(c Checker) {
+	if c == nil {
+		s.checker.Store(nil)
+		return
+	}
+	s.checker.Store(&c)
 }
 
 // SetCipher sets the cipher of the session, for example when the SDP
@@ -244,6 +272,10 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			return nil, err
 		}
 		pkt := s.rbuf[:n]
+		if isSTUN(pkt) {
+			s.check(pkt, from)
+			continue
+		}
 		if c := s.cipher.Load(); c != nil {
 			// A packet that is not authentic is dropped before the
 			// session latches to its address.
@@ -273,6 +305,30 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 		f.Seq, f.Timestamp = s.pkt.Seq, s.pkt.Timestamp
 		f.Event, f.CN, f.Marker = event, noise, s.pkt.Marker
 		return f, nil
+	}
+}
+
+// check answers an ICE connectivity check. A check that nominates its
+// address moves the media to that address, also for a session that
+// does not latch.
+//
+//   - pkt: the STUN packet.
+//   - from: the address that sent it.
+func (s *Session) check(pkt []byte, from netip.AddrPort) {
+	c := s.checker.Load()
+	if c == nil {
+		return
+	}
+	res, nominate, err := (*c).Handle(pkt, from)
+	if err != nil {
+		return
+	}
+	s.conn.WriteToUDPAddrPort(res, from)
+	if nominate {
+		if cur := s.remote.Load(); *cur != from {
+			s.SetRemote(from)
+		}
+		s.latched.Store(true)
 	}
 }
 

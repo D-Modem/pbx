@@ -128,3 +128,38 @@ func TestCrypto(t *testing.T) {
 		t.Errorf("plain: %+v", plain)
 	}
 }
+
+func TestICE(t *testing.T) {
+	body := "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n" +
+		"a=ice-ufrag:abcd\r\na=ice-pwd:0123456789012345678901\r\n" +
+		"m=audio 9 UDP/TLS/RTP/SAVPF 0\r\na=rtcp-mux\r\n" +
+		"a=candidate:1 1 udp 2130706431 192.0.2.5 50000 typ host generation 0\r\n" +
+		"a=candidate:2 2 udp 2130706430 192.0.2.5 50001 typ host\r\n" + // RTCP: skipped
+		"a=candidate:3 1 tcp 1518280447 192.0.2.5 9 typ host tcptype active\r\n" + // TCP: skipped
+		"a=candidate:4 1 udp 2130706431 abc.local 50000 typ host\r\n" + // mDNS: skipped
+		"a=candidate:5 1 udp 1694498815 203.0.113.9 61000 typ srflx raddr 192.0.2.5 rport 50000\r\n"
+	s, err := Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ICEUfrag != "abcd" || s.ICEPwd != "0123456789012345678901" || !s.RTCPMux || s.ICELite {
+		t.Errorf("ICE %q %q mux %v lite %v", s.ICEUfrag, s.ICEPwd, s.RTCPMux, s.ICELite)
+	}
+	if len(s.Candidates) != 2 || s.Candidates[1].Type != "srflx" || s.Candidates[1].Addr.String() != "203.0.113.9:61000" {
+		t.Fatalf("candidates %+v", s.Candidates)
+	}
+
+	out := &Session{Addr: s.Candidates[0].Addr, Codecs: []Codec{PCMU}, ICELite: true, ICEUfrag: "wxyz", ICEPwd: "abcdefghijklmnopqrstuv",
+		Candidates: []Candidate{{Foundation: "1", Priority: HostPriority(), Addr: s.Candidates[0].Addr, Type: "host"}}, RTCPMux: true}
+	text := string(out.Marshal())
+	if HostPriority() != 2130706431 || !strings.Contains(text, "a=candidate:1 1 UDP 2130706431 192.0.2.5 50000 typ host\r\n") {
+		t.Errorf("marshal:\n%s", text)
+	}
+	if strings.Index(text, "a=ice-lite") > strings.Index(text, "m=audio") {
+		t.Error("a=ice-lite is not a session attribute")
+	}
+	again, _ := Parse([]byte(text))
+	if !again.ICELite || again.ICEUfrag != "wxyz" || len(again.Candidates) != 1 || !again.RTCPMux {
+		t.Errorf("after Marshal: %+v", again)
+	}
+}

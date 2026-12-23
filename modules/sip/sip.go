@@ -63,9 +63,12 @@ type Config struct {
 	// SRTP is the SRTP setting of phones and of trunks with no setting
 	// of their own: "off", "optional" (the default) or "required".
 	// See docs/srtp.md.
-	SRTP   string `json:"srtp"`
-	RTPMin int    `json:"rtp_min"` // the lowest RTP port; default 10000
-	RTPMax int    `json:"rtp_max"` // the highest RTP port; default 20000
+	SRTP string `json:"srtp"`
+	// ICE answers an offer with ICE as an ICE-lite agent; default
+	// true. See docs/sip.md.
+	ICE    *bool `json:"ice"`
+	RTPMin int   `json:"rtp_min"` // the lowest RTP port; default 10000
+	RTPMax int   `json:"rtp_max"` // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
 	// Tenants are the tenants by name. A tenant has its own SIP
