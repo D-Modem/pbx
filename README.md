@@ -21,6 +21,9 @@ gives modem and fax calls the same care as voice calls.
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
   VG204, DECT bases, and any SIP trunk.
+- **Phones that set themselves up.** A phone or a DECT base gets its
+  configuration from D-PBX when it starts. Management, voice and
+  internet traffic can each have their own network.
 - **Built-in dial-up internet.** D-PBX answers the modem call and
   starts the PPP connection itself, with no pppd.
 - **One account for each caller.** The same account works for the

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hs_config>
+  <ipei>02c332b511</ipei>
+  <hs_name>Modem &amp; fax</hs_name>
+  <sip>
+    <line>
+      <display_name>Modem &amp; fax</display_name>
+      <profile_name>profile1</profile_name>
+      <user_id>202</user_id>
+      <auth_id>202</auth_id>
+      <password>s3cret-202</password>
+    </line>
+  </sip>
+</hs_config>

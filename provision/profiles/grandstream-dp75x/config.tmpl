@@ -1,0 +1,38 @@
+{{- /*
+config.tmpl is the "config" block of the DP750 and DP752 DECT bases.
+
+The base has 4 SIP profiles (servers) and 10 SIP accounts. D-PBX uses
+profile 1 for all accounts, and account N for handset N.
+
+P-values: the BroadWorks partner configuration guide for the DP7XX,
+firmware 1.0.9.1, Appendix A. Account N uses P4595+N-1 (enable),
+P4060+N-1 (user ID), P4090+N-1 (authenticate ID), P4120+N-1
+(password), P4180+N-1 (display name), P4150+N-1 (profile, 0 is profile
+1) and P27080+N-1 (hunting group; 1 to 5 is one handset).
+The P-values of the vocoders, VAD and the jitter buffer are not in that
+guide, so a data line gets only a comment.
+*/ -}}
+{{define "config"}}
+    <!-- Profile 1: D-PBX -->
+    <P271>1</P271>
+    <P47>{{xml .Server.SIPHost}}:{{.Server.SIPPort}}</P47>
+    <P31>1</P31>
+{{- range .Lines}}
+    <!-- Account {{.Port}}: extension {{xml .Number}}, handset {{.Port}} -->
+    <P{{add 4595 .Port -1}}>1</P{{add 4595 .Port -1}}>
+    <P{{add 4060 .Port -1}}>{{xml .User}}</P{{add 4060 .Port -1}}>
+    <P{{add 4090 .Port -1}}>{{xml .User}}</P{{add 4090 .Port -1}}>
+    <P{{add 4120 .Port -1}}>{{xml .Secret}}</P{{add 4120 .Port -1}}>
+    <P{{add 4180 .Port -1}}>{{xml .Name}}</P{{add 4180 .Port -1}}>
+    <P{{add 4150 .Port -1}}>0</P{{add 4150 .Port -1}}>
+    <P{{add 27080 .Port -1}}>{{.Port}}</P{{add 27080 .Port -1}}>
+{{- if .ModemSafe}}
+    <!-- Data line: G.711 only, VAD off, fixed jitter buffer. The P-values
+         of these settings are not confirmed: set them on the base web
+         page, or as raw.P<n> device settings. -->
+{{- end}}
+{{- end}}
+    <!-- Handset files: ipei_<IPEI>.xml from the same server -->
+    <P27014>1</P27014>
+    <P27015>ipei_</P27015>
+{{- end}}

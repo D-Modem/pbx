@@ -1,0 +1,9 @@
+{
+  "extends": "grandstream-base",
+  "models": ["DP752", "DP750"],
+  "lines": {"kind": "handset", "count": 5, "settings": ["ipei"]},
+  "files": [
+    {"path": "cfg{mac}.xml", "template": "gs.xml.tmpl", "secrets": true},
+    {"path": "ipei_{line.ipei}.xml", "template": "handset.xml.tmpl", "each": "line", "secrets": true, "identify": ["source-ip"]}
+  ]
+}
