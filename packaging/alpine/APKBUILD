@@ -12,7 +12,7 @@ arch="x86_64 x86 aarch64 armv7"
 license="AGPL-3.0-only"
 depends="d-modem-keys"
 subpackages="$pkgname-openrc d-modem-keys:keys:noarch"
-source="dpbx dpbx.initd dpbx.confd d-modem-dahdi-alpine.rsa.pub"
+source="dpbx dpbx.initd dpbx.confd d-modem-alpine.pub"
 builddir="$srcdir"
 # The Go tests run in the Go CI. The program is already stripped.
 options="!check !strip"
@@ -29,6 +29,6 @@ package() {
 keys() {
 	pkgdesc="Public signing key of the D-Modem apk repositories"
 	depends=""
-	install -Dm644 "$srcdir"/d-modem-dahdi-alpine.rsa.pub \
-		"$subpkgdir"/etc/apk/keys/d-modem-dahdi-alpine.rsa.pub
+	install -Dm644 "$srcdir"/d-modem-alpine.pub \
+		"$subpkgdir"/etc/apk/keys/d-modem-alpine.pub
 }

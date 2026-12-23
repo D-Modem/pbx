@@ -9,8 +9,8 @@ standard Alpine system.
 
 1. Get the public signing key. Put it in `/etc/apk/keys`:
 
-        wget -O /etc/apk/keys/d-modem-dahdi-alpine.rsa.pub \
-          https://d-modem.github.io/pbx/keys/d-modem-dahdi-alpine.rsa.pub
+        wget -O /etc/apk/keys/d-modem-alpine.pub \
+          https://d-modem.github.io/pbx/keys/d-modem-alpine.pub
 
 2. Add the repository of your Alpine branch. Use `edge` on Alpine edge:
 
@@ -43,7 +43,7 @@ in the Alpine repositories. Install the ones that your configuration uses.
 
 One RSA key signs the packages and the indexes of all D-Modem apk
 repositories: D-PBX and the [DAHDI packages](https://d-modem.github.io/dahdi-alpine/).
-The public key is `packaging/alpine/keys/d-modem-dahdi-alpine.rsa.pub` in
+The public key is `packaging/alpine/keys/d-modem-alpine.pub` in
 this repository. The private key is the `APK_BUILD_PRIVATE_KEY` secret of
 the repository. Only the Packages workflow on `main` can read it.
 

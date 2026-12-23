@@ -13,7 +13,7 @@ set -eu
 WORK=/work
 arch=$(apk --print-arch)
 
-cp "$WORK"/out/keys/*.rsa.pub /etc/apk/keys/
+cp "$WORK"/out/keys/*.pub /etc/apk/keys/
 apk add --quiet openrc
 apk add "$WORK"/out/apk/"$arch"/*.apk
 
@@ -26,6 +26,6 @@ fail() {
 [ -x /usr/bin/dpbx ] || fail "no /usr/bin/dpbx"
 [ -x /etc/init.d/dpbx ] || fail "no /etc/init.d/dpbx"
 [ -f /etc/conf.d/dpbx ] || fail "no /etc/conf.d/dpbx"
-[ -f /etc/apk/keys/d-modem-dahdi-alpine.rsa.pub ] || fail "no signing key"
+[ -f /etc/apk/keys/d-modem-alpine.pub ] || fail "no signing key"
 dpbx -modules | grep -q . || fail "dpbx -modules wrote nothing"
 echo "test.sh: $(cat /etc/alpine-release) $arch: the packages install and dpbx runs"
