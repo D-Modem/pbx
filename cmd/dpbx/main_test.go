@@ -189,6 +189,21 @@ func TestApply(t *testing.T) {
 		t.Fatalf("the screen stays: %v", err)
 	}
 
+	// The emergency handling comes and goes with a reload; a bad one
+	// changes nothing.
+	next.Emergency = &core.Emergency{Route: core.Target{App: "app.echo"}, Outside: core.Target{App: "app.hangup"}}
+	if err := reload(next); err != nil || len(dp.EmergencyNumbers()) != 2 {
+		t.Fatalf("emergency: %v %v", err, dp.EmergencyNumbers())
+	}
+	next.Emergency = &core.Emergency{Numbers: []string{"9-1-1"}, Route: core.Target{App: "app.echo"}}
+	if err := reload(next); err == nil || len(dp.EmergencyNumbers()) != 2 {
+		t.Error("a bad emergency number is accepted")
+	}
+	next.Emergency = nil
+	if err := reload(next); err != nil || dp.EmergencyNumbers() != nil {
+		t.Fatalf("emergency stays: %v", err)
+	}
+
 	bad := &fileConfig{SIP: []byte(`{"user": {}}`)}
 	if err := apply(context.Background(), &fc, dp, core.NewSwitch(log), func() (*fileConfig, error) { return bad, nil }, log); err == nil {
 		t.Error("no error for an unknown field")

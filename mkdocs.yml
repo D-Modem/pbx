@@ -21,6 +21,7 @@ nav:
   - Video calls: video.md
   - SS7 signalling: ss7.md
   - ISDN lines: isdn.md
+  - Mobile network trunks: gsm.md
   - IAX2: iax.md
   - Networks and VLANs: networks.md
   - Tenants: tenants.md
@@ -46,5 +47,7 @@ nav:
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
+  - Call screening: screen.md
+  - Emergency calls (911): emergency.md
   - Standards: standards.md
   - Documentation style: STYLE.md

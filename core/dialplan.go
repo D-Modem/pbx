@@ -70,10 +70,11 @@ type Dialplan struct {
 	apps map[string]module.App // one loaded instance for each app ID; it only grows
 	host func(id string) module.Host
 
-	calls    callTable                           // the calls that run now
-	recorder atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
-	observer atomic.Pointer[Observer]            // gets the start of each route; nil: none
-	screener atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
+	calls     callTable                           // the calls that run now
+	recorder  atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
+	observer  atomic.Pointer[Observer]            // gets the start of each route; nil: none
+	screener  atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
+	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
 }
 
 // table is one set of routes.
@@ -292,6 +293,12 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	}
 	fallback := "" // the number to try if dest has no route (module.Goto)
 	for jump := 0; ; jump++ {
+		// Emergency numbers come before the contexts, so that no jail
+		// can stop them. The screen before only checks trunk calls,
+		// which are always outside.
+		if done, err := d.routeEmergency(ctx, call, dest, cancel); done {
+			return err
+		}
 		t, ok := d.lookup(name, dest)
 		if !ok && fallback != "" {
 			dest, fallback = fallback, ""
@@ -309,7 +316,13 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 			return errors.Join(fmt.Errorf("core: more than %d jumps; the last went to %q", maxJumps, g.Context), call.Hangup(ctx, CauseNormal))
 		}
 		if g.Caller != nil {
-			call = &asCaller{Call: call, caller: *g.Caller}
+			// A log-in does not move the caller: a caller from outside
+			// that logs in from the jail stays outside.
+			nc := *g.Caller
+			if nc.Origin == "" {
+				nc.Origin = originOf(call.Caller())
+			}
+			call = &asCaller{Call: call, caller: nc}
 		}
 		if g.Context != "" {
 			name = g.Context

@@ -12,6 +12,8 @@ gives D-PBX these protections. All of them are on by default.
 | Registration rate limit | Limits the SIP REGISTER requests from one IP address (`guard.Limiter`) | To be set with the SIP layer |
 | Password guessing ban | Bans an IP address or a user name after a number of failed authentications in a time window (`guard.Banlist`) | To be set with the SIP layer |
 | No anonymous outbound calls | An outbound call needs a caller that passed SIP digest authentication or `app.auth` (`guard.Policy`) | On |
+| Courtesy lines | A SIP call that does not log in from a `premises` address goes to the `courtesy` context, not to the jail of outside callers ([emergency.md](emergency.md)) | Off |
+| Emergency calls | 911 from the site always reaches the emergency trunk; 911 from outside gets a recording ([emergency.md](emergency.md)) | Off |
 | Jail for anonymous calls | A SIP call that does not log in reaches only the routes of the `anonymous` context ([dialplan.md](dialplan.md#jail-anonymous-calls)) | Off: such calls get a challenge |
 | Keypad PIN lockout | After 5 failed PINs for one user in 15 minutes, `app.auth` refuses the user for 15 minutes | On |
 | Destination prefixes | Refuses numbers that start with a denied prefix. The longest matching prefix decides between Allow and Deny. | North America allowed; international, premium (900, 976) and Caribbean NANP area codes refused |

@@ -62,7 +62,17 @@ type Caller struct {
 	// caller ID: "A", "B" or "C" (passed, at that level), "failed",
 	// "none" (not signed), or "" (the trunk tells nothing).
 	Attest string
+	// Origin tells where the caller is, for emergency calls: OriginPremises
+	// (a phone on the site), OriginOutside, or "" (the channel does not
+	// know; core decides from Trunk and Authenticated).
+	Origin string
 }
+
+// The values of Caller.Origin.
+const (
+	OriginPremises = "premises" // a phone or line on the site, for example a courtesy line
+	OriginOutside  = "outside"  // a trunk, a dial-in modem, or a SIP caller from another network
+)
 
 // Check tells if a caller can call a number.
 //

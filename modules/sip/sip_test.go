@@ -15,6 +15,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	_ "github.com/D-Modem/pbx/modules/auth"
@@ -309,6 +310,45 @@ func TestCallAnonymous(t *testing.T) {
 		t.Fatalf("local user: %v", err)
 	}
 	dlg.Bye(context.Background())
+}
+
+// TestCallCourtesy checks a courtesy line: a caller that does not log
+// in from a Premises address goes to the Courtesy context, not to the
+// jail of outside callers. It also checks the origin of each source.
+func TestCallCourtesy(t *testing.T) {
+	ch := startPBXContexts(t, Config{Users: map[string]string{"201": "secret"}, Anonymous: "jail", Courtesy: "courtesy", Premises: []string{"127.0.0.0/8"}}, map[string]core.Context{
+		core.ContextLocal: {Routes: testRoutes},
+		"jail":            {Routes: map[string]core.Target{"602": {App: "app.echo", Args: []string{"data"}}}},
+		"courtesy":        {Routes: map[string]core.Target{"601": {App: "app.echo", Args: []string{"data"}}}},
+	})
+	lobby := newPhone(t, "lobby", nil)
+	dlg, _, err := dataCall(t, ch, lobby, "601", "")
+	if err != nil {
+		t.Fatalf("courtesy line: %v", err)
+	}
+	dlg.Bye(context.Background())
+	var resErr *sipgo.ErrDialogResponse
+	if _, _, err := dataCall(t, ch, lobby, "602", ""); !errors.As(err, &resErr) || resErr.Res.StatusCode != 404 {
+		t.Errorf("courtesy line to the jail: %v, want 404", err)
+	}
+
+	for _, tc := range []struct {
+		ip    string
+		trunk bool
+		want  string
+	}{
+		{"127.0.0.5", false, guard.OriginPremises},
+		{"127.0.0.5", true, guard.OriginOutside},
+		{"203.0.113.9", false, guard.OriginOutside},
+		{"bad", false, guard.OriginOutside},
+	} {
+		if got := ch.origin(tc.ip, tc.trunk); got != tc.want {
+			t.Errorf("origin(%s, %v) = %q, want %q", tc.ip, tc.trunk, got, tc.want)
+		}
+	}
+	if got := (&Channel{}).origin("127.0.0.5", false); got != "" {
+		t.Errorf("no premises: %q", got)
+	}
 }
 
 // TestCallTrustedContext checks that a call from a trusted address uses

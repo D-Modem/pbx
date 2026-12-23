@@ -91,7 +91,10 @@ func TestContexts(t *testing.T) {
 	}
 	defer d2.Close()
 	loginAs = user
-	if r := route(t, d2, jailed, "205"); r.args[0] != "user" || r.caller != user {
+	// The caller keeps its origin: a log-in from the jail stays outside.
+	outsideUser := user
+	outsideUser.Origin = guard.OriginOutside
+	if r := route(t, d2, jailed, "205"); r.args[0] != "user" || r.caller != outsideUser {
 		t.Errorf("after the log-in: %v as %+v", r.args, r.caller)
 	}
 	if err := d2.Route(context.Background(), &moduletest.Call{From: jailed}, "999x"); !errors.Is(err, ErrNoRoute) {

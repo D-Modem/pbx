@@ -41,6 +41,7 @@ same dependency versions as the host.
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `isdn/q921/`, `isdn/q931/`, `dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
+| `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
 | `screen/` | Call screening of trunk calls: block and allow lists, STIR/SHAKEN results and CNAM ([screen.md](screen.md)) |
 | `mobile/at/`, `mobile/pdu/`, `mobile/serial/`, `modules/gsm/` | USB cellular modems: the AT commands, SMS in PDU format and USSD text, the serial ports, and the `gsm` channel ([gsm.md](gsm.md)) |
 | `ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
@@ -177,6 +178,7 @@ Other benchmarks:
 | Encode and decode one Q.921 I frame (`./isdn/q921`) | 20 ns | 0 |
 | Decode one received SMS (`./mobile/pdu`) | 355 ns | 5 |
 | Screen one trunk call against 1,000 blocked numbers and two prefixes (`./screen`) | 186 ns | 2 |
+| Check if a dialled number is an emergency number (`./core`) | 26 ns | 0 |
 | Encode one SMS to send (`./mobile/pdu`) | 673 ns | 10 |
 | USB modem audio, one 20 ms frame in each direction: convert and copy (`./modules/gsm`) | 3.5 µs | 0 |
 | Encode and decode one Q.931 SETUP and read its number (`./isdn/q931`) | 210 ns | 4 |
