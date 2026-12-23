@@ -48,6 +48,7 @@ same dependency versions as the host.
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
+| `api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
 | `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
 | `media/codec/` | Converts G.722 and Opus to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
@@ -163,6 +164,7 @@ Other benchmarks:
 | Call recording, one 20 ms G.711 frame of each side: decode, place and write (`./media/record`) | 2.3 µs | 0 |
 | G.722 to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 26 µs | 0 |
 | Opus to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 111 µs | 101 |
+| Control API token check of one request (`./api`) | 382 ns | 3 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 The time of a G.722 or Opus conversion is almost all in the codec

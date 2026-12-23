@@ -1,0 +1,130 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/module"
+)
+
+// Event is one call event of the stream.
+type Event struct {
+	Type string    `json:"type"` // "call.start" or "call.end"
+	Time time.Time `json:"time"`
+	// Call is set on "call.start".
+	Call *call `json:"call,omitempty"`
+	// Record is set on "call.end": the call record.
+	Record *record `json:"record,omitempty"`
+}
+
+// record is a call record in the JSON of the API.
+type record struct {
+	ID          string     `json:"id"`
+	Src         string     `json:"src"`
+	Dst         string     `json:"dst"`
+	Trunk       string     `json:"trunk,omitempty"`
+	Context     string     `json:"context"`
+	App         string     `json:"app"`
+	Peer        string     `json:"peer,omitempty"`
+	Mode        string     `json:"mode"`
+	Disposition string     `json:"disposition"`
+	Cause       int        `json:"cause"`
+	Recording   string     `json:"recording,omitempty"`
+	Started     time.Time  `json:"started"`
+	Answered    *time.Time `json:"answered,omitempty"`
+	Ended       time.Time  `json:"ended"`
+}
+
+// Hub sends the call events to the clients of the stream. It is a
+// core.Observer for the start of a call and a module.CallRecorder for
+// its end. A slow client loses events; it never stops a call.
+type Hub struct {
+	mu      sync.Mutex
+	subs    map[chan Event]struct{}
+	dropped atomic.Int64
+}
+
+// NewHub makes a hub with no clients.
+func NewHub() *Hub { return &Hub{subs: map[chan Event]struct{}{}} }
+
+// CallStarted sends a "call.start" event.
+func (h *Hub) CallStarted(c core.CallInfo) {
+	h.send(Event{Type: "call.start", Time: c.Start, Call: &call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start}})
+}
+
+// RecordCall sends a "call.end" event with the record.
+func (h *Hub) RecordCall(r module.CallRecord) {
+	rec := &record{ID: r.ID, Src: r.Src, Dst: r.Dst, Trunk: r.Trunk, Context: r.Context, App: r.App, Peer: r.Peer,
+		Mode: r.Mode, Disposition: r.Disposition, Cause: r.Cause, Recording: r.Recording, Started: r.Started, Ended: r.Ended}
+	if !r.Answered.IsZero() {
+		a := r.Answered
+		rec.Answered = &a
+	}
+	h.send(Event{Type: "call.end", Time: r.Ended, Record: rec})
+}
+
+// send gives an event to each client that has room for it.
+func (h *Hub) send(e Event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.subs {
+		select {
+		case ch <- e:
+		default:
+			h.dropped.Add(1)
+		}
+	}
+}
+
+// subscribe adds a client and returns its channel and the function
+// that removes it.
+func (h *Hub) subscribe() (<-chan Event, func()) {
+	ch := make(chan Event, 64)
+	h.mu.Lock()
+	h.subs[ch] = struct{}{}
+	h.mu.Unlock()
+	return ch, func() {
+		h.mu.Lock()
+		delete(h.subs, ch)
+		h.mu.Unlock()
+	}
+}
+
+// Dropped returns the number of events that slow clients lost.
+func (h *Hub) Dropped() int64 { return h.dropped.Load() }
+
+// events answers GET /api/v1/events: a Server-Sent Events stream of the
+// call events. A comment line every 30 s keeps the connection open.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if s.deps.Events == nil || !ok {
+		notImplemented(w)
+		return
+	}
+	ch, done := s.deps.Events.subscribe()
+	defer done()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, ": dpbx events\n\n")
+	fl.Flush()
+	keep := time.NewTicker(30 * time.Second)
+	defer keep.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keep.C:
+			fmt.Fprint(w, ": keep-alive\n\n")
+		case e := <-ch:
+			b, _ := json.Marshal(e)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
+		}
+		fl.Flush()
+	}
+}

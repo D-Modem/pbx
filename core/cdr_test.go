@@ -47,10 +47,15 @@ func (cdrApp) Run(ctx context.Context, c module.Call, args []string) error {
 	return nil // the caller hangs up
 }
 
+// registerCDRApp registers app.cdrtest once for all tests.
+var registerCDRApp = sync.OnceFunc(func() {
+	module.Register(module.Info{ID: "app.cdrtest", New: func() module.Module { return cdrApp{} }})
+})
+
 // TestCallRecords checks the record of an answered, a busy and an
 // abandoned call, and of a call that jumps to a different route.
 func TestCallRecords(t *testing.T) {
-	module.Register(module.Info{ID: "app.cdrtest", New: func() module.Module { return cdrApp{} }})
+	registerCDRApp()
 	d, err := NewDialplan(map[string]Target{
 		"answer":  {App: "app.cdrtest", Args: []string{"answer"}},
 		"busy":    {App: "app.cdrtest", Args: []string{"busy"}},

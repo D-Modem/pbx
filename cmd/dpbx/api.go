@@ -1,0 +1,56 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"time"
+
+	"github.com/D-Modem/pbx/api"
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/sip"
+)
+
+// startAPI starts the control API of the "api" object.
+//
+//   - ch: the SIP channel, for the registrations.
+//   - vm: the voicemail boxes; nil for none.
+//   - hub: the call events.
+//   - reload: applies the configuration again.
+//
+// It returns the function that waits for the end of the server.
+func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, ch module.Module, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+	acfg := *cfg.API
+	var err error
+	if acfg.Addr, err = onNetwork(cfg.Networks, acfg.Network, acfg.Addr, "127.0.0.1:8090"); err != nil {
+		return nil, err
+	}
+	deps := api.Deps{
+		Log: log, Calls: dp.Calls, EndCall: dp.EndCall, Voicemail: vm, Reload: reload, Events: hub,
+		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
+			return sw.Originate(dp, target, dest, c, ring)
+		},
+	}
+	if s, ok := ch.(*sip.Channel); ok {
+		deps.Registrations = func() []api.Registration {
+			var out []api.Registration
+			for u, b := range s.Registrations() {
+				out = append(out, api.Registration{User: u, Contact: b.Contact, Source: b.Source, Network: b.Network, Expires: b.Expires})
+			}
+			return out
+		}
+	}
+	srv, err := api.New(acfg, deps)
+	if err != nil {
+		return nil, err
+	}
+	var l net.Listener
+	if l, err = srv.Listen(); err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx, l) }()
+	return func() error { return <-done }, nil
+}

@@ -381,6 +381,9 @@ func (*Channel) Scheme() string { return "sip" }
 // Registered returns the binding of a user, if the user is registered.
 func (c *Channel) Registered(user string) (Binding, bool) { return c.reg.get(user) }
 
+// Registrations returns the current registrations, by SIP user.
+func (c *Channel) Registrations() map[string]Binding { return c.reg.all() }
+
 // Close closes the socket and the SIP stack.
 func (c *Channel) Close() error {
 	var errs []error

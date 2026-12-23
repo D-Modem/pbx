@@ -72,6 +72,7 @@ type Dialplan struct {
 
 	calls    callTable                           // the calls that run now
 	recorder atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
+	observer atomic.Pointer[Observer]            // gets the start of each route; nil: none
 }
 
 // table is one set of routes.
@@ -325,11 +326,15 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	if rc, ok := module.As[*recordedCall](call); ok {
 		rc.route(context, t.App)
 	}
-	remove := d.calls.add(CallInfo{
+	info := CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
 		Context: context, Dest: dest, App: t.App, Start: time.Now(),
-	}, cancel)
+	}
+	remove := d.calls.add(info, cancel)
 	defer remove()
+	if o := d.observer.Load(); o != nil {
+		(*o).CallStarted(info)
+	}
 	return app.Run(module.WithDialled(ctx, dest), call, args)
 }
 

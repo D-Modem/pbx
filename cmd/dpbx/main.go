@@ -9,6 +9,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/D-Modem/pbx/api"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/store"
@@ -33,6 +36,7 @@ func main() {
 	migrate := flag.Bool("migrate", false, "make or update the database schema and stop")
 	config := flag.String("config", "", "receive calls with the SIP and dialplan configuration in this JSON file")
 	hash := flag.Bool("hash-password", false, "read a password from standard input, write its hash for web.password_hash and stop")
+	newTok := flag.Bool("new-token", false, "write a new token for the control API and its hash for api.tokens, and stop")
 	runPPPFlag := flag.Bool("ppp", false, "with -config: run a PPP server on standard input and output, for the program of a modem profile")
 	fetchPrompts := flag.String("fetch-prompts", "", `download open voice prompt sets (set IDs or languages, separated by commas, or "all"); "list" shows the sets and stops`)
 	promptsDir := flag.String("prompts-dir", "", `with -fetch-prompts: the prompt folder (default: "dir" of "prompts" in -config, else "prompts")`)
@@ -61,6 +65,11 @@ func main() {
 			return runFetchPrompts(ctx, *fetchPrompts, dir, os.Stdout)
 		}()
 		if err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
+	case *newTok:
+		if err := newToken(os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
 			os.Exit(1)
 		}
@@ -113,7 +122,7 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate, -hash-password or -fetch-prompts")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate, -hash-password, -new-token or -fetch-prompts")
 		os.Exit(2)
 	}
 }
@@ -154,6 +163,18 @@ func hashPassword(in io.Reader, out io.Writer) error {
 		return err
 	}
 	_, err = fmt.Fprintln(out, h)
+	return err
+}
+
+// newToken writes a new random token for the control API, and the
+// hash of the token for "tokens" of the "api" object.
+func newToken(out io.Writer) error {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return err
+	}
+	tok := base64.RawURLEncoding.EncodeToString(b)
+	_, err := fmt.Fprintf(out, "token: %s\nhash:  %s\n", tok, api.HashToken(tok))
 	return err
 }
 

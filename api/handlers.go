@@ -1,0 +1,141 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/module"
+)
+
+// call is a call in the JSON of the API.
+type call struct {
+	ID      string    `json:"id"`
+	From    string    `json:"from"`
+	Trunk   string    `json:"trunk,omitempty"`
+	Context string    `json:"context"`
+	Dest    string    `json:"dest"`
+	App     string    `json:"app"`
+	Start   time.Time `json:"start"`
+}
+
+// listCalls answers GET /api/v1/calls: the calls that run now.
+func (s *Server) listCalls(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Calls == nil {
+		notImplemented(w)
+		return
+	}
+	out := []call{}
+	for _, c := range s.deps.Calls() {
+		out = append(out, call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// endCall answers DELETE /api/v1/calls/{id}: hang up a call.
+func (s *Server) endCall(w http.ResponseWriter, r *http.Request) {
+	if s.deps.EndCall == nil {
+		notImplemented(w)
+		return
+	}
+	if !s.deps.EndCall(r.PathValue("id")) {
+		writeError(w, http.StatusNotFound, "no such call")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// originateReq is the body of POST /api/v1/originate.
+type originateReq struct {
+	Target  string `json:"target"`  // what to dial first, for example "sip:201"
+	Exten   string `json:"exten"`   // the number to route the answered leg to
+	Context string `json:"context"` // the context of the route; default Config.Context
+	Caller  string `json:"caller"`  // the user of the route; default "api"
+	Ring    int    `json:"ring"`    // ring seconds; default 30, at most 300
+}
+
+// originate answers POST /api/v1/originate: dial a target and, when it
+// answers, route it to a number. It returns when the target answers.
+func (s *Server) originate(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Originate == nil {
+		notImplemented(w)
+		return
+	}
+	var req originateReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad JSON: "+err.Error())
+		return
+	}
+	if req.Target == "" || req.Exten == "" || !strings.Contains(req.Target, ":") {
+		writeError(w, http.StatusBadRequest, `"target" (for example "sip:201") and "exten" are necessary`)
+		return
+	}
+	if req.Context == "" {
+		req.Context = s.cfg.Context
+	}
+	if req.Caller == "" {
+		req.Caller = "api"
+	}
+	ring := 30 * time.Second
+	if req.Ring > 0 {
+		ring = time.Duration(min(req.Ring, 300)) * time.Second
+	}
+	caller := guard.Caller{User: req.Caller, Authenticated: true, Context: req.Context}
+	id, _, err := s.deps.Originate(req.Target, req.Exten, caller, ring)
+	if err != nil {
+		status := http.StatusBadGateway
+		if de, ok := errors.AsType[*module.DialError](err); ok {
+			writeJSON(w, status, map[string]any{"error": de.Text, "cause": de.Cause})
+			return
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// registrations answers GET /api/v1/registrations, sorted by user.
+func (s *Server) registrations(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Registrations == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Registrations()
+	if out == nil {
+		out = []Registration{}
+	}
+	slices.SortFunc(out, func(a, b Registration) int { return strings.Compare(a.User, b.User) })
+	writeJSON(w, http.StatusOK, out)
+}
+
+// voicemail answers GET /api/v1/voicemail/{box}: the message counts.
+func (s *Server) voicemail(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Voicemail == nil {
+		notImplemented(w)
+		return
+	}
+	box := r.PathValue("box")
+	if !s.deps.Voicemail.HasMailbox(box) {
+		writeError(w, http.StatusNotFound, "no such box")
+		return
+	}
+	n, o := s.deps.Voicemail.Counts(box)
+	writeJSON(w, http.StatusOK, map[string]any{"box": box, "new": n, "old": o})
+}
+
+// reload answers POST /api/v1/reload: apply the configuration again.
+func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Reload == nil {
+		notImplemented(w)
+		return
+	}
+	if err := s.deps.Reload(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

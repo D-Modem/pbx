@@ -35,7 +35,8 @@ gives modem and fax calls the same care as voice calls.
 - **One account for each caller.** The same account works for the
   BBS, dial-up and the web portal. RADIUS lets other equipment use it.
 - **Control for the sysop.** Limits of time and data for each client,
-  a list of who is online, and a disconnect button.
+  a list of who is online, and a disconnect button. Other programs can
+  control calls through an API.
 - **Your choice of database.** SQLite, MariaDB, MySQL, PostgreSQL or
   Microsoft SQL Server.
 - **Add only what you need.** Each function is a module.
@@ -50,8 +51,8 @@ More screenshots are in [the web GUI guide](docs/web.md).
 
 ## Status
 
-D-PBX is new, and it runs real calls now. A control API and conference
-rooms come next.
+D-PBX is new, and it runs real calls now. Conference rooms and call queues
+come next.
 
 ## More information
 

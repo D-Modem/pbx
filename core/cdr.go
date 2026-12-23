@@ -19,6 +19,23 @@ func (d *Dialplan) SetRecorder(r module.CallRecorder) {
 	d.recorder.Store(&r)
 }
 
+// Observer gets the start of each call that the dialplan routes. The
+// end comes as a call record (SetRecorder).
+type Observer interface {
+	// CallStarted tells that a route started for a call. It must not
+	// block.
+	CallStarted(info CallInfo)
+}
+
+// SetObserver sets what gets the start of each call. nil stops it.
+func (d *Dialplan) SetObserver(o Observer) {
+	if o == nil {
+		d.observer.Store(nil)
+		return
+	}
+	d.observer.Store(&o)
+}
+
 // recordedCall is a call that keeps the data of its record: when it
 // was answered, its mode, and the cause of its hangup.
 type recordedCall struct {
