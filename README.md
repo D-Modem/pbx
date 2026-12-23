@@ -3,51 +3,50 @@
 [![part of D-Modem suite](https://raw.githubusercontent.com/D-Modem/brand/main/badges/d-modem-suite.svg)](https://github.com/D-Modem)
 
 D-PBX is a telephone system (PBX) for modems, dial-up providers and
-bulletin boards. It does the same work as Asterisk with FreePBX:
-extensions, trunks, voice menus, voicemail, queues and fax. It also
+bulletin boards. It does the work of Asterisk with FreePBX, and it
 gives modem and fax calls the same care as voice calls.
+
+![The status page of the D-PBX web GUI](docs/images/gui-status.png)
 
 ## Why D-PBX
 
 - **Modem calls that work.** A usual PBX changes the audio of a call
-  to make voice sound better. These changes stop modems. D-PBX keeps the
-  audio of a modem or fax call exactly as it arrives, from end to end.
+  to make voice sound better. These changes stop modems. D-PBX keeps
+  the audio of a modem or fax call exactly as it arrives.
+- **Good voice calls too.** Voice calls get comfort noise, music on
+  hold, voice menus with text-to-speech, and a speaking clock.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
-- **Your existing equipment.** SIP phones, ATAs (for example the Cisco
-  VG204), gateways, SIP trunks, and later T1/E1 cards and USB modems.
-- **One home for your callers.** One account for each caller works for
-  the BBS, dial-up internet, voicemail and the web portal.
+- **Your existing equipment.** SIP phones, ATAs such as the Cisco
+  VG204, DECT bases, and any SIP trunk.
 - **Built-in dial-up internet.** D-PBX answers the modem call and
-  starts the internet connection itself, with no extra programs.
+  starts the PPP connection itself, with no pppd.
+- **One account for each caller.** The same account works for the
+  BBS, dial-up and the web portal. RADIUS lets other equipment use it.
+- **Control for the sysop.** Limits of time and data for each client,
+  a list of who is online, and a disconnect button.
 - **Your choice of database.** SQLite, MariaDB, MySQL, PostgreSQL or
   Microsoft SQL Server.
-- **Add only what you need.** Each function is a module. You select
-  the modules when you build D-PBX, or you run them as separate programs.
+- **Add only what you need.** Each function is a module.
+
+## Web GUI
+
+| Calls in progress | Dial-up clients online | The client portal |
+| --- | --- | --- |
+| ![Calls](docs/images/gui-calls.png) | ![Online](docs/images/gui-online.png) | ![Portal](docs/images/gui-portal.png) |
+
+More screenshots are in [the web GUI guide](docs/web.md).
 
 ## Status
 
-D-PBX is new. Phones and ATAs can register, call each other, put
-calls on hold and call out through any SIP trunk. Modem audio goes
-through exactly as it was sent, and D-Modem can answer modem calls.
-Dial-up callers can get an IP address from the built-in PPP server,
-with no pppd. A web page edits the extensions, trunks and routes, and
-changes apply with no restart. Voice menus speak with text-to-speech,
-and test lines check a line, an ATA or a modem. A speaking clock and
-the ACTS dial-up time service give the time. Callers who do not
-log in can stay in a closed area until they key a PIN, also a
-time-based PIN from an authenticator app. Short scripts in Starlark
-or Lua can make menus and checks. The users of the D-Modem BBS are
-the clients of D-PBX: one account works for the BBS and for dial-up.
-Each client can have limits of time and data, and the sysop can see
-who is online and disconnect a caller. The clients can see their own
-use on a web page. A RADIUS server lets other dial-up and network
-equipment use the same accounts. Voicemail comes later.
+D-PBX is new, and it runs real calls now. Voicemail comes next.
 
 ## More information
 
 - [Technical details](docs/details.md): the design, the modules, the
   build and the tests.
+- [Standards](docs/standards.md): the RFCs and ITU standards that
+  D-PBX implements.
 - [Run beside Asterisk](docs/asterisk.md): move from Asterisk or
   FreePBX in steps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change.

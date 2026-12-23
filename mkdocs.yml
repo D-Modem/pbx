@@ -28,4 +28,5 @@ nav:
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
+  - Standards: standards.md
   - Documentation style: STYLE.md

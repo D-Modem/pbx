@@ -32,6 +32,8 @@ stop.
 
 ## Pages
 
+![The status page](images/gui-status.png)
+
 | Page | Function |
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
@@ -41,6 +43,15 @@ stop.
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
 | Clients | The users of the BBS: unlock sign-ups, lock accounts, add phone numbers ([clients.md](clients.md)). The page is there only if the database has the `users` table of the BBS. |
 | Online | The dial-up sessions in progress: disconnect a client, or disconnect and lock the account ([clients.md](clients.md#sessions-in-progress)). The page loads again every 5 seconds. It is there only with the Clients page. |
+
+| Calls | Trunk | Clients |
+| --- | --- | --- |
+| ![The calls page](images/gui-calls.png) | ![A trunk](images/gui-trunk.png) | ![The clients page](images/gui-clients.png) |
+| **Online** | **Routes** | **Client portal** |
+| ![The online page](images/gui-online.png) | ![The routes page](images/gui-routes.png) | ![The client portal](images/gui-portal.png) |
+
+The screenshots show example data. `scripts/screenshots` makes them
+([details.md](details.md#build-and-test)).
 
 When you save, D-PBX applies the change as for `SIGHUP`
 ([store.md](store.md#configuration-in-the-database)). If D-PBX cannot

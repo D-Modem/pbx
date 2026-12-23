@@ -64,6 +64,7 @@ same dependency versions as the host.
 | `web/` | The web GUI ([web.md](web.md)). Templates and CSS are embedded. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
+| `scripts/screenshots/` | A demonstration GUI with example data, and the Playwright script that makes the screenshots in `docs/images` |
 
 ## Modules
 
@@ -177,6 +178,11 @@ of one CPU core.
     ./dpbx -modules
     ./dpbx -db sqlite -dsn dpbx.db -migrate
     go vet ./... && go test -race ./...
+
+To make the screenshots of the GUI again after a change to a page:
+
+    go run ./scripts/screenshots &
+    node scripts/screenshots/shoot.js
 
 ## Continuous integration
 

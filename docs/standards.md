@@ -1,0 +1,98 @@
+# Standards
+
+This page lists the standards that D-PBX implements, and what part of
+each one it implements. "Part" means that D-PBX implements only the
+items in the "What D-PBX does" column. The last section lists
+standards that D-PBX does not implement.
+
+## SIP and SDP
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| RFC 3261 | SIP: Session Initiation Protocol | Part. INVITE, ACK, BYE, CANCEL, REGISTER (registrar for phones, client for trunks), re-INVITE, OPTIONS. UDP for phones; UDP, TCP or TLS for trunks. Digest authentication (section 22). The SIP messages come from the `sipgo` library. | `modules/sip` |
+| RFC 2617 | HTTP Digest Authentication | The digest of SIP authentication, as RFC 3261 uses it (MD5) | `modules/sip/auth.go` |
+| RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
+| RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
+| RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |
+| RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
+| RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
+
+## RTP and media
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| RFC 3550 | RTP: A Transport Protocol for Real-Time Applications | Part. RTP packets. The receive statistics: sequence numbers, loss and interarrival jitter (appendix A.1, A.3, A.8). D-PBX does not send RTCP. | `rtp` |
+| RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
+| RFC 4733 | RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals | `telephone-event` in the offer and answer. Events go to the apps and through bridges. (RFC 4733 replaces RFC 2833.) | `rtp`, `media/dtmf` |
+| RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
+| RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
+| ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |
+| ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
+| ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
+| ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |
+
+D-PBX carries modem and fax audio bit-exact in data mode: it does not
+change G.711 payload. The modem standards (V.22bis, V.32bis, V.34,
+V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
+
+## PPP dial-up
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| RFC 1661 | The Point-to-Point Protocol (PPP) | LCP: ACCM, magic number, MRU, authentication, Echo-Request, Protocol-Reject | `ppp` |
+| RFC 1662 | PPP in HDLC-like Framing | Asynchronous framing, the 16-bit FCS, the escape of control characters | `ppp` |
+| RFC 1334 | PPP Authentication Protocols | PAP, server side | `ppp` |
+| RFC 1994 | PPP Challenge Handshake Authentication Protocol (CHAP) | CHAP with MD5, server side | `ppp` |
+| RFC 1332 | The PPP Internet Protocol Control Protocol (IPCP) | The IP address of the peer. Van Jacobson compression is rejected. | `ppp` |
+| RFC 1877 | PPP IPCP Extensions for Name Server Addresses | Up to two DNS servers | `ppp` |
+
+## RADIUS
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| RFC 2865 | Remote Authentication Dial In User Service (RADIUS) | Server. Access-Request with PAP, Access-Accept with Session-Timeout, Access-Reject. | `radius` |
+| RFC 2866 | RADIUS Accounting | Start, Interim-Update, Stop, Accounting-On and Accounting-Off | `radius`, `cmd/dpbx/radius.go` |
+| RFC 2869 | RADIUS Extensions | The gigaword counters (Acct-Input-Gigawords, Acct-Output-Gigawords) | `cmd/dpbx/radius.go` |
+| RFC 3579 | RADIUS Support for EAP | Message-Authenticator only: required in each Access-Request and sent in each response, against CVE-2024-3596 (BlastRADIUS) | `radius` |
+| RFC 5176 | Dynamic Authorization Extensions to RADIUS | Disconnect-Request to the NAS, with the check of the ACK or NAK | `radius` |
+
+## Log-in and security
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| RFC 4226 | HOTP: An HMAC-Based One-Time Password Algorithm | The truncation of the code (HMAC-SHA1) | `otp` |
+| RFC 6238 | TOTP: Time-Based One-Time Password Algorithm | Time-based PINs for log-in: 30 s steps, one step of clock skew each way, and no second use of a code | `otp`, `pin` |
+| Key URI format (de facto) | `otpauth://` URIs of authenticator apps | The link that adds a secret to an authenticator app | `otp` |
+| RFC 2104 | HMAC | The signature of the GUI session cookies and the CSRF tokens (HMAC-SHA256) | `web` |
+| RFC 6265 | HTTP State Management (cookies) | `HttpOnly`, `Secure` and `SameSite=Strict` session cookies | `web` |
+| W3C Content Security Policy | CSP | Each page permits only the files of the GUI, and no frames | `web` |
+| bcrypt | The password hash of OpenBSD | The administrator password and the passwords of the BBS | `web`, `clients` |
+
+## Time
+
+| Standard | Title | What D-PBX does | Code |
+| --- | --- | --- | --- |
+| NIST ACTS | Automated Computer Time Service | The ACTS time line format for modems at 300 and 1200 bit/s | `modules/clock` |
+
+## File formats
+
+| Format | What D-PBX does | Code |
+| --- | --- | --- |
+| WAV (RIFF, 16-bit PCM) | Reads prompts and music on hold, at any rate, mono or stereo | `media/wav` |
+| pcap (libpcap) | Writes a capture of the RTP of a call, for Wireshark and tcpdump | `pcap` |
+
+## Not implemented
+
+These standards are often in other PBX software, but D-PBX does not
+implement them now:
+
+| Standard | Title | Note |
+| --- | --- | --- |
+| RFC 3711 | SRTP | RTP is not encrypted. Use TLS for SIP and a VPN for the media if necessary. |
+| RFC 3550 RTCP | RTP Control Protocol | D-PBX does not send or read RTCP reports. The receive statistics are in the log. |
+| RFC 8445 | ICE | D-PBX uses symmetric RTP for phones behind NAT |
+| ITU-T T.38 | Fax over IP | Fax goes as G.711 or CLEARMODE in data mode |
+| RFC 6086 | SIP INFO | D-PBX does not read DTMF from SIP INFO |
+| RFC 5080 | RADIUS implementation issues | Only the Message-Authenticator advice is implemented |
+| RFC 5072 | IPv6 over PPP | IPv6CP is rejected |
+| RFC 1144 | Van Jacobson TCP/IP header compression | Rejected in IPCP |
