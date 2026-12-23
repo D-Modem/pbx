@@ -58,6 +58,7 @@ same dependency versions as the host.
 | `ppp/tun/` | The TUN interface of a PPP link (Linux) |
 | `ppp/pool/` | The address pool, with one lock file for each address |
 | `ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
+| `radius/` | The RADIUS server: packets, PAP, Message-Authenticator, accounting and Disconnect-Request ([radius.md](radius.md)) |
 | `web/` | The web GUI ([web.md](web.md)). Templates and CSS are embedded. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
@@ -138,6 +139,7 @@ Other benchmarks:
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |
 | Client limit check at log-in, SQLite, 1,000 sessions in the history (`./clients`) | 1.1 ms | 3,910 |
 | Online list update of one `dpbx -ppp` process, SQLite, 100 sessions online (`./clients`) | 27 µs | 21 |
+| RADIUS Access-Request with no password check: parse, Message-Authenticator, password, response (`./radius`) | 3.5 µs | 31 |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call

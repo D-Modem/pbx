@@ -23,6 +23,7 @@ nav:
   - Web GUI: web.md
   - PPP: ppp.md
   - Clients: clients.md
+  - RADIUS: radius.md
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md

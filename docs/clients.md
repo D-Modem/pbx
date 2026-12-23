@@ -4,7 +4,8 @@ The clients of D-PBX are the users of the
 [D-Modem BBS](https://github.com/D-Modem/bbs). The BBS,
 [dmodem-login](https://github.com/D-Modem/login) and D-PBX use the same
 `users` table. Thus a caller has one account, with one password, for
-the BBS, the dial-up menu and PPP dial-up.
+the BBS, the dial-up menu and PPP dial-up. Other equipment can use the
+same accounts through the RADIUS server of D-PBX ([radius.md](radius.md)).
 
 ## Set up
 

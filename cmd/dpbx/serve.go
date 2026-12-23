@@ -52,6 +52,9 @@ type fileConfig struct {
 	TTS *tts.Config `json:"tts"`
 	// PPP is the PPP server of "dpbx -ppp"; nil for none.
 	PPP *pppConfig `json:"ppp"`
+	// Radius is the RADIUS server for the clients; nil for none. It
+	// needs Store with the users table of the BBS.
+	Radius *radiusConfig `json:"radius"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -190,9 +193,11 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
 	}
+	var dir *clients.Directory
 	if cfg.Store != nil {
 		// The apps find the client of a caller ID (module.Clients).
-		switch dir, st, err := openClients(ctx, cfg.Store); {
+		var st *store.Store
+		switch dir, st, err = openClients(ctx, cfg.Store); {
 		case err == nil:
 			sw.SetClients(dir)
 			defer st.Close()
@@ -201,6 +206,22 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		default:
 			return err
 		}
+	}
+	if cfg.Radius != nil {
+		if dir == nil {
+			return errors.New(`radius: the "radius" object needs a "store" with the users table of the BBS`)
+		}
+		var pppLimits *clients.Limits
+		if cfg.PPP != nil {
+			pppLimits = cfg.PPP.Limits
+		}
+		rctx, rcancel := context.WithCancel(ctx)
+		stop, err := startRADIUS(rctx, cfg.Radius, dir, pppLimits, log)
+		if err != nil {
+			rcancel()
+			return err
+		}
+		defer func() { rcancel(); err = errors.Join(err, stop()) }()
 	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
