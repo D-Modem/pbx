@@ -204,20 +204,20 @@ Other benchmarks:
 | Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
 | Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
 | Find the end of an answer in one 20 ms frame (`./asr`) | 95 ns | 0 |
-| Encode and decode one M3UA DATA message (`./ss7/m3ua`) | 290 ns | 10 |
-| Route one MTP3 message on two links (`./ss7/mtp3`) | 51 ns | 0 |
-| Encode and decode one MTP3 message for M2PA (`./ss7/mtp3`) | 25 ns | 0 |
-| Encode and decode one MTP2 signal unit (`./ss7/mtp2`) | 24 ns | 0 |
-| Make, encode, decode and read one IAM (`./ss7/isup`) | 464 ns | 10 |
-| Encode and decode one Q.921 I frame (`./isdn/q921`) | 20 ns | 0 |
-| Decode one received SMS (`./mobile/pdu`) | 355 ns | 5 |
+| Encode and decode one M3UA DATA message (`./protocol/ss7/m3ua`) | 290 ns | 10 |
+| Route one MTP3 message on two links (`./protocol/ss7/mtp3`) | 51 ns | 0 |
+| Encode and decode one MTP3 message for M2PA (`./protocol/ss7/mtp3`) | 25 ns | 0 |
+| Encode and decode one MTP2 signal unit (`./protocol/ss7/mtp2`) | 24 ns | 0 |
+| Make, encode, decode and read one IAM (`./protocol/ss7/isup`) | 464 ns | 10 |
+| Encode and decode one Q.921 I frame (`./protocol/isdn/q921`) | 20 ns | 0 |
+| Decode one received SMS (`./protocol/mobile/pdu`) | 355 ns | 5 |
 | Screen one trunk call against 1,000 blocked numbers and two prefixes (`./screen`) | 186 ns | 2 |
 | Check if a dialled number is an emergency number (`./core`) | 26 ns | 0 |
 | Convert a small fax page (153 x 55 pixels) from TIFF to PDF (`./fax`) | 40 µs | 50 |
 | Read two letter pages (1728 x 2156) from Ghostscript and write one as PDF (`./fax`, measured with a test file) | 2.4 ms | 95 |
-| Encode one SMS to send (`./mobile/pdu`) | 673 ns | 10 |
+| Encode one SMS to send (`./protocol/mobile/pdu`) | 673 ns | 10 |
 | USB modem audio, one 20 ms frame in each direction: convert and copy (`./modules/gsm`) | 3.5 µs | 0 |
-| Encode and decode one Q.931 SETUP and read its number (`./isdn/q931`) | 210 ns | 4 |
+| Encode and decode one Q.931 SETUP and read its number (`./protocol/isdn/q931`) | 210 ns | 4 |
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |

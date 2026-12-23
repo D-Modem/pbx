@@ -302,4 +302,4 @@ handset file format comes from the DP7xx release notes, firmware
 
 The tests of `provision` render each profile and compare the result
 with a file in `service/provision/testdata`. After a change to a template, run
-`go test ./provision -update` and examine the difference.
+`go test ./service/provision -update` and examine the difference.

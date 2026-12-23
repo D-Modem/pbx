@@ -39,11 +39,11 @@ jobs:
           ls -l /dev/ppp
       - name: Test with pppd
         run: |
-          go test -c -race -o ppp.test ./ppp
+          go test -c -race -o ppp.test ./protocol/ppp
           sudo DPBX_TEST_PPPD=1 ./ppp.test -test.run TestPPPD -test.v -test.count=1
       - name: Test the TUN interface and dpbx -ppp
         run: |
-          go test -c -race -o tun.test ./ppp/tun
+          go test -c -race -o tun.test ./protocol/ppp/tun
           go test -c -race -o dpbx.test ./cmd/dpbx
           sudo ./tun.test -test.v -test.count=1
           sudo ./dpbx.test -test.run 'TestRunPPP|TestPPPConfig' -test.v -test.count=1
