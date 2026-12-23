@@ -4,6 +4,7 @@
 package sdp
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -100,6 +101,62 @@ type Session struct {
 	Codecs   []Codec        // in order of preference
 	Ptime    time.Duration  // 0 if not given
 	SendRecv string         // "sendrecv", "sendonly", "recvonly" or "inactive"
+	// Proto is the transport of the m= line: "RTP/AVP" (empty) or
+	// "RTP/SAVP" for SRTP.
+	Proto  string
+	Crypto []Crypto // the a=crypto lines (RFC 4568), in order of preference
+}
+
+// The transports of an m= line.
+const (
+	AVP  = "RTP/AVP"
+	SAVP = "RTP/SAVP"
+)
+
+// Crypto is one a=crypto line of a media stream (RFC 4568): a crypto
+// suite with the master key and salt that the sender uses to encrypt.
+// D-PBX reads only lines with one inline key and no MKI.
+type Crypto struct {
+	Tag   int    // the number that the answer gives back
+	Suite string // for example "AES_CM_128_HMAC_SHA1_80"
+	Key   []byte // the master key followed by the master salt
+}
+
+// Secure tells if the stream uses SRTP: the transport is RTP/SAVP, or
+// the stream has a=crypto lines (some phones put the keys in an
+// RTP/AVP offer).
+func (s *Session) Secure() bool { return s.Proto == SAVP || len(s.Crypto) > 0 }
+
+// parseCrypto reads the value of an a=crypto attribute:
+// "1 AES_CM_128_HMAC_SHA1_80 inline:KEY[|lifetime][|mki:len]". It
+// returns false for a line that D-PBX cannot use: more than one key, a
+// key with an MKI, or session parameters.
+func parseCrypto(arg string) (Crypto, bool) {
+	f := strings.Fields(arg)
+	if len(f) != 3 {
+		return Crypto{}, false
+	}
+	tag, err := strconv.Atoi(f[0])
+	if err != nil || tag < 0 || tag > 999999999 {
+		return Crypto{}, false
+	}
+	inline, ok := strings.CutPrefix(f[2], "inline:")
+	if !ok || strings.Contains(inline, ";") { // ";" separates keys
+		return Crypto{}, false
+	}
+	parts := strings.Split(inline, "|")
+	for _, p := range parts[1:] {
+		if strings.Contains(p, ":") { // an MKI
+			return Crypto{}, false
+		}
+	}
+	key, err := base64.StdEncoding.DecodeString(parts[0])
+	if err != nil {
+		if key, err = base64.RawStdEncoding.DecodeString(parts[0]); err != nil {
+			return Crypto{}, false
+		}
+	}
+	return Crypto{Tag: tag, Suite: f[1], Key: key}, true
 }
 
 // ErrNoAudio tells that an SDP has no usable audio stream.
@@ -154,6 +211,7 @@ func Parse(b []byte) (*Session, error) {
 				return nil, fmt.Errorf("sdp: bad port %q", f[1])
 			}
 			inAudio, found = true, true
+			s.Proto = f[2]
 			s.Addr = netip.AddrPortFrom(netip.Addr{}, uint16(port))
 			for _, p := range f[3:] {
 				pt, err := strconv.ParseUint(p, 10, 7)
@@ -188,6 +246,12 @@ func Parse(b []byte) (*Session, error) {
 				}
 			case "sendrecv", "sendonly", "recvonly", "inactive":
 				s.SendRecv = name
+			case "crypto":
+				if inAudio {
+					if c, ok := parseCrypto(arg); ok {
+						s.Crypto = append(s.Crypto, c)
+					}
+				}
 			}
 		}
 	}
@@ -297,7 +361,11 @@ func (s *Session) Marshal() []byte {
 		version = s.ID
 	}
 	fmt.Fprintf(&b, "v=0\r\no=%s %d %d IN %s %s\r\ns=D-PBX\r\nc=IN %s %s\r\nt=0 0\r\n", origin, s.ID, version, ipv, addr, ipv, addr)
-	fmt.Fprintf(&b, "m=audio %d RTP/AVP", s.Addr.Port())
+	proto := s.Proto
+	if proto == "" {
+		proto = AVP
+	}
+	fmt.Fprintf(&b, "m=audio %d %s", s.Addr.Port(), proto)
 	for _, c := range s.Codecs {
 		fmt.Fprintf(&b, " %d", c.PT)
 	}
@@ -320,5 +388,8 @@ func (s *Session) Marshal() []byte {
 		sr = "sendrecv"
 	}
 	b.WriteString("a=" + sr + "\r\n")
+	for _, c := range s.Crypto {
+		fmt.Fprintf(&b, "a=crypto:%d %s inline:%s\r\n", c.Tag, c.Suite, base64.StdEncoding.EncodeToString(c.Key))
+	}
 	return []byte(b.String())
 }

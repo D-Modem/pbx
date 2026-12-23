@@ -31,6 +31,8 @@ gives modem and fax calls the same care as voice calls.
   configuration from D-PBX when it starts.
 - **Many companies on one server.** Each tenant has its own SIP
   domain, users, dialplan and trunks, and cannot reach the others.
+- **Encrypted calls.** Calls can use encrypted audio (SRTP), for
+  example on a trunk that goes over the internet.
 - **Separate networks.** Management, voice and internet traffic can
   each have their own VLAN or network card. The GUI, the phones and
   the trunks each stay on their own network.

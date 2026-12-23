@@ -37,6 +37,7 @@ type TrunkConfig struct {
 	Allow      []string `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
 	Deny       []string `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
 	Context    string   `json:"context"`     // the dialplan context of incoming calls; default "incoming"
+	SRTP       string   `json:"srtp"`        // "off", "optional" or "required"; default the setting of channel.sip
 	Network    string   `json:"network"`     // the network (a "listen" entry) to use, usually the internet network; default the first
 
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
@@ -98,6 +99,9 @@ func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, hos
 	}
 	if t.cfg.Expires == 0 {
 		t.cfg.Expires = 600
+	}
+	if err := checkSRTPMode(tc.SRTP); err != nil {
+		return nil, fmt.Errorf("trunk %s: %w", name, err)
 	}
 	if len(tc.Codecs) > 0 {
 		if t.prefer, err = parseCodecs(tc.Codecs); err != nil {

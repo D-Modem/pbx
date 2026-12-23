@@ -36,6 +36,8 @@ standards that D-PBX does not implement.
 | RFC 6086 | SIP INFO Method and Package Framework | Part. D-PBX accepts INFO in a call with `application/dtmf-relay` or `application/dtmf`, and gives the key to the media as an RFC 4733 event. It does not send INFO. No Info-Package negotiation. | `modules/sip/info.go`, `rtp` |
 | RFC 4733 | RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals | `telephone-event` in the offer and answer. Events go to the apps and through bridges. (RFC 4733 replaces RFC 2833.) | `rtp`, `media/dtmf` |
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
+| RFC 3711 | The Secure Real-time Transport Protocol (SRTP) | Part. SRTP with AES counter mode and HMAC-SHA1 (80 and 32 bits), with replay protection. No SRTCP. The ciphers come from the `pion/srtp` library. | `srtp`, `rtp` |
+| RFC 4568 | SDP Security Descriptions for Media Streams | Part. `a=crypto` with one inline key in offers and answers, `RTP/SAVP`, and new keys in a re-INVITE. No MKI and no session parameters. | `sdp`, `modules/sip/srtp.go` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
 | ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |
 | ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
@@ -105,7 +107,6 @@ implement them now:
 
 | Standard | Title | Note |
 | --- | --- | --- |
-| RFC 3711 | SRTP | RTP is not encrypted. Use TLS for SIP and a VPN for the media if necessary. |
 | RFC 3550 RTCP | RTP Control Protocol | D-PBX does not send or read RTCP reports. The receive statistics are in the log. |
 | RFC 8445 | ICE | D-PBX uses symmetric RTP for phones behind NAT |
 | ITU-T T.38 | Fax over IP | Fax goes as G.711 or CLEARMODE in data mode |

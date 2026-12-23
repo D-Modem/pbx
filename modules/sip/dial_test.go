@@ -30,6 +30,8 @@ type answerOpts struct {
 	gotNotify chan<- *sip.Request               // receives each NOTIFY (the result of a transfer)
 	codecs    []sdp.Codec                       // the codecs to answer with; nil is PCMU and PCMA
 	gotMsg    chan<- *sip.Request               // receives each MESSAGE, answered with 200
+	noSRTP    bool                              // answer an SRTP offer with plain RTP
+	gotSRTP   chan<- bool                       // receives true for each call answered with SRTP
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -127,13 +129,28 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			return
 		}
 		f := codecs[0].Format(20 * time.Millisecond)
-		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), Remote: offer.Addr})
+		mode := srtpOptional
+		if o.noSRTP {
+			mode = srtpOff
+		}
+		crypto, ciph, err := answerSRTP(mode, offer)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), Remote: offer.Addr, Cipher: ciph})
 		if err != nil {
 			t.Error(err)
 			return
 		}
 		defer m.Close()
 		ans := &sdp.Session{Origin: p.user, ID: 1, Addr: m.LocalAddr(), Codecs: codecs, SendRecv: "sendrecv"}
+		if crypto != nil {
+			ans.Proto, ans.Crypto = offer.Proto, []sdp.Crypto{*crypto}
+		}
+		if o.gotSRTP != nil {
+			o.gotSRTP <- crypto != nil
+		}
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
 			t.Error(err)
 			return
