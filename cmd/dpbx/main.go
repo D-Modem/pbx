@@ -22,11 +22,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/D-Modem/pbx/api"
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
-	"github.com/D-Modem/pbx/store"
-	"github.com/D-Modem/pbx/web"
+	"github.com/D-Modem/pbx/system/api"
+	"github.com/D-Modem/pbx/system/store"
+	"github.com/D-Modem/pbx/system/web"
 )
 
 func main() {

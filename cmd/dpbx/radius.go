@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/clients"
-	"github.com/D-Modem/pbx/radius"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/radius"
 )
 
 // radiusConfig is the "radius" object: a RADIUS server for network

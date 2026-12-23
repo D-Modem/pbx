@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/D-Modem/pbx/ldapdir"
 	"github.com/D-Modem/pbx/modules/sip"
-	"github.com/D-Modem/pbx/voicemail"
+	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/service/voicemail"
 )
 
 // TestMergeLDAP checks that the directory users become SIP users,

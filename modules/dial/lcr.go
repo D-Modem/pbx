@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/D-Modem/pbx/lcr"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/lcr"
 )
 
 // The registry entry of app.lcr. init sets it, because New refers to

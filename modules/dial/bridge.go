@@ -7,12 +7,12 @@ import (
 	"sync/atomic"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/cn"
 	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/media/record"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // side is one end of a bridge: the incoming call, a leg that answered,

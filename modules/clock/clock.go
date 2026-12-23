@@ -17,7 +17,7 @@ import (
 
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/sandbox"
+	"github.com/D-Modem/pbx/system/sandbox"
 )
 
 // info is the registry entry of the module.

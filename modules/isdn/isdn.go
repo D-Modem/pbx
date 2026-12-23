@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/dahdi"
-	"github.com/D-Modem/pbx/isdn/q921"
-	"github.com/D-Modem/pbx/isdn/q931"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/dahdi"
+	"github.com/D-Modem/pbx/protocol/isdn/q921"
+	"github.com/D-Modem/pbx/protocol/isdn/q931"
 )
 
 // Config is the "isdn" object of the configuration file.

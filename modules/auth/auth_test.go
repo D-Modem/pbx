@@ -11,8 +11,8 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
-	"github.com/D-Modem/pbx/otp"
-	"github.com/D-Modem/pbx/pin"
+	"github.com/D-Modem/pbx/service/otp"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 // testHost is a host with a directory of one user, 201.

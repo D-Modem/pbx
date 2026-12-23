@@ -21,15 +21,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/D-Modem/pbx/metrics"
+	"github.com/D-Modem/pbx/service/metrics"
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/D-Modem/pbx/clients"
-	"github.com/D-Modem/pbx/clients/clientstest"
-	"github.com/D-Modem/pbx/store"
-	_ "github.com/D-Modem/pbx/store/sqlite" // the SQLite driver
-	"github.com/D-Modem/pbx/web"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/clients/clientstest"
+	"github.com/D-Modem/pbx/system/store"
+	_ "github.com/D-Modem/pbx/system/store/sqlite" // the SQLite driver
+	"github.com/D-Modem/pbx/system/web"
 )
 
 // main makes a database in a temporary folder, fills it and serves the

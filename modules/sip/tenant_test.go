@@ -10,8 +10,8 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // tenantConfig has one user 201 with no tenant, and user 201 in each

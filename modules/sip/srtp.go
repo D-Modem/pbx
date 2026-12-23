@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/D-Modem/pbx/dtlssrtp"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
-	"github.com/D-Modem/pbx/srtp"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/protocol/srtp"
 )
 
 // The values of the "srtp" settings of the channel and of a trunk.

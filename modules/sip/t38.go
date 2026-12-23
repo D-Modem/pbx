@@ -11,7 +11,7 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // T.38 pass-through: when the far end of a call sends a re-INVITE with

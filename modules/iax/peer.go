@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/iax"
+	"github.com/D-Modem/pbx/protocol/iax"
 )
 
 // The retransmission of full frames (RFC 5456 section 7).

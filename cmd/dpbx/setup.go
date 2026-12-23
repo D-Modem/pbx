@@ -17,10 +17,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/D-Modem/pbx/ldapdir"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
-	"github.com/D-Modem/pbx/store"
-	"github.com/D-Modem/pbx/web"
+	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/system/store"
+	"github.com/D-Modem/pbx/system/web"
 )
 
 // setupCodeFile holds the setup code while the wizard runs, for the

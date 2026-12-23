@@ -9,7 +9,7 @@ import (
 
 	"github.com/emiago/sipgo"
 
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // videoCall calls dest from phone p with an H.264 offer on the socket

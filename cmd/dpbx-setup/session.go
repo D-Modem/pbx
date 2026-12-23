@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/D-Modem/pbx/installer"
+	"github.com/D-Modem/pbx/system/installer"
 )
 
 // newSession makes the wizard and its session: from a cloud-init file

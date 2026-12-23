@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // Target is the destination of one route: a dialplan application and

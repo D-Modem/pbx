@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/bus"
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/mailer"
-	"github.com/D-Modem/pbx/mailer/mailertest"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
+	"github.com/D-Modem/pbx/protocol/bus"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/mailer"
+	"github.com/D-Modem/pbx/service/mailer/mailertest"
 )
 
 // host gives a socket path, and optionally fax to email, to the module.
@@ -249,7 +249,7 @@ func TestPickByApp(t *testing.T) {
 // file is deleted after.
 func TestFaxToEmail(t *testing.T) {
 	dir := t.TempDir()
-	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	tif, err := os.ReadFile("../../media/fax/testdata/gopher.tif")
 	if err != nil {
 		t.Fatal(err)
 	}

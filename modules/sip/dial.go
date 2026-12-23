@@ -12,13 +12,13 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // Dial makes an outgoing call and returns when the far end answers.

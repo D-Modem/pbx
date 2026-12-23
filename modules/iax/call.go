@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/iax"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
+	"github.com/D-Modem/pbx/protocol/iax"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // line is the part of an IAX2 call and an IAX2 leg that they share: the

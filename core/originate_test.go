@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // oneLeg is a channel "test" whose Dial answers with a pipe leg, or is

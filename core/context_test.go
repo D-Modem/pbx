@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	_ "github.com/D-Modem/pbx/modules/jump"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // ran is the error of app.core.ran: it tells which route ran, and for

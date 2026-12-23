@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/D-Modem/pbx/asr"
-	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/media/asr"
 	"github.com/D-Modem/pbx/media/dtmf"
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // kind is the type of a parameter of a builtin.

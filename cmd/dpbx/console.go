@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/D-Modem/pbx/console"
+	"github.com/D-Modem/pbx/system/console"
 )
 
 // consoleConfig makes the setting of the console from the configuration

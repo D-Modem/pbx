@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/iax"
+	"github.com/D-Modem/pbx/protocol/iax"
 )
 
 // Registration limits, in seconds.

@@ -1,6 +1,6 @@
 package core
 
-import "github.com/D-Modem/pbx/network"
+import "github.com/D-Modem/pbx/system/network"
 
 // SetNetworks sets the named networks that the modules bind to. Call it
 // before the modules load.

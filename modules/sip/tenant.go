@@ -7,7 +7,7 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // TenantConfig is one tenant: a company or a customer that shares

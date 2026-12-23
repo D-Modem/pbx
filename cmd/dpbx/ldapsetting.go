@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/D-Modem/pbx/ldapdir"
+	"github.com/D-Modem/pbx/service/ldapdir"
 )
 
 // directorySetting is the console.DirectorySetting of a configuration

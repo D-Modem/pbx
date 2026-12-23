@@ -1,0 +1,200 @@
+// Package web is the web GUI of D-PBX. It edits the extensions, trunks
+// and routes in the store, and applies them with a reload. It uses only
+// the standard library (net/http, html/template) and
+// golang.org/x/crypto/bcrypt.
+package web
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/system/store"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+// Config is the "web" object of the configuration file.
+type Config struct {
+	Addr         string `json:"addr"`          // the listen address; default "127.0.0.1:8080"
+	User         string `json:"user"`          // the administrator user name; default "admin"
+	PasswordHash string `json:"password_hash"` // the bcrypt hash of the password (dpbx -hash-password)
+	Secure       bool   `json:"secure"`        // the GUI is behind HTTPS: set the Secure flag on the cookie
+	// Portal opens the client portal at /me: the clients log in with
+	// the password of the BBS and see their own account and usage.
+	// It needs the users table of the BBS.
+	Portal bool `json:"portal"`
+	// Network is the network (from "networks") that the GUI listens
+	// on, usually the management network. dpbx puts the address of
+	// the network in Addr and keeps the port of Addr. Empty: Addr.
+	Network string `json:"network"`
+	// WallboardKey lets a screen show the wallboard with no log-in, at
+	// /wallboard?key=KEY. Empty: only a logged-in administrator.
+	WallboardKey string `json:"wallboard_key"`
+}
+
+// Registration is the current address of a registered SIP user.
+type Registration struct {
+	Contact string
+	Source  string
+	Expires time.Time
+}
+
+// Deps are what the GUI uses from the rest of D-PBX.
+type Deps struct {
+	Store  *store.Store
+	Tenant int64
+	// Login checks a log-in that is not the administrator of the
+	// configuration, for example against a directory. nil: only the
+	// administrator of the configuration.
+	Login func(ctx context.Context, user, password string) bool
+	// Reload applies the store to the running D-PBX. nil: no reload.
+	Reload func(ctx context.Context) error
+	// Registered returns the registration of a SIP user. nil: the
+	// status page shows no registrations.
+	Registered func(user string) (Registration, bool)
+	// Calls returns the calls that run now. nil: no calls page.
+	Calls func() []Call
+	// EndCall stops a call by its ID and tells if it was found.
+	EndCall func(id string) bool
+	// Clients is the client directory (the users of the BBS). nil: no
+	// clients page.
+	Clients *clients.Directory
+	// Provision is the provisioning server, for the devices pages. nil:
+	// no devices pages.
+	Provision Provisioner
+	// Limits are the time and data limits of the clients, for the
+	// portal; nil for none.
+	Limits *clients.Limits
+	// Wallboard returns the live state of the switch for the
+	// wallboard. nil: no wallboard.
+	Wallboard func() metrics.Snapshot
+	// SendFax queues a fax from the fax page and returns its ID. nil:
+	// no fax page.
+	SendFax func(u module.FaxUpload) (string, error)
+	// Faxes lists the last faxes, newest first.
+	Faxes func() []module.FaxStatus
+	// Updates looks for system updates and installs them. nil: no
+	// updates page.
+	Updates Updater
+	Log     *slog.Logger
+}
+
+// Call is a call that runs now, for the calls page.
+type Call struct {
+	ID    string    // the call ID of the channel
+	From  string    // the user or the caller ID
+	Trunk string    // the trunk of an incoming call from a trunk
+	Dest  string    // the dialled number
+	App   string    // the app of the route
+	Start time.Time // when the call started
+}
+
+// Server is the web GUI.
+type Server struct {
+	cfg   Config
+	deps  Deps
+	sess  *sessions // the administrator
+	csess *sessions // the clients in the portal
+	pages map[string]*template.Template
+	ban   *guard.Banlist // failed logins by IP address
+	cban  *guard.Banlist // failed portal logins by IP address
+	mux   *http.ServeMux
+}
+
+// New checks the configuration and makes the server.
+func New(cfg Config, deps Deps) (*Server, error) {
+	if cfg.Addr == "" {
+		cfg.Addr = "127.0.0.1:8080"
+	}
+	if cfg.User == "" {
+		cfg.User = "admin"
+	}
+	if _, err := bcrypt.Cost([]byte(cfg.PasswordHash)); err != nil {
+		return nil, fmt.Errorf("web: password_hash is not a bcrypt hash (make one with dpbx -hash-password): %w", err)
+	}
+	if deps.Store == nil {
+		return nil, errors.New("web: the GUI needs a store")
+	}
+	if deps.Log == nil {
+		deps.Log = slog.Default()
+	}
+	pages, err := parsePages()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		cfg: cfg, deps: deps, pages: pages,
+		sess:  newSessions(cfg.Secure, sessionCookie, "/"),
+		csess: newSessions(cfg.Secure, clientCookie, "/me"),
+		ban:   guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		cban:  guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
+		mux:   http.NewServeMux(),
+	}
+	s.routes()
+	return s, nil
+}
+
+// HashPassword returns the bcrypt hash of a password, for password_hash.
+func HashPassword(password string) (string, error) {
+	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(h), err
+}
+
+// ServeHTTP adds the security headers and serves a request.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+	s.mux.ServeHTTP(w, r)
+}
+
+// Listen opens the listen address of the configuration.
+func (s *Server) Listen() (net.Listener, error) { return net.Listen("tcp", s.cfg.Addr) }
+
+// Serve serves the GUI on l until ctx ends.
+func (s *Server) Serve(ctx context.Context, l net.Listener) error {
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	stop := context.AfterFunc(ctx, func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	})
+	defer stop()
+	s.deps.Log.Info("web: GUI ready", "addr", l.Addr().String())
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// parsePages parses each page template with the layout.
+func parsePages() (map[string]*template.Template, error) {
+	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }}
+	pages := make(map[string]*template.Template)
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates"} {
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, fmt.Errorf("web: template %s: %w", name, err)
+		}
+		pages[name] = t
+	}
+	return pages, nil
+}

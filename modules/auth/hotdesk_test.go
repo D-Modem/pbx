@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/pin"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 // deskHost is the test host with hot-desk log-ins.

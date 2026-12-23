@@ -10,10 +10,10 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/pion/stun/v3"
 
-	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // TestICECall calls the echo test with an ICE offer that has no

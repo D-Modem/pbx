@@ -21,9 +21,9 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/g711"
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
 )
 
 func init() {

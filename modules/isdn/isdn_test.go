@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/isdn/q921"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/isdn/q921"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // pipe is a one-way queue of byte strings.

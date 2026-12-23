@@ -15,7 +15,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/D-Modem/pbx/installer"
+	"github.com/D-Modem/pbx/system/installer"
 )
 
 // options are the command-line options.

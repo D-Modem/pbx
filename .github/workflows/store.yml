@@ -8,9 +8,9 @@ name: Store
 on:
   push:
     branches: [main]
-    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+    paths: ['system/store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
   pull_request:
-    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+    paths: ['system/store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
   workflow_dispatch:
 
 permissions:
@@ -60,4 +60,4 @@ jobs:
           DPBX_TEST_MARIADB: root:dpbx@tcp(127.0.0.1:3307)/dpbx
           DPBX_TEST_POSTGRES: postgres://postgres:dpbx@127.0.0.1:5432/dpbx
           DPBX_TEST_SQLSERVER: sqlserver://sa:${{ env.MSSQL_PASSWORD }}@127.0.0.1:1433?database=master
-        run: go test -race -count=1 -v -run TestBackends ./store
+        run: go test -race -count=1 -v -run TestBackends ./system/store

@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/features"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
+	"github.com/D-Modem/pbx/service/features"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // sink is an endpoint that drops the frames that an app plays.

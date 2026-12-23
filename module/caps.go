@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/network"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // Host is what the core gives to a module instance when it loads it.

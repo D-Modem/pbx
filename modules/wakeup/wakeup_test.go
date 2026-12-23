@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // phone is a leg that answered: the test reads what D-PBX says and

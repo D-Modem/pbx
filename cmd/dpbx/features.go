@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/D-Modem/pbx/features"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/features"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // featuresVersion is the migration that makes the table pbx_features.

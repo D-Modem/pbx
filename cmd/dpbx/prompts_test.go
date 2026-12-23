@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/media/prompt"
 )
 
 // TestFetchPromptsList checks that "-fetch-prompts list" shows the

@@ -26,9 +26,9 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	"github.com/D-Modem/pbx/modules/sip"
-	"github.com/D-Modem/pbx/phonebook"
-	"github.com/D-Modem/pbx/screen"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/phonebook"
+	"github.com/D-Modem/pbx/service/screen"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // TestPrintModules checks that the built-in modules are in the list.

@@ -8,10 +8,10 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // stream is the negotiated audio of an answered call or leg. A

@@ -73,13 +73,13 @@ access to these tables.
 
 ## How the schema works
 
-- `store/schema.go` describes the tables with portable column types
+- `system/store/schema.go` describes the tables with portable column types
   (`TypeID`, `TypeString`, `TypeTime` and others).
-- Each database has one `Dialect` value (`store/dialect.go`). It gives
+- Each database has one `Dialect` value (`system/store/dialect.go`). It gives
   the SQL type of each column type, the quotes for names and the
   parameter style (`?`, `$1` or `@p1`). The code does not have a
   separate version for each database.
-- `store/migrations.go` is the list of schema changes, in order. Add a
+- `system/store/migrations.go` is the list of schema changes, in order. Add a
   new migration at the end. Do not change a migration after a release.
   A migration makes tables (`Tables`) or adds columns (`Add`). Use
   `SQL` only for other changes: `Schema` reads the tables and columns
@@ -107,4 +107,4 @@ its DSN in one of these variables: `DPBX_TEST_MYSQL`,
 
 The Store workflow (`.github/workflows/store.yml`) starts MySQL 8.4,
 MariaDB 11, PostgreSQL 17 and SQL Server 2022 and runs the tests on each
-of them. It runs only when `store/`, `go.mod` or `go.sum` changes.
+of them. It runs only when `system/store/`, `go.mod` or `go.sum` changes.

@@ -11,7 +11,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // t38Attrs are the T.38 attributes of the test offers.

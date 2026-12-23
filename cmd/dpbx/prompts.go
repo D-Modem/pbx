@@ -8,9 +8,9 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/D-Modem/pbx/media/prompt"
+	"github.com/D-Modem/pbx/media/prompt/fetch"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
-	"github.com/D-Modem/pbx/prompt/fetch"
 )
 
 // runFetchPrompts is "dpbx -fetch-prompts". It lists the catalogue, or

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // Originate dials a target, and when it answers, routes the leg to a

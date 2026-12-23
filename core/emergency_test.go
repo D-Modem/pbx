@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // TestEmergency checks that an emergency call from the site goes to the

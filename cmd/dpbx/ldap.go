@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/D-Modem/pbx/ldapdir"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
-	"github.com/D-Modem/pbx/voicemail"
+	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/service/voicemail"
 )
 
 // ldapCache keeps the users of the last good read of the directory. A

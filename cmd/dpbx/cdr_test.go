@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/cdr"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // TestOpenCDR writes a record to a CSV file and to SQLite, and checks

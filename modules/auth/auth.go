@@ -13,12 +13,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/pin"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 // The registry entries of app.auth, app.disa and app.hotdesk. init

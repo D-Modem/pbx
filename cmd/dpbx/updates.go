@@ -3,7 +3,7 @@ package main
 import (
 	"log/slog"
 
-	"github.com/D-Modem/pbx/updates"
+	"github.com/D-Modem/pbx/system/updates"
 )
 
 // newUpdater returns the checker of system updates, with the package

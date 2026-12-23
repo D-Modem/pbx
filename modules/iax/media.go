@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/D-Modem/pbx/iax"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/protocol/iax"
 )
 
 // frameDepth is the number of received frames that wait for the reader.

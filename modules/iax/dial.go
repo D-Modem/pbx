@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/D-Modem/pbx/iax"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/iax"
 )
 
 // leg is an outgoing IAX2 call.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/D-Modem/pbx/network"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // WebSocketConfig is one SIP over WebSocket socket (RFC 7118), for

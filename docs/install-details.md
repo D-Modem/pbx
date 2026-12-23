@@ -7,17 +7,17 @@ This file is the technical data of the setup wizard of the install CD.
 
 | Part | Function |
 | --- | --- |
-| `installer/plan.go` | `Plan`: all the answers of an install, the default partitions, and the checks |
-| `installer/cloudconfig.go` | Reads and writes a plan as a cloud-init file with an `autoinstall` key |
-| `installer/disk.go` | The disks of `/sys/block`, the disk match of a cloud-init file, the `sfdisk` input, the devices of the partitions and the logical volumes |
-| `installer/engine.go` | `Engine`: the steps of the install (partition, LVM and LUKS, format, mount, copy, configure, boot loader, restore, late commands) |
-| `installer/crypt.go` | The SHA-512 crypt hash (`$6$`) of the root password |
-| `installer/backups.go` | Finds D-PBX backups on the drives and copies a backup into memory |
-| `installer/ui.go`, `pages.go`, `wizard.go` | The screens: fields, lists, the pages of the steps, the boxes and the progress page |
-| `installer/session.go` | The shared wizard: one wizard for all the terminals, through a Unix socket |
-| `installer/env.go` | `LiveEnv`: the actions on the install CD (network, keyboard, mirror test, key import, SSH help), and the search for a cloud-init file |
+| `system/installer/plan.go` | `Plan`: all the answers of an install, the default partitions, and the checks |
+| `system/installer/cloudconfig.go` | Reads and writes a plan as a cloud-init file with an `autoinstall` key |
+| `system/installer/disk.go` | The disks of `/sys/block`, the disk match of a cloud-init file, the `sfdisk` input, the devices of the partitions and the logical volumes |
+| `system/installer/engine.go` | `Engine`: the steps of the install (partition, LVM and LUKS, format, mount, copy, configure, boot loader, restore, late commands) |
+| `system/installer/crypt.go` | The SHA-512 crypt hash (`$6$`) of the root password |
+| `system/installer/backups.go` | Finds D-PBX backups on the drives and copies a backup into memory |
+| `system/installer/ui.go`, `pages.go`, `wizard.go` | The screens: fields, lists, the pages of the steps, the boxes and the progress page |
+| `system/installer/session.go` | The shared wizard: one wizard for all the terminals, through a Unix socket |
+| `system/installer/env.go` | `LiveEnv`: the actions on the install CD (network, keyboard, mirror test, key import, SSH help), and the search for a cloud-init file |
 | `cmd/dpbx-setup` | The command: the service, the terminal client, the text mode |
-| `image/` | The files of the live system of the CD: the OpenRC service, the SSH and doas settings, the package lists |
+| `packaging/image/` | The files of the live system of the CD: the OpenRC service, the SSH and doas settings, the package lists |
 
 The wizard uses the `Canvas` and the key decoder of the `console`
 package. It uses the same colors as the D-PBX console.
@@ -217,17 +217,17 @@ The other consoles of the CD (Alt+F2 to Alt+F6) keep a root log-in.
 | File | Use |
 | --- | --- |
 | `/usr/sbin/dpbx-setup` | The wizard |
-| `/etc/init.d/dpbx-setup` | The service (`image/dpbx-setup.initd`) |
-| `/etc/ssh/sshd_config.d/50-dpbx-installer.conf` | The SSH setting of the installer user (`image/sshd-installer.conf`) |
-| `/etc/doas.d/dpbx-installer.conf` | The shell of the installer user (`image/doas-installer.conf`) |
+| `/etc/init.d/dpbx-setup` | The service (`packaging/image/dpbx-setup.initd`) |
+| `/etc/ssh/sshd_config.d/50-dpbx-installer.conf` | The SSH setting of the installer user (`packaging/image/sshd-installer.conf`) |
+| `/etc/doas.d/dpbx-installer.conf` | The shell of the installer user (`packaging/image/doas-installer.conf`) |
 | `/etc/dpbx-release` | `CHANNEL=stable` or `edge`, and `VERSION=` |
 | `/etc/apk/repositories`, `/etc/apk/keys` | The repository on the CD, with all the packages of a new system |
 | `/usr/share/dpbx-setup/packages` | The base packages of a new system, one on each line. Without it, the wizard uses `installer.BasePackages`. |
 | `/usr/share/dpbx-setup/optional` | The optional packages: a name and a description on each line |
 | `/usr/share/dpbx-setup/splash.bmp` | The splash of the unified kernel image |
 
-`image/live-packages` lists the packages of the live system: the tools
-of the steps above. `image/setup-live.sh` puts the files on a live
+`packaging/image/live-packages` lists the packages of the live system: the tools
+of the steps above. `packaging/image/setup-live.sh` puts the files on a live
 system.
 
 The repository on the CD must have a `noarch` folder (a link to the

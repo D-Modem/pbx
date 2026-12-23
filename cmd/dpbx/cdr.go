@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/D-Modem/pbx/cdr"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/cdr"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // openCDR starts the writer of the call records of the "cdr" object.

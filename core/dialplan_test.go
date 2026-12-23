@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	_ "github.com/D-Modem/pbx/modules/echo"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 var _ module.Call = (*moduletest.Call)(nil)

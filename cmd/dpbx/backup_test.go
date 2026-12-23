@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // TestBackupRestore backs up a configuration with a SQLite database and

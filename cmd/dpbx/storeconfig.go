@@ -12,7 +12,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // storeConfig is the "store" object of the configuration file: the

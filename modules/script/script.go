@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/pin"
-	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 func init() {

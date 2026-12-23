@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/D-Modem/pbx/lcr"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/lcr"
 )
 
 // The registry entries of the modules. init sets them, because each

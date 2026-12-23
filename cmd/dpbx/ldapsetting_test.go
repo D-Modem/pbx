@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/ldapdir"
+	"github.com/D-Modem/pbx/service/ldapdir"
 )
 
 // TestSetTopKey sets, replaces and removes a key and checks that the

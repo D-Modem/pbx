@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/clients"
-	"github.com/D-Modem/pbx/clients/clientstest"
-	"github.com/D-Modem/pbx/ppp"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/protocol/ppp"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/clients/clientstest"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // TestClientCheck checks the PAP check of "dpbx -ppp" against the users
