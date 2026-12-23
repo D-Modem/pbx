@@ -268,8 +268,13 @@ The RTP session (`rtp.Session`) has these properties:
   audio. A bridge sends each event packet through unchanged, with the
   payload type of the other leg. If a leg has no `telephone-event`,
   D-PBX does not send events on that leg. The D-Modem worker gets
-  audio only. D-PBX does not read DTMF from SIP INFO or detect tones in
-  the audio.
+  audio only. D-PBX does not detect tones in the audio.
+- **DTMF in SIP INFO.** Some phones and gateways send each key in a
+  SIP INFO request (`application/dtmf-relay` with `Signal=5`, or
+  `application/dtmf`). D-PBX puts the key into the media of the call as
+  an RFC 4733 event, so the apps and the other leg of a bridge get it as
+  usual. Only the far end of the call or a trunk can send keys. Another
+  INFO body gets 415. D-PBX does not send keys in SIP INFO.
 - **Comfort noise.** On a voice call, D-PBX offers and answers `CN`
   (RFC 3389, payload type 13). The comfort noise packets go to the app
   as frames with `CN` set. If the call changes to data mode, for

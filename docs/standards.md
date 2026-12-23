@@ -33,6 +33,7 @@ standards that D-PBX does not implement.
 | --- | --- | --- | --- |
 | RFC 3550 | RTP: A Transport Protocol for Real-Time Applications | Part. RTP packets. The receive statistics: sequence numbers, loss and interarrival jitter (appendix A.1, A.3, A.8). D-PBX does not send RTCP. | `rtp` |
 | RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA), 9 (G722) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
+| RFC 6086 | SIP INFO Method and Package Framework | Part. D-PBX accepts INFO in a call with `application/dtmf-relay` or `application/dtmf`, and gives the key to the media as an RFC 4733 event. It does not send INFO. No Info-Package negotiation. | `modules/sip/info.go`, `rtp` |
 | RFC 4733 | RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals | `telephone-event` in the offer and answer. Events go to the apps and through bridges. (RFC 4733 replaces RFC 2833.) | `rtp`, `media/dtmf` |
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
@@ -108,7 +109,6 @@ implement them now:
 | RFC 3550 RTCP | RTP Control Protocol | D-PBX does not send or read RTCP reports. The receive statistics are in the log. |
 | RFC 8445 | ICE | D-PBX uses symmetric RTP for phones behind NAT |
 | ITU-T T.38 | Fax over IP | Fax goes as G.711 or CLEARMODE in data mode |
-| RFC 6086 | SIP INFO | D-PBX does not read DTMF from SIP INFO |
 | RFC 5080 | RADIUS implementation issues | Only the Message-Authenticator advice is implemented |
 | RFC 5072 | IPv6 over PPP | IPv6CP is rejected |
 | RFC 1144 | Van Jacobson TCP/IP header compression | Rejected in IPCP |
