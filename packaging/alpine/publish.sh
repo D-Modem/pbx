@@ -13,14 +13,15 @@
 #
 # Environment:
 #   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). Required.
-#   ABUILD_KEY_NAME        The key file name (default d-modem-dahdi-alpine.rsa).
+#   ABUILD_KEY_NAME        The name of the private key file (default d-modem-alpine).
+#                          The public key is this name and ".pub".
 #   KEEP                   How many versions of each package to keep
 #                          (default 3), so that a user can go back.
 set -eu
 
 WORK=/work
 KEEP=${KEEP:-3}
-keyname=${ABUILD_KEY_NAME:-d-modem-dahdi-alpine.rsa}
+keyname=${ABUILD_KEY_NAME:-d-modem-alpine}
 
 case "$(cat /etc/alpine-release)" in
 	*_alpha*) branch=edge ;;
@@ -63,6 +64,14 @@ for new in "$WORK"/out/apk/*/; do
 	echo "publish.sh: $branch/$arch"
 	mkdir -p "$dest"
 	cp "$new"/*.apk "$dest"/
+	# A package that another key signed (an old key name) cannot stay:
+	# apk would not trust it.
+	for f in "$dest"/*.apk; do
+		tar -tzf "$f" 2>/dev/null | grep -qxF ".SIGN.RSA.$keyname.pub" || {
+			echo "publish.sh: removing $(basename "$f"): not signed with $keyname"
+			rm -f "$f"
+		}
+	done
 	prune "$dest"
 	rm -f "$dest"/APKINDEX.tar.gz
 	apk index --quiet --no-warnings --rewrite-arch "$arch" \

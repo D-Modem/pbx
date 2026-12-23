@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  ABUILD_KEY_NAME: d-modem-dahdi-alpine.rsa
+  ABUILD_KEY_NAME: d-modem-alpine
 
 jobs:
   plan:

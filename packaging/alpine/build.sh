@@ -13,13 +13,14 @@
 #   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). If it is not
 #                          set, the script makes a throwaway key: the
 #                          packages of a pull request are for the test only.
-#   ABUILD_KEY_NAME        The key file name (default d-modem-dahdi-alpine.rsa).
+#   ABUILD_KEY_NAME        The name of the private key file (default d-modem-alpine).
+#                          The public key is this name and ".pub".
 set -eu
 
 WORK=/work
 bin=$WORK/${1:?usage: build.sh BINARY}
 : "${DPBX_PKGVER:?DPBX_PKGVER is not set}"
-keyname=${ABUILD_KEY_NAME:-d-modem-dahdi-alpine.rsa}
+keyname=${ABUILD_KEY_NAME:-d-modem-alpine}
 arch=$(apk --print-arch)
 
 apk add --quiet abuild openssl
@@ -30,23 +31,29 @@ adduser -D builder 2>/dev/null || true
 addgroup builder abuild
 home=/home/builder
 mkdir -p "$home"/.abuild "$home"/pkg
+# abuild names the signature of a package after the public key file:
+# ".SIGN.RSA.<name>.pub". So the private key file has the name of the
+# published key without ".pub".
+priv=$home/.abuild/$keyname
 if [ -n "${APK_BUILD_PRIVATE_KEY:-}" ]; then
-	printf '%s\n' "$APK_BUILD_PRIVATE_KEY" > "$home"/.abuild/"$keyname"
-	openssl rsa -in "$home"/.abuild/"$keyname" -pubout -out "$home"/.abuild/"$keyname".pub 2>/dev/null
-	# The secret must be the private half of the published key.
-	cmp -s "$home"/.abuild/"$keyname".pub "$WORK"/packaging/alpine/keys/"$keyname".pub || {
-		echo "APK_BUILD_PRIVATE_KEY does not match packaging/alpine/keys/$keyname.pub" >&2
-		exit 1
-	}
-	echo "PACKAGER_PRIVKEY=$home/.abuild/$keyname" > "$home"/.abuild/abuild.conf
+	printf '%s\n' "$APK_BUILD_PRIVATE_KEY" > "$priv"
 else
 	echo "build.sh: no APK_BUILD_PRIVATE_KEY, so a throwaway key signs the packages"
-	chown -R builder "$home"
-	su builder -c "abuild-keygen -a -n -q"
+	openssl genrsa -out "$priv" 2048 2>/dev/null
 fi
-echo 'PACKAGER="D-Modem Authors <321592+Neo-Desktop@users.noreply.github.com>"' >> "$home"/.abuild/abuild.conf
-chmod 600 "$home"/.abuild/*.rsa
-cp "$home"/.abuild/*.rsa.pub /etc/apk/keys/
+chmod 600 "$priv"
+openssl rsa -in "$priv" -pubout -out "$priv".pub 2>/dev/null
+# The secret must be the private half of the published key.
+if [ -n "${APK_BUILD_PRIVATE_KEY:-}" ] &&
+	! cmp -s "$priv".pub "$WORK"/packaging/alpine/keys/"$keyname".pub; then
+	echo "APK_BUILD_PRIVATE_KEY does not match packaging/alpine/keys/$keyname.pub" >&2
+	exit 1
+fi
+cp "$priv".pub /etc/apk/keys/
+{
+	echo "PACKAGER_PRIVKEY=$priv"
+	echo 'PACKAGER="D-Modem Authors <321592+Neo-Desktop@users.noreply.github.com>"'
+} > "$home"/.abuild/abuild.conf
 
 # The package files: the APKBUILD, the program, the service and the key.
 src=$WORK/packaging
@@ -61,5 +68,5 @@ su builder -c "cd $home/pkg && DPBX_PKGVER=$DPBX_PKGVER abuild checksum && \
 
 mkdir -p "$WORK"/out/apk/"$arch" "$WORK"/out/keys
 cp "$home"/packages/*/"$arch"/*.apk "$WORK"/out/apk/"$arch"/
-cp "$home"/.abuild/*.rsa.pub "$WORK"/out/keys/
+cp "$priv".pub "$WORK"/out/keys/
 ls -l "$WORK"/out/apk/"$arch"
