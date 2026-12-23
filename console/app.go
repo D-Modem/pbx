@@ -1,0 +1,582 @@
+package console
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// Config is the setting of the console.
+type Config struct {
+	Version      string        // the D-PBX version on the status screen
+	WebPort      string        // the port of the web GUI; empty: no web GUI
+	WebTLS       bool          // the web GUI uses HTTPS
+	WebHost      string        // the address of the web GUI, if it listens on one address only
+	PasswordHash string        // the bcrypt hash of the web GUI password; empty: no log-in
+	Metrics      Metrics       // where the status comes from
+	Idle         time.Duration // the time after which the menu logs out; default 5 minutes
+}
+
+// App is the state of the console: the view on the screen, and the
+// data that the views show. One goroutine (Run) uses it.
+type App struct {
+	cfg     Config
+	sys     System
+	view    view
+	status  Status
+	ifaces  []Iface
+	lastKey time.Time
+	out     io.Writer // the terminal, for the "please wait" box
+	w, h    int
+}
+
+// view is one screen of the console.
+type view interface {
+	draw(a *App, c *Canvas)
+	key(a *App, e Event)
+}
+
+// The styles of the console. Magenta is the purple of D-PBX.
+var (
+	stTop   = Style{FG: White, BG: Magenta}
+	stTopB  = Style{FG: White, BG: Magenta, Bold: true}
+	stBody  = Style{FG: White, BG: Black}
+	stBodyB = Style{FG: White, BG: Black, Bold: true}
+	stKey   = Style{FG: Yellow, BG: Black, Bold: true}
+	stBox   = Style{FG: Black, BG: White}
+	stBoxB  = Style{FG: Black, BG: White, Bold: true}
+	stSel   = Style{FG: White, BG: Magenta, Bold: true}
+	stErr   = Style{FG: Red, BG: White, Bold: true}
+	stField = Style{FG: White, BG: Blue, Bold: true}
+)
+
+// New returns a console that shows the status screen.
+//
+//   - cfg: the setting.
+//   - sys: the machine.
+func New(cfg Config, sys System) *App {
+	if cfg.Idle == 0 {
+		cfg.Idle = 5 * time.Minute
+	}
+	return &App{cfg: cfg, sys: sys, view: home{}, w: 80, h: 25}
+}
+
+// refresh reads the status and the interfaces again.
+//
+//   - ctx: the time limit of the metrics request.
+func (a *App) refresh(ctx context.Context) {
+	a.status = a.cfg.Metrics.Read(ctx)
+	a.ifaces = a.sys.Ifaces()
+}
+
+// Draw draws the current view on a new canvas.
+func (a *App) Draw() *Canvas {
+	c := NewCanvas(a.w, a.h)
+	a.view.draw(a, c)
+	return c
+}
+
+// Key gives one key press to the current view.
+//
+//   - e: the key.
+func (a *App) Key(e Event) {
+	a.lastKey = time.Now()
+	a.view.key(a, e)
+}
+
+// Resize sets the size of the screen.
+//
+//   - w, h: the columns and rows.
+func (a *App) Resize(w, h int) { a.w, a.h = max(w, 40), max(h, 12) }
+
+// Run shows the console until ctx ends. It reads keys from in and
+// draws on out, and reads the status again every 5 seconds.
+//
+//   - ctx: the life of the console.
+//   - in: the keyboard, in raw mode.
+//   - out: the terminal.
+//   - size: returns the size of the terminal; it is called on each draw.
+func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() (int, int)) error {
+	a.out = out
+	keys := make(chan []byte)
+	go func() {
+		defer close(keys)
+		for {
+			b := make([]byte, 64)
+			n, err := in.Read(b)
+			if err != nil {
+				return
+			}
+			select {
+			case keys <- b[:n]:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	a.refresh(ctx)
+	for {
+		a.Resize(size())
+		if err := a.Draw().Render(out); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case b, ok := <-keys:
+			if !ok {
+				return io.EOF
+			}
+			for _, e := range Decode(b) {
+				a.Key(e)
+			}
+		case <-tick.C:
+			if _, ok := a.view.(home); !ok && time.Since(a.lastKey) > a.cfg.Idle {
+				a.view = home{}
+			}
+			a.refresh(ctx)
+		}
+	}
+}
+
+// wait draws a "please wait" box at once, before a slow action.
+//
+//   - text: what the console does.
+func (a *App) wait(text string) {
+	if a.out == nil {
+		return
+	}
+	c := a.Draw()
+	w := len(text) + 6
+	x, y := (c.W-w)/2, c.H/2-2
+	c.Box(x, y, w, 5, stBox)
+	c.Text(x+3, y+2, text, stBoxB)
+	c.Render(a.out)
+}
+
+// do runs an action after a "please wait" box, then shows its result.
+//
+//   - text: what the action does.
+//   - done: the message when the action works.
+//   - back: the view after the message.
+//   - fn: the action.
+func (a *App) do(text, done string, back view, fn func() error) {
+	a.wait(text + "...")
+	if err := fn(); err != nil {
+		a.view = message{title: "Error", text: err.Error(), back: back, err: true}
+		return
+	}
+	a.view = message{title: "Done", text: done, back: back}
+}
+
+// login shows the log-in box, then the next view. With no password
+// hash, the next view comes at once.
+//
+//   - next: the view after a correct password.
+func (a *App) login(next view) {
+	if a.cfg.PasswordHash == "" {
+		a.view = next
+		return
+	}
+	a.view = &login{next: next}
+}
+
+// urls returns the addresses of the web GUI, one for each address of
+// the machine, or the one address that the web GUI listens on.
+func (a *App) urls() []string {
+	if a.cfg.WebPort == "" {
+		return nil
+	}
+	scheme := "http"
+	if a.cfg.WebTLS {
+		scheme = "https"
+	}
+	var hosts []string
+	if h := a.cfg.WebHost; h != "" && h != "0.0.0.0" && h != "::" {
+		hosts = []string{h}
+	} else {
+		for _, i := range a.ifaces {
+			for _, ad := range i.Addrs {
+				ip, _, _ := strings.Cut(ad, "/")
+				hosts = append(hosts, ip)
+			}
+		}
+	}
+	var out []string
+	for _, h := range hosts {
+		out = append(out, fmt.Sprintf("%s://%s/", scheme, net.JoinHostPort(h, a.cfg.WebPort)))
+	}
+	return out
+}
+
+// keys writes the key help on the last row.
+//
+//   - c: the canvas.
+//   - items: pairs of a key and its meaning.
+func keys(c *Canvas, items ...string) {
+	y := c.H - 1
+	c.Fill(0, y, c.W, 1, stBody)
+	x := 1
+	for i := 0; i+1 < len(items); i += 2 {
+		x = c.Text(x, y, "<"+items[i]+">", stKey)
+		x = c.Text(x+1, y, items[i+1], stBody) + 3
+	}
+}
+
+// home is the status screen.
+type home struct{}
+
+// draw shows the product, the host, the status and the web addresses.
+func (home) draw(a *App, c *Canvas) {
+	top := c.H / 2
+	c.Fill(0, 0, c.W, top, stTop)
+	c.Center(2, "D-PBX "+a.cfg.Version, stTopB)
+	c.Center(3, "A phone system built for modems", stTop)
+	c.Center(5, a.sys.Hostname(), stTopB)
+	c.Center(7, "Up "+duration(a.sys.Uptime()), stTop)
+
+	y := top + 1
+	st := "D-PBX is not running"
+	if a.status.OK {
+		st = fmt.Sprintf("D-PBX is running: %d calls, %d on trunks, %d phones registered",
+			a.status.Calls, a.status.TrunkCalls, a.status.Registrations)
+	} else if a.sys.Running() {
+		st = "D-PBX is running (turn on \"metrics\" for the call count)"
+	}
+	c.Center(y, st, stBodyB)
+	if a.status.Cluster {
+		role := "standby"
+		if a.status.Active {
+			role = "active"
+		}
+		c.Center(y+1, "Cluster node: "+role, stBody)
+	}
+	y += 3
+	urls := a.urls()
+	switch {
+	case a.cfg.WebPort == "":
+		c.Center(y, "The web GUI is off.", stBody)
+	case len(urls) == 0:
+		c.Center(y, "No network address. Press F2 to set up the network.", stBody)
+	default:
+		c.Center(y, "Manage this system from a web browser:", stBody)
+		for i, u := range urls {
+			if y+2+i >= c.H-2 {
+				break
+			}
+			c.Center(y+2+i, u, stBodyB)
+		}
+	}
+	keys(c, "F2", "Customize System/View Logs", "F12", "Shut Down/Restart")
+}
+
+// key opens the menu (F2) or the power box (F12), after the log-in.
+func (home) key(a *App, e Event) {
+	switch e.Key {
+	case KeyF2:
+		a.login(&menu{})
+	case KeyF12:
+		a.login(power{})
+	}
+}
+
+// duration writes a time as days, hours and minutes.
+//
+//   - d: the time.
+func duration(d time.Duration) string {
+	m := int(d.Minutes())
+	return plural(m/1440, "day") + ", " + plural(m/60%24, "hour") + ", " + plural(m%60, "minute")
+}
+
+// plural writes a count and a noun, with "s" when the count is not 1.
+//
+//   - n: the count.
+//   - noun: the noun in the singular.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// login is the box that asks for the password of the web GUI.
+type login struct {
+	next view
+	pw   []rune
+	bad  bool
+}
+
+// draw shows the home screen with the box on top.
+func (l *login) draw(a *App, c *Canvas) {
+	home{}.draw(a, c)
+	w, h := 60, 9
+	x, y := (c.W-w)/2, (c.H-h)/2
+	c.Box(x, y, w, h, stBox)
+	c.Text(x+2, y+1, "Authentication Required", stBoxB)
+	c.Text(x+2, y+3, "Enter the password of the web GUI.", stBox)
+	c.Text(x+2, y+5, "Password:", stBox)
+	c.Fill(x+12, y+5, w-15, 1, stField)
+	c.Text(x+12, y+5, strings.Repeat("*", len(l.pw)), stField)
+	if l.bad {
+		c.Text(x+2, y+7, "The password is not correct.", stErr)
+	}
+	keys(c, "Enter", "OK", "Esc", "Cancel")
+}
+
+// key edits the password, and checks it on Enter.
+func (l *login) key(a *App, e Event) {
+	switch e.Key {
+	case KeyRune:
+		if len(l.pw) < 128 {
+			l.pw = append(l.pw, e.Rune)
+		}
+	case KeyBackspace:
+		if len(l.pw) > 0 {
+			l.pw = l.pw[:len(l.pw)-1]
+		}
+	case KeyEsc:
+		a.view = home{}
+	case KeyEnter:
+		if bcrypt.CompareHashAndPassword([]byte(a.cfg.PasswordHash), []byte(string(l.pw))) == nil {
+			a.view = l.next
+			return
+		}
+		l.pw, l.bad = l.pw[:0], true
+	}
+}
+
+// item is one line of the menu.
+type item struct {
+	name string
+	info func(a *App) []string // the right pane
+	open func(a *App, m *menu) // Enter
+}
+
+// items are the lines of the System Customization menu.
+var items = []item{
+	{"Configure Management Network", netInfo, func(a *App, m *menu) { a.view = newNet(a, m) }},
+	{"Restart D-PBX", func(a *App) []string {
+		return []string{"Restarts the D-PBX service.", "", "Calls in progress end."}
+	}, func(a *App, m *menu) {
+		a.view = confirm{title: "Restart D-PBX", text: "Calls in progress end. Restart now?", back: m,
+			yes: func() { a.do("Restarting D-PBX", "D-PBX restarted.", m, a.sys.Restart) }}
+	}},
+	{"Troubleshooting: SSH", func(a *App) []string {
+		st := "SSH is off."
+		if a.sys.SSH() {
+			st = "SSH is on."
+		}
+		return []string{st, "", "Enter turns the SSH server on or off,", "now and at boot."}
+	}, func(a *App, m *menu) {
+		on := !a.sys.SSH()
+		what := map[bool]string{true: "on", false: "off"}[on]
+		a.do("Turning SSH "+what, "SSH is "+what+".", m, func() error { return a.sys.SetSSH(on) })
+	}},
+	{"View System Logs", func(a *App) []string {
+		return []string{"Shows the last lines of the D-PBX log."}
+	}, func(a *App, m *menu) { a.view = &logs{lines: a.sys.Logs(1000), back: m} }},
+}
+
+// netInfo shows the addresses of the interfaces.
+//
+//   - a: the console.
+func netInfo(a *App) []string {
+	out := []string{"Sets the address of an interface:", "DHCP or a static address.", ""}
+	for _, i := range a.ifaces {
+		state := "down"
+		if i.Up {
+			state = "up"
+		}
+		out = append(out, fmt.Sprintf("%s (%s) %s", i.Name, state, i.MAC))
+		for _, ad := range i.Addrs {
+			out = append(out, "  "+ad)
+		}
+	}
+	return out
+}
+
+// menu is the System Customization screen.
+type menu struct{ sel int }
+
+// frame draws the title bar and the two panes of a menu screen.
+//
+//   - c: the canvas.
+//   - title: the text of the title bar.
+//   - left: the width of the left pane.
+func frame(c *Canvas, title string, left int) {
+	c.Fill(0, 0, c.W, 1, stTopB)
+	c.Text(1, 0, title, stTopB)
+	c.Fill(0, 1, c.W, c.H-2, stBody)
+	c.Box(0, 1, left, c.H-2, stBody)
+	c.Box(left, 1, c.W-left, c.H-2, stBody)
+}
+
+// draw shows the items on the left and the information of the selected
+// item on the right.
+func (m *menu) draw(a *App, c *Canvas) {
+	left := 36
+	frame(c, "System Customization", left)
+	for i, it := range items {
+		st := stBody
+		if i == m.sel {
+			st = stSel
+			c.Fill(1, 3+i, left-2, 1, st)
+		}
+		c.Text(2, 3+i, it.name, st)
+	}
+	for i, line := range items[m.sel].info(a) {
+		if 3+i < c.H-3 {
+			c.Text(left+2, 3+i, line, stBody)
+		}
+	}
+	keys(c, "Up/Down", "Select", "Enter", "Change", "Esc", "Log Out")
+}
+
+// key moves the selection, opens an item or logs out.
+func (m *menu) key(a *App, e Event) {
+	switch e.Key {
+	case KeyUp:
+		m.sel = (m.sel + len(items) - 1) % len(items)
+	case KeyDown, KeyTab:
+		m.sel = (m.sel + 1) % len(items)
+	case KeyEnter:
+		items[m.sel].open(a, m)
+	case KeyEsc:
+		a.view = home{}
+	}
+}
+
+// confirm is a Yes/No box.
+type confirm struct {
+	title, text string
+	back        view
+	yes         func()
+}
+
+// draw shows the box on top of the back view.
+func (f confirm) draw(a *App, c *Canvas) {
+	f.back.draw(a, c)
+	box(c, f.title, f.text, stBox)
+	keys(c, "Y", "Yes", "N/Esc", "No")
+}
+
+// key runs the action on Y and goes back on N or Esc.
+func (f confirm) key(a *App, e Event) {
+	switch {
+	case e.Key == KeyRune && (e.Rune == 'y' || e.Rune == 'Y'):
+		a.view = f.back
+		f.yes()
+	case e.Key == KeyEsc || (e.Key == KeyRune && (e.Rune == 'n' || e.Rune == 'N')):
+		a.view = f.back
+	}
+}
+
+// box draws a box with a title and a text in the middle of the screen.
+//
+//   - c: the canvas.
+//   - title, text: the content. The text is cut at the width of the box.
+//   - st: the style of the box.
+func box(c *Canvas, title, text string, st Style) {
+	w := min(max(len(title), len(text))+6, c.W-4)
+	x, y := (c.W-w)/2, c.H/2-3
+	c.Box(x, y, w, 6, stBox)
+	c.Text(x+2, y+1, title, stBoxB)
+	c.Fill(x+2, y+3, w-4, 1, stBox)
+	c.Text(x+2, y+3, text[:min(len(text), w-4)], st)
+}
+
+// message is a box that shows the result of an action.
+type message struct {
+	title, text string
+	back        view
+	err         bool
+}
+
+// draw shows the box on top of the back view.
+func (m message) draw(a *App, c *Canvas) {
+	m.back.draw(a, c)
+	st := stBox
+	if m.err {
+		st = stErr
+	}
+	box(c, m.title, m.text, st)
+	keys(c, "Enter", "OK")
+}
+
+// key goes back on Enter or Esc.
+func (m message) key(a *App, e Event) {
+	if e.Key == KeyEnter || e.Key == KeyEsc {
+		a.view = m.back
+	}
+}
+
+// logs shows the last lines of the log, with the newest at the end.
+type logs struct {
+	lines []string
+	top   int // the first line on the screen; -1: the end
+	back  view
+}
+
+// draw shows one screen of lines.
+func (l *logs) draw(a *App, c *Canvas) {
+	c.Fill(0, 0, c.W, 1, stTopB)
+	c.Text(1, 0, "System Logs", stTopB)
+	rows := c.H - 2
+	l.top = min(max(l.top, 0), max(len(l.lines)-rows, 0))
+	for i := 0; i < rows && l.top+i < len(l.lines); i++ {
+		c.Text(0, 1+i, l.lines[l.top+i], stBody)
+	}
+	keys(c, "Up/Down/PgUp/PgDn", "Scroll", "Esc", "Back")
+}
+
+// key scrolls, or goes back on Esc or q.
+func (l *logs) key(a *App, e Event) {
+	page := a.h - 3
+	switch e.Key {
+	case KeyUp:
+		l.top--
+	case KeyDown:
+		l.top++
+	case KeyPgUp:
+		l.top -= page
+	case KeyPgDn:
+		l.top += page
+	case KeyEsc:
+		a.view = l.back
+	case KeyRune:
+		if e.Rune == 'q' {
+			a.view = l.back
+		}
+	}
+}
+
+// power is the Shut Down/Restart box.
+type power struct{}
+
+// draw shows the box on top of the home screen.
+func (power) draw(a *App, c *Canvas) {
+	home{}.draw(a, c)
+	box(c, "Shut Down/Restart", "Press F2 to shut down or F11 to restart.", stBox)
+	keys(c, "F2", "Shut Down", "F11", "Restart", "Esc", "Cancel")
+}
+
+// key asks again, then shuts down or restarts.
+func (power) key(a *App, e Event) {
+	switch e.Key {
+	case KeyF2:
+		a.view = confirm{title: "Shut Down", text: "Calls in progress end. Shut down now?", back: home{},
+			yes: func() { a.do("Shutting down", "The system shuts down.", home{}, a.sys.PowerOff) }}
+	case KeyF11:
+		a.view = confirm{title: "Restart", text: "Calls in progress end. Restart now?", back: home{},
+			yes: func() { a.do("Restarting", "The system restarts.", home{}, a.sys.Reboot) }}
+	case KeyEsc:
+		a.view = home{}
+	}
+}
