@@ -2,8 +2,13 @@ package sip
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
+	"github.com/D-Modem/pbx/module"
 	"github.com/emiago/sipgo/sip"
 )
 
@@ -13,11 +18,15 @@ import (
 // needs about 400 bytes of headers.
 const maxMessage = 900
 
-// onMessage relays an instant message (RFC 3428) from a local user to
-// the registered phone of another local user of the same tenant. The
-// sender must log in. The answer of the receiving phone goes back to
-// the sender. D-PBX does not keep a message for a phone that is not
-// registered: the sender gets 480.
+// textTimeout is the time to send a message to a phone or a trunk.
+const textTimeout = 30 * time.Second
+
+// onMessage takes an instant message (RFC 3428) from a local user. A
+// message to another local user of the same tenant goes to the
+// registered phone of that user; the answer of the phone goes back to
+// the sender. With TextTrunk, a message to a number goes out as an SMS
+// or a USSD request. The sender must log in. D-PBX does not keep a
+// message for a phone that is not registered: the sender gets 480.
 func (c *Channel) onMessage(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
@@ -35,43 +44,120 @@ func (c *Channel) onMessage(ep *endpoint, req *sip.Request, tx sip.ServerTransac
 	if !ok {
 		return
 	}
+	var name, ctype string
+	if f := req.From(); f != nil {
+		name = f.DisplayName
+	}
+	if ct := req.GetHeader("Content-Type"); ct != nil {
+		ctype = ct.Value()
+	}
 	to := qualify(req.Recipient.User, tenantOfUser(user))
+	ctx, cancel := context.WithTimeout(context.Background(), textTimeout)
+	defer cancel()
 	if _, known := (*c.users.Load())[to]; !known {
+		c.toTrunk(ctx, req, tx, user, name, ctype)
+		return
+	}
+	code, reason := c.relay(ctx, user, name, to, ctype, req.Body())
+	c.respond(req, tx, code, reason)
+	c.log.Info("sip: message", "from", user, "to", to, "status", code)
+}
+
+// toTrunk sends a message to a number with TextTrunk.
+func (c *Channel) toTrunk(ctx context.Context, req *sip.Request, tx sip.ServerTransaction, user, name, ctype string) {
+	// A USSD code has "#", which a SIP URI has as "%23".
+	num, err := url.PathUnescape(req.Recipient.User)
+	if err != nil || c.cfg.TextTrunk == "" || c.texts == nil || num == "" || strings.Trim(num, "+0123456789*#") != "" {
 		c.respond(req, tx, 404, "Not Found")
 		return
 	}
+	if mt, _, _ := strings.Cut(ctype, ";"); ctype != "" && !strings.EqualFold(strings.TrimSpace(mt), "text/plain") {
+		c.respond(req, tx, 415, "Unsupported Media Type") // an SMS has only text
+		return
+	}
+	trunk, modem, _ := strings.Cut(c.cfg.TextTrunk, "@")
+	target := trunk + ":" + num
+	if modem != "" {
+		target += "@" + modem
+	}
+	err = c.texts.SendText(ctx, target, module.Text{
+		From: user, Name: name, To: num, Body: string(req.Body()), ReplyTo: "sip:" + user,
+	})
+	code, reason := 200, "OK"
+	switch {
+	case errors.Is(err, module.ErrNoText):
+		code, reason = 404, "Not Found"
+	case errors.Is(err, module.ErrTextForbidden):
+		code, reason = 403, "Forbidden"
+	case err != nil:
+		code, reason = 503, "Service Unavailable"
+	}
+	c.respond(req, tx, code, reason)
+	c.log.Info("sip: message to a trunk", "from", user, "target", target, "status", code, "err", err)
+}
+
+// relay sends a MESSAGE to the registered phone of a local user, and
+// returns the status of the answer.
+//
+//   - from, name: the user or number of the sender, and its display
+//     name.
+//   - to: the local user.
+//   - ctype: the Content-Type; empty for text/plain.
+func (c *Channel) relay(ctx context.Context, from, name, to, ctype string, body []byte) (int, string) {
 	b, ok := c.reg.get(to)
 	if !ok {
-		c.respond(req, tx, 480, "Temporarily Unavailable")
-		return
+		return 480, "Temporarily Unavailable"
 	}
 	var contact sip.Uri
 	if err := sip.ParseUri(b.Contact, &contact); err != nil {
-		c.respond(req, tx, 480, "Temporarily Unavailable")
-		return
+		return 480, "Temporarily Unavailable"
 	}
 	out := c.endpointNamed(b.Network)
 	fwd := sip.NewRequest(sip.MESSAGE, contact)
-	from := &sip.FromHeader{Address: c.accountURI(out, user)}
-	if f := req.From(); f != nil {
-		from.DisplayName = f.DisplayName
+	sender := from // a number gets the domain of the tenant of the receiver
+	if tenantOfUser(from) == "" {
+		sender = qualify(from, tenantOfUser(to))
 	}
-	from.Params.Add("tag", sip.GenerateTagN(16))
-	fwd.AppendHeader(from)
+	fh := &sip.FromHeader{Address: c.accountURI(out, sender), DisplayName: name}
+	fh.Address.User = strings.ReplaceAll(fh.Address.User, "#", "%23") // a USSD code
+	fh.Params.Add("tag", sip.GenerateTagN(16))
+	fwd.AppendHeader(fh)
 	fwd.AppendHeader(&sip.ToHeader{Address: c.accountURI(out, to)})
-	if ct := req.GetHeader("Content-Type"); ct != nil {
-		fwd.AppendHeader(sip.NewHeader("Content-Type", ct.Value()))
+	if ctype == "" {
+		ctype = "text/plain;charset=UTF-8"
 	}
-	fwd.SetBody(req.Body())
+	fwd.AppendHeader(sip.NewHeader("Content-Type", ctype))
+	fwd.SetBody(body)
 	fwd.SetDestination(b.Source)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	res, err := out.client.Do(ctx, fwd)
 	if err != nil || res == nil {
-		c.respond(req, tx, 408, "Request Timeout")
-		return
+		return 408, "Request Timeout"
 	}
-	c.respond(req, tx, res.StatusCode, res.Reason)
-	c.log.Info("sip: message", "from", user, "to", to, "status", res.StatusCode)
+	return res.StatusCode, res.Reason
+}
+
+// SendText sends a text message to the phone of a local user
+// (module.Texter), for example an SMS from a USB modem.
+//
+//   - target: "sip:201", or "sip:201@acme" for a user of a tenant.
+//   - t: the message. t.From is the number of the sender.
+func (c *Channel) SendText(ctx context.Context, target string, t module.Text) error {
+	user, ok := c.LocalUser(target)
+	if !ok {
+		return fmt.Errorf("%w: %q is not a local user", module.ErrNoText, target)
+	}
+	if _, known := (*c.users.Load())[user]; !known {
+		return fmt.Errorf("sip: no user %q", user)
+	}
+	if len(t.Body) > maxMessage {
+		return fmt.Errorf("sip: the message has %d bytes; the limit is %d", len(t.Body), maxMessage)
+	}
+	ctx, cancel := context.WithTimeout(ctx, textTimeout)
+	defer cancel()
+	code, reason := c.relay(ctx, t.From, t.Name, user, "", []byte(t.Body))
+	c.log.Info("sip: message", "from", t.From, "to", user, "status", code)
+	if code/100 != 2 {
+		return fmt.Errorf("sip: the phone of %s answered %d %s", user, code, reason)
+	}
+	return nil
 }

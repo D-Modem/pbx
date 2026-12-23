@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/sip"
@@ -50,6 +51,8 @@ type fileConfig struct {
 	ISUP *isupch.Config `json:"isup"`
 	// ISDN are the ISDN lines of DAHDI cards; nil for none.
 	ISDN *isdnch.Config `json:"isdn"`
+	// GSM are the USB cellular modems; nil for none.
+	GSM *gsmch.Config `json:"gsm"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -339,6 +342,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.ISDN != nil {
 		ch, err := isdnch.New(*cfg.ISDN, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.GSM != nil {
+		ch, err := gsmch.New(*cfg.GSM, sw, log)
 		if err != nil {
 			return err
 		}

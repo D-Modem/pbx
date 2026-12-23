@@ -41,6 +41,7 @@ same dependency versions as the host.
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `isdn/q921/`, `isdn/q931/`, `dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
+| `mobile/at/`, `mobile/pdu/`, `mobile/serial/`, `modules/gsm/` | USB cellular modems: the AT commands, SMS in PDU format and USSD text, the serial ports, and the `gsm` channel ([gsm.md](gsm.md)) |
 | `ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
 | `ss7/`, `ss7/sctp/`, `ss7/m3ua/`, `ss7/m2pa/`, `ss7/mtp2/`, `ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
 | `asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
@@ -173,6 +174,9 @@ Other benchmarks:
 | Encode and decode one MTP2 signal unit (`./ss7/mtp2`) | 24 ns | 0 |
 | Make, encode, decode and read one IAM (`./ss7/isup`) | 464 ns | 10 |
 | Encode and decode one Q.921 I frame (`./isdn/q921`) | 20 ns | 0 |
+| Decode one received SMS (`./mobile/pdu`) | 355 ns | 5 |
+| Encode one SMS to send (`./mobile/pdu`) | 673 ns | 10 |
+| USB modem audio, one 20 ms frame in each direction: convert and copy (`./modules/gsm`) | 3.5 µs | 0 |
 | Encode and decode one Q.931 SETUP and read its number (`./isdn/q931`) | 210 ns | 4 |
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |

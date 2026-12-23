@@ -83,7 +83,12 @@ type Config struct {
 	// domain, users and context; "sip:201@acme" calls user 201 of
 	// tenant acme. Empty: one company.
 	Tenants map[string]TenantConfig `json:"tenants"`
-	TLSCA   string                  `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// TextTrunk sends a MESSAGE to a number that is not a local user
+	// out as an SMS: "gsm" sends it with the first USB modem that the
+	// user can use, "gsm@sim1" with modem sim1. Empty: such a MESSAGE
+	// gets 404. See docs/gsm.md.
+	TextTrunk string `json:"text_trunk"`
+	TLSCA     string `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -148,6 +153,7 @@ type Channel struct {
 	counts   atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
 	mwi      mwiSubs                 // the message-summary and dialog subscriptions
 	presence presence                // the calls of each local user, for the busy lamps
+	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -163,6 +169,7 @@ func (c *Channel) Provision(host module.Host) error {
 		if cn, ok := host.(counter); ok {
 			c.counts.Store(&cn)
 		}
+		c.texts, _ = host.(module.Texter)
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
 		}
