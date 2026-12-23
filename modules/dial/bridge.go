@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/guard"
@@ -242,6 +243,19 @@ func (s *session) run(bctx context.Context) error {
 	// Each side hears noise, not dead silence, when the other side
 	// sends no audio. Data mode never gets noise: it stops a modem.
 	nf, ff := cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
+	// A modem or a fax machine on a voice call: after its tone, the
+	// bridge and the legs stop the noise and the music.
+	var data atomic.Bool
+	found := func() {
+		s.a.log.Info("dial: modem or fax tone; comfort noise off", "near", s.sides[0].leg.ID(), "far", s.sides[1].leg.ID())
+		for _, sd := range s.sides {
+			if ns, ok := module.As[module.NoiseStopper](sd.leg); ok {
+				ns.StopComfortNoise()
+			}
+		}
+	}
+	nf.WatchModem(&data, found)
+	ff.WatchModem(&data, found)
 	// When one side holds the call, the other side hears music.
 	if s.a.music != nil && s.opts.moh {
 		for _, f := range []*cn.Filter{nf, ff} {

@@ -297,6 +297,16 @@ The RTP session (`rtp.Session`) has these properties:
   as frames with `CN` set. If the call changes to data mode, for
   example for a modem app after a voice menu, D-PBX drops the comfort
   noise packets. A modem app thus gets audio only.
+- **Modems and faxes on a voice call.** A voice bridge listens for the
+  tone of a modem or a fax machine on each side: the answer tone at
+  2100 Hz (V.25 ANS and ANSam, also V.8), the Bell 103 answer tone at
+  2225 Hz, the V.25 calling tone at 1300 Hz, and the fax calling tone
+  (CNG) at 1100 Hz. The tone must stay for 300 ms at a level of more
+  than about -43 dBm0. Then D-PBX stops all comfort noise on the two
+  legs: the bridge makes no noise in the gaps, plays no music on hold,
+  drops the `CN` packets, and the SIP legs send no `CN`. The log shows
+  `dial: modem or fax tone; comfort noise off`. Noise in the gaps of a
+  modem signal causes retrains and dropped calls.
 - Packets with another payload type are dropped.
 
 ## ICE

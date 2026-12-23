@@ -210,3 +210,55 @@ func TestFilterMusic(t *testing.T) {
 		t.Errorf("after hold: seq %d marker %v idle %d", fr.Seq, fr.Marker, m.idle.Load())
 	}
 }
+
+// TestFilterModem checks that a modem answer tone on one filter stops
+// the noise of the two filters of a bridge, and that found runs once.
+func TestFilterModem(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	near, far := media.NewPipe(media.G711u20, 64), media.NewPipe(media.G711u20, 8)
+	nf, ff := NewFilter(near, DefaultLevel), NewFilter(far, DefaultLevel)
+	var data atomic.Bool
+	var calls atomic.Int32
+	found := func() { calls.Add(1) }
+	nf.WatchModem(&data, found)
+	ff.WatchModem(&data, found)
+
+	// 400 ms of the 2100 Hz answer tone on the near side.
+	for seq := range uint16(20) {
+		f := media.NewFrame(media.G711u20, 160)
+		f.Seq, f.Timestamp = seq, uint32(seq)*160
+		for i := range f.Payload {
+			f.Payload[i] = g711.EncodeULaw(int16(8000 * math.Sin(2*math.Pi*2100*float64(int(seq)*160+i)/8000)))
+		}
+		near.WriteFrame(ctx, f)
+	}
+	for range 20 {
+		fr, err := nf.ReadFrame(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fr.Release()
+	}
+	if !data.Load() || calls.Load() != 1 {
+		t.Fatalf("data %v, found %d times", data.Load(), calls.Load())
+	}
+
+	// The far side: audio, then a gap and a comfort noise packet. No
+	// noise comes: the next frame is the next audio.
+	far.WriteFrame(ctx, audio(1))
+	if fr, err := ff.ReadFrame(ctx); err != nil || fr.Seq != 1 {
+		t.Fatalf("first far frame: %v", err)
+	}
+	c := media.NewFrame(media.G711u20, 1)
+	c.CN, c.Payload[0] = true, 50
+	far.WriteFrame(ctx, c)
+	go func() {
+		time.Sleep(3 * minStart)
+		far.WriteFrame(ctx, audio(2))
+	}()
+	fr, err := ff.ReadFrame(ctx)
+	if err != nil || fr.Seq != 2 || fr.Payload[0] != 0x11 {
+		t.Fatalf("after the gap: %+v %v, want the audio frame and no noise", fr, err)
+	}
+}
