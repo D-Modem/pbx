@@ -20,6 +20,7 @@ import (
 
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/clients/clientstest"
+	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	_ "github.com/D-Modem/pbx/store/sqlite"
 )
@@ -58,12 +59,17 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cat, err := provision.LoadCatalog("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prov := provision.NewServer(s, cat, provision.Options{Addresses: provision.Addresses{SIPHost: "10.0.0.1", SIPPort: 5060}})
 	reloads := new(int)
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
 	gui, err := New(Config{PasswordHash: string(hash), Portal: true}, Deps{
-		Store: s, Tenant: tenant, Clients: dir, Limits: &clients.Limits{Default: clients.Limit{MinutesDay: 60}, Sysops: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Store: s, Tenant: tenant, Clients: dir, Provision: prov, Limits: &clients.Limits{Default: clients.Limit{MinutesDay: 60}, Sysops: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
 		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
 		EndCall: func(id string) bool {

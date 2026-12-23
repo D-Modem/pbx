@@ -4,9 +4,8 @@ D-PBX makes the configuration files of phones, ATAs and gateways from
 its database. A device gets its file from D-PBX when it starts. Then
 it registers its lines with no manual setup.
 
-This page gives the configuration, the profile format and the security
-rules. The Devices page of the web GUI and the SIP NOTIFY resync come
-in a later version.
+This page gives the configuration, the Devices page, the profile format
+and the security rules. The SIP NOTIFY resync comes in a later version.
 
 ## How a device gets its file
 
@@ -77,6 +76,37 @@ name. Each network has a role:
 
 The operating system makes the VLAN interfaces, for example with
 systemd-networkd or netplan. D-PBX only binds to their addresses.
+
+## Devices page
+
+![The devices page](images/gui-devices.png)
+
+The Devices page of the web GUI is there when the configuration has a
+`"provision"` object.
+
+1. Start the device. If D-PBX does not know it, it shows the device in
+   "Unknown devices", with the file that it asked for.
+2. Select the profile and click **Adopt**. You can also click
+   **Add a device** and type the MAC address.
+3. Click **Add**. D-PBX makes a random token and a random admin
+   password. Click **Show the password** to see it.
+4. Set an extension for each line, or type a first number and click
+   **Make extensions for the empty lines**. Each new extension gets a
+   random SIP password.
+5. Set the settings of the profile. An empty setting uses the default
+   (the grey text). Put other settings in **Other settings**, one
+   `KEY=VALUE` on each line.
+6. Put the provisioning URL in DHCP option 66, or in the device.
+
+A line setting that is part of a file name (for example the IPEI of a
+DECT handset) must be set. Without it, the line gets no file.
+
+| Button | Function |
+| --- | --- |
+| A file name | Shows the file with the passwords masked |
+| **With passwords**, **Download** | Shows or saves the file as the device gets it |
+| **Resync now** | Starts the resync method of the profile, for example the SSH push of a Cisco gateway. The page shows the result. |
+| **Change the token** | Gives the device a new token. The old URL stops at once: set the new URL in the device. |
 
 ## Cisco IOS gateways
 

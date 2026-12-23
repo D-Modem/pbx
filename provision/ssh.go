@@ -55,11 +55,10 @@ func (p *SSHPusher) Push(ctx context.Context, s *Server, dev store.Device) error
 	}
 	prof := s.catalog.Profile(dev.Profile)
 	var cmds []string
-	for i, f := range prof.Files {
-		if f.Deliver != "ssh-push" {
-			continue
+	for _, f := range all {
+		if prof.Files[f.spec].Deliver == "ssh-push" {
+			cmds = append(cmds, configLines(f.Body)...)
 		}
-		cmds = append(cmds, configLines(all[fileIndex(prof, i, len(lines))].Body)...)
 	}
 	if len(cmds) == 0 {
 		return errors.New("provision: ssh-push: the profile has no ssh-push file")
@@ -69,21 +68,6 @@ func (p *SSHPusher) Push(ctx context.Context, s *Server, dev store.Device) error
 		return errors.New("provision: ssh-push: the device has no address")
 	}
 	return p.run(ctx, s, dev, net.JoinHostPort(host, cmpOr(dev.Settings["ssh.port"], cmpOr(p.Port, "22"))), cmds)
-}
-
-// fileIndex returns the index in the Preview list of the first file of
-// profile file i. A file with Each "line" gives one Preview file for
-// each line.
-func fileIndex(p *Profile, i, lines int) int {
-	n := 0
-	for j := range i {
-		if p.Files[j].Each == "line" {
-			n += lines
-		} else {
-			n++
-		}
-	}
-	return n
 }
 
 // configLines returns the command lines of a configuration file: with

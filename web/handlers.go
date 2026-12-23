@@ -34,6 +34,7 @@ type page struct {
 	Status  any  // the data of the status page
 	Refresh int  // if > 0, the page loads again after this many seconds
 	Clients bool // the GUI has the clients page
+	Devices bool // the GUI has the devices pages
 	Portal  bool // a page of the client portal: User and CSRF are of the client
 }
 
@@ -51,6 +52,7 @@ func (s *Server) routes() {
 	s.clientRoutes()
 	s.onlineRoutes()
 	s.portalRoutes()
+	s.deviceRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -110,6 +112,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 		p.User, _, _ = sess.user(r)
 	}
 	p.Clients = s.deps.Clients != nil
+	p.Devices = s.deps.Provision != nil
 	if _, session, ok := sess.user(r); ok {
 		p.CSRF = sess.csrf(session)
 	}

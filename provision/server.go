@@ -46,6 +46,7 @@ type File struct {
 	Name        string
 	ContentType string
 	Body        []byte
+	spec        int // the index of its FileSpec in the profile
 }
 
 // Options are the settings of a Server.
@@ -64,6 +65,9 @@ type Options struct {
 	Ban *guard.Banlist
 	// SSH is the client of the "ssh-push" method; nil for none.
 	SSH *SSHPusher
+	// TFTPPort is the port of the TFTP server, for the URLs that the GUI
+	// shows; 0 for no TFTP server.
+	TFTPPort uint16
 	// ResyncDelay is the wait after a file with Then "resync", so that
 	// the device can apply it; default 1 minute.
 	ResyncDelay time.Duration
@@ -211,7 +215,9 @@ func (s *Server) render(ctx context.Context, p *Profile, f FileSpec, dev store.D
 }
 
 // Preview renders each file of a device with its secrets masked, for
-// the GUI. A file with Each "line" gives one file for each line.
+// the GUI. A file with Each "line" gives one file for each line; a line
+// with no value for a {line.KEY} placeholder of the path gets no file,
+// because no device can ask for it.
 //
 //   - dev: the device.
 //   - lines: its lines.
@@ -231,12 +237,14 @@ func (s *Server) Preview(dev store.Device, lines []store.DeviceLine, reveal bool
 	}
 	data := newData(p, dev, lines, s.opt.Addresses.forScheme(scheme, token), s.opt.Codecs, !reveal)
 	var out []File
-	for _, f := range p.Files {
+	for i, f := range p.Files {
 		targets := []*Line{nil}
 		if f.Each == "line" {
 			targets = targets[:0]
 			for i := range data.Lines {
-				targets = append(targets, &data.Lines[i])
+				if hasLineKeys(f.Path, data.Lines[i].Settings) {
+					targets = append(targets, &data.Lines[i])
+				}
 			}
 		}
 		for _, l := range targets {
@@ -249,7 +257,7 @@ func (s *Server) Preview(dev store.Device, lines []store.DeviceLine, reveal bool
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, File{Name: expandPath(f.Path, dev.MAC, ls), ContentType: contentType(f), Body: body})
+			out = append(out, File{Name: expandPath(f.Path, dev.MAC, ls), ContentType: contentType(f), Body: body, spec: i})
 		}
 	}
 	return out, nil

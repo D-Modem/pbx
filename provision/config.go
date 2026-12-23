@@ -168,7 +168,7 @@ func options(cfg *Config, nets network.Set, log *slog.Logger) (Options, error) {
 	if cfg.Network == "" {
 		cfg.Network = nets.First(network.RoleVoice)
 	}
-	opt := Options{Log: log}
+	opt := Options{Log: log, TFTPPort: cfg.TFTPPort}
 	for _, a := range cfg.Allow {
 		p, err := netip.ParsePrefix(a)
 		if err != nil {

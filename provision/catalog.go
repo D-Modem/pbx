@@ -199,6 +199,19 @@ func pathPattern(p string) (*regexp.Regexp, error) {
 	return regexp.Compile(b.String())
 }
 
+// hasLineKeys tells if a line has a value for each {line.KEY}
+// placeholder of a file path.
+//
+//   - line: the line settings.
+func hasLineKeys(p string, line map[string]string) bool {
+	for _, ph := range placeholder.FindAllString(p, -1) {
+		if key, ok := strings.CutPrefix(ph[1:len(ph)-1], "line."); ok && line[key] == "" {
+			return false
+		}
+	}
+	return true
+}
+
 // expandPath fills in the placeholders of a file path.
 //
 //   - mac: 12 lower-case hex digits.
