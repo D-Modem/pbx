@@ -30,6 +30,8 @@ func FormatOf(c media.Codec) uint64 {
 		return FormatALaw
 	case media.CodecG722:
 		return FormatG722
+	case media.CodecGSM:
+		return FormatGSM
 	}
 	return 0
 }
@@ -44,6 +46,8 @@ func MediaFormat(bit uint64) (media.Format, bool) {
 		return media.G711a20, true
 	case FormatG722:
 		return media.Format{Codec: media.CodecG722, Rate: 16000, Ptime: Ptime}, true
+	case FormatGSM:
+		return media.Format{Codec: media.CodecGSM, Rate: 8000, Ptime: Ptime}, true
 	}
 	return media.Format{}, false
 }

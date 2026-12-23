@@ -25,7 +25,7 @@ standards that D-PBX does not implement.
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. One T.38 stream (`m=image`). One video stream (`m=video`) with `a=rtpmap`, `a=fmtp` and `a=rtcp-fb`, which D-PBX gives from one leg to the other. Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
 | RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
-| RFC 5456 | IAX: Inter-Asterisk eXchange Version 2 | Part. Full and mini frames, retransmission with sequence numbers, NEW, ACCEPT, AUTHREQ and AUTHREP (MD5), HANGUP, REJECT, REGREQ, REGAUTH, REGACK, REGREJ, REGREL, PING, POKE, LAGRQ, voice (G.711 and G.722) and DTMF frames. Call tokens as in Asterisk. No encryption, no trunk mode and no native transfer. | `iax`, `modules/iax` |
+| RFC 5456 | IAX: Inter-Asterisk eXchange Version 2 | Part. Full and mini frames, retransmission with sequence numbers, NEW, ACCEPT, AUTHREQ and AUTHREP (MD5), HANGUP, REJECT, REGREQ, REGAUTH, REGACK, REGREJ, REGREL, PING, POKE, LAGRQ, voice (G.711, G.722 and GSM) and DTMF frames. Call tokens as in Asterisk. No encryption, no trunk mode and no native transfer. | `iax`, `modules/iax` |
 | RFC 4165 | Signaling System 7 (SS7) Message Transfer Part 2 (MTP2) - User Peer-to-Peer Adaptation Layer (M2PA) | Part. User Data and Link Status messages, alignment, proving, in service and out of service. No retransmission on BSN (SCTP is reliable), no processor outage and no busy. | `ss7/m2pa` |
 | RFC 4666 | Signaling System 7 (SS7) Message Transfer Part 3 (MTP3) - User Adaptation Layer (M3UA) | Part. ASP and single IPSP server: ASPUP, ASPDN, BEAT, ASPAC, ASPIA and their ACKs, DATA, DUNA, DAVA, DRST, DAUD, NTFY and ERR. No routing key management and no AS groups of more than one ASP. | `ss7/m3ua` |
 | RFC 6951 | UDP Encapsulation of SCTP Packets | Part. SCTP over UDP between two D-PBX servers (user-space SCTP). | `ss7/m3ua` |
@@ -40,7 +40,7 @@ standards that D-PBX does not implement.
 | Standard | Title | What D-PBX does | Code |
 | --- | --- | --- | --- |
 | RFC 3550 | RTP: A Transport Protocol for Real-Time Applications | Part. RTP packets. The receive statistics: sequence numbers, loss and interarrival jitter (appendix A.1, A.3, A.8). D-PBX does not send RTCP. | `rtp` |
-| RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA), 9 (G722) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
+| RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA), 3 (GSM), 9 (G722) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
 | RFC 6086 | SIP INFO Method and Package Framework | Part. D-PBX accepts INFO in a call with `application/dtmf-relay` or `application/dtmf`, and gives the key to the media as an RFC 4733 event. It does not send INFO. No Info-Package negotiation. | `modules/sip/info.go`, `rtp` |
 | RFC 4733 | RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals | `telephone-event` in the offer and answer. Events go to the apps and through bridges. (RFC 4733 replaces RFC 2833.) | `rtp`, `media/dtmf` |
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
@@ -64,6 +64,7 @@ standards that D-PBX does not implement.
 | RFC 4585 | Extended RTP Profile for RTCP-Based Feedback (RTP/AVPF) | Part. Video pass-through: the `RTP/AVPF` transport and the `a=rtcp-fb` values go from one leg to the other, and the RTCP feedback packets go through on the RTP port. D-PBX does not make or read feedback packets. | `sdp`, `modules/sip/video.go` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
 | ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |
+| ETSI EN 300 961 (GSM 06.10) | Full rate speech transcoding | Encode and decode of 33-byte frames of 20 ms, with the fixed-point arithmetic of the standard. The output is bit-exact with libgsm 1.0.22. | `media/gsm`, `media/codec` |
 | ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
 | RFC 6716 | Definition of the Opus Audio Codec | Decode (all modes) and encode (narrowband SILK), with the `pion/opus` library | `media/codec` |
 | RFC 7587 | RTP Payload Format for the Opus Speech and Audio Codec | `opus/48000/2`, a 48 kHz RTP clock, payload type 111 in an offer | `sdp`, `media/codec` |

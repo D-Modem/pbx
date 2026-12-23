@@ -120,7 +120,7 @@ func (c *Config) setDefaults() {
 // codecsByName are the codecs that the configuration can name.
 var codecsByName = map[string]sdp.Codec{
 	"PCMU": sdp.PCMU, "PCMA": sdp.PCMA, "CLEARMODE": sdp.Clearmode,
-	"G722": sdp.G722, "OPUS": sdp.Opus,
+	"G722": sdp.G722, "OPUS": sdp.Opus, "GSM": sdp.GSM,
 }
 
 // Channel is the SIP channel driver.

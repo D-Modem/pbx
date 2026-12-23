@@ -45,7 +45,7 @@ fields are optional.
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
 | `trusted_context` | `incoming` | The dialplan context of calls from `trusted` addresses |
 | `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
-| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus` and `CLEARMODE`. See [Codecs](#codecs). |
+| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus`, `GSM` and `CLEARMODE`. See [Codecs](#codecs). |
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |
 | `ice` | true | Answer an offer with ICE as an ICE-lite agent. See [ICE](#ice). |
@@ -332,6 +332,7 @@ trickle ICE.
 | `PCMU`, `PCMA` | G.711, 8 kHz | All calls. Modem and fax calls use only G.711 or `CLEARMODE`. |
 | `G722` | G.722, 16 kHz, 64 kbit/s | Wideband phones, for example DECT handsets |
 | `opus` | Opus, up to 48 kHz | WebRTC clients and modern phones |
+| `GSM` | GSM 06.10 full rate, 8 kHz, 13 kbit/s | Old trunks and phones with low bandwidth. Do not use for modem or fax calls. |
 | `CLEARMODE` | none: 64 kbit/s data | Data calls from an ISDN gateway |
 
 To use G.722 or Opus, put them first in `codecs`, for example
@@ -340,7 +341,7 @@ To use G.722 or Opus, put them first in `codecs`, for example
 ### Conversion
 
 The apps of D-PBX (menus, voicemail, music on hold, recording) use
-G.711. D-PBX converts a G.722 or Opus call to G.711 for them, and back.
+G.711. D-PBX converts a G.722, Opus or GSM call to G.711 for them, and back.
 The conversion keeps only the audio up to 4 kHz.
 
 A call between two phones with the same wideband codec does not
@@ -365,7 +366,7 @@ G.711.
   192 kbit/s at 20 ms. A voice call uses much less.
 - The Opus encoder of D-PBX makes narrowband (8 kHz) packets, because
   the audio comes from G.711.
-- A conversion costs CPU time: about 26 µs (G.722) and 110 µs (Opus)
+- A conversion costs CPU time: about 26 µs (G.722), 30 µs (GSM) and 110 µs (Opus)
   for each 20 ms of audio in the two directions. A call with no
   conversion costs nothing more.
 

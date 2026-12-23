@@ -77,7 +77,7 @@ func (c *Config) setDefaults() {
 }
 
 // codecsByName are the codecs that the configuration can name.
-var codecsByName = map[string]media.Codec{"PCMU": media.CodecPCMU, "PCMA": media.CodecPCMA, "G722": media.CodecG722}
+var codecsByName = map[string]media.Codec{"PCMU": media.CodecPCMU, "PCMA": media.CodecPCMA, "G722": media.CodecG722, "GSM": media.CodecGSM}
 
 // trunk is a trunk with its resolved address.
 type trunk struct {

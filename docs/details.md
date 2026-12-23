@@ -36,6 +36,7 @@ same dependency versions as the host.
 | `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
+| `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
@@ -66,7 +67,7 @@ same dependency versions as the host.
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
 | `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
-| `media/codec/` | Converts G.722 and Opus to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
+| `media/codec/` | Converts G.722, Opus and GSM to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
@@ -189,6 +190,9 @@ Other benchmarks:
 | Call recording, one 20 ms G.711 frame of each side: decode, place and write (`./media/record`) | 2.3 µs | 0 |
 | G.722 to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 26 µs | 0 |
 | Opus to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 111 µs | 101 |
+| GSM to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 32 µs | 0 |
+| GSM 06.10 encode, one 20 ms frame (`./media/gsm`) | 25 µs | 0 |
+| GSM 06.10 decode, one 20 ms frame (`./media/gsm`) | 5.2 µs | 0 |
 | Conference mix, one 20 ms tick for each member that talks: decode, sum, encode and send (`./modules/conference`; 57 µs for 50 members) | 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
@@ -197,7 +201,9 @@ Other benchmarks:
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 The time of a G.722 or Opus conversion is almost all in the codec
-libraries. The Opus encoder of `pion/opus` also makes about 100
+libraries. The GSM encoder is in D-PBX: the largest part of its time
+is the long term prediction search (about 45 %), as in libgsm. The
+Opus encoder of `pion/opus` also makes about 100
 allocations for each frame. A call between two phones with the same
 codec does not convert, so these costs apply only to a call with a
 G.711 leg or an app.
