@@ -29,11 +29,14 @@ standards that D-PBX does not implement.
 | Standard | Title | What D-PBX does | Code |
 | --- | --- | --- | --- |
 | RFC 3550 | RTP: A Transport Protocol for Real-Time Applications | Part. RTP packets. The receive statistics: sequence numbers, loss and interarrival jitter (appendix A.1, A.3, A.8). D-PBX does not send RTCP. | `rtp` |
-| RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
+| RFC 3551 | RTP Profile for Audio and Video Conferences | The static payload types 0 (PCMU), 8 (PCMA), 9 (G722) and 13 (CN). The marker bit at the start of a talkspurt. | `rtp`, `sdp`, `media/cn` |
 | RFC 4733 | RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals | `telephone-event` in the offer and answer. Events go to the apps and through bridges. (RFC 4733 replaces RFC 2833.) | `rtp`, `media/dtmf` |
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
 | ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |
+| ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
+| RFC 6716 | Definition of the Opus Audio Codec | Decode (all modes) and encode (narrowband SILK), with the `pion/opus` library | `media/codec` |
+| RFC 7587 | RTP Payload Format for the Opus Speech and Audio Codec | `opus/48000/2`, a 48 kHz RTP clock, payload type 111 in an offer | `sdp`, `media/codec` |
 | ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
 | ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |

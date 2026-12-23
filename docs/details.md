@@ -49,6 +49,7 @@ same dependency versions as the host.
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
+| `media/codec/` | Converts G.722 and Opus to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
@@ -160,7 +161,15 @@ Other benchmarks:
 | Call record, put in the queue of the writer, for each call (`./cdr`) | 2.2 µs | 0 |
 | Call records into SQLite, in a batch of 100, for each record (`./cdr`) | 9 µs | 24 |
 | Call recording, one 20 ms G.711 frame of each side: decode, place and write (`./media/record`) | 2.3 µs | 0 |
+| G.722 to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 26 µs | 0 |
+| Opus to G.711 and back, one 20 ms frame in each direction (`./media/codec`) | 111 µs | 101 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
+
+The time of a G.722 or Opus conversion is almost all in the codec
+libraries. The Opus encoder of `pion/opus` also makes about 100
+allocations for each frame. A call between two phones with the same
+codec does not convert, so these costs apply only to a call with a
+G.711 leg or an app.
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call

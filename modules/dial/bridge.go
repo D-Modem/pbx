@@ -57,15 +57,62 @@ func (s *side) end(ctx context.Context) {
 //   - p: the peer that answered.
 func (a *App) bridge(ctx context.Context, call module.Call, p peer, opts options) error {
 	far := p.side()
-	if err := call.SetFormat(far.leg.Media().Format()); err != nil {
+	if f, ok := answerFormat(call, far.leg); ok {
+		if err := call.SetFormat(f); err != nil {
+			far.end(ctx)
+			return err
+		}
+	} else if opts.mode == media.ModeData {
 		far.end(ctx)
-		return err
+		return errors.New("dial: the two legs have no common codec for data")
 	}
 	if err := call.Answer(ctx); err != nil {
 		far.end(ctx)
 		return err
 	}
 	return a.connect(ctx, newSide(call, nil), far, opts)
+}
+
+// answerFormat returns the format to answer the call with, so that
+// the bridge needs no conversion: the network codec of the far leg if
+// the caller offered it (for example G.722 to G.722), else the G.711
+// format of the far leg if the caller offered it. ok is false if the
+// caller offered neither: the call then answers with its own choice,
+// and the bridge converts through G.711.
+func answerFormat(call module.Call, far module.Leg) (f media.Format, ok bool) {
+	want := []media.Format{far.Media().Format()}
+	if n, ok := module.As[module.NativeMedia](far); ok && n.NativeMedia() != nil {
+		want = append([]media.Format{n.NativeMedia().Format()}, want...)
+	}
+	offered := call.Offered()
+	for _, w := range want {
+		for _, o := range offered {
+			if o.Codec == w.Codec {
+				return w, true
+			}
+		}
+	}
+	return media.Format{}, false
+}
+
+// native returns the network endpoints of two sides that have the same
+// codec that is not G.711, for a bridge that sends the packets with no
+// conversion. ok is false if the sides need G.711.
+func native(a, b module.Leg) (na, nb media.Endpoint, ok bool) {
+	x, okA := module.As[module.NativeMedia](a)
+	y, okB := module.As[module.NativeMedia](b)
+	if !okA || !okB {
+		return nil, nil, false
+	}
+	na, nb = x.NativeMedia(), y.NativeMedia()
+	if na == nil || nb == nil {
+		return nil, nil, false
+	}
+	c := na.Format().Codec
+	if c != nb.Format().Codec || c.IsG711() || c == media.CodecClearmode {
+		return nil, nil, false
+	}
+	return na, nb, true
 }
 
 // takeReq asks a session to lend one of its sides.
@@ -161,6 +208,14 @@ func mediaEnd(ctx context.Context, err error) error {
 // bridge gets comfort noise and music on hold; a mu-law side and an
 // A-law side are converted.
 func (s *session) run(bctx context.Context) error {
+	// Two phones with the same wideband codec get their packets with no
+	// conversion. They send their own comfort noise; the bridge adds no
+	// noise and no music. A recording needs G.711.
+	if s.rec == nil && s.opts.mode == media.ModeVoice {
+		if na, nb, ok := native(s.sides[0].leg, s.sides[1].leg); ok {
+			return media.Bridge(bctx, s.opts.mode, na, nb)
+		}
+	}
 	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
 	if s.rec != nil {
 		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)

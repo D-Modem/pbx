@@ -28,6 +28,7 @@ type answerOpts struct {
 	gotReq    chan<- *sip.Request               // receives each INVITE and accepted REGISTER
 	gotDlg    chan<- *sipgo.DialogServerSession // receives the dialog of each answered call
 	gotNotify chan<- *sip.Request               // receives each NOTIFY (the result of a transfer)
+	codecs    []sdp.Codec                       // the codecs to answer with; nil is PCMU and PCMA
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -109,8 +110,16 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			t.Error(err)
 			return
 		}
-		codecs, _ := sdp.Answer(offer, []sdp.Codec{sdp.PCMU, sdp.PCMA})
-		f := media.Format{Codec: codecs[0].MediaCodec(), Rate: 8000, Ptime: 20 * time.Millisecond}
+		prefer := o.codecs
+		if prefer == nil {
+			prefer = []sdp.Codec{sdp.PCMU, sdp.PCMA}
+		}
+		codecs, err := sdp.Answer(offer, prefer)
+		if err != nil {
+			dlg.Respond(488, "Not Acceptable Here", nil)
+			return
+		}
+		f := codecs[0].Format(20 * time.Millisecond)
 		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), Remote: offer.Addr})
 		if err != nil {
 			t.Error(err)

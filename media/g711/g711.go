@@ -3,6 +3,8 @@
 // and prompts, use it. Data-mode calls never convert their payload.
 package g711
 
+import "github.com/D-Modem/pbx/media"
+
 // The decode tables: the linear value of each byte.
 var (
 	ulawTable [256]int16
@@ -94,3 +96,31 @@ func DecodeULaw(b byte) int16 { return ulawTable[b] }
 
 // DecodeALaw returns the linear value of an A-law byte.
 func DecodeALaw(b byte) int16 { return alawTable[b] }
+
+// EncodeTo encodes linear samples to G.711 in dst, which must have the
+// length of pcm.
+//
+//   - law: media.CodecPCMA for A-law; any other codec gives mu-law.
+func EncodeTo(dst []byte, pcm []int16, law media.Codec) {
+	enc := EncodeULaw
+	if law == media.CodecPCMA {
+		enc = EncodeALaw
+	}
+	for i, s := range pcm {
+		dst[i] = enc(s)
+	}
+}
+
+// DecodeTo appends the linear samples of a G.711 payload to dst.
+//
+//   - law: media.CodecPCMA for A-law; any other codec gives mu-law.
+func DecodeTo(dst []int16, payload []byte, law media.Codec) []int16 {
+	table := &ulawTable
+	if law == media.CodecPCMA {
+		table = &alawTable
+	}
+	for _, b := range payload {
+		dst = append(dst, table[b])
+	}
+	return dst
+}
