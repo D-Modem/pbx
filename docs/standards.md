@@ -29,6 +29,8 @@ standards that D-PBX does not implement.
 | RFC 4666 | Signaling System 7 (SS7) Message Transfer Part 3 (MTP3) - User Adaptation Layer (M3UA) | Part. ASP and single IPSP server: ASPUP, ASPDN, BEAT, ASPAC, ASPIA and their ACKs, DATA, DUNA, DAVA, DRST, DAUD, NTFY and ERR. No routing key management and no AS groups of more than one ASP. | `ss7/m3ua` |
 | RFC 6951 | UDP Encapsulation of SCTP Packets | Part. SCTP over UDP between two D-PBX servers (user-space SCTP). | `ss7/m3ua` |
 | ITU-T Q.704 | Signalling network functions and messages (MTP3) | Part. Routing by point code with load sharing by SLS, and transfer (STP). No network management messages: M3UA carries them. | `ss7/mtp3` |
+| ITU-T Q.763 | Signalling System No. 7 - ISDN User Part formats and codes | Part. IAM, ACM, CPG, ANM, CON, REL, RLC, RSC, GRS, GRA, BLO, BLA, UBL, UBA, CGB, CGBA, CGU, CGUA, UCIC and CFN. Called and calling party numbers, cause indicators and circuit group ranges. ITU format only. | `ss7/isup` |
+| ITU-T Q.764 | Signalling System No. 7 - ISDN User Part signalling procedures | Part. Basic calls with en-bloc dialling, dual seizure by point code, release with T1 and T5, circuit and group reset, and blocking. No overlap dialling, continuity checks or supplementary services. | `ss7/isup`, `modules/isup` |
 | RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
 
 ## RTP and media

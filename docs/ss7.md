@@ -1,9 +1,8 @@
 # SS7 signalling
 
 D-PBX connects to SS7 networks over IP with SIGTRAN M3UA (RFC 4666).
-This version sets up the signalling links and routes the messages by
-point code (MTP3). Calls over SS7 (ISUP trunks) come in the next
-version.
+It sets up the signalling links, routes the messages by point code
+(MTP3), and makes and takes calls on ISUP circuits.
 
 ## How it works
 
@@ -82,4 +81,67 @@ accept only the SCTP of the kernel.
 - D-PBX does not answer DAUD with the state of each point code: it
   reports all of them as available.
 - There is no M2PA and no SS7 over E1 or T1 cards yet.
-- There are no ISUP calls yet.
+- ISUP uses the ITU format. ANSI ISUP is not available.
+
+## ISUP calls
+
+ISUP controls the calls on the circuits between two exchanges. The
+signalling goes on the SS7 links. The audio of each circuit goes
+over RTP to a media gateway, which connects the circuits of the E1 or
+T1 lines. D-PBX uses one RTP port for each circuit.
+
+Add an `"isup"` object next to the `"ss7"` object:
+
+    "isup": {
+      "groups": [
+        {"name": "carrier-a", "pointCode": "2-200-1", "cics": "1-31",
+         "context": "from-carrier",
+         "media": {"local": "0.0.0.0:20000",
+                   "remote": "198.51.100.30:30000"}}
+      ]
+    }
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `name` | | A unique name. Dial targets and incoming calls use it. |
+| `pointCode` | | The point code of the far exchange |
+| `cics` | | The circuit identification codes, `first-last`, from 0 to 4095 |
+| `context` | `incoming` | The dialplan context of incoming calls |
+| `nature` | `national` | The nature of address of numbers with no `+`: `national` or `subscriber`. Numbers with `+` are international. |
+| `codec` | `PCMA` | `PCMA` (A-law, E1) or `PCMU` (µ-law, T1) |
+| `media.local` | | The local address and RTP port of the first circuit |
+| `media.remote` | | The address and RTP port of the first circuit at the media gateway |
+| `media.eventPT` | 0 | The payload type of RFC 4733 DTMF at the gateway. 0 keeps DTMF in the audio. |
+
+Circuit `first + n` uses the local port `local + 2n` and the gateway
+port `remote + 2n`.
+
+To call out on a group, dial `isup:<number>@<group>`, for example
+`isup:+15551000@carrier-a`. `isup:<number>` uses the first group.
+
+### How it works
+
+1. At the start, D-PBX resets all circuits with GRS. A circuit takes
+   calls when the far end answers with GRA.
+2. An outgoing call takes a free circuit and sends IAM. ACM or CPG
+   tells that the far end rings. ANM or CON tells that it answers.
+3. An incoming IAM goes to the dialplan. D-PBX sends ACM when the
+   call rings, and ANM when it answers.
+4. REL ends the call, and RLC frees the circuit. If no RLC comes,
+   D-PBX sends REL again every 10 seconds. After one minute, it
+   resets the circuit with RSC.
+5. If the two exchanges take the same circuit at the same time, the
+   exchange with the higher point code keeps the even circuits, and
+   the other keeps the odd circuits. D-PBX then tries another circuit.
+6. The far end can block circuits with BLO or CGB. D-PBX does not use
+   a blocked circuit for new calls.
+
+A call in data mode, for example a modem call, asks for a 64 kbit/s
+unrestricted circuit. Other calls ask for speech.
+
+### ISUP limits
+
+- D-PBX sends all digits in the IAM. It does not send or wait for SAM
+  (overlap dialling).
+- There are no continuity checks and no supplementary services.
+- A change to the `isup` object needs a restart of `dpbx serve`.
