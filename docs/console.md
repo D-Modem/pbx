@@ -23,7 +23,11 @@ log-in.
 
 | Line | Meaning |
 | --- | --- |
-| D-PBX and its version, the host name, the time since the boot | |
+| D-PBX and its version | |
+| The asset tag | The `asset_tag` setting. Set it with **Configure Asset Tag**. When it is empty, the console shows the asset tag of the chassis from the firmware (DMI), if there is one. |
+| The host name | The fully qualified name of the machine, as `hostname -f` gives it: from `/etc/hosts`, else from DNS. The console reads it again each minute. When the name has no domain, the console shows the short host name. |
+| The machine | The maker and model from the firmware (DMI), the number of CPUs and the memory |
+| Up | The time since the boot |
 | D-PBX is running: calls, calls on trunks, phones | From the `metrics` server of D-PBX. With no `metrics`, the console shows only that the service runs. |
 | Cluster node | `active` or `standby`, if `cluster` is set |
 | Manage this system from a web browser | The address of the web GUI on each network address, or the one address of `web.addr` or `web.network` |
@@ -68,6 +72,7 @@ key, the console goes back to the status screen.
 | --- | --- |
 | Configure Management Network | Sets DHCP or a static IPv4 address, the gateway and the DNS servers of an interface. It writes `/etc/network/interfaces` and `/etc/resolv.conf`, then takes the interface down and up. |
 | Configure Directory (LDAP) | Sets the directory of the users ([ldap.md](ldap.md)). See [The directory form](#the-directory-form). |
+| Configure Asset Tag | Sets the label on the status screen, for example an asset tag or a location. Enter saves it in `asset_tag` of the configuration file. D-PBX does not restart. An empty tag uses the asset tag of the firmware. |
 | Restart D-PBX | `rc-service dpbx restart`. Calls in progress end. |
 | Troubleshooting: SSH | Starts or stops the SSH server, now and at boot (`rc-update`). |
 | View System Logs | The last 1,000 lines of `/var/log/dpbx.log` |

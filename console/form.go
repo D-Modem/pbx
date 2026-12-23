@@ -250,3 +250,31 @@ func newDirForm(a *App, back view) view {
 	}
 	return f
 }
+
+// newTagForm makes the form of the asset tag. Enter saves the tag; D-PBX
+// does not restart, because only the console shows it.
+//
+//   - a: the console.
+//   - back: the view after Esc or after the save.
+func newTagForm(a *App, back view) view {
+	f := &form{
+		title:  "Configure Asset Tag",
+		back:   back,
+		fields: []field{{label: "Asset tag", text: a.cfg.AssetTag}},
+	}
+	f.submit = func(a *App, f *form) {
+		tag := strings.TrimSpace(f.fields[0].text)
+		if len(tag) > 64 {
+			f.bad = "the asset tag must be 64 characters or less"
+			return
+		}
+		a.do("Saving the asset tag", "The asset tag is saved.", back, func() error {
+			if err := a.cfg.SaveAssetTag(tag); err != nil {
+				return err
+			}
+			a.cfg.AssetTag = tag
+			return nil
+		})
+	}
+	return f
+}

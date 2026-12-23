@@ -77,17 +77,47 @@ func (s directorySetting) Save(c ldapdir.Config, on bool) error {
 			return err
 		}
 	}
-	b, err := setTopKey(old, "ldap", val)
+	return saveTopKey(s.path, old, "ldap", val)
+}
+
+// saveAssetTag sets the "asset_tag" key of a configuration file. An
+// empty tag removes the key.
+//
+//   - path: the configuration file.
+//   - tag: the new asset tag.
+func saveAssetTag(path, tag string) error {
+	old, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("%s: %w", s.path, err)
+		return err
+	}
+	var val []byte
+	if tag != "" {
+		if val, err = json.Marshal(tag); err != nil {
+			return err
+		}
+	}
+	return saveTopKey(path, old, "asset_tag", val)
+}
+
+// saveTopKey sets one top-level key of a configuration file, checks
+// that the result is still a valid configuration, and writes it.
+//
+//   - path: the configuration file.
+//   - old: the current bytes of the file.
+//   - key: the top-level key.
+//   - val: the JSON value; nil removes the key.
+func saveTopKey(path string, old []byte, key string, val []byte) error {
+	b, err := setTopKey(old, key, val)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	// The new file must still be a valid configuration.
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&fileConfig{}); err != nil {
-		return fmt.Errorf("%s: %w", s.path, err)
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	return replaceFile(s.path, b)
+	return replaceFile(path, b)
 }
 
 // setTopKey sets one key of the top JSON object of a document and
