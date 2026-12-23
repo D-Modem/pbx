@@ -1,11 +1,14 @@
 package ss7
 
 import (
+	"log/slog"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/D-Modem/pbx/ss7/m3ua"
+	"github.com/D-Modem/pbx/ss7/mtp2"
 )
 
 // freeUDP returns a free UDP address on loopback.
@@ -77,6 +80,8 @@ func TestConfigErrors(t *testing.T) {
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Role: "sgp"}}},
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Routes: []string{"1-2"}}}},
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Protocol: "m2ua"}}},
+		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Transport: "dahdi"}}},
+		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Transport: "dahdi", Channel: 16, Protocol: "m3ua"}}},
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:3565", Protocol: "m2pa", Role: "server"}}},
 	} {
 		if s, err := Start(c, nil); err == nil {
@@ -143,5 +148,77 @@ func TestSTP(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no answer at A")
+	}
+}
+
+// slot is one end of a simulated E1 timeslot.
+type slot struct {
+	in, out chan []byte
+	done    chan struct{}
+	once    sync.Once
+}
+
+func (s *slot) ReadFrame(buf []byte) (int, error) {
+	select {
+	case b := <-s.in:
+		return copy(buf, b), nil
+	case <-s.done:
+		return 0, mtp2.ErrFailed
+	}
+}
+
+func (s *slot) WriteFrame(b []byte) error {
+	select {
+	case s.out <- append([]byte(nil), b...):
+	default:
+	}
+	return nil
+}
+
+func (s *slot) Close() error { s.once.Do(func() { close(s.done) }); return nil }
+
+// TestTimeslot sends an ISUP message over MTP2 on a simulated
+// timeslot: DAHDI channel 16 at one exchange and 47 at the other.
+func TestTimeslot(t *testing.T) {
+	ab, ba := make(chan []byte, 512), make(chan []byte, 512)
+	oldOpen, oldProving := openSlot, slotProving
+	openSlot = func(n int, _ *slog.Logger) (mtp2.Transport, error) {
+		if n == 16 {
+			return &slot{in: ba, out: ab, done: make(chan struct{})}, nil
+		}
+		return &slot{in: ab, out: ba, done: make(chan struct{})}, nil
+	}
+	slotProving = 50 * time.Millisecond
+	defer func() { openSlot, slotProving = oldOpen, oldProving }()
+	a, err := Start(Config{PointCode: "1-1-1", Links: []LinkConfig{{Name: "e1", Transport: "dahdi", Channel: 16}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := Start(Config{PointCode: "2-2-2", Links: []LinkConfig{{Name: "e1", Transport: "dahdi", Channel: 47}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	got := make(chan m3ua.ProtocolData, 1)
+	b.Router.Register(m3ua.SIISUP, func(_ string, d m3ua.ProtocolData) {
+		d.Data = append([]byte(nil), d.Data...)
+		got <- d
+	})
+	pcB, _ := a.Format.ParsePC("2-2-2")
+	deadline := time.Now().Add(10 * time.Second)
+	for a.Router.Send(m3ua.ProtocolData{DPC: pcB, SI: m3ua.SIISUP, Data: []byte{7}}) != nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("states %v", a.States())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	select {
+	case d := <-got:
+		if d.OPC != a.Router.Local() || d.Data[0] != 7 {
+			t.Errorf("%+v", d)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message")
 	}
 }

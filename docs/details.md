@@ -41,7 +41,7 @@ same dependency versions as the host.
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `isdn/q921/`, `isdn/q931/`, `dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
-| `ss7/`, `ss7/sctp/`, `ss7/m3ua/`, `ss7/m2pa/`, `ss7/mtp3/` | SS7 over SIGTRAN: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
+| `ss7/`, `ss7/sctp/`, `ss7/m3ua/`, `ss7/m2pa/`, `ss7/mtp2/`, `ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
 | `asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
 | `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
 | `prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
@@ -169,6 +169,7 @@ Other benchmarks:
 | Encode and decode one M3UA DATA message (`./ss7/m3ua`) | 290 ns | 10 |
 | Route one MTP3 message on two links (`./ss7/mtp3`) | 51 ns | 0 |
 | Encode and decode one MTP3 message for M2PA (`./ss7/mtp3`) | 25 ns | 0 |
+| Encode and decode one MTP2 signal unit (`./ss7/mtp2`) | 24 ns | 0 |
 | Make, encode, decode and read one IAM (`./ss7/isup`) | 464 ns | 10 |
 | Encode and decode one Q.921 I frame (`./isdn/q921`) | 20 ns | 0 |
 | Encode and decode one Q.931 SETUP and read its number (`./isdn/q931`) | 210 ns | 4 |

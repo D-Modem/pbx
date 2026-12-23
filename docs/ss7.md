@@ -55,7 +55,8 @@ Each link:
 | `name` | | A unique name, for the log |
 | `remote` | | The far end, `address:port`. M3UA uses port 2905. For a server link, only the address must match. |
 | `local` | | The local address. It is necessary for `udp`. |
-| `transport` | `sctp` | `sctp` (the SCTP of the Linux kernel) or `udp` (SCTP over UDP, RFC 6951) |
+| `transport` | `sctp` | `sctp` (the SCTP of the Linux kernel), `udp` (SCTP over UDP, RFC 6951) or `dahdi` (MTP2 on a timeslot of an E1 or T1 card) |
+| `channel` | | The DAHDI channel of the signalling timeslot, for `dahdi` |
 | `protocol` | `m3ua` | `m3ua` or `m2pa` |
 | `role` | `asp` | `asp`: D-PBX connects, and with M3UA sends ASPUP and ASPAC. `server`: the far end does. |
 | `routingContext` | 0 | The routing context that the far end gave. 0 sends none. |
@@ -85,6 +86,28 @@ seconds, then Ready. The link is in service when both ends are ready.
 If the far end sends Out of Service, the link goes down and connects
 again.
 
+## SS7 on E1 and T1 cards
+
+A link with `"transport": "dahdi"` is an MTP2 signalling link (Q.703)
+on one timeslot of an E1 or T1 card. It does not use SCTP, `remote` or
+`local`.
+
+    {"name": "e1-a", "transport": "dahdi", "channel": 16,
+     "routes": ["2-200-1"]}
+
+Give the timeslot the `mtp2` signalling in `/etc/dahdi/system.conf`,
+for example `mtp2=16`, and run `dahdi_cfg`. With this signalling, the
+driver sends the last signal unit again and again, as MTP2 requires.
+
+When the link starts, the two ends send SIO, then SIN for the proving
+period (8.2 seconds), then fill-in signal units. The link is then in
+service. D-PBX numbers each message and sends it again when the far
+end asks for it. If the far end does not acknowledge a message in 2
+seconds, or sends a status in service, the link starts again.
+
+The audio of the circuits on the other timeslots of the card is not
+connected to ISUP yet. Use a media gateway with RTP for ISUP calls.
+
 ## Signal transfer point
 
 With `"stp": true`, D-PBX sends on each message for another point code
@@ -109,7 +132,8 @@ accept only the SCTP of the kernel.
   application server groups of more than one ASP.
 - D-PBX does not answer DAUD with the state of each point code: it
   reports all of them as available.
-- There is no SS7 over E1 or T1 cards yet.
+- MTP2 uses basic error correction only. There is no preventive
+  cyclic retransmission and no error rate monitoring.
 - D-PBX does not send or answer the MTP3 network management messages
   (for example TFP and TFA) on M2PA links.
 - ISUP uses the ITU format. ANSI ISUP is not available.

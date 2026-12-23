@@ -9,8 +9,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/dahdi"
 	"github.com/D-Modem/pbx/ss7/m2pa"
 	"github.com/D-Modem/pbx/ss7/m3ua"
+	"github.com/D-Modem/pbx/ss7/mtp2"
 	"github.com/D-Modem/pbx/ss7/mtp3"
 	"github.com/D-Modem/pbx/ss7/sctp"
 )
@@ -43,11 +45,16 @@ type LinkConfig struct {
 	// Local is the local address of a client or a UDP link; empty lets
 	// the system choose (not for a UDP server).
 	Local string `json:"local,omitempty"`
-	// Transport is "sctp" (the default; Linux only) or "udp" (SCTP
-	// over UDP, RFC 6951).
+	// Transport is "sctp" (the default; Linux only), "udp" (SCTP over
+	// UDP, RFC 6951) or "dahdi" (MTP2 on a timeslot of an E1 or T1
+	// card).
 	Transport string `json:"transport,omitempty"`
-	// Protocol is "m3ua" (the default) or "m2pa" (RFC 4165).
+	// Protocol is "m3ua" (the default) or "m2pa" (RFC 4165). The
+	// "dahdi" transport uses "mtp2".
 	Protocol string `json:"protocol,omitempty"`
+	// Channel is the DAHDI channel of the signalling timeslot, for the
+	// "dahdi" transport.
+	Channel int `json:"channel,omitempty"`
 	// Role is "asp" (the default: D-PBX connects, and with M3UA starts
 	// ASPUP and ASPAC) or "server" (the far end does).
 	Role string `json:"role,omitempty"`
@@ -68,6 +75,7 @@ type link struct {
 	LinkConfig
 	cfg    m3ua.Config
 	m2pa   bool   // the link is M2PA, not M3UA
+	mtp2   bool   // the link is MTP2 on a DAHDI timeslot
 	ppid   uint32 // the SCTP payload protocol identifier
 	remote netip.AddrPort
 	local  netip.AddrPort
@@ -150,6 +158,8 @@ func Start(cfg Config, log *slog.Logger) (*Service, error) {
 	}
 	for _, l := range s.links {
 		switch {
+		case l.mtp2:
+			s.wg.Go(func() { s.runSlot(ctx, l) })
 		case l.Transport == "udp":
 			s.wg.Go(func() { s.runUDP(ctx, l) })
 		case l.cfg.Role == m3ua.RoleASP:
@@ -178,6 +188,21 @@ func resolve(lc LinkConfig, f mtp3.Format, log *slog.Logger) (*link, error) {
 		return bad("no name")
 	}
 	var err error
+	if lc.Transport == "dahdi" {
+		if lc.Channel < 1 {
+			return bad("a dahdi link needs the channel of its timeslot")
+		}
+		if lc.Protocol != "" && lc.Protocol != "mtp2" {
+			return bad("a dahdi link uses mtp2, not %q", lc.Protocol)
+		}
+		l.mtp2 = true
+		l.dpcs, err = routes(lc, f)
+		if err != nil {
+			return bad("%v", err)
+		}
+		l.cfg.Log = log.With("link", lc.Name)
+		return l, nil
+	}
 	if l.remote, err = netip.ParseAddrPort(lc.Remote); err != nil {
 		return bad("remote: %v", err)
 	}
@@ -227,14 +252,23 @@ func resolve(lc LinkConfig, f mtp3.Format, log *slog.Logger) (*link, error) {
 	default:
 		return bad("trafficMode %q is not known", lc.TrafficMode)
 	}
+	if l.dpcs, err = routes(lc, f); err != nil {
+		return bad("%v", err)
+	}
+	return l, nil
+}
+
+// routes reads the destination point codes of a link.
+func routes(lc LinkConfig, f mtp3.Format) ([]uint32, error) {
+	var out []uint32
 	for _, r := range lc.Routes {
 		pc, err := f.ParsePC(r)
 		if err != nil {
-			return bad("%v", err)
+			return nil, err
 		}
-		l.dpcs = append(l.dpcs, pc)
+		out = append(out, pc)
 	}
-	return l, nil
+	return out, nil
 }
 
 // runClient connects a kernel SCTP client link again after each end.
@@ -338,12 +372,7 @@ func (s *Service) run(ctx context.Context, l *link, conn sctp.Conn) {
 	h := m3ua.Handler{
 		Data:        func(_ uint32, d m3ua.ProtocolData) { s.Router.Deliver(l.Name, d) },
 		Destination: func(pc uint32, ok bool) { s.Router.SetAvailable(l.Name, pc, ok) },
-		State: func(st m3ua.State) {
-			s.mu.Lock()
-			s.state[l.Name] = st
-			s.mu.Unlock()
-			s.log.Info("ss7: link", "link", l.Name, "state", st.String())
-		},
+		State:       func(st m3ua.State) { s.setState(l.Name, st) },
 	}
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	var a assoc
@@ -366,6 +395,49 @@ func (s *Service) run(ctx context.Context, l *link, conn sctp.Conn) {
 		conn.Close()
 		return
 	}
+	s.attach(ctx, l, a)
+}
+
+// openSlot opens the DAHDI channel of a timeslot; the tests change it.
+var openSlot = func(n int, log *slog.Logger) (mtp2.Transport, error) { return dahdi.OpenD(n, log) }
+
+// slotProving is the MTP2 proving period; 0 for the default. The tests
+// change it.
+var slotProving time.Duration
+
+// runSlot runs an MTP2 link on a DAHDI timeslot, again after each end.
+func (s *Service) runSlot(ctx context.Context, l *link) {
+	for ctx.Err() == nil {
+		t, err := openSlot(l.Channel, l.cfg.Log)
+		if err != nil {
+			s.log.Warn("ss7: timeslot", "link", l.Name, "err", err)
+			sleep(ctx, retry)
+			continue
+		}
+		ml, err := mtp2.Start(ctx, t, mtp2.Config{Format: s.Format, Proving: slotProving, Log: l.cfg.Log},
+			func(d m3ua.ProtocolData) { s.Router.Deliver(l.Name, d) })
+		if err != nil {
+			s.log.Warn("ss7: alignment", "link", l.Name, "err", err)
+			t.Close()
+			sleep(ctx, time.Second)
+			continue
+		}
+		s.setState(l.Name, m3ua.StateActive)
+		s.attach(ctx, l, ml)
+		s.setState(l.Name, m3ua.StateDown)
+	}
+}
+
+// setState records the state of a link.
+func (s *Service) setState(name string, st m3ua.State) {
+	s.mu.Lock()
+	s.state[name] = st
+	s.mu.Unlock()
+	s.log.Info("ss7: link", "link", name, "state", st.String())
+}
+
+// attach adds a running link to the router until it ends.
+func (s *Service) attach(ctx context.Context, l *link, a assoc) {
 	s.mu.Lock()
 	if old := s.conns[l.Name]; old != nil {
 		old.Close() // a new association replaces the old one
