@@ -52,21 +52,22 @@ _dpbx_status() {
 	return 0
 }
 
-# The prompt, for example "root@pbx1.example.net /etc/dpbx #". The user
-# name is red for root, else green. An exit status that is not 0 shows
-# in red at the start. The title of a terminal window shows the same
-# user, host and folder.
+# The prompt has the layout of Debian, user@host:folder# (root) or
+# user@host:folder$, in the D-PBX colors. The user name is red for root,
+# else green; the host is purple. An exit status that is not 0 shows in
+# red at the start. The title of a terminal window shows the same user,
+# host and folder.
 if [ "$(id -u)" -eq 0 ]; then
-	_dpbx_user=$_dpbx_red _dpbx_mark="${_dpbx_red}#"
+	_dpbx_user=$_dpbx_red
 else
-	_dpbx_user=$_dpbx_green _dpbx_mark="${_dpbx_purple}\$"
+	_dpbx_user=$_dpbx_green
 fi
-PS1="\[${_dpbx_red}\]\$(_dpbx_status)\[${_dpbx_bold}${_dpbx_user}\]\u\[${_dpbx_purple}\]@\H\[${_dpbx_reset}${_dpbx_text}\] \w \[${_dpbx_bold}${_dpbx_mark}\]\[${_dpbx_reset}\] "
+PS1="\[${_dpbx_red}\]\$(_dpbx_status)\[${_dpbx_bold}${_dpbx_user}\]\u\[${_dpbx_purple}\]@\h\[${_dpbx_reset}\]:\[${_dpbx_bold}${_dpbx_text}\]\w\[${_dpbx_reset}\]\\$ "
 case $TERM in
-xterm* | screen* | tmux* | rxvt*) PS1="\[\033]0;\u@\H: \w\007\]$PS1" ;;
+xterm* | screen* | tmux* | rxvt*) PS1="\[\033]0;\u@\h: \w\007\]$PS1" ;;
 esac
 PS2="\[${_dpbx_muted}\]>\[${_dpbx_reset}\] "
-unset _dpbx_user _dpbx_mark
+unset _dpbx_user
 
 # Colors for ls, grep and ip, as Debian and Ubuntu set them: the
 # default colors of GNU dircolors, and --color=auto.

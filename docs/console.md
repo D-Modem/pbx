@@ -135,10 +135,11 @@ the installer writes it.
 
 ### Prompt and colors
 
-`/etc/bash/dpbx.sh` sets the prompt for each interactive bash:
-`user@host folder #`. The user name is red for root and green for the
-other users. The host name is purple. A command that fails shows its
-exit status in red before the next prompt.
+`/etc/bash/dpbx.sh` sets the prompt for each interactive bash. It has
+the layout of Debian and Ubuntu: `user@host:folder#` for root and
+`user@host:folder$` for the other users. The user name is red for root
+and green for the other users. The host name is purple. A command that
+fails shows its exit status in red before the next prompt.
 
 The prompt and the message of the day use the D-PBX palette. They use
 24-bit color when `COLORTERM` is `truecolor` or `24bit`, 256 colors
