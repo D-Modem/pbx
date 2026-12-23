@@ -1,0 +1,156 @@
+// Package console is the full-screen console of a D-PBX system: a
+// status screen on the local display (tty1) with the address of the web
+// GUI, and a menu behind F2 for the network, the service, SSH and the
+// logs. F12 shuts down or restarts the system.
+package console
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"unicode/utf8"
+)
+
+// Color is one of the 8 ANSI colors. The Linux console shows only
+// these, thus the console uses no other colors.
+type Color uint8
+
+// The ANSI colors.
+const (
+	Black Color = iota
+	Red
+	Green
+	Yellow
+	Blue
+	Magenta
+	Cyan
+	White
+)
+
+// Style is the color and weight of a cell.
+type Style struct {
+	FG, BG Color
+	Bold   bool
+}
+
+// cell is one character position of the screen.
+type cell struct {
+	r rune
+	s Style
+}
+
+// Canvas is a screen of W x H cells that the views draw on. Render
+// writes it to a terminal.
+type Canvas struct {
+	W, H  int
+	cells []cell
+}
+
+// NewCanvas returns a canvas of w x h spaces in white on black.
+//
+//   - w, h: the size of the terminal in columns and rows.
+func NewCanvas(w, h int) *Canvas {
+	c := &Canvas{W: w, H: h, cells: make([]cell, w*h)}
+	c.Fill(0, 0, w, h, Style{FG: White, BG: Black})
+	return c
+}
+
+// Fill sets a rectangle to spaces of a style. Parts outside the canvas
+// are not drawn.
+//
+//   - x, y: the top left cell.
+//   - w, h: the size in cells.
+//   - s: the style of the spaces.
+func (c *Canvas) Fill(x, y, w, h int, s Style) {
+	for row := max(y, 0); row < min(y+h, c.H); row++ {
+		for col := max(x, 0); col < min(x+w, c.W); col++ {
+			c.cells[row*c.W+col] = cell{' ', s}
+		}
+	}
+}
+
+// Text writes a string from a cell to the right. The canvas cuts the
+// text at its right edge. It returns the column after the text.
+//
+//   - x, y: the first cell.
+//   - text: the characters, one cell each.
+//   - s: the style.
+func (c *Canvas) Text(x, y int, text string, s Style) int {
+	for _, r := range text {
+		if y >= 0 && y < c.H && x >= 0 && x < c.W {
+			c.cells[y*c.W+x] = cell{r, s}
+		}
+		x++
+	}
+	return x
+}
+
+// Center writes a string in the middle of a row.
+//
+//   - y: the row.
+//   - text: the characters.
+//   - s: the style.
+func (c *Canvas) Center(y int, text string, s Style) {
+	c.Text((c.W-utf8.RuneCountInString(text))/2, y, text, s)
+}
+
+// Box draws a frame with lines and fills its inside.
+//
+//   - x, y, w, h: the frame, with the lines on its edges.
+//   - s: the style of the lines and the inside.
+func (c *Canvas) Box(x, y, w, h int, s Style) {
+	c.Fill(x, y, w, h, s)
+	for col := x + 1; col < x+w-1; col++ {
+		c.Text(col, y, "─", s)
+		c.Text(col, y+h-1, "─", s)
+	}
+	for row := y + 1; row < y+h-1; row++ {
+		c.Text(x, row, "│", s)
+		c.Text(x+w-1, row, "│", s)
+	}
+	c.Text(x, y, "┌", s)
+	c.Text(x+w-1, y, "┐", s)
+	c.Text(x, y+h-1, "└", s)
+	c.Text(x+w-1, y+h-1, "┘", s)
+}
+
+// Row returns the characters of a row, for tests.
+//
+//   - y: the row.
+func (c *Canvas) Row(y int) string {
+	rs := make([]rune, c.W)
+	for x := range rs {
+		rs[x] = c.cells[y*c.W+x].r
+	}
+	return string(rs)
+}
+
+// Render writes the whole canvas to a terminal with ANSI sequences: the
+// cursor goes home, then each row follows. A style sequence is sent
+// only where the style changes.
+//
+//   - w: the terminal.
+func (c *Canvas) Render(w io.Writer) error {
+	var b bytes.Buffer
+	b.Grow(c.W * c.H * 2)
+	b.WriteString("\x1b[?25l\x1b[H")
+	var last Style
+	first := true
+	for y := 0; y < c.H; y++ {
+		fmt.Fprintf(&b, "\x1b[%d;1H", y+1)
+		for x := 0; x < c.W; x++ {
+			cl := c.cells[y*c.W+x]
+			if first || cl.s != last {
+				bold := 22
+				if cl.s.Bold {
+					bold = 1
+				}
+				fmt.Fprintf(&b, "\x1b[%d;%d;%dm", bold, 30+cl.s.FG, 40+cl.s.BG)
+				last, first = cl.s, false
+			}
+			b.WriteRune(cl.r)
+		}
+	}
+	_, err := w.Write(b.Bytes())
+	return err
+}

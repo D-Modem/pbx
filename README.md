@@ -94,6 +94,16 @@ gives modem and fax calls the same care as voice calls.
 
 More screenshots are in [the web GUI guide](docs/web.md).
 
+## Console
+
+The local display shows the status of the system and the address of the
+web GUI. F2 opens a menu for the network, SSH, the logs, a shell and a
+restart. F3 shows graphs of the CPU and the calls, the memory, the
+disks, the temperatures and the network
+([console guide](docs/console.md)).
+
+![The console](docs/images/console-home.png)
+
 ## Status
 
 D-PBX is new, and it runs real calls now. Conference rooms and call queues
