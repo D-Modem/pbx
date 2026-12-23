@@ -421,7 +421,9 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 	if c := s.cipher.Load(); c != nil {
 		var err error
 		if s.ebuf, err = (*c).Encrypt(s.ebuf[:0], s.wbuf); err != nil {
-			return err
+			// For example DTLS-SRTP before the handshake: drop the
+			// frame, as on hold, and keep the call.
+			return nil
 		}
 		out = s.ebuf
 	}

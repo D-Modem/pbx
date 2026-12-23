@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Encrypted media (SRTP): srtp.md
+  - Browser phones (WebRTC): webrtc.md
   - Networks and VLANs: networks.md
   - Tenants: tenants.md
   - Dialplan: dialplan.md

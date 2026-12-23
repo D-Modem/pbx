@@ -38,6 +38,8 @@ standards that D-PBX does not implement.
 | RFC 3389 | RTP Payload for Comfort Noise (CN) | `CN` in the offer and answer of voice calls. Received comfort noise becomes noise at its level. D-PBX does not use the spectral data. | `rtp`, `sdp`, `media/cn` |
 | RFC 3711 | The Secure Real-time Transport Protocol (SRTP) | Part. SRTP with AES counter mode and HMAC-SHA1 (80 and 32 bits), with replay protection. No SRTCP. The ciphers come from the `pion/srtp` library. | `srtp`, `rtp` |
 | RFC 4568 | SDP Security Descriptions for Media Streams | Part. `a=crypto` with one inline key in offers and answers, `RTP/SAVP`, and new keys in a re-INVITE. No MKI and no session parameters. | `sdp`, `modules/sip/srtp.go` |
+| RFC 7118 | The WebSocket Protocol as a Transport for SIP | Part. A WebSocket socket (`ws` or `wss`) for phones. The requests in a call go on the connection of the browser. The WebSocket protocol (RFC 6455) comes from the `sipgo` library. | `modules/sip/websocket.go`, `modules/sip/dialogs.go` |
+| RFC 8829 | JavaScript Session Establishment Protocol (JSEP) | Part. The offer to a browser: `UDP/TLS/RTP/SAVPF`, ICE, DTLS-SRTP, `rtcp-mux` and BUNDLE with one audio stream. | `modules/sip/webrtc.go` |
 | RFC 5763 | Framework for Establishing an SRTP Security Context Using DTLS | Part. DTLS-SRTP in answers: the fingerprint check of self-signed certificates, `a=setup` passive or active. | `dtlssrtp`, `modules/sip/srtp.go` |
 | RFC 5764 | DTLS Extension to Establish Keys for SRTP | The `use_srtp` extension and the keys from the DTLS exporter. DTLS comes from the `pion/dtls` library. | `dtlssrtp` |
 | RFC 8122 | Connection-Oriented Media Transport over TLS in SDP | Part. `a=fingerprint` with SHA-256 only. | `sdp`, `dtlssrtp` |

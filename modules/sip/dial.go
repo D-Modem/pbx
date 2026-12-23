@@ -13,6 +13,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
 	"github.com/D-Modem/pbx/module"
@@ -172,10 +173,18 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if len(offer.Crypto) > 0 {
 		offer.Proto = sdp.SAVP
 	}
+	var iceCreds ice.Credentials
+	if ep.webRTC() {
+		// A browser needs DTLS-SRTP and ICE, whatever the SRTP setting.
+		if iceCreds, err = setWebRTCOffer(offer); err != nil {
+			sess.Close()
+			return nil, &module.DialError{Cause: 47, Text: err.Error()}
+		}
+	}
 	req.SetBody(offer.Marshal())
 	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 
-	dlg, err := ep.outDlgs.WriteInvite(ctx, req)
+	dlg, err := ep.dialogs.WriteInvite(ctx, req)
 	if err != nil {
 		sess.Close()
 		return nil, &module.DialError{Cause: 38, Text: err.Error()}
@@ -207,6 +216,11 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		return nil, &module.DialError{Cause: 79, Text: "answer SDP: " + err.Error()}
 	}
 	crypto, ciph, err := answeredSRTP(offer.Crypto, answer)
+	var agent *ice.Agent
+	var remoteFP string
+	if err == nil && ep.webRTC() {
+		agent, remoteFP, err = startWebRTC(sess, iceCreds, answer)
+	}
 	if err != nil {
 		sess.Close()
 		dlg.Bye(context.WithoutCancel(ctx))
@@ -219,7 +233,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if answer.Ptime > 0 {
 		format.Ptime = answer.Ptime
 	}
-	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), answer.Addr)
+	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), remoteAddr(answer))
 
 	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref}
 	if cont := dlg.InviteResponse.Contact(); cont != nil {
@@ -228,11 +242,18 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	sent := *offer
 	sent.Codecs = answer.Codecs // the codecs of the call, for an answer to a re-INVITE
 	sent.Crypto = nil
+	if remoteFP != "" {
+		// An answer to a re-INVITE gives the role, not actpass.
+		sent.Setup = "passive"
+		if answer.Setup == "passive" {
+			sent.Setup = "active"
+		}
+	}
 	var remoteKey []byte
 	if crypto != nil {
 		sent.Crypto, remoteKey = []sdp.Crypto{*crypto}, usableCrypto(answer).Key
 	}
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey}
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP}
 	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.

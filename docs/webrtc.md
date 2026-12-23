@@ -1,0 +1,91 @@
+# Browser phones (WebRTC)
+
+A web browser can be a phone of D-PBX. The browser connects with SIP
+over a secure WebSocket (RFC 7118) and sends the audio with WebRTC
+media: ICE, DTLS-SRTP and `rtcp-mux`. D-PBX connects browser phones to
+phones, trunks and apps, as it does with all other phones.
+
+D-PBX does not include a web phone page. Use a SIP library for
+browsers, for example SIP.js or JsSIP, with the settings below.
+
+## Settings
+
+Add a `websocket` entry to the `"sip"` object:
+
+```json
+{
+  "sip": {
+    "users": { "301": "a-long-password" },
+    "websocket": [
+      {
+        "addr": "0.0.0.0:8089",
+        "tls_cert": "/etc/dpbx/tls/fullchain.pem",
+        "tls_key": "/etc/dpbx/tls/privkey.pem"
+      }
+    ]
+  }
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `addr` | none | The TCP address for the WebSocket connections |
+| `tls_cert`, `tls_key` | none | The certificate (with its chain) and the private key, as PEM files. With these, the socket is a secure WebSocket (`wss`). Without them, it is `ws`, for use behind a proxy that does TLS. |
+| `network` | none | The network of the socket and of the RTP of its calls (see [networks.md](networks.md)). The socket uses the address of the network and the port of `addr`. |
+
+A browser on a page with `https` can connect only to `wss`. The
+certificate must be valid for the name that the browser connects to.
+A self-signed certificate does not work in a browser.
+
+## Browser settings
+
+Give these settings to the SIP library:
+
+- **Server:** `wss://pbx.example.net:8089`
+- **SIP address:** `sip:301@pbx.example.net`
+- **User name and password:** the user and password in `users`.
+
+The browser registers with digest authentication, as other phones do.
+The same protection (rate limit and ban) applies.
+
+## Calls to a browser
+
+When D-PBX calls a user that registered over WebSocket, the offer has
+WebRTC media, whatever the `srtp` setting:
+
+- `UDP/TLS/RTP/SAVPF` with the D-PBX fingerprint and `a=setup:actpass`.
+- ICE-lite with one host candidate, and `a=rtcp-mux`.
+- `a=mid:0` and a BUNDLE group.
+
+The answer must have DTLS-SRTP and ICE. If it does not, D-PBX ends the
+call with cause 88.
+
+D-PBX sends the requests in a call (for example BYE) on the WebSocket
+connection of the browser. The browser gives a Contact address that
+cannot be reached, for example `sip:301@df7jal23ls0d.invalid`.
+
+## Calls from a browser
+
+A browser sends an offer with ICE and DTLS-SRTP. D-PBX answers as
+[ICE](sip.md#ice) and [DTLS-SRTP](srtp.md#dtls-srtp) tell. The video
+and data channel streams of the offer are refused (port 0).
+
+## NAT and firewalls
+
+D-PBX is an ICE-lite agent: it gives one host candidate, the address
+of the RTP socket. The browser must be able to send UDP to that address
+and to the RTP ports (`rtp_min` to `rtp_max`):
+
+- Put D-PBX on a public address, or set `host` (or the `public` address
+  of the network) to the public address and forward the RTP ports.
+- Open the WebSocket port (TCP) and the RTP ports (UDP) in the
+  firewall.
+
+D-PBX does not use TURN.
+
+## Codecs
+
+Browsers offer Opus, G.722, PCMU and PCMA. D-PBX selects the first
+codec of `codecs` that the browser offers. Put `opus` first for the
+best audio between browsers; D-PBX converts Opus to G.711 for other
+phones and apps.

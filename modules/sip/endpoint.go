@@ -32,18 +32,23 @@ type ListenConfig struct {
 // its network, and gives that address (or the public one) in Contact
 // and SDP.
 type endpoint struct {
-	name       string // the network name; "" for Addr
-	conn       net.PacketConn
+	name       string         // the network name; "" for Addr
+	conn       net.PacketConn // the UDP socket; nil on a WebSocket endpoint
+	ln         net.Listener   // the TCP listener of a WebSocket endpoint
+	transport  string         // "udp", "ws" or "wss"
 	ua         *sipgo.UserAgent
 	srv        *sipgo.Server
 	client     *sipgo.Client
 	contact    sip.ContactHeader // the Contact of the responses in a dialog
-	dialogs    *sipgo.DialogServerCache
-	outDlgs    *sipgo.DialogClientCache
+	dialogs    *dialogCache
 	host       netip.Addr // the address for Contact and SDP; not valid: find it from each request
 	bind       netip.Addr // the address of the RTP sockets
 	noRegister bool
 }
+
+// webRTC tells if the phones of the endpoint are browsers: SIP over
+// WebSocket. A call to such a phone offers WebRTC media.
+func (ep *endpoint) webRTC() bool { return ep.transport == "ws" || ep.transport == "wss" }
 
 // endpointSpec is what newEndpoint needs to open one endpoint.
 type endpointSpec struct {
@@ -51,6 +56,8 @@ type endpointSpec struct {
 	addr       string     // the UDP listen address
 	host       netip.Addr // the advertised address; not valid for none
 	noRegister bool
+	transport  string           // "" or "udp", "ws" or "wss"
+	cert       *tls.Certificate // the certificate of a "wss" endpoint
 }
 
 // specs returns the endpoints of the configuration. With no Listen
@@ -95,11 +102,20 @@ func (c *Channel) specs(nets network.Set) ([]endpointSpec, error) {
 // newEndpoint opens the socket and the SIP stack of an endpoint, and
 // sets the handlers of the channel on it.
 func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, error) {
-	conn, err := net.ListenPacket("udp", s.addr)
+	ep := &endpoint{name: s.name, host: s.host, noRegister: s.noRegister, transport: s.transport}
+	var err error
+	switch s.transport {
+	case "ws":
+		ep.ln, err = net.Listen("tcp", s.addr)
+	case "wss":
+		ep.ln, err = tls.Listen("tcp", s.addr, &tls.Config{Certificates: []tls.Certificate{*s.cert}, MinVersion: tls.VersionTLS12})
+	default:
+		ep.transport = "udp"
+		ep.conn, err = net.ListenPacket("udp", s.addr)
+	}
 	if err != nil {
 		return nil, err
 	}
-	ep := &endpoint{name: s.name, conn: conn, host: s.host, noRegister: s.noRegister}
 	local := ep.localAddr()
 	ep.bind = local.Addr().Unmap()
 	fail := func(err error) (*endpoint, error) {
@@ -123,8 +139,11 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		return fail(err)
 	}
 	ep.contact = sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
-	ep.dialogs = sipgo.NewDialogServerCache(ep.client, ep.contact)
-	ep.outDlgs = sipgo.NewDialogClientCache(ep.client, ep.contact)
+	if ep.webRTC() {
+		ep.contact.Address.UriParams = sip.NewParams()
+		ep.contact.Address.UriParams.Add("transport", ep.transport)
+	}
+	ep.dialogs = newDialogCache(ep.client, ep.contact, ep.webRTC())
 
 	// Each handler knows the endpoint of its request.
 	on := func(h func(*endpoint, *sip.Request, sip.ServerTransaction)) sipgo.RequestHandler {
@@ -145,14 +164,29 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 
 // localAddr returns the address of the socket.
 func (ep *endpoint) localAddr() netip.AddrPort {
+	if ep.ln != nil {
+		return ep.ln.Addr().(*net.TCPAddr).AddrPort()
+	}
 	return ep.conn.LocalAddr().(*net.UDPAddr).AddrPort()
 }
 
 // serve serves SIP on the socket until ctx ends.
 func (ep *endpoint) serve(ctx context.Context) error {
-	stop := context.AfterFunc(ctx, func() { ep.conn.Close() })
-	defer stop()
-	err := ep.srv.ServeUDP(ep.conn)
+	var err error
+	switch ep.transport {
+	case "ws", "wss":
+		stop := context.AfterFunc(ctx, func() { ep.ln.Close() })
+		defer stop()
+		if ep.transport == "ws" {
+			err = ep.srv.ServeWS(ep.ln)
+		} else {
+			err = ep.srv.ServeWSS(ep.ln)
+		}
+	default:
+		stop := context.AfterFunc(ctx, func() { ep.conn.Close() })
+		defer stop()
+		err = ep.srv.ServeUDP(ep.conn)
+	}
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -164,6 +198,11 @@ func (ep *endpoint) close() error {
 	var errs []error
 	if ep.conn != nil {
 		if err := ep.conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			errs = append(errs, err)
+		}
+	}
+	if ep.ln != nil {
+		if err := ep.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, err)
 		}
 	}
