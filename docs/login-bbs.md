@@ -32,6 +32,37 @@ Start the BBS:
 The programs are static and have no PAM. The file, LDAP and SQL logins
 of dmodem-login work.
 
+## Configure from the web GUI
+
+The [web GUI](web.md) has a page for each program that is installed:
+"dmodem-login" and "BBS" in the menu.
+
+![The BBS page of the web GUI](images/gui-bbs.png)
+
+| Part | Function |
+| --- | --- |
+| Service | Start, stop, restart and reload the OpenRC service, and start it at boot or not |
+| Main settings | The usual settings in a form. Each field shows its section and key in the file. |
+| Files | The full settings file in a text box, for all other settings. dmodem-login also has its users file. |
+
+D-PBX changes only the lines of the settings that you change. The
+comments, the blank lines and the order of the file stay, so you can
+still edit the file by hand. A setting that is in the file only as a
+comment (`;key = value`) gets that line.
+
+Before D-PBX saves a settings file, the program checks it
+(`dmodem-login -check` or `bbs check`). When the check fails, the old
+file stays and the page shows the output of the check. The new file
+keeps the owner and the mode of the old file.
+
+After a save:
+
+- **dmodem-login** reads its settings for each call, so the next call
+  uses them. Restart the service only for a change to `[server]` or
+  `[authd]`.
+- **The BBS** reloads its settings when its service runs. Its log tells
+  which changes wait for a restart.
+
 ## How a call gets to the program
 
 `app.modem` answers the call with the Go modem. Then it gives the data

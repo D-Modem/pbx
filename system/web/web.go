@@ -22,6 +22,7 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/pin"
+	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -113,7 +114,10 @@ type Deps struct {
 	// Features are do not disturb and the call forwards of the users,
 	// for the user portal. nil: the portal has no settings.
 	Features module.Features
-	Log      *slog.Logger
+	// Addons configures dmodem-login and the BBS. nil: no add-on
+	// pages.
+	Addons *addon.Manager
+	Log    *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -217,7 +221,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v }}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login"} {
+		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login", "addon"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

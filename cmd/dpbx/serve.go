@@ -41,6 +41,7 @@ import (
 	"github.com/D-Modem/pbx/service/provision"
 	"github.com/D-Modem/pbx/service/screen"
 	"github.com/D-Modem/pbx/service/voicemail"
+	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/network"
@@ -813,7 +814,10 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		return nil, errors.Join(err, s.Close())
 	}
 	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
-		Login: ldapLogin(cfg, log), Features: parts.features}
+		Login: ldapLogin(cfg, log), Features: parts.features,
+		// The pages of dmodem-login and the BBS show when their packages
+		// are installed.
+		Addons: addon.New(addon.Defaults, nil)}
 	if cfg.updater != nil {
 		deps.Updates = cfg.updater // not a nil pointer in the interface
 	}

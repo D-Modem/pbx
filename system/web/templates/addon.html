@@ -1,0 +1,39 @@
+{{define "content"}}
+{{with .Item}}
+<h1>{{.Title}}</h1>
+<p class="hint">{{.Note}} See <a href="https://d-modem.github.io/pbx/login-bbs/">dmodem-login and the BBS</a>.</p>
+
+<h2>Service</h2>
+<p>The <span class="mono">{{.Service}}</span> service is <strong>{{if .Status.Running}}running{{else}}stopped{{end}}</strong>{{if .Status.Boot}} and starts at boot{{else}} and does not start at boot{{end}}.</p>
+<div class="actions">
+  {{range .Actions .Status}}<form class="inline" method="post" action="/addons/{{$.Item.Name}}/service/{{.}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>{{.}}</button></form>{{end}}
+</div>
+{{if .Output}}<h2>Output</h2><pre class="output">{{.Output}}</pre>{{end}}
+
+<h2>Main settings</h2>
+<form class="grid" method="post" action="/addons/{{.Name}}/settings">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{range .Fields}}
+    {{$id := .ID}}{{$v := index $.Item.Values $id}}
+    <label for="{{$id}}">{{.Label}}</label>
+    {{with .Options}}
+      <select id="{{$id}}" name="{{$id}}">{{range .}}<option {{if eq . $v}}selected{{end}}>{{.}}</option>{{end}}</select>
+    {{else}}
+      <input id="{{$id}}" name="{{$id}}" value="{{$v}}" {{if .Numeric}}inputmode="numeric" pattern="[0-9]*"{{end}}>
+    {{end}}
+    <p class="hint"><span class="mono">[{{.Section}}] {{.Key}}</span>{{if .Help}}. {{.Help}}{{end}}</p>
+  {{end}}
+  <div class="buttons"><button class="primary">Save</button></div>
+</form>
+
+{{range .Files}}
+<h2>{{.Label}}</h2>
+<p class="hint"><span class="mono">{{.Path}}</span>. {{.Help}}{{if .Check}} D-PBX saves the file only when the program accepts it.{{end}}</p>
+<form method="post" action="/addons/{{$.Item.Name}}/files/{{.Name}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <textarea class="file" name="text" rows="24" spellcheck="false" aria-label="{{.Label}}">{{.Text}}</textarea>
+  <div class="actions"><button class="primary">Save the file</button></div>
+</form>
+{{end}}
+{{end}}
+{{end}}
