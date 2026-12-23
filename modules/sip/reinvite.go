@@ -24,6 +24,7 @@ type stream struct {
 	rtp   *rtp.Session
 	codec sdp.Codec    // the media codec of the call
 	local *sdp.Session // the last SDP that D-PBX sent
+	ref   *referable   // the transfer part of the call or leg; nil if none
 }
 
 // errCodecChange tells that a new offer does not have the codec of the

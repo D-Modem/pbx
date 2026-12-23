@@ -8,6 +8,10 @@ D-PBX has the usual features of an office phone system:
 - **Call forwarding:** calls go to another number, always, when the
   phone is busy, or when nobody answers.
 - **Call pickup:** a phone answers a call that rings another phone.
+- **Call transfer:** a phone sends its call to another number (blind),
+  or joins its two calls (attended).
+- **Call parking:** a phone puts a call in a parking space. Another
+  phone dials the space to get the call.
 
 Each user sets do not disturb and call forwarding from the phone, with
 a feature code. D-PBX keeps the settings in the database. With no
@@ -27,7 +31,8 @@ to get the usual codes of North America:
       "_*90X.": { "app": "app.features", "args": ["forward-busy", "${EXTEN:3}"] },
       "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
       "*8":     { "app": "app.pickup" },
-      "_**X.":  { "app": "app.pickup", "args": ["${EXTEN:2}"] }
+      "_**X.":  { "app": "app.pickup", "args": ["${EXTEN:2}"] },
+      "_70X":   { "app": "app.park" }
     }
 
 `examples/dpbx-features.json` has these routes.
@@ -42,6 +47,7 @@ to get the usual codes of North America:
 | `*73` | Turn off all forwarding |
 | `*8` | Pick up the call that has rung for the longest time |
 | `**` + user | Pick up the call that rings the user, for example `**201` |
+| `700` to `709` | Parking spaces: park a call, or get the parked call |
 
 After a change, D-PBX plays a short tone and says the new setting. With
 no text-to-speech engine, D-PBX plays only the tone.
@@ -109,3 +115,48 @@ codec in common; G.711 phones always do.
 
 `*8` picks up any ringing call to a phone of D-PBX. There are no
 pickup groups yet.
+
+## Call transfer
+
+A phone in a call of `app.dial` or `app.hunt` can transfer the call
+with its transfer key. The phone sends a SIP REFER. Both sides of the
+call can transfer: the caller and the phone that answered.
+
+- **Blind transfer:** the phone sends the other side to a number. The
+  number goes through the `local` context, as if the user of the phone
+  dialled it. Thus, the routes and the toll fraud limits of the user
+  apply. The phone that transferred hangs up.
+- **Attended transfer:** the phone calls a third person first, then
+  joins the two calls. The other side of the first call then talks to
+  the third person, and the phone hangs up both calls. The two calls
+  must belong to the same user.
+
+Only a phone that logged in can transfer. D-PBX refuses a REFER from a
+trunk (403). Data calls cannot be transferred.
+
+After the transfer, the phone gets a NOTIFY with the result. The
+phone usually shows it.
+
+If one side uses mu-law and the other side uses A-law after a
+transfer, D-PBX converts the audio.
+
+## Call parking
+
+`app.park` parks calls. The dialled number is the parking space; an
+argument without `=` sets a different space.
+
+1. During a call, the user transfers the call to a free space, for
+   example `701`. The caller hears music on hold.
+2. On any phone, a user dials `701`. That phone gets the parked call.
+
+A call that stays parked longer than the park time ends. Options:
+
+| Option | Function |
+| --- | --- |
+| `time=seconds` | The longest time in the space. The default is 300. |
+| `moh=class` | The music class. With no music, the caller hears comfort noise. |
+| `nocn`, `nomoh` | The options of `app.dial`, for the call after it leaves the space |
+
+Each space holds one call. A call to a space that holds a call always
+gets the parked call; it never parks a second call.
+

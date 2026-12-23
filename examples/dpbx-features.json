@@ -20,6 +20,7 @@
     "_*90X.": { "app": "app.features", "args": ["forward-busy", "${EXTEN:3}"] },
     "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
     "*8": { "app": "app.pickup" },
-    "_**X.": { "app": "app.pickup", "args": ["${EXTEN:2}"] }
+    "_**X.": { "app": "app.pickup", "args": ["${EXTEN:2}"] },
+    "_70X": { "app": "app.park" }
   }
 }

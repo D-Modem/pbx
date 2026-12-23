@@ -11,6 +11,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
@@ -66,7 +67,9 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
 	}
 
-	leg, err := c.invite(ctx, req, t, opts, latch, trusted)
+	// A phone of a local user can transfer; a trunk cannot.
+	ref := newReferable(guard.Caller{Authenticated: true, User: user}, t == nil)
+	leg, err := c.invite(ctx, req, t, opts, latch, trusted, ref)
 	if err != nil && t != nil {
 		t.limits.Finish(0)
 	}
@@ -97,7 +100,7 @@ func (c *Channel) newInvite(to sip.Uri, from sip.Uri) *sip.Request {
 
 // invite sends the INVITE with an SDP offer, waits for the answer and
 // starts the RTP session.
-func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool) (*leg, error) {
+func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool, ref *referable) (*leg, error) {
 	prefer := c.prefer
 	if t != nil && t.prefer != nil {
 		prefer = t.prefer
@@ -159,10 +162,13 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	}
 	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), answer.Addr)
 
-	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t}
+	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t, ref: ref}
+	if cont := dlg.InviteResponse.Contact(); cont != nil {
+		ref.contact, ref.dest, ref.send = cont.Address, dlg.InviteResponse.Source(), dlg.Do
+	}
 	sent := *offer
 	sent.Codecs = answer.Codecs // the codecs of the call, for an answer to a re-INVITE
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent}
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref}
 	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.
@@ -200,7 +206,18 @@ type leg struct {
 	stream *stream // for a re-INVITE from the far end
 	stop   func() bool
 	once   sync.Once
+	ref    *referable
 }
+
+// Transfers returns the transfer requests of the phone
+// (module.Transferable). A trunk leg never sends one.
+func (l *leg) Transfers() <-chan module.Transfer { return l.ref.xfers }
+
+// Transferrer returns the user of the phone.
+func (l *leg) Transferrer() guard.Caller { return l.ref.by }
+
+// Ended closes when the dialog ends.
+func (l *leg) Ended() <-chan struct{} { return l.dlg.Context().Done() }
 
 // ID returns the SIP Call-ID.
 func (l *leg) ID() string { return l.dlg.InviteRequest.CallID().Value() }
@@ -259,4 +276,7 @@ func q850Cause(code int) int {
 	return 31 // normal, unspecified
 }
 
-var _ module.Leg = (*leg)(nil)
+var (
+	_ module.Transferable = (*leg)(nil)
+	_ module.Transferable = (*call)(nil)
+)

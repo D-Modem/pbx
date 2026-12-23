@@ -15,6 +15,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
 )
@@ -36,7 +37,18 @@ type call struct {
 	ended    bool
 	rtp      *rtp.Session
 	stream   *stream // set by Answer, for a re-INVITE
+	ref      *referable
 }
+
+// Transfers returns the transfer requests of the phone
+// (module.Transferable).
+func (c *call) Transfers() <-chan module.Transfer { return c.ref.xfers }
+
+// Transferrer returns the caller: a transfer goes through its routes.
+func (c *call) Transferrer() guard.Caller { return c.caller }
+
+// Ended closes when the dialog ends: BYE or CANCEL.
+func (c *call) Ended() <-chan struct{} { return c.dlg.Context().Done() }
 
 // Caller returns who makes the call.
 func (c *call) Caller() guard.Caller { return c.caller }
@@ -160,7 +172,10 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref}
+	if cont := req.Contact(); cont != nil {
+		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
+	}
 	c.ch.addStream(st)
 	if err := c.dlg.RespondSDP(answer.Marshal()); err != nil {
 		c.ch.removeStream(st)

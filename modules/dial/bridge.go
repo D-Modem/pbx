@@ -3,43 +3,139 @@ package dial
 import (
 	"context"
 	"errors"
+	"sync"
 
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/cn"
+	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/module"
 )
 
+// side is one end of a bridge: the incoming call, a leg that answered,
+// a call that picked up, or a leg that another bridge lent.
+type side struct {
+	leg     module.Leg
+	xfers   <-chan module.Transfer // nil if the far end cannot transfer
+	by      guard.Caller           // the user that can transfer
+	ended   <-chan struct{}        // nil if the end shows only as the end of the media
+	release func()                 // gives a lent or picked leg back; nil: hang it up
+	once    sync.Once
+}
+
+// newSide makes a side of a leg.
+//
+//   - release: for a leg that is not ours, gives it back at the end;
+//     nil hangs the leg up at the end.
+func newSide(leg module.Leg, release func()) *side {
+	s := &side{leg: leg, release: release}
+	if t, ok := leg.(module.Transferable); ok {
+		s.xfers, s.by, s.ended = t.Transfers(), t.Transferrer(), t.Ended()
+	}
+	return s
+}
+
+// end hangs the leg up, or gives it back. It runs once.
+func (s *side) end(ctx context.Context) {
+	s.once.Do(func() {
+		if s.release != nil {
+			s.release()
+		} else {
+			s.leg.Hangup(context.WithoutCancel(ctx), core.CauseNormal)
+		}
+	})
+}
+
 // bridge answers the call with the codec of the peer and connects the
-// two until one side hangs up.
+// two until one side hangs up. The sides can transfer the call.
 //
 //   - call: the incoming call.
-//   - p: the peer that answered. bridge releases it at the end.
+//   - p: the peer that answered.
 func (a *App) bridge(ctx context.Context, call module.Call, p peer, opts options) error {
-	defer p.end(ctx)
-	if err := call.SetFormat(p.Media().Format()); err != nil {
+	far := p.side()
+	if err := call.SetFormat(far.leg.Media().Format()); err != nil {
+		far.end(ctx)
 		return err
 	}
 	if err := call.Answer(ctx); err != nil {
+		far.end(ctx)
 		return err
 	}
-	near, far := call.Media(), p.Media()
-	if opts.mode == media.ModeVoice && opts.cn {
-		// Each side hears noise, not dead silence, when the other side
-		// sends no audio. Data mode never gets noise: it stops a modem.
-		nf, ff := cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
-		// When one side holds the call, the other side hears music.
-		if a.music != nil && opts.moh {
-			for _, f := range []*cn.Filter{nf, ff} {
-				if m, ok := a.music.MusicOnHold(opts.class); ok {
-					f.SetMusic(m)
-					defer m.Close()
-				}
+	return a.connect(ctx, newSide(call, nil), far, opts)
+}
+
+// takeReq asks a session to lend one of its sides.
+type takeReq struct {
+	from int              // the side that the taker replaces; the other side is lent
+	by   string           // the user that takes
+	resp chan module.Lent // gets the lent leg; closed if the session refuses
+}
+
+// session is a running bridge of two sides.
+type session struct {
+	a     *App
+	opts  options
+	sides [2]*side // sides[0] is the incoming call until a transfer replaces it
+	near  bool     // sides[0] is still the incoming call of the app
+	takes chan takeReq
+	done  chan struct{} // closed when the session ends
+}
+
+// connect bridges two sides until the call ends. A phone can transfer
+// the call: blind, to a number, or attended, to the far side of its
+// other call. Another session can take a side for an attended transfer.
+//
+// It returns a *module.Goto when the incoming call goes to a new
+// number after a blind transfer.
+//
+//   - near: the side of the incoming call. Its context is ctx.
+//   - far: the other side.
+func (a *App) connect(ctx context.Context, near, far *side, opts options) (err error) {
+	s := &session{a: a, opts: opts, sides: [2]*side{near, far}, near: true,
+		takes: make(chan takeReq), done: make(chan struct{})}
+	defer close(s.done)
+	// The legs can outlive the incoming call after a transfer, so the
+	// media runs on a context that the end of the call does not stop.
+	base := context.WithoutCancel(ctx)
+	withdraw := s.offer()
+	defer func() {
+		withdraw()
+		for _, sd := range s.sides {
+			if sd != nil {
+				sd.end(base)
 			}
 		}
-		near, far = nf, ff
+	}()
+
+	for {
+		bctx, stop := context.WithCancel(base)
+		errc := make(chan error, 1)
+		go func() { errc <- s.run(bctx) }()
+		ev := s.wait(ctx, errc)
+		stop()
+		if ev.kind != evMedia {
+			<-errc
+		}
+		switch ev.kind {
+		case evMedia, evEnded:
+			return mediaEnd(ctx, ev.err)
+		case evTransfer:
+			if g, done := s.transfer(ctx, ev.from, ev.xfer); done {
+				return g
+			}
+			withdraw()
+			withdraw = s.offer()
+		case evTake:
+			s.lend(base, ev.take)
+			return nil
+		}
 	}
-	err := media.Bridge(ctx, opts.mode, near, far)
-	if ctx.Err() != nil {
+}
+
+// mediaEnd returns the result of a bridge that ended.
+func mediaEnd(ctx context.Context, err error) error {
+	if ctx.Err() != nil || err == nil {
 		return nil // the caller hung up
 	}
 	if errors.Is(err, media.ErrClosed) || errors.Is(err, context.Canceled) {
@@ -47,3 +143,220 @@ func (a *App) bridge(ctx context.Context, call module.Call, p peer, opts options
 	}
 	return err
 }
+
+// run connects the media of the two sides until bctx ends. A voice
+// bridge gets comfort noise and music on hold; a mu-law side and an
+// A-law side are converted.
+func (s *session) run(bctx context.Context) error {
+	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
+	if s.opts.mode == media.ModeData {
+		return media.Bridge(bctx, s.opts.mode, near, far)
+	}
+	far = g711.Convert(far, near.Format())
+	if !s.opts.cn {
+		return media.Bridge(bctx, s.opts.mode, near, far)
+	}
+	// Each side hears noise, not dead silence, when the other side
+	// sends no audio. Data mode never gets noise: it stops a modem.
+	nf, ff := cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
+	// When one side holds the call, the other side hears music.
+	if s.a.music != nil && s.opts.moh {
+		for _, f := range []*cn.Filter{nf, ff} {
+			if m, ok := s.a.music.MusicOnHold(s.opts.class); ok {
+				f.SetMusic(m)
+				defer m.Close()
+			}
+		}
+	}
+	return media.Bridge(bctx, s.opts.mode, nf, ff)
+}
+
+// The kinds of event that stop the media of a session.
+const (
+	evMedia    = iota // the media stopped: a side hung up
+	evEnded           // a side hung up (its signalling)
+	evTransfer        // a side asks for a transfer
+	evTake            // another session takes a side
+)
+
+// event is why the media of a session stopped.
+type event struct {
+	kind int
+	err  error
+	from int // the side of a transfer
+	xfer module.Transfer
+	take takeReq
+}
+
+// wait waits for the next event of a session.
+//
+//   - ctx: the context of the incoming call. Its end ends the session
+//     while sides[0] is the incoming call.
+//   - errc: the result of run.
+func (s *session) wait(ctx context.Context, errc <-chan error) event {
+	callDone := ctx.Done()
+	if !s.near {
+		callDone = nil
+	}
+	x0, x1 := s.sides[0].xfers, s.sides[1].xfers
+	if s.opts.mode == media.ModeData {
+		x0, x1 = nil, nil // a data call is never transferred
+	}
+	select {
+	case err := <-errc:
+		return event{kind: evMedia, err: err}
+	case <-callDone:
+		return event{kind: evEnded}
+	case <-s.sides[0].ended:
+		return event{kind: evEnded}
+	case <-s.sides[1].ended:
+		return event{kind: evEnded}
+	case t := <-x0:
+		return event{kind: evTransfer, from: 0, xfer: t}
+	case t := <-x1:
+		return event{kind: evTransfer, from: 1, xfer: t}
+	case r := <-s.takes:
+		return event{kind: evTake, take: r}
+	}
+}
+
+// transfer does a transfer that side from asks for. It tells if the
+// session is over; then g is the result of connect.
+func (s *session) transfer(ctx context.Context, from int, t module.Transfer) (g error, done bool) {
+	x, y := s.sides[from], s.sides[1-from]
+	if t.Replaces != "" {
+		// Attended: y talks to the far side of the other call of x.
+		l, ok := s.a.exchange.Take(t.Replaces, x.by.User)
+		if !ok {
+			t.Done(false)
+			return nil, false
+		}
+		t.Done(true)
+		x.end(ctx)
+		s.sides[from] = newSide(l.Leg, l.Release)
+		if from == 0 {
+			s.near = false
+		}
+		s.a.log.Info("dial: attended transfer", "by", x.by.User, "leg", y.leg.ID(), "to", l.Leg.ID())
+		return nil, false
+	}
+
+	// Blind: y goes to the number, as if x dialled it for y.
+	t.Done(true)
+	x.end(ctx)
+	s.sides[from] = nil
+	caller := x.by
+	caller.Context = core.ContextLocal
+	s.a.log.Info("dial: blind transfer", "by", x.by.User, "leg", y.leg.ID(), "to", t.Target)
+	if from == 1 && s.near {
+		// y is the incoming call: the dialplan sends it on.
+		s.sides[0] = nil
+		return &module.Goto{Context: core.ContextLocal, Exten: t.Target, Caller: &caller}, true
+	}
+	s.sides[1-from] = nil
+	return s.route(ctx, y, caller, t.Target), true
+}
+
+// route sends a leg that is not the incoming call to a number through
+// the dialplan, and waits until the route ends.
+//
+//   - y: the leg.
+//   - caller: the caller of the new route: the user that transferred.
+//   - number: the new number.
+func (s *session) route(ctx context.Context, y *side, caller guard.Caller, number string) error {
+	if s.a.router == nil {
+		y.end(ctx)
+		return errors.New("dial: no dialplan for a blind transfer")
+	}
+	// The incoming call ended with the transfer: the route lives as
+	// long as the leg.
+	rctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	if y.ended != nil {
+		go func() {
+			select {
+			case <-y.ended:
+				cancel()
+			case <-rctx.Done():
+			}
+		}()
+	}
+	defer y.end(ctx)
+	err := s.a.router.Route(rctx, &legCall{side: y, caller: caller}, number)
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+// lend gives the side that is not r.from to another session, hangs up
+// side r.from, and waits until the other session gives the leg back.
+func (s *session) lend(ctx context.Context, r takeReq) {
+	x := s.sides[r.from]
+	if r.by != "" && x.by.User != r.by {
+		close(r.resp) // only the same user can join its two calls
+		return
+	}
+	y := s.sides[1-r.from]
+	released := make(chan struct{})
+	var once sync.Once
+	r.resp <- module.Lent{Leg: y.leg, Release: func() { once.Do(func() { close(released) }) }}
+	x.end(ctx)
+	s.sides[r.from] = nil
+	<-released
+}
+
+// offer offers each side under the ID of the other side, so that an
+// attended transfer from the phone of one side takes the other side.
+func (s *session) offer() (withdraw func()) {
+	var ws []func()
+	for i, sd := range s.sides {
+		if sd == nil || s.a.exchange == nil {
+			continue
+		}
+		ws = append(ws, s.a.exchange.Offer(sd.leg.ID(), func(by string) (module.Lent, bool) {
+			r := takeReq{from: i, by: by, resp: make(chan module.Lent, 1)}
+			select {
+			case s.takes <- r:
+				l, ok := <-r.resp
+				return l, ok
+			case <-s.done:
+				return module.Lent{}, false
+			}
+		}))
+	}
+	return func() {
+		for _, w := range ws {
+			w()
+		}
+	}
+}
+
+// legCall is a leg as an incoming call, so that the dialplan can route
+// it after a blind transfer. The leg is answered already, and its
+// codec cannot change.
+type legCall struct {
+	side   *side
+	caller guard.Caller
+}
+
+func (c *legCall) ID() string                              { return c.side.leg.ID() }
+func (c *legCall) Media() media.Endpoint                   { return c.side.leg.Media() }
+func (c *legCall) Caller() guard.Caller                    { return c.caller }
+func (c *legCall) Offered() []media.Format                 { return []media.Format{c.Media().Format()} }
+func (c *legCall) Ring(context.Context) error              { return nil }
+func (c *legCall) Answer(context.Context) error            { return nil }
+func (c *legCall) Hangup(ctx context.Context, _ int) error { c.side.end(ctx); return nil }
+
+// SetMode accepts the mode of the leg: a transferred call stays in
+// voice mode.
+func (c *legCall) SetMode(m media.Mode) error {
+	if m != media.ModeVoice {
+		return errors.New("dial: a transferred leg cannot change to data mode")
+	}
+	return nil
+}
+
+// SetFormat keeps the codec of the leg: the bridge converts a mu-law
+// side and an A-law side.
+func (c *legCall) SetFormat(media.Format) error { return nil }

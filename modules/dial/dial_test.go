@@ -46,7 +46,7 @@ func (l *fakeLeg) drop() { l.dropOnce.Do(l.pipe.Close) }
 type behaviour func(ctx context.Context) (module.Leg, error)
 
 // answerAfter answers after d, or fails when the ring step stops.
-func answerAfter(d time.Duration, leg *fakeLeg) behaviour {
+func answerAfter(d time.Duration, leg module.Leg) behaviour {
 	return func(ctx context.Context) (module.Leg, error) {
 		select {
 		case <-time.After(d):
@@ -298,6 +298,6 @@ func BenchmarkRingGroup(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		p, _ := a.ring(ctx, call, group, opts)
-		p.end(ctx)
+		p.side().end(ctx)
 	}
 }

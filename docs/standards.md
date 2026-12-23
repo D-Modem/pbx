@@ -11,6 +11,9 @@ standards that D-PBX does not implement.
 | --- | --- | --- | --- |
 | RFC 3261 | SIP: Session Initiation Protocol | Part. INVITE, ACK, BYE, CANCEL, REGISTER (registrar for phones, client for trunks), re-INVITE, OPTIONS. UDP for phones; UDP, TCP or TLS for trunks. Digest authentication (section 22). The SIP messages come from the `sipgo` library. | `modules/sip` |
 | RFC 2617 | HTTP Digest Authentication | The digest of SIP authentication, as RFC 3261 uses it (MD5) | `modules/sip/auth.go` |
+| RFC 3515 | The SIP Refer Method | A REFER in a call is a transfer. D-PBX answers 202 and sends one NOTIFY with the final status, then the implicit subscription ends. | `modules/sip/refer.go` |
+| RFC 3891 | The SIP "Replaces" Header | Part. Only in the Refer-To URI of an attended transfer: the Call-ID of the call to join. An INVITE with Replaces is not supported. | `modules/sip/refer.go` |
+| RFC 3420 | Internet Media Type message/sipfrag | The body of the NOTIFY of a transfer: the status line only | `modules/sip/refer.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |
