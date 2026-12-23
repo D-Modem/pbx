@@ -441,3 +441,18 @@ func TestDirectoryForm(t *testing.T) {
 		t.Fatal("no done box")
 	}
 }
+
+// TestSetupCode checks that the status screen shows the setup code
+// while the setup wizard waits.
+func TestSetupCode(t *testing.T) {
+	a, _ := newTest(t)
+	code := "ABCD-EF23"
+	a.cfg.SetupCode = func() string { return code }
+	if !strings.Contains(screen(a), "with the setup code ABCD-EF23") {
+		t.Fatalf("no code:\n%s", screen(a))
+	}
+	code = ""
+	if !strings.Contains(screen(a), "Manage this system") {
+		t.Fatal("the code stays")
+	}
+}

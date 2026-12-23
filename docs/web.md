@@ -6,6 +6,9 @@ stop.
 
 ## Turn on the GUI
 
+On a new installation, the setup wizard does these steps for you
+([setup.md](setup.md)). To set the GUI by hand:
+
 1. Make the hash of the administrator password:
 
         echo 'a long password' | dpbx -hash-password

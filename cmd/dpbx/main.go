@@ -135,9 +135,21 @@ func main() {
 		cfg, err := readConfig(*config)
 		if err == nil {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			reload := hangups()
-			err = serve(ctx, cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)), reload,
-				func() (*fileConfig, error) { return readConfig(*config) })
+			log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+			// A new installation first runs the setup wizard, which
+			// writes the configuration file.
+			if needsSetup(cfg) {
+				switch err = runSetup(ctx, *config, cfg, log); {
+				case err == nil:
+					cfg, err = readConfig(*config)
+				case ctx.Err() != nil: // stopped during the wizard
+					cfg, err = nil, nil
+				}
+			}
+			if err == nil && cfg != nil {
+				reload := hangups()
+				err = serve(ctx, cfg, log, reload, func() (*fileConfig, error) { return readConfig(*config) })
+			}
 			stop()
 		}
 		if err != nil {
