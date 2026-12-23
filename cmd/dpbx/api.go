@@ -10,6 +10,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/sip"
 )
 
@@ -32,6 +33,18 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 			return sw.Originate(dp, target, dest, c, ring)
 		},
+	}
+	deps.Conferences = func() []api.Conference {
+		a, _ := dp.App("app.conference")
+		c, ok := a.(*conference.App)
+		if !ok {
+			return nil // no route uses conferences
+		}
+		var out []api.Conference
+		for _, r := range c.Rooms() {
+			out = append(out, api.Conference{Name: r.Name, Members: r.Members})
+		}
+		return out
 	}
 	if s, ok := ch.(*sip.Channel); ok {
 		deps.Registrations = func() []api.Registration {

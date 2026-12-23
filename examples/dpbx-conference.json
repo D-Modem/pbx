@@ -1,0 +1,26 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202",
+      "203": "change-me-203"
+    }
+  },
+  "apps": {
+    "app.conference": {
+      "max": 20,
+      "rooms": {
+        "staff": { "pin": "4321" },
+        "lecture": { "muted": true, "max": 100 },
+        "lobby": { "quiet": true }
+      }
+    }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] },
+    "800": { "app": "app.conference", "args": ["staff"] },
+    "801": { "app": "app.conference", "args": ["lecture"] },
+    "802": { "app": "app.conference", "args": ["lobby"] }
+  }
+}

@@ -254,6 +254,11 @@ func NewPlayer(ep media.Endpoint) *Player {
 	return &Player{ep: ep, buf: make([]int16, ep.Format().Samples())}
 }
 
+// Next returns the RTP sequence number and timestamp of the next frame
+// of the player. Another writer of the same call starts from them, so
+// that the far end sees no jump.
+func (p *Player) Next() (seq uint16, ts uint32) { return p.seq, p.ts }
+
 // Play sends the source until it ends, d is over, or ctx ends. It
 // sends one frame each packet time. The last frame is filled with
 // silence.

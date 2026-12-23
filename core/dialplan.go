@@ -257,6 +257,17 @@ func (d *Dialplan) loadApp(id string) error {
 	return nil
 }
 
+// App returns the loaded instance of an app, for example to show the
+// rooms of app.conference in the control API.
+//
+//   - id: the module ID of the app.
+func (d *Dialplan) App(id string) (module.App, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	a, ok := d.apps[id]
+	return a, ok
+}
+
 // Route runs the app of the route for dest. If there is no route, it
 // rejects the call with cause 1 (unallocated number). If the app
 // returns a *module.Goto, Route runs the route of the new context and

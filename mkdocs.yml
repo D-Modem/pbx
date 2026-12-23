@@ -19,6 +19,7 @@ nav:
   - Dialplan: dialplan.md
   - Phone features: features.md
   - Voicemail: voicemail.md
+  - Conference rooms: conference.md
   - Call records and recording: cdr.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
