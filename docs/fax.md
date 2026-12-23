@@ -54,6 +54,48 @@ to the `"sip"` object:
 When it is off, D-PBX answers `488` to each re-INVITE with a T.38
 stream, and the fax goes as audio.
 
+## Fax to email
+
+The fax worker of D-Modem (`dmodem-dpbx`) can answer a call as a fax
+machine. It writes each received fax to a TIFF file. D-PBX then
+converts the file to PDF and sends it by email.
+
+1. Send the fax numbers to the worker with the `fax` application:
+
+       "incoming": {
+         "15552234569": { "app": "app.worker", "args": ["fax"] }
+       }
+
+   A `modem` call to a profile with fax on also receives faxes.
+2. Add `"fax"` to the configuration of `app.worker`:
+
+       "apps": {
+         "app.worker": {
+           "socket": "/run/dpbx/bus.sock",
+           "fax": {
+             "smtp": { "addr": "smtp.example.com:587", "user": "pbx", "password": "secret", "from": "D-PBX <pbx@example.com>" },
+             "to": { "15552234569": "office@example.com" },
+             "default": "faxes@example.com"
+           }
+         }
+       }
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `smtp` | | The mail server, as for voicemail to email ([voicemail.md](voicemail.md)) |
+| `to` | | The address for each dialled number |
+| `default` | none | The address of a number that is not in `to`. Empty: such a fax is not sent. |
+| `keep` | false | Keep the TIFF file after the email. Without it, D-PBX deletes the file. |
+
+The email has the caller ID, the ID of the far fax machine, the number,
+the time, the pages and the speed. The PDF has one page for each fax
+page, at the size of the fax page. Black-and-white, grey and colour
+pages work.
+
+If D-PBX cannot convert the file, the email has the TIFF file. If the
+email fails, the file stays in the fax directory of the worker, and the
+log tells why. D-PBX does not try again.
+
 ## Limits
 
 - D-PBX relays T.38 only between two SIP legs that both accept T.38.
@@ -63,3 +105,7 @@ stream, and the fax goes as audio.
   re-INVITE with an audio stream gets `488`.
 - D-PBX does not record the fax pages of a T.38 call.
 - UDPTL over TCP or TLS (TPKT) and T.38 over RTP are not supported.
+- Fax to email reads pages with T.4 one-dimensional coding (MH) or no
+  compression, which the D-Modem worker writes. A TIFF file of another
+  program with two-dimensional coding (MR, MMR) goes as TIFF.
+- Email to fax is not available yet.

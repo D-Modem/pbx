@@ -21,7 +21,8 @@ gives modem and fax calls the same care as voice calls.
   voicemail comes with a transcript, and scripts can listen to callers.
 - **The usual phone features.** Busy lamp keys, text messages
   between phones, ring groups, call forwarding, do not disturb,
-  pickup, transfer, parking, voicemail with email, conference rooms,
+  pickup, transfer, parking, voicemail with email, fax to email as
+  PDF, conference rooms,
   call queues, paging and intercom, office hours and holidays, call
   records and call recording.
 - **Many calls on one machine.** D-PBX is written in Go and handles

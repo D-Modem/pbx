@@ -1,16 +1,16 @@
 package voicemail
 
 import (
-	"bufio"
 	"context"
 	"log/slog"
-	"net"
 	"net/mail"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/D-Modem/pbx/mailer"
+	"github.com/D-Modem/pbx/mailer/mailertest"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -166,7 +166,7 @@ func TestMail(t *testing.T) {
 	from, _ := mail.ParseAddress("D-PBX <pbx@example.com>")
 	to, _ := mail.ParseAddress("ann@example.com")
 	m := module.VoicemailMessage{ID: "x", From: "202", FromName: "Eve\r\nBcc: victim@example.com", Time: time.Now(), Duration: time.Second}
-	b, err := buildMail(from, to, m, "201", []byte("RIFFdata"), true)
+	b, err := mailer.Build(from, to, mailMessage(to.String(), m, "201", []byte("RIFFdata"), true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,67 +182,10 @@ func TestMail(t *testing.T) {
 	}
 }
 
-// fakeSMTP is a mail server that accepts one message and sends its
-// data on got.
-func fakeSMTP(t *testing.T) (addr string, got <-chan string) {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { ln.Close() })
-	out := make(chan string, 1)
-	go func() {
-		conn, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		r := bufio.NewReader(conn)
-		w := func(s string) { conn.Write([]byte(s + "\r\n")) }
-		w("220 test")
-		var data strings.Builder
-		for {
-			line, err := r.ReadString('\n')
-			if err != nil {
-				return
-			}
-			cmd := strings.ToUpper(strings.TrimSpace(line))
-			switch {
-			case strings.HasPrefix(cmd, "EHLO"):
-				w("250-test")
-				w("250 AUTH PLAIN")
-			case strings.HasPrefix(cmd, "AUTH"):
-				w("235 ok")
-			case strings.HasPrefix(cmd, "DATA"):
-				w("354 go")
-				for {
-					l, err := r.ReadString('\n')
-					if err != nil {
-						return
-					}
-					if l == ".\r\n" {
-						break
-					}
-					data.WriteString(l)
-				}
-				w("250 queued")
-				out <- data.String()
-			case strings.HasPrefix(cmd, "QUIT"):
-				w("221 bye")
-				return
-			default:
-				w("250 ok")
-			}
-		}
-	}()
-	return ln.Addr().String(), out
-}
-
 // TestSaveSendsMail checks voicemail to email, and that
 // DeleteAfterEmail removes the message after the mail.
 func TestSaveSendsMail(t *testing.T) {
-	addr, got := fakeSMTP(t)
+	addr, got := mailertest.Server(t)
 	s, c := newSpool(t, Config{
 		Boxes: map[string]Box{"201": {Email: "ann@example.com", DeleteAfterEmail: true}},
 		SMTP:  &SMTP{Addr: addr, User: "pbx", Password: "pw", From: "pbx@example.com"},
@@ -278,7 +221,7 @@ func (r recognizer) Recognize(context.Context, []int16, string) (string, error) 
 // TestTranscript checks that a new message gets its transcript in the
 // box and in the email.
 func TestTranscript(t *testing.T) {
-	addr, got := fakeSMTP(t)
+	addr, got := mailertest.Server(t)
 	s, _ := newSpool(t, Config{
 		Boxes: map[string]Box{"201": {Email: "ann@example.com"}},
 		SMTP:  &SMTP{Addr: addr, User: "pbx", Password: "pw", From: "pbx@example.com"},

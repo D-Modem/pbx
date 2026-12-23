@@ -124,6 +124,9 @@ func (c *conn) read() error {
 		case *bus.Event:
 			if wc := c.lookup(h.Call); wc != nil {
 				c.log.Info("app.worker: event", "worker", c.name, "call", h.Call, "kind", m.Kind, "text", m.Text)
+				if m.Kind == bus.EventStats && strings.HasPrefix(m.Text, "fax=1 ") {
+					wc.fax.Store(&m.Text) // the result of a received fax
+				}
 			}
 		case *bus.Close:
 			if wc := c.lookup(h.Call); wc != nil {
@@ -143,6 +146,9 @@ type workerCall struct {
 	err    error
 
 	dropped atomic.Int64 // frames dropped because in was full
+	// fax is the Statistics event of a fax that the worker received,
+	// for example "fax=1 result=NO_ERROR pages=2 ... file=/x.tif".
+	fax atomic.Pointer[string]
 }
 
 // deliver copies an Audio message into a frame and queues it. If the

@@ -28,6 +28,9 @@ func init() { module.Register(info) }
 type Config struct {
 	// Socket is the path of the unix socket that workers connect to.
 	Socket string `json:"socket"`
+	// Fax sends each fax that a worker receives by email, as PDF; nil
+	// for none. See docs/fax.md.
+	Fax *FaxConfig `json:"fax"`
 }
 
 // ErrNoWorker tells that no worker is connected.
@@ -44,6 +47,7 @@ type App struct {
 	workers map[*conn]struct{}
 	nextID  atomic.Uint32
 	wg      sync.WaitGroup
+	mails   sync.WaitGroup // the faxes that go by email
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -58,6 +62,11 @@ func (a *App) Provision(host module.Host) error {
 		a.log = host.Logger()
 		if err := host.Decode(&a.cfg); err != nil {
 			return err
+		}
+	}
+	if a.cfg.Fax != nil {
+		if err := a.cfg.Fax.validate(); err != nil {
+			return fmt.Errorf("app.worker: fax: %w", err)
 		}
 	}
 	os.Remove(a.cfg.Socket) // a socket file from an earlier run
@@ -161,6 +170,9 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return err
 	}
 	err = wc.run(ctx, ep, c.w)
+	if s := wc.fax.Load(); s != nil {
+		a.faxReceived(caller, module.Dialled(ctx), *s)
+	}
 	if n := wc.dropped.Load(); n > 0 {
 		a.log.Warn("app.worker: frames dropped", "call", id, "frames", n)
 	}
@@ -179,6 +191,7 @@ func (a *App) Close() error {
 	}
 	a.mu.Unlock()
 	a.wg.Wait()
+	a.mails.Wait() // the faxes that go by email
 	os.Remove(a.cfg.Socket)
 	return err
 }

@@ -18,7 +18,7 @@ standards that D-PBX does not implement.
 | RFC 6665 | SIP-Specific Event Notification | Part. SUBSCRIBE for `message-summary` and `dialog`: 200 with `Expires`, the first NOTIFY at once, `Subscription-State`. Other events get 489. | `modules/sip/mwi.go` |
 | RFC 4235 | An INVITE-Initiated Dialog Event Package for SIP | Part. The busy lamps: a `dialog-info` document with `state="full"`, and for each call its `id`, `direction` and `state` (`early` or `confirmed`). No participant details. | `modules/sip/blf.go` |
 | RFC 3428 | SIP Extension for Instant Messaging | Part. D-PBX relays a MESSAGE from a user that logs in to the registered phone of another user of the same tenant. The body is at most 900 bytes. No storage for a phone that is not registered. With `text_trunk`, a MESSAGE to a number goes out as an SMS or a USSD request, and an SMS comes in as a MESSAGE. | `modules/sip/message.go` |
-| RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `voicemail/mail.go` |
+| RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email and fax to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `mailer` |
 | RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. The answer refuses other streams with port 0, in the order of the offer (section 6). A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
@@ -60,6 +60,9 @@ standards that D-PBX does not implement.
 | RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | STUN, DTLS and RTP on one socket: the first byte of the packet. | `rtp` |
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
 | ITU-T T.38 | Procedures for real-time Group 3 facsimile communication over IP networks | Part. Pass-through: D-PBX changes two SIP legs to T.38 with re-INVITEs (Annex D) and relays the UDPTL packets with no change. No T.38 gateway to audio. | `modules/sip/t38.go`, `media/packets.go` |
+| ITU-T T.4 | Standardization of Group 3 facsimile terminals for document transmission | Part. Decode of one-dimensional coding (modified Huffman) with EOLs and fill bits, for fax to email | `fax/mh.go` |
+| TIFF 6.0 and RFC 3949 | TIFF class F (fax) files | Part. Read of the pages that the D-Modem fax worker writes: T.4 1D, and uncompressed grey and RGB | `fax/tiff.go` |
+| ISO 32000-1 | PDF 1.7 (D-PBX writes PDF 1.4) | Write of image pages with Flate compression, for fax to email | `fax/pdf.go` |
 | RFC 3362 | Real-time Facsimile (T.38) - image/t38 MIME Sub-type Registration | The `m=image <port> udptl t38` stream and its `T38` attributes, which D-PBX gives from one leg to the other | `sdp` |
 | RFC 4585 | Extended RTP Profile for RTCP-Based Feedback (RTP/AVPF) | Part. Video pass-through: the `RTP/AVPF` transport and the `a=rtcp-fb` values go from one leg to the other, and the RTCP feedback packets go through on the RTP port. D-PBX does not make or read feedback packets. | `sdp`, `modules/sip/video.go` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
