@@ -166,6 +166,20 @@ type Speaker interface {
 // ErrNoSpeech tells that the core has no speech engine.
 var ErrNoSpeech = errors.New("module: no text-to-speech engine")
 
+// Recognizer changes speech to text, for apps that listen to the
+// caller. The core gives a host that implements it to all apps.
+type Recognizer interface {
+	// Recognize returns the text of the speech in audio; "" if the
+	// audio has no words.
+	//
+	//   - audio: 16-bit samples at 8000 Hz.
+	//   - lang: the language, for example "en"; "" uses the default.
+	Recognize(ctx context.Context, audio []int16, lang string) (string, error)
+}
+
+// ErrNoRecognizer tells that the core has no speech recognition engine.
+var ErrNoRecognizer = errors.New("module: no speech recognition engine")
+
 // Prompts plays recorded voice prompts by name, for example the
 // prompt sets of Asterisk that "dpbx -fetch-prompts" downloads. The
 // core gives a host that implements it to all apps.
@@ -469,6 +483,9 @@ type VoicemailMessage struct {
 	Time     time.Time     // when the message was left
 	Duration time.Duration // the length of the audio
 	New      bool          // nobody listened to it yet
+	// Transcript is the text of the message from the speech
+	// recognition engine; empty if none.
+	Transcript string
 }
 
 // Voicemail keeps the voicemail boxes. The core gives a host that

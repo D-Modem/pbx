@@ -38,6 +38,7 @@ Only the boxes in `boxes` exist.
 | `maxMessages` | The most messages in one box. The default is 100. A full box takes no more messages. |
 | `boxes` | The boxes, by number. A box number has only letters, digits, `-`, `_` and `@`. A box of a user of a tenant is `user@tenant` ([tenants.md](tenants.md)). |
 | `smtp` | The mail server for voicemail to email. Leave it out for no email. |
+| `noTranscript` | Do not make transcripts. With a speech recognition engine ([asr.md](asr.md)), each new message gets a transcript by default. |
 
 Each box has these fields. All are optional.
 
@@ -142,12 +143,20 @@ The subject has the caller ID. The WAV file is attached, unless
 If the server does not accept the email, the log tells the reason, and
 the message stays in the box.
 
+## Transcripts
+
+With a speech recognition engine (the `"asr"` object, refer to
+[asr.md](asr.md)), D-PBX makes the text of each new message. The JSON
+file of the message keeps it as `transcript`, and the email includes
+it. The email waits for the transcript. If the engine fails, the log
+tells the reason, and the email goes with no transcript.
+
 ## Files
 
 Each box is a folder in `dir`:
 
     <dir>/201/20261223-010500-a1b2c3d4.wav   the audio: 16-bit mono at 8000 Hz
-    <dir>/201/20261223-010500-a1b2c3d4.json  the caller, the time and the state
+    <dir>/201/20261223-010500-a1b2c3d4.json  the caller, the time, the state and the transcript
     <dir>/201/greeting.wav                    the recorded greeting
 
 Back up `dir` to keep the messages.

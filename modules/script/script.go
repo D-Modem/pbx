@@ -47,8 +47,9 @@ type Config struct {
 type env struct {
 	fsys    fs.FS // the script directory (an os.Root)
 	speaker module.Speaker
-	dir     module.Directory // nil if the host has none
-	clients module.Clients   // nil if the host has none
+	asr     module.Recognizer // nil if the host has none
+	dir     module.Directory  // nil if the host has none
+	clients module.Clients    // nil if the host has none
 	pin     *pin.Checker
 	log     *slog.Logger
 	maxTime time.Duration
@@ -100,6 +101,9 @@ func provision[P any](eng engine[P]) func(module.Host) (module.RunFunc, error) {
 			e.log = host.Logger()
 			if sp, ok := host.(module.Speaker); ok {
 				e.speaker = sp
+			}
+			if r, ok := host.(module.Recognizer); ok {
+				e.asr = r
 			}
 			if d, ok := host.(module.Directory); ok {
 				e.dir = d

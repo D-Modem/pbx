@@ -58,6 +58,9 @@ type Config struct {
 	Boxes map[string]Box `json:"boxes"`
 	// SMTP is the mail server for voicemail to email; nil for none.
 	SMTP *SMTP `json:"smtp,omitempty"`
+	// NoTranscript stops the transcripts: with a speech recognition
+	// engine ("asr"), each new message gets the text of its speech.
+	NoTranscript bool `json:"noTranscript,omitempty"`
 }
 
 // ErrFull tells that a box holds MaxMessages messages.
@@ -70,6 +73,7 @@ type meta struct {
 	Time     time.Time `json:"time"`
 	Millis   int64     `json:"durationMs"`
 	New      bool      `json:"new"`
+	Text     string    `json:"transcript,omitempty"`
 }
 
 // Spool keeps the boxes in a folder. It is safe for concurrent use.
@@ -80,6 +84,17 @@ type Spool struct {
 	log      *slog.Logger
 	changed  func(box string, newMsgs, oldMsgs int)
 	sendMail func(ctx context.Context, to string, m module.VoicemailMessage, box string, audio []byte, attach bool) error
+	asr      module.Recognizer // makes the transcripts; nil for none
+}
+
+// SetRecognizer sets the speech recognition engine that makes the
+// transcripts. Call it before the first Save.
+//
+//   - r: the engine; nil for none. Config.NoTranscript ignores it.
+func (s *Spool) SetRecognizer(r module.Recognizer) {
+	if !s.cfg.NoTranscript {
+		s.asr = r
+	}
 }
 
 // New makes a spool and creates its folder.
@@ -182,11 +197,44 @@ func (s *Spool) Save(ctx context.Context, box string, m module.VoicemailMessage,
 	s.changed(box, n, o)
 
 	cfg := s.cfg.Boxes[box]
-	if cfg.Email != "" && s.sendMail != nil {
-		// The caller does not wait for the mail server.
-		go s.mail(context.WithoutCancel(ctx), box, cfg, m, buf.Bytes())
+	email := cfg.Email != "" && s.sendMail != nil
+	if s.asr != nil || email {
+		// The caller does not wait for the engine or the mail server.
+		go func() {
+			ctx := context.WithoutCancel(ctx)
+			m = s.transcribe(ctx, box, m, audio)
+			if email {
+				s.mail(ctx, box, cfg, m, buf.Bytes())
+			}
+		}()
 	}
 	return nil
+}
+
+// transcribe gets the transcript of a new message, keeps it in the
+// JSON file, and returns the message with it. With no engine, or on an
+// error, it returns m with no change.
+func (s *Spool) transcribe(ctx context.Context, box string, m module.VoicemailMessage, audio []int16) module.VoicemailMessage {
+	if s.asr == nil {
+		return m
+	}
+	text, err := s.asr.Recognize(ctx, audio, "")
+	if err != nil {
+		s.log.Warn("voicemail: no transcript", "box", box, "err", err)
+		return m
+	}
+	if text == "" {
+		return m
+	}
+	m.Transcript = text
+	err = s.change(box, m.ID, func(c *module.VoicemailMessage) bool {
+		c.Transcript = text
+		return true
+	})
+	if err != nil && !errors.Is(err, module.ErrNoVoicemail) {
+		s.log.Warn("voicemail: transcript not saved", "box", box, "err", err)
+	}
+	return m
 }
 
 // write writes the two files of a message. The JSON file is written
@@ -204,7 +252,7 @@ func (s *Spool) write(box string, m module.VoicemailMessage, wavBytes []byte) er
 
 // writeMeta writes the JSON file of a message.
 func (s *Spool) writeMeta(box string, m module.VoicemailMessage) error {
-	b, err := json.Marshal(meta{From: m.From, FromName: m.FromName, Time: m.Time, Millis: m.Duration.Milliseconds(), New: m.New})
+	b, err := json.Marshal(meta{From: m.From, FromName: m.FromName, Time: m.Time, Millis: m.Duration.Milliseconds(), New: m.New, Text: m.Transcript})
 	if err != nil {
 		return err
 	}
@@ -281,7 +329,7 @@ func (s *Spool) list(box string) ([]module.VoicemailMessage, error) {
 			continue
 		}
 		out = append(out, module.VoicemailMessage{ID: id, From: md.From, FromName: md.FromName, Time: md.Time,
-			Duration: time.Duration(md.Millis) * time.Millisecond, New: md.New})
+			Duration: time.Duration(md.Millis) * time.Millisecond, New: md.New, Transcript: md.Text})
 	}
 	slices.SortStableFunc(out, func(a, b module.VoicemailMessage) int {
 		if a.New != b.New {

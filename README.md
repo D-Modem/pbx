@@ -17,7 +17,8 @@ gives modem and fax calls the same care as voice calls.
 - **Good voice calls too.** Voice calls get comfort noise, music on
   hold, voice menus, and a speaking clock. Menus speak with
   text-to-speech, or with recorded voice prompts from open-source
-  projects in eight languages.
+  projects in eight languages. With a speech recognition engine,
+  voicemail comes with a transcript, and scripts can listen to callers.
 - **The usual phone features.** Busy lamp keys, text messages
   between phones, ring groups, call forwarding, do not disturb,
   pickup, transfer, parking, voicemail with email, conference rooms,
