@@ -3,6 +3,7 @@ package sdp
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,6 +52,31 @@ func TestAnswer(t *testing.T) {
 	}
 	if _, err := Answer(s, []Codec{Clearmode}); err == nil {
 		t.Fatal("no common codec: no error")
+	}
+}
+
+// TestAnswerCN checks comfort noise in the answer: only when prefer has
+// it and the offer has it, and never as the media codec.
+func TestAnswerCN(t *testing.T) {
+	cnOffer := strings.Replace(offer, "RTP/AVP 0 8 101", "RTP/AVP 0 8 101 13", 1)
+	s, err := Parse([]byte(cnOffer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Answer(s, []Codec{PCMA, CN}); err != nil || !slices.Equal(got, []Codec{PCMA, TelephoneEvent, CN}) {
+		t.Errorf("voice answer = %v, %v", got, err)
+	}
+	if got, _ := Answer(s, []Codec{PCMA}); slices.Contains(got, CN) {
+		t.Errorf("CN without CN in prefer: %v", got)
+	}
+	// An offer of CN only has no common media codec.
+	only, _ := Parse([]byte(strings.Replace(offer, "RTP/AVP 0 8 101", "RTP/AVP 13", 1)))
+	if got, err := Answer(only, []Codec{CN, PCMU}); err == nil {
+		t.Errorf("CN as the media codec: %v", got)
+	}
+	plain, _ := Parse([]byte(offer))
+	if got, _ := Answer(plain, []Codec{PCMU, CN}); slices.Contains(got, CN) {
+		t.Errorf("CN that the offer does not have: %v", got)
 	}
 }
 

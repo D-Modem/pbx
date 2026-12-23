@@ -41,6 +41,7 @@ fields are optional.
 | `trusted_context` | `incoming` | The dialplan context of calls from `trusted` addresses |
 | `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
 | `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference. `CLEARMODE` is also known. |
+| `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
 | `tls_ca` | none | A PEM file of more CA certificates for `tls` trunks |
@@ -225,6 +226,11 @@ The RTP session (`rtp.Session`) has these properties:
   D-PBX does not send events on that leg. The D-Modem worker gets
   audio only. D-PBX does not read DTMF from SIP INFO or detect tones in
   the audio.
+- **Comfort noise.** On a voice call, D-PBX offers and answers `CN`
+  (RFC 3389, payload type 13). The comfort noise packets go to the app
+  as frames with `CN` set. If the call changes to data mode, for
+  example for a modem app after a voice menu, D-PBX drops the comfort
+  noise packets. A modem app thus gets audio only.
 - Packets with another payload type are dropped.
 
 ## Hold and media changes
@@ -259,6 +265,27 @@ the codecs of the caller to the far end. Then it answers the caller with
 the codec that the far end selected. Thus, both legs use the same codec,
 and D-PBX does not transcode. The payload goes through unchanged, also
 in voice mode.
+
+### Comfort noise
+
+A phone or a trunk with silence suppression sends no audio while its
+user does not speak, or it sends comfort noise packets. Without audio,
+the other user hears dead silence and can think that the call dropped.
+
+In voice mode, `app.dial` adds comfort noise in each direction:
+
+- When no audio comes for 100 ms (5 packet times), D-PBX sends low
+  background noise each packet time until audio comes again.
+- When a comfort noise packet comes, D-PBX changes it into noise at the
+  level of the packet. A leg that has no `CN` thus also hears noise.
+- The default level is -65 dBov. D-PBX keeps a level between -30 and
+  -90 dBov.
+- The sequence numbers and timestamps continue across the noise. The
+  first audio packet after the noise has the marker bit (RFC 3551).
+
+Comfort noise works only with G.711. A data-mode bridge (`data`) never
+gets noise, because noise stops a modem or a fax. Add `nocn` to the
+`app.dial` arguments to turn off the noise of one route.
 
 While the far end rings, the caller gets `180 Ringing`.
 

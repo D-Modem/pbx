@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,15 @@ var (
 	PCMA           = Codec{PT: 8, Name: "PCMA", Rate: 8000}
 	Clearmode      = Codec{PT: 97, Name: "CLEARMODE", Rate: 8000}
 	TelephoneEvent = Codec{PT: 101, Name: "telephone-event", Rate: 8000}
+	// CN is comfort noise (RFC 3389). Offer it only for voice calls.
+	CN = Codec{PT: 13, Name: "CN", Rate: 8000}
 )
+
+// IsMedia tells if a codec carries the media, and is not
+// telephone-event or comfort noise.
+func (c Codec) IsMedia() bool {
+	return !strings.EqualFold(c.Name, TelephoneEvent.Name) && !strings.EqualFold(c.Name, CN.Name)
+}
 
 // MediaCodec returns the media.Codec of an SDP codec, or
 // media.CodecUnknown.
@@ -176,6 +185,8 @@ func staticCodec(pt uint8) Codec {
 		return PCMU
 	case 8:
 		return PCMA
+	case 13:
+		return CN
 	}
 	return Codec{PT: pt}
 }
@@ -188,10 +199,14 @@ func staticCodec(pt uint8) Codec {
 //
 // It returns the first offered codec that is in prefer (RFC 3264: the
 // answer keeps the offer's payload type), followed by telephone-event
-// if both sides have it.
+// if both sides have it. Comfort noise follows if both sides have it
+// and prefer has CN: put CN in prefer only for a voice call.
 func Answer(offer *Session, prefer []Codec) ([]Codec, error) {
 	var out []Codec
 	for _, want := range prefer {
+		if !want.IsMedia() {
+			continue
+		}
 		for _, c := range offer.Codecs {
 			if strings.EqualFold(c.Name, want.Name) && c.Rate == want.Rate {
 				out = append(out, c)
@@ -209,6 +224,14 @@ func Answer(offer *Session, prefer []Codec) ([]Codec, error) {
 		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
 			out = append(out, c)
 			break
+		}
+	}
+	if slices.ContainsFunc(prefer, func(c Codec) bool { return strings.EqualFold(c.Name, CN.Name) }) {
+		for _, c := range offer.Codecs {
+			if strings.EqualFold(c.Name, CN.Name) && c.Rate == 8000 {
+				out = append(out, c)
+				break
+			}
 		}
 	}
 	return out, nil

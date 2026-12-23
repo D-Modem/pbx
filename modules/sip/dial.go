@@ -102,7 +102,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	if t != nil && t.prefer != nil {
 		prefer = t.prefer
 	}
-	codecs := offerCodecs(opts, prefer)
+	codecs := offerCodecs(opts, prefer, c.comfortNoise())
 	sess, err := c.openRTP(rtp.SessionConfig{Latch: latch})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
@@ -157,7 +157,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	if answer.Ptime > 0 {
 		format.Ptime = answer.Ptime
 	}
-	sess.Configure(format, answer.Codecs[0].PT, eventPT(answer.Codecs), answer.Addr)
+	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), answer.Addr)
 
 	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t}
 	sent := *offer
@@ -171,8 +171,9 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 }
 
 // offerCodecs returns the codecs to offer: the formats of opts that
-// D-PBX knows, or else prefer. telephone-event is last.
-func offerCodecs(opts module.DialOptions, prefer []sdp.Codec) []sdp.Codec {
+// D-PBX knows, or else prefer. telephone-event follows, then comfort
+// noise for a voice leg if cn is true.
+func offerCodecs(opts module.DialOptions, prefer []sdp.Codec, cn bool) []sdp.Codec {
 	var out []sdp.Codec
 	for _, f := range opts.Formats {
 		out = append(out, sdpCodec(f.Codec))
@@ -183,7 +184,11 @@ func offerCodecs(opts module.DialOptions, prefer []sdp.Codec) []sdp.Codec {
 			out = append([]sdp.Codec{sdp.Clearmode}, out...)
 		}
 	}
-	return append(out, sdp.TelephoneEvent)
+	out = append(out, sdp.TelephoneEvent)
+	if cn && opts.Mode == media.ModeVoice {
+		out = append(out, sdp.CN)
+	}
+	return out
 }
 
 // leg is an outgoing SIP call. It implements module.Leg.

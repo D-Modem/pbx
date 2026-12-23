@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
 )
@@ -102,7 +104,7 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		}
 		codecs, _ := sdp.Answer(offer, []sdp.Codec{sdp.PCMU, sdp.PCMA})
 		f := media.Format{Codec: codecs[0].MediaCodec(), Rate: 8000, Ptime: 20 * time.Millisecond}
-		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: eventPT(codecs), Remote: offer.Addr})
+		m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: f, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), Remote: offer.Addr})
 		if err != nil {
 			t.Error(err)
 			return
@@ -299,5 +301,21 @@ func TestTrunkRegister(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("D-PBX did not register with the trunk")
+	}
+}
+
+// TestOfferCodecs checks that a voice leg offers comfort noise and a
+// data leg does not.
+func TestOfferCodecs(t *testing.T) {
+	prefer := []sdp.Codec{sdp.PCMU, sdp.PCMA}
+	voice := offerCodecs(module.DialOptions{Mode: media.ModeVoice}, prefer, true)
+	if !slices.Equal(voice, []sdp.Codec{sdp.PCMU, sdp.PCMA, sdp.TelephoneEvent, sdp.CN}) {
+		t.Errorf("voice: %v", voice)
+	}
+	if data := offerCodecs(module.DialOptions{Mode: media.ModeData}, prefer, true); slices.Contains(data, sdp.CN) {
+		t.Errorf("data: %v", data)
+	}
+	if off := offerCodecs(module.DialOptions{Mode: media.ModeVoice}, prefer, false); slices.Contains(off, sdp.CN) {
+		t.Errorf("comfort_noise false: %v", off)
 	}
 }

@@ -23,11 +23,13 @@ type Session struct {
 	format media.Format
 	pt     uint8 // the payload type of the media codec
 	evPT   uint8 // the payload type of telephone-event; 0 if not negotiated
+	cnPT   uint8 // the payload type of comfort noise (RFC 3389); 0 if not negotiated
 	latch  bool  // learn the remote address from the first packet (symmetric RTP)
 
 	remote  atomic.Pointer[netip.AddrPort]
 	latched atomic.Bool
 	paused  atomic.Bool // WriteFrame drops frames, for example while the call is on hold
+	noCN    atomic.Bool // comfort noise is off: the call is in data mode
 
 	// Reader state.
 	rbuf    [1500]byte
@@ -51,7 +53,11 @@ type SessionConfig struct {
 	// 4733), or 0 if the other side has none. 0 is PCMU, so it is never
 	// the payload type of telephone-event.
 	EventPT uint8
-	Remote  netip.AddrPort // from the SDP of the other side
+	// CNPT is the negotiated payload type of comfort noise (RFC 3389),
+	// normally 13, or 0 if it is not negotiated. Only voice calls
+	// negotiate it.
+	CNPT   uint8
+	Remote netip.AddrPort // from the SDP of the other side
 	// Latch makes the session send to the address of the first packet
 	// that it receives, in place of Remote. This lets a phone behind
 	// NAT work. Keep it on unless the other side is a trusted trunk.
@@ -68,7 +74,7 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{
-		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, latch: cfg.Latch,
+		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, cnPT: cfg.CNPT, latch: cfg.Latch,
 		stats: NewStats(cfg.Format.Rate),
 		wbuf:  make([]byte, 0, HeaderSize+media.MaxPayload),
 		ssrc:  rand.Uint32(),
@@ -83,9 +89,10 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 //
 //   - format, pt: the media format and its payload type.
 //   - eventPT: the payload type of telephone-event, or 0.
+//   - cnPT: the payload type of comfort noise, or 0.
 //   - remote: the address from the SDP of the other side.
-func (s *Session) Configure(format media.Format, pt, eventPT uint8, remote netip.AddrPort) {
-	s.format, s.pt, s.evPT = format, pt, eventPT
+func (s *Session) Configure(format media.Format, pt, eventPT, cnPT uint8, remote netip.AddrPort) {
+	s.format, s.pt, s.evPT, s.cnPT = format, pt, eventPT, cnPT
 	s.stats = NewStats(format.Rate)
 	s.SetRemote(remote)
 }
@@ -116,6 +123,15 @@ func (s *Session) Move(a netip.AddrPort) {
 //   - on: false stops, true starts.
 func (s *Session) SetSending(on bool) { s.paused.Store(!on) }
 
+// SetComfortNoise turns the comfort noise packets on or off. Off, the
+// session drops the comfort noise packets that it gets and does not send
+// any. A call that changes to data mode turns it off, so that a modem
+// app never gets a comfort noise frame.
+//
+//   - on: true if comfort noise is negotiated and the call is in voice
+//     mode.
+func (s *Session) SetComfortNoise(on bool) { s.noCN.Store(!on) }
+
 // Format returns the format of the session.
 func (s *Session) Format() media.Format { return s.format }
 
@@ -129,9 +145,10 @@ func (s *Session) Report() Report {
 // pollInterval is how often a blocked ReadFrame checks its context.
 const pollInterval = 100 * time.Millisecond
 
-// ReadFrame returns the next media frame or telephone event. An event
-// frame has Event set and the RFC 4733 payload. It drops packets with
-// another payload type and packets that are not RTP.
+// ReadFrame returns the next media frame, telephone event or comfort
+// noise. An event frame has Event set and the RFC 4733 payload. A
+// comfort noise frame has CN set and the RFC 3389 payload. It drops
+// packets with another payload type and packets that are not RTP.
 func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -153,7 +170,8 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			continue
 		}
 		event := s.evPT != 0 && s.pkt.PayloadType == s.evPT
-		if !event && s.pkt.PayloadType != s.pt {
+		noise := s.cnPT != 0 && s.pkt.PayloadType == s.cnPT && !s.noCN.Load()
+		if !event && !noise && s.pkt.PayloadType != s.pt {
 			continue
 		}
 		if s.latch && !s.latched.Load() {
@@ -168,7 +186,7 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 		f := media.NewFrame(s.format, len(s.pkt.Payload))
 		copy(f.Payload, s.pkt.Payload)
 		f.Seq, f.Timestamp = s.pkt.Seq, s.pkt.Timestamp
-		f.Event, f.Marker = event, s.pkt.Marker
+		f.Event, f.CN, f.Marker = event, noise, s.pkt.Marker
 		return f, nil
 	}
 }
@@ -177,15 +195,22 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 // sequence numbers and timestamps of the frames, so the far end sees
 // the same loss as the near end; only the start values change. It
 // sends an event frame with the payload type of telephone-event, or
-// drops it if the other side has none.
+// drops it if the other side has none. It sends a comfort noise frame
+// with the payload type of comfort noise, or drops it.
 func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 	defer f.Release()
 	pt := s.pt
-	if f.Event {
+	switch {
+	case f.Event:
 		if s.evPT == 0 {
 			return nil
 		}
 		pt = s.evPT
+	case f.CN:
+		if s.cnPT == 0 || s.noCN.Load() {
+			return nil
+		}
+		pt = s.cnPT
 	}
 	if !s.started {
 		s.started = true

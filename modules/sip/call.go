@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -96,6 +97,10 @@ func (c *call) SetMode(m media.Mode) error {
 		return errors.New("sip: a CLEARMODE call cannot change to voice mode")
 	}
 	c.mode = m
+	if c.rtp != nil {
+		// A modem app after a voice menu gets no comfort noise frames.
+		c.rtp.SetComfortNoise(m == media.ModeVoice)
+	}
 	return nil
 }
 
@@ -128,6 +133,9 @@ func (c *call) Answer(ctx context.Context) error {
 	case c.mode == media.ModeData:
 		prefer = append([]sdp.Codec{sdp.Clearmode}, prefer...)
 	}
+	if c.mode == media.ModeVoice && c.ch.comfortNoise() {
+		prefer = append(slices.Clip(prefer), sdp.CN)
+	}
 	codecs, err := sdp.Answer(c.offer, prefer)
 	if err != nil {
 		c.reject(488, "Not Acceptable Here")
@@ -139,7 +147,7 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 	format := media.Format{Codec: codecs[0].MediaCodec(), Rate: codecs[0].Rate, Ptime: ptime}
 
-	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: eventPT(codecs), Remote: c.offer.Addr, Latch: !c.trusted})
+	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted})
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -237,11 +245,12 @@ func (c *call) finish(err error) {
 	}
 }
 
-// eventPT returns the payload type of telephone-event in a list of
-// negotiated codecs, or 0 if it is not in the list.
-func eventPT(codecs []sdp.Codec) uint8 {
+// ptOf returns the payload type of a codec, by its name, in a list of
+// negotiated codecs, or 0 if it is not in the list. 0 is PCMU, so it is
+// never the payload type of telephone-event or comfort noise.
+func ptOf(codecs []sdp.Codec, want sdp.Codec) uint8 {
 	for _, c := range codecs {
-		if strings.EqualFold(c.Name, sdp.TelephoneEvent.Name) {
+		if strings.EqualFold(c.Name, want.Name) {
 			return c.PT
 		}
 	}
