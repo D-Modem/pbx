@@ -77,6 +77,7 @@ same dependency versions as the host.
 | `modules/modem/` | `app.modem`: the Go modem (`dmodem-go`) in the D-PBX process ([dialplan.md](dialplan.md#go-modem)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
+| `iax/`, `modules/iax/` | `channel.iax`: IAX2 phones and trunks ([iax.md](iax.md)) |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
 | `ppp/` | The PPP server for dial-up IP: framing, LCP, PAP, CHAP and IPCP ([ppp.md](ppp.md)) |
 | `ppp/tun/` | The TUN interface of a PPP link (Linux) |

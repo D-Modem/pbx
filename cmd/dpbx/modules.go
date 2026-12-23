@@ -10,6 +10,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	_ "github.com/D-Modem/pbx/modules/features"
+	_ "github.com/D-Modem/pbx/modules/iax"
 	_ "github.com/D-Modem/pbx/modules/ivr"
 	_ "github.com/D-Modem/pbx/modules/jump"
 	_ "github.com/D-Modem/pbx/modules/modem"

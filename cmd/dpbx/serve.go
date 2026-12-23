@@ -38,6 +38,8 @@ import (
 type fileConfig struct {
 	// SIP is the configuration of channel.sip.
 	SIP json.RawMessage `json:"sip"`
+	// IAX is the configuration of channel.iax; empty for no IAX2.
+	IAX json.RawMessage `json:"iax"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -301,6 +303,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return errors.New("channel.sip is not a receiving channel")
 	}
 	sw.AddChannel(ch)
+	iaxRecv, err := loadIAX(cfg, sw)
+	if err != nil {
+		return err
+	}
+	if iaxRecv != nil {
+		defer func() { err = errors.Join(err, module.Close(iaxRecv.(module.Module))) }()
+	}
 
 	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
 	if err != nil {
@@ -383,7 +392,41 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
-	return recv.Receive(ctx, dp)
+	if iaxRecv == nil {
+		return recv.Receive(ctx, dp)
+	}
+	// The two channels receive calls until ctx ends or one fails.
+	rctx, rcancel := context.WithCancel(ctx)
+	defer rcancel()
+	errs := make(chan error, 2)
+	for _, r := range []module.Receiver{recv, iaxRecv} {
+		go func() { errs <- r.Receive(rctx, dp); rcancel() }()
+	}
+	return errors.Join(<-errs, <-errs)
+}
+
+// loadIAX loads channel.iax when the configuration has an "iax"
+// object, and adds it to the switch. It returns nil when there is no
+// "iax" object.
+//
+//   - cfg: the configuration.
+//   - sw: the switch.
+func loadIAX(cfg *fileConfig, sw *core.Switch) (module.Receiver, error) {
+	if len(cfg.IAX) == 0 {
+		return nil, nil
+	}
+	m, err := module.Load("channel.iax", sw.Host("channel.iax", jsonDecoder(cfg.IAX)))
+	if err != nil {
+		return nil, err
+	}
+	ch, ok := m.(module.Channel)
+	recv, ok2 := m.(module.Receiver)
+	if !ok || !ok2 {
+		module.Close(m)
+		return nil, errors.New("channel.iax is not a receiving channel")
+	}
+	sw.AddChannel(ch)
+	return recv, nil
 }
 
 // apply reads the configuration again and applies the users, trunks

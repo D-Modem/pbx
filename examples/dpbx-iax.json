@@ -1,0 +1,29 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "iax": {
+    "addr": "0.0.0.0:4569",
+    "users": { "301": "change-me-301" },
+    "codecs": ["PCMU", "PCMA", "G722"],
+    "trunks": {
+      "office": {
+        "host": "pbx.example.net",
+        "user": "dpbx",
+        "secret": "change-me",
+        "register": true,
+        "context": "incoming"
+      }
+    }
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_3XX": { "app": "app.dial", "args": ["iax:${EXTEN}", "30"] },
+    "_8XXX": { "app": "app.dial", "args": ["iax:${EXTEN}@office", "60"] }
+  },
+  "incoming": {
+    "s": { "app": "app.dial", "args": ["sip:201", "30"] }
+  }
+}
