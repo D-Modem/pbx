@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/cn"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -43,7 +44,8 @@ func (a *App) Provision(host module.Host) error {
 //     necessary.
 //   - args: args[0] is the target, for example "sip:201". args[1], if
 //     given, is the ring time in seconds (default 60). "data" in any
-//     later position sets data mode on both legs.
+//     later position sets data mode on both legs. "nocn" in any later
+//     position turns off the comfort noise of a voice bridge.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if len(args) == 0 {
 		return errors.New("app.dial: no target")
@@ -87,7 +89,13 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}
-	err = media.Bridge(ctx, mode, call.Media(), leg.Media())
+	near, far := call.Media(), leg.Media()
+	if mode == media.ModeVoice && !slices.Contains(args[1:], "nocn") {
+		// Each side hears noise, not dead silence, when the other side
+		// sends no audio. Data mode never gets noise: it stops a modem.
+		near, far = cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
+	}
+	err = media.Bridge(ctx, mode, near, far)
 	if ctx.Err() != nil {
 		return nil // the caller hung up
 	}

@@ -53,8 +53,11 @@ type Config struct {
 	Anonymous      string   `json:"anonymous"`
 	TrustedContext string   `json:"trusted_context"` // the context of calls from Trusted addresses; default "incoming"
 	Codecs         []string `json:"codecs"`          // codecs in order of preference; default PCMU, PCMA
-	RTPMin         int      `json:"rtp_min"`         // the lowest RTP port; default 10000
-	RTPMax         int      `json:"rtp_max"`         // the highest RTP port; default 20000
+	// ComfortNoise negotiates comfort noise (RFC 3389) on voice calls;
+	// default true. Data-mode calls never negotiate it.
+	ComfortNoise *bool `json:"comfort_noise"`
+	RTPMin       int   `json:"rtp_min"` // the lowest RTP port; default 10000
+	RTPMax       int   `json:"rtp_max"` // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
 	TLSCA  string                 `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
@@ -191,6 +194,9 @@ func (c *Channel) Provision(host module.Host) error {
 	c.srv.OnOptions(c.onOptions)
 	return nil
 }
+
+// comfortNoise tells if voice calls negotiate comfort noise.
+func (c *Channel) comfortNoise() bool { return c.cfg.ComfortNoise == nil || *c.cfg.ComfortNoise }
 
 // parseConfig checks the configuration and fills the parsed fields.
 func (c *Channel) parseConfig() error {

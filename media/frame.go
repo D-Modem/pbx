@@ -16,7 +16,11 @@ type Frame struct {
 	Timestamp uint32 // the RTP timestamp, in samples
 	Payload   []byte // len is the payload size; cap is MaxPayload
 	Event     bool   // the payload is a telephone event (RFC 4733), not audio
-	Marker    bool   // the RTP marker bit: the first packet of an event
+	// CN tells that the payload is comfort noise (RFC 3389): the first
+	// byte is the noise level in -dBov, and the far end sent no audio.
+	// Only voice-mode calls get CN frames.
+	CN     bool
+	Marker bool // the RTP marker bit: the first packet of an event or of a talkspurt
 
 	buf [MaxPayload]byte
 }
@@ -44,7 +48,7 @@ func NewFrame(format Format, n int) *Frame {
 // Release.
 func (f *Frame) Release() {
 	f.Seq, f.Timestamp = 0, 0
-	f.Event, f.Marker = false, false
+	f.Event, f.CN, f.Marker = false, false, false
 	f.Payload = f.buf[:0]
 	framePool.Put(f)
 }

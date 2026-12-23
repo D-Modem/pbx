@@ -212,3 +212,60 @@ func TestSessionEvents(t *testing.T) {
 		t.Fatal("a session with no telephone-event sent an event")
 	}
 }
+
+// TestSessionComfortNoise checks comfort noise packets: received as CN
+// frames, sent with the CN payload type, and dropped when comfort noise
+// is off or not negotiated.
+func TestSessionComfortNoise(t *testing.T) {
+	b, err := Listen(lo, SessionConfig{Format: media.G711u20, PT: 0, CNPT: 13})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := Listen(lo, SessionConfig{Format: media.G711u20, PT: 0, CNPT: 13, Remote: b.LocalAddr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	send := func(seq uint16, cn bool) {
+		f := media.NewFrame(media.G711u20, 160)
+		if cn {
+			f.Payload = f.Payload[:1]
+			f.Payload[0] = 60
+		}
+		f.Seq, f.CN = seq, cn
+		if err := a.WriteFrame(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(1, true)
+	got, err := b.ReadFrame(ctx)
+	if err != nil || !got.CN || len(got.Payload) != 1 || got.Payload[0] != 60 {
+		t.Fatalf("CN frame: %+v, %v", got, err)
+	}
+	got.Release()
+
+	// Off on the receiver (data mode): the CN packet is dropped and the
+	// next audio comes.
+	b.SetComfortNoise(false)
+	send(2, true)
+	send(3, false)
+	got, err = b.ReadFrame(ctx)
+	if err != nil || got.CN || len(got.Payload) != 160 {
+		t.Fatalf("after off: %+v, %v", got, err)
+	}
+	got.Release()
+
+	// Off on the sender: no CN packet goes out.
+	b.SetComfortNoise(true)
+	a.SetComfortNoise(false)
+	send(4, true)
+	send(5, false)
+	got, err = b.ReadFrame(ctx)
+	if err != nil || got.CN || len(got.Payload) != 160 {
+		t.Fatalf("sender off: %+v, %v", got, err)
+	}
+	got.Release()
+}
