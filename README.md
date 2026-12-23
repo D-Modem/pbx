@@ -107,6 +107,8 @@ come next.
   build and the tests.
 - [Standards](docs/standards.md): the RFCs and ITU standards that
   D-PBX implements.
+- [Alpine packages](docs/packages.md): install D-PBX on Alpine Linux
+  from the signed apk repository.
 - [Run beside Asterisk](docs/asterisk.md): move from Asterisk or
   FreePBX in steps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change.

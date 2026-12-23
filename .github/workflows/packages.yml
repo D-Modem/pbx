@@ -1,0 +1,180 @@
+# Build, test and publish the D-PBX apk packages (docs/packages.md).
+#
+# - A pull request that changes the packaging builds and tests the
+#   packages with a throwaway key. It publishes nothing.
+# - A push to main builds, tests and signs the packages with
+#   APK_BUILD_PRIVATE_KEY, then publishes them for each supported Alpine
+#   branch on https://d-modem.github.io/pbx/<branch>/dpbx/.
+# - "Run workflow" does the same as a push to main.
+name: Packages
+
+on:
+  pull_request:
+    paths: ['packaging/**', '.github/workflows/packages.yml']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', 'mkdocs.yml', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ABUILD_KEY_NAME: d-modem-dahdi-alpine.rsa
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      branches: ${{ steps.plan.outputs.branches }}
+      stable: ${{ steps.plan.outputs.stable }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        name: Find the Alpine branches and the package version
+        env:
+          EVENT: ${{ github.event_name }}
+          HAS_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY != '' }}
+        run: |
+          # The branches that are not at end of life, newest first, and edge.
+          branches=$(curl -fsSL https://alpinelinux.org/releases.json | python3 -c '
+          import datetime, json, sys
+          today = datetime.date.today().isoformat()
+          rel = json.load(sys.stdin)["release_branches"]
+          names = [r["rel_branch"] for r in rel
+                   if r["rel_branch"] != "edge" and r.get("eol_date", "9999") >= today]
+          print(json.dumps(names + ["edge"]))')
+          stable=$(echo "$branches" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])')
+          # The version comes from the commit time, so each commit on main
+          # has a newer version: 0_git<YYYYMMDDhhmmss>.
+          version=0_git$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)
+          publish=false
+          if [ "$EVENT" != pull_request ] && [ "$HAS_KEY" = true ]; then
+            publish=true
+          fi
+          {
+            echo "branches=$branches"
+            echo "stable=$stable"
+            echo "version=$version"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version for $branches. Publish: $publish." >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, goarch: amd64, goarm: '', platform: linux/amd64 }
+          - { arch: x86, goarch: '386', goarm: '', platform: linux/386 }
+          - { arch: aarch64, goarch: arm64, goarm: '', platform: linux/arm64 }
+          - { arch: armv7, goarch: arm, goarm: '7', platform: linux/arm/v7 }
+    name: ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build dpbx
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
+      - if: matrix.arch != 'x86_64' && matrix.arch != 'x86'
+        uses: docker/setup-qemu-action@v4
+      - name: Package
+        env:
+          STABLE: ${{ needs.plan.outputs.stable }}
+          PLATFORM: ${{ matrix.platform }}
+          DPBX_PKGVER: ${{ needs.plan.outputs.version }}
+          # A pull request gets no secret: build.sh makes a throwaway key.
+          APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
+        run: |
+          docker run --rm --platform "$PLATFORM" -v "$PWD:/work" \
+            -e DPBX_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+            "alpine:${STABLE#v}" /work/packaging/alpine/build.sh "out/bin/dpbx-${{ matrix.arch }}"
+      - name: Test on each Alpine branch
+        env:
+          BRANCHES: ${{ needs.plan.outputs.branches }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
+            image=alpine:${branch#v}
+            docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/alpine/test.sh
+          done
+      - name: Let the runner read the packages
+        run: sudo chown -R "$(id -u)" out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.arch }}
+          path: |
+            out/apk/
+            out/keys/
+          retention-days: 14
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: out
+          merge-multiple: true
+      - name: Get the published repository
+        run: |
+          if git fetch --depth=1 origin gh-pages; then
+            git worktree add --detach site FETCH_HEAD
+          else
+            mkdir site
+          fi
+      - name: Add the packages and sign the indexes
+        env:
+          APK_BUILD_PRIVATE_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY }}
+          BRANCHES: ${{ needs.plan.outputs.branches }}
+        run: |
+          for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
+            docker run --rm -v "$PWD:/work" -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+              "alpine:${branch#v}" /work/packaging/alpine/publish.sh
+          done
+          sudo chown -R "$(id -u)" site
+          mkdir -p site/keys
+          cp packaging/alpine/keys/"$ABUILD_KEY_NAME".pub site/keys/
+      - name: Store the repository in the gh-pages branch
+        run: |
+          # One commit with no history: old packages do not stay in git.
+          cd site
+          git checkout --orphan gh-pages-new
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Packages ${{ needs.plan.outputs.version }} from run ${{ github.run_id }}"
+          git push --force origin HEAD:gh-pages
+
+  site:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

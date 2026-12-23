@@ -1,0 +1,72 @@
+#!/bin/sh
+# publish.sh - add new dpbx packages to the published apk repository of
+# one Alpine branch, remove old ones, and sign a new index.
+#
+# Usage: publish.sh
+#
+# Run it in a container of the same Alpine branch, so that the index has
+# the format that this branch's apk reads. The repository must be at
+# /work. The script reads:
+#   /work/out/apk/<arch>/*.apk        the new packages (from build.sh)
+#   /work/site/<branch>/dpbx/<arch>/  the published repository
+# and writes the result to the published repository.
+#
+# Environment:
+#   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). Required.
+#   ABUILD_KEY_NAME        The key file name (default d-modem-dahdi-alpine.rsa).
+#   KEEP                   How many versions of each package to keep
+#                          (default 3), so that a user can go back.
+set -eu
+
+WORK=/work
+KEEP=${KEEP:-3}
+keyname=${ABUILD_KEY_NAME:-d-modem-dahdi-alpine.rsa}
+
+case "$(cat /etc/alpine-release)" in
+	*_alpha*) branch=edge ;;
+	*) branch=v$(cut -d. -f1,2 /etc/alpine-release) ;;
+esac
+
+# pkginfo - print one field of an .apk file's .PKGINFO.
+#   $1: the .apk file.  $2: the field, for example pkgname.
+pkginfo() {
+	tar -xzOf "$1" .PKGINFO 2>/dev/null | sed -n "s/^$2 = //p" | head -n1
+}
+
+# prune - keep the newest $KEEP versions of each package in a directory.
+#   $1: the directory.
+prune() {
+	local dir=$1 name
+	for name in $(for f in "$dir"/*.apk; do pkginfo "$f" pkgname; done | sort -u); do
+		for f in "$dir"/"$name"-[0-9]*.apk; do
+			# "dpbx-[0-9]*" also finds no other package: the names
+			# after dpbx- start with a letter.
+			[ "$(pkginfo "$f" pkgname)" = "$name" ] && printf '%s %s\n' "$(pkginfo "$f" pkgver)" "$f"
+		done | sort -rV | tail -n +$((KEEP + 1)) | while read -r _ver file; do
+			echo "publish.sh: removing old $(basename "$file")"
+			rm -f "$file"
+		done
+	done
+}
+
+[ -n "${APK_BUILD_PRIVATE_KEY:-}" ] || { echo "APK_BUILD_PRIVATE_KEY is not set" >&2; exit 1; }
+apk add --quiet abuild openssl
+mkdir -p /root/.abuild
+printf '%s\n' "$APK_BUILD_PRIVATE_KEY" > /root/.abuild/"$keyname"
+chmod 600 /root/.abuild/"$keyname"
+# "apk index" checks the package signatures.
+cp "$WORK"/packaging/alpine/keys/"$keyname".pub /etc/apk/keys/
+
+for new in "$WORK"/out/apk/*/; do
+	arch=$(basename "$new")
+	dest=$WORK/site/$branch/dpbx/$arch
+	echo "publish.sh: $branch/$arch"
+	mkdir -p "$dest"
+	cp "$new"/*.apk "$dest"/
+	prune "$dest"
+	rm -f "$dest"/APKINDEX.tar.gz
+	apk index --quiet --no-warnings --rewrite-arch "$arch" \
+		--description "D-PBX $branch $(date -u +%Y-%m-%d)" \
+		-o "$dest"/APKINDEX.tar.gz "$dest"/*.apk
+	abuild-sign -k /root/.abuild/"$keyname" "$dest"/APKINDEX.tar.gz
+done
