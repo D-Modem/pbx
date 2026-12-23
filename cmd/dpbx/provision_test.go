@@ -20,7 +20,7 @@ func TestProvisionExample(t *testing.T) {
 		t.Fatalf("provision = %+v", cfg.Provision)
 	}
 	cfg.Store = nil
-	if _, err := startProvision(context.Background(), cfg, slog.New(slog.DiscardHandler)); err == nil {
+	if _, _, err := startProvision(context.Background(), cfg, slog.New(slog.DiscardHandler)); err == nil {
 		t.Error("provisioning started with no store")
 	}
 }

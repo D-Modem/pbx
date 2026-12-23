@@ -316,23 +316,29 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			}
 		}()
 	}
+	// The provisioning server starts first: the GUI shows its devices.
+	var prov *provision.Service
+	if cfg.Provision != nil {
+		var stop func() error
+		if prov, stop, err = startProvision(ctx, cfg, log); err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, stop()) }()
+		// The "sip-notify" resync sends NOTIFY through the SIP channel.
+		if ch, ok := m.(*sip.Channel); ok {
+			prov.SetNotifier(ch.Notify)
+		}
+	}
+
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		stop, err := startGUI(guiCtx, cfg, m, dp, doApply, log)
+		stop, err := startGUI(guiCtx, cfg, m, dp, prov, doApply, log)
 		if err != nil {
 			guiCancel()
 			return err
 		}
 		// Stop the GUI also when Receive fails before ctx ends.
 		defer func() { guiCancel(); err = errors.Join(err, stop()) }()
-	}
-
-	if cfg.Provision != nil {
-		stop, err := startProvision(ctx, cfg, log)
-		if err != nil {
-			return err
-		}
-		defer func() { err = errors.Join(err, stop()) }()
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
@@ -395,8 +401,9 @@ type registrar interface {
 //   - cfg: the configuration, with Web and Store.
 //   - ch: the SIP channel, for the registrations on the status page.
 //   - dp: the dialplan, for the calls page.
+//   - prov: the provisioning server, for the devices pages; nil for none.
 //   - reload: applies the store to the running D-PBX.
-func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
 	if cfg.Store == nil {
 		return nil, errors.New("web: the GUI needs a \"store\"")
 	}
@@ -409,6 +416,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		return nil, errors.Join(err, s.Close())
 	}
 	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall}
+	if prov != nil {
+		deps.Provision = prov // not a nil pointer in the interface
+	}
 	// The clients page needs the users table of the BBS in the same
 	// database. Without it, the GUI has no clients page.
 	switch dir, err := clients.Open(ctx, s, tenant); {

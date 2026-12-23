@@ -67,6 +67,9 @@ type Deps struct {
 	// Clients is the client directory (the users of the BBS). nil: no
 	// clients page.
 	Clients *clients.Directory
+	// Provision is the provisioning server, for the devices pages. nil:
+	// no devices pages.
+	Provision Provisioner
 	// Limits are the time and data limits of the clients, for the
 	// portal; nil for none.
 	Limits *clients.Limits
@@ -166,7 +169,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal"} {
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

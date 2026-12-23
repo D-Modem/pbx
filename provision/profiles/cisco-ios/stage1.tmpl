@@ -1,0 +1,20 @@
+{{- /*
+stage1.tmpl is the first configuration of a Cisco IOS voice gateway. IOS
+autoinstall gets it over TFTP as network-confg or router-confg. It has
+no SIP password: only a host name, SSH, and a local user with the hash
+of its password. D-PBX then sends stage2.tmpl over SSH.
+
+With the setting first_secret "once", the user gets a one-time password
+as plain text instead of the hash. Stage 2 sets the admin password.
+*/ -}}
+! D-PBX stage 1 for {{.Model}} {{mac "dot" .MAC}}
+hostname {{ios (default (printf "dpbx-%s" (slice .MAC 6)) .Settings.hostname)}}
+ip domain-name {{ios .Settings.domain}}
+username {{ios (default "dpbx" .Device.AdminUser)}} privilege 15 {{if eq .Settings.first_secret "once"}}secret 0 {{once .Device.Token}}{{else}}secret 5 {{type5 .Device.AdminSecret .Device.Token}}{{end}}
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line vty 0 4
+ login local
+ transport input ssh
+!
+end

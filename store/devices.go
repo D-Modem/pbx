@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,7 @@ type Device struct {
 	Token       string            // the secret in the provisioning URL (column "prov_token")
 	Settings    map[string]string // the profile settings, for example "tz"
 	TFTPSecrets bool              // the sysop permits SIP passwords over TFTP
-	IP          string            // the address of the last fetch
+	IP          string            // the address of the last fetch, or the address that the sysop set
 	LastFetch   time.Time         // zero if the device never fetched a file
 	UserAgent   string            // the HTTP user agent of the last fetch
 	Enabled     bool
@@ -50,8 +51,9 @@ type PendingDevice struct {
 }
 
 // The columns that AddDevice and UpdateDevice write, in the order of
-// deviceArgs. The fetch columns are written by TouchDevice only.
-var deviceCols = []string{"mac", "profile", "model", "name", "admin_user", "admin_secret", "prov_token", "settings", "tftp_secrets", "enabled"}
+// deviceArgs. The sysop can set ip (for a device that is found by its
+// address); TouchDevice writes it and the other fetch columns.
+var deviceCols = []string{"mac", "profile", "model", "name", "admin_user", "admin_secret", "prov_token", "settings", "tftp_secrets", "ip", "enabled"}
 
 // deviceArgs returns the values of deviceCols.
 func deviceArgs(d Device) ([]any, error) {
@@ -60,7 +62,7 @@ func deviceArgs(d Device) ([]any, error) {
 		return nil, err
 	}
 	return []any{d.MAC, d.Profile, nullString(d.Model), d.Name, nullString(d.AdminUser), nullString(d.AdminSecret),
-		d.Token, settings, d.TFTPSecrets, d.Enabled}, nil
+		d.Token, settings, d.TFTPSecrets, nullString(d.IP), d.Enabled}, nil
 }
 
 // deviceSelect is the SELECT of one device row, for scanDevice.
@@ -127,8 +129,17 @@ func (s *Store) DeviceByIP(ctx context.Context, ip string) (Device, error) {
 // AddDevice adds a device and returns its id.
 //
 //   - tenant: the tenant id.
-//   - d: the device; its ID and fetch fields are not used.
+//   - d: the device; its ID and fetch fields are not used. An empty
+//     Token or AdminSecret gets a random value.
 func (s *Store) AddDevice(ctx context.Context, tenant int64, d Device) (int64, error) {
+	// A device gets a random token and admin password if it has none:
+	// 26 base32 characters, 130 bits each.
+	if d.Token == "" {
+		d.Token = rand.Text()
+	}
+	if d.AdminSecret == "" {
+		d.AdminSecret = rand.Text()
+	}
 	args, err := deviceArgs(d)
 	if err != nil {
 		return 0, err

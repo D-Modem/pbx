@@ -1,0 +1,5 @@
+{
+  "extends": "cisco-ios",
+  "models": ["VG204"],
+  "lines": {"kind": "fxs", "count": 4}
+}

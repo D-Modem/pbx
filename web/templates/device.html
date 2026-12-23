@@ -1,0 +1,78 @@
+{{define "content"}}
+{{$csrf := .CSRF}}{{$v := .Item}}{{$d := $v.Device}}
+<h1>{{if $.New}}New device{{else}}Device {{if $d.Name}}{{$d.Name}}{{else}}{{$d.MAC}}{{end}}{{end}}</h1>
+<form class="grid" method="post" action="{{if $.New}}/devices{{else}}/devices/{{$d.ID}}{{end}}">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label for="mac">MAC address</label><input id="mac" name="mac" value="{{$d.MAC}}" required placeholder="000b82123456">
+  <label for="profile">Profile</label>
+  <select id="profile" name="profile" required>
+    {{range $v.Profiles}}<option value="{{.Name}}" {{if eq .Name $d.Profile}}selected{{end}}>{{.Name}} ({{.Vendor}}{{range .Models}} {{.}}{{end}}){{if eq .Status "untested"}}, not tested{{end}}</option>{{end}}
+  </select>
+  {{if $.New}}<p class="hint">After you add the device, set its lines and settings on the next page.</p>{{end}}
+  <label for="model">Model</label><input id="model" name="model" value="{{$d.Model}}">
+  <p class="hint">Empty: the first model of the profile.</p>
+  <label for="name">Name</label><input id="name" name="name" value="{{$d.Name}}">
+  <label for="ip">Address</label><input id="ip" name="ip" value="{{$d.IP}}">
+  <p class="hint">D-PBX writes the address of each fetch. Set it for a device that D-PBX finds by its address (for example a Cisco gateway).</p>
+  <label for="admin_user">Admin user</label><input id="admin_user" name="admin_user" value="{{$d.AdminUser}}">
+  <label for="admin_secret">Admin password</label><input id="admin_secret" name="admin_secret" type="password" autocomplete="new-password">
+  <p class="hint">{{if $.New}}Empty: a random password.{{else}}Empty: no change.
+    {{if $v.Reveal}}The password is <span class="mono">{{$d.AdminSecret}}</span>.{{else}}<a href="/devices/{{$d.ID}}?reveal=1">Show the password</a>.{{end}}{{end}}</p>
+  <label for="tftp_secrets">SIP passwords over TFTP</label><input id="tftp_secrets" name="tftp_secrets" type="checkbox" {{if $d.TFTPSecrets}}checked{{end}}>
+  <p class="hint">TFTP has no encryption and no token. Set this only on a network that you trust.</p>
+  <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if $d.Enabled}}checked{{end}}>
+
+  {{if $v.Profile}}
+  {{range $v.Ports}}
+    {{$port := .Port}}
+    <label for="port.{{.Port}}">{{.Label}}</label>
+    <select id="port.{{.Port}}" name="port.{{.Port}}">
+      <option value="">None</option>
+      {{$ext := .Extension}}
+      {{range $v.Extensions}}<option value="{{.ID}}" {{if eq .ID $ext}}selected{{end}}>{{.Number}} {{.Name}}{{if .ModemSafe}} (modem safe){{end}}</option>{{end}}
+    </select>
+    {{range .Settings}}
+      <label for="port.{{$port}}.{{.Key}}">{{.Label}}</label><input id="port.{{$port}}.{{.Key}}" name="port.{{$port}}.{{.Key}}" value="{{.Value}}">
+    {{end}}
+  {{end}}
+  {{range $v.Settings}}
+    <label for="set.{{.Key}}">{{.Label}}</label><input id="set.{{.Key}}" name="set.{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}">
+  {{end}}
+  <label for="extra">Other settings</label><textarea id="extra" name="extra" placeholder="raw.P1234=value">{{$v.Extra}}</textarea>
+  <p class="hint">One KEY=VALUE on each line. "raw." settings go into the file as they are.</p>
+  {{end}}
+  <div class="buttons"><button class="primary">{{if $.New}}Add{{else}}Save{{end}}</button><a href="/devices">Cancel</a></div>
+</form>
+
+{{if and (not $.New) $v.Profile}}
+<h2>Provisioning URL</h2>
+{{range $v.URLs}}<p class="mono">{{.}}</p>{{else}}<p class="hint">The server has no transport of this profile.</p>{{end}}
+<p class="hint">Put a URL in DHCP option 66, or in the provisioning page of the device.</p>
+<div class="actions">
+  {{if $v.CanResync}}<form class="inline" method="post" action="/devices/{{$d.ID}}/resync"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Resync now</button></form>{{end}}
+  <form class="inline" method="post" action="/devices/{{$d.ID}}/token"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Change the token</button></form>
+</div>
+
+<h2>Files</h2>
+<table>
+  <thead><tr><th>File</th><th></th></tr></thead>
+  <tbody>
+  {{range $i, $f := $v.Files}}
+    <tr><td class="mono"><a href="/devices/{{$d.ID}}/files/{{$i}}">{{$f}}</a></td>
+    <td><a href="/devices/{{$d.ID}}/files/{{$i}}?reveal=1">With passwords</a> · <a href="/devices/{{$d.ID}}/files/{{$i}}?reveal=1&amp;download=1">Download</a></td></tr>
+  {{else}}
+    <tr><td colspan="2">No files.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+<h2>Make extensions</h2>
+<form class="inline" method="post" action="/devices/{{$d.ID}}/extensions">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>First number <input name="first" size="8" required inputmode="numeric"></label>
+  <label><input type="checkbox" name="modem_safe"> Modem safe</label>
+  <button>Make extensions for the empty lines</button>
+</form>
+<p class="hint">Each new extension gets a random SIP password. Line N gets the first number + N - 1.</p>
+{{end}}
+{{end}}
