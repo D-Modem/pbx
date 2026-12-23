@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# The D-Modem BBS for OpenRC. It takes the modem calls of D-PBX on
+# 127.0.0.1:2323 ([listen modem] in bbs.conf), and telnet, SSH and web
+# callers. The settings are in /etc/conf.d/dmodem-bbs.
+
+name="D-Modem BBS"
+description="BBS for telnet, TN3270 and modem callers"
+supervisor=supervise-daemon
+command="/usr/bin/bbs"
+command_args="-config ${BBS_CONFIG:-/etc/bbs/bbs.conf} serve ${BBS_ARGS}"
+command_user="${BBS_USER:-bbs}:${BBS_GROUP:-bbs}"
+output_log="${BBS_LOG:-/var/log/bbs/bbs.log}"
+error_log="${BBS_LOG:-/var/log/bbs/bbs.log}"
+respawn_delay=2
+respawn_max=0
+extra_started_commands="reload"
+
+depend() {
+	need net
+	use logger dns
+	after firewall postgresql mariadb dmodem-login
+}
+
+start_pre() {
+	checkpath --directory --owner "${BBS_USER:-bbs}:${BBS_GROUP:-bbs}" --mode 0750 /run/bbs
+	checkpath --directory --owner "${BBS_USER:-bbs}:${BBS_GROUP:-bbs}" --mode 0700 /var/lib/bbs
+	checkpath --directory --owner "${BBS_USER:-bbs}:${BBS_GROUP:-bbs}" --mode 0750 /var/log/bbs
+}
+
+# reload: the BBS reads bbs.conf again (SIGHUP). The log tells what
+# waits for a restart.
+reload() {
+	ebegin "Reloading $name"
+	supervise-daemon "$RC_SVCNAME" --signal HUP
+	eend $?
+}

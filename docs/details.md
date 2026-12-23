@@ -34,7 +34,7 @@ The top folders group the packages by their job:
 | `service/` | Telephony services: call records, routing, screening, voicemail, phonebook, users and their log-ins, cluster, fraud protection, metrics and provisioning |
 | `system/` | The management of the machine: the web GUI, the console, the control API, the installer, updates, backups, the sandbox, networks and the database |
 | `internal/` | Small helper packages for this module only |
-| `packaging/` | The OpenRC service, the Alpine packages, the shell files of the sysop and the files of the install CD |
+| `packaging/` | The OpenRC service, the Alpine packages, the shell files of the sysop and the files of the install CD. `packaging/login/` and `packaging/bbs/` have the OpenRC services and cgroup settings of the `dmodem-login` and `dmodem-bbs` packages; `packaging/alpine/build.sh` builds them from checkouts of their repositories ([login-bbs.md](login-bbs.md)) |
 | `docs/`, `examples/`, `scripts/` | The documentation, the example configurations and the CI scripts |
 
 The packages in each folder:

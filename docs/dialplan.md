@@ -320,6 +320,7 @@ The `"apps"` object sets the default settings:
 | `exec` | The command that gets the data of each call. D-PBX uses it when `tcp`, `unix` and `ws` are empty |
 | `header` | `yes`: on a TCP or unix socket, D-PBX sends the details of the call first, as `app_dmodem` does with `header = yes`. Default `no` |
 | `dialed` | The dialed number, for `DMODEM_DIALED`. Use `dialed=${EXTEN}` in the route |
+| `sandbox` | The sandbox profile of `exec`: `script` (default) or `login` ([sandbox.md](sandbox.md), [login-bbs.md](login-bbs.md)) |
 | `modulation` | The fastest modulation, as the `AT+MS` name: `V32B`, `V32`, `V22B` (default), `V22`, `B212`, `V23`, `V21` or `B103`. With `V32B` or `V32`, the modem falls back to V.22bis, V.21 or V.23 when the caller does not do V.32. `V23` answers at 1200/75 bit/s |
 | `parity` | `even` or `odd`: the characters have 7 data bits and a parity bit. D-PBX removes the parity bit from the data of the caller and adds it to the data of the server. Empty or `none` (default): 8-bit data with no change |
 

@@ -55,6 +55,7 @@ nav:
   - Device provisioning: provisioning.md
   - PPP: ppp.md
   - Clients: clients.md
+  - dmodem-login and the BBS: login-bbs.md
   - RADIUS: radius.md
   - Run beside Asterisk: asterisk.md
   - Debug a modem call: debugging.md

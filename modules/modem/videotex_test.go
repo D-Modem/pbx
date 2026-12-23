@@ -199,10 +199,10 @@ func TestParity(t *testing.T) {
 		}
 	}
 	a := &App{cfg: Config{TCP: "x:1"}}
-	if cfg, _, err := (&App{}).settings([]string{"unix=/run/x.sock", "header=yes", "dialed=5551000"}); err != nil || !cfg.Header || cfg.Unix != "/run/x.sock" || cfg.Dialed != "5551000" {
+	if cfg, _, err := (&App{}).settings([]string{"unix=/run/x.sock", "header=yes", "dialed=5551000", "sandbox=login"}); err != nil || cfg.Sandbox != "login" || !cfg.Header || cfg.Unix != "/run/x.sock" || cfg.Dialed != "5551000" {
 		t.Errorf("unix settings: %+v %v", cfg, err)
 	}
-	for _, bad := range [][]string{{"parity=mark"}, {"ws=http://x/"}, {"header=maybe"}} {
+	for _, bad := range [][]string{{"parity=mark"}, {"ws=http://x/"}, {"header=maybe"}, {"sandbox=media"}} {
 		if _, _, err := a.settings(bad); err == nil {
 			t.Errorf("%v passed", bad)
 		}

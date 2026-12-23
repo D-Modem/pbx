@@ -1,0 +1,24 @@
+# Settings of the D-Modem BBS service.
+
+#BBS_CONFIG=/etc/bbs/bbs.conf
+#BBS_ARGS=
+#BBS_USER=bbs
+#BBS_GROUP=bbs
+#BBS_LOG=/var/log/bbs/bbs.log
+
+# The cgroup of the service: the BBS, its doors and its other programs
+# share these limits. The calls of D-PBX get the CPU first (cpu.weight
+# 1000 in /etc/conf.d/dpbx), so a busy BBS cannot stop the audio.
+# memory.high: above this, the kernel slows the BBS and takes memory
+# back. memory.max: the kernel stops a program of the BBS above this.
+rc_cgroup_mode="unified"
+rc_cgroup_settings="
+cpu.weight 100
+memory.high 384M
+memory.max 512M
+memory.swap.max 0
+pids.max 512
+"
+
+# Stop all the processes of the service, the doors included.
+rc_cgroup_cleanup="YES"

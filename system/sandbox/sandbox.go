@@ -30,6 +30,7 @@ const (
 	Speech = "speech" // the text-to-speech programs
 	ASR    = "asr"    // the speech recognition programs (whisper)
 	Script = "script" // the modem programs and the cluster hooks; with network
+	Login  = "login"  // dmodem-login for each modem call; with network
 )
 
 // Limits are the limits of one profile.
@@ -60,6 +61,7 @@ var Defaults = map[string]Limits{
 	Speech: {MemoryMB: 256, CPUPercent: 50, Pids: 32},
 	ASR:    {MemoryMB: 2048, CPUPercent: 200, Pids: 64},
 	Script: {MemoryMB: 256, CPUPercent: 50, Pids: 64, Network: true},
+	Login:  {MemoryMB: 256, CPUPercent: 50, Pids: 128, Network: true},
 }
 
 // profiles merges the profiles of a setting with the defaults.
@@ -108,7 +110,7 @@ func Setup(cfg Config, log *slog.Logger) {
 // nothing.
 //
 //   - cmd: the command; Apply changes its SysProcAttr and its Env.
-//   - profile: Media, Speech, ASR or Script.
+//   - profile: Media, Speech, ASR, Script or Login.
 func Apply(cmd *exec.Cmd, profile string) (done func()) {
 	mu.RLock()
 	b := current

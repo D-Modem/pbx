@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+# dmodem-login -serve for OpenRC: one server that takes the modem calls
+# of D-PBX on a unix socket, and the auth socket of the BBS. It is not
+# necessary when D-PBX starts dmodem-login for each call (exec). The
+# settings are in /etc/conf.d/dmodem-login.
+
+name="dmodem-login"
+description="Login and menu of the dial-up lines"
+supervisor=supervise-daemon
+command="/usr/bin/dmodem-login"
+command_args="-config ${LOGIN_CONFIG:-/etc/dmodem-login/dmodem-login.conf} ${LOGIN_MODE:--serve}"
+output_log="${LOGIN_LOG:-/var/log/dmodem-login.log}"
+error_log="${LOGIN_LOG:-/var/log/dmodem-login.log}"
+respawn_delay=2
+respawn_max=0
+
+depend() {
+	need net
+	use logger dns
+	before dpbx dmodem-bbs
+}
+
+start_pre() {
+	checkpath --directory --mode 0755 /run/dmodem-login
+	checkpath --directory --mode 0700 /var/lib/dmodem-login
+}
