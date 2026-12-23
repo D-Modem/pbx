@@ -60,6 +60,7 @@ func TestSetupFinish(t *testing.T) {
 		return "", nil
 	}
 	d := setupDeps{path: path, run: run, dahdiDir: dahdi}
+	os.Mkdir(filepath.Join(dir, "db"), 0o755) // the wizard makes folders only in /var/lib/dpbx
 	if s, err := d.Spans(t.Context()); err != nil || len(s) != 0 { // the fake prints nothing
 		t.Fatalf("spans %v %v", s, err)
 	}

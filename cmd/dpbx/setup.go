@@ -140,12 +140,19 @@ func (setupDeps) TestDatabase(ctx context.Context, database, dsn string) error {
 	return s.Close()
 }
 
-// openNewStore opens a database. For SQLite, it first makes the folder
-// of the file.
+// dataDir is the folder of the data of D-PBX. The wizard makes the
+// folder of a new SQLite file only in it.
+const dataDir = "/var/lib/dpbx"
+
+// openNewStore opens a database. For a SQLite file in dataDir, it
+// first makes the folder of the file. Another folder must exist.
 func openNewStore(ctx context.Context, database, dsn string) (*store.Store, error) {
 	if database == "sqlite" && !strings.Contains(dsn, ":") {
-		if err := os.MkdirAll(filepath.Dir(dsn), 0o750); err != nil {
-			return nil, err
+		dir := filepath.Dir(filepath.Clean(dsn))
+		if dir == dataDir || strings.HasPrefix(dir, dataDir+"/") {
+			if err := os.MkdirAll(dir, 0o750); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return store.Open(ctx, database, dsn)
