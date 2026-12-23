@@ -15,6 +15,7 @@ import (
 	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/modules/timecond"
+	"github.com/D-Modem/pbx/modules/wakeup"
 )
 
 // startAPI starts the control API of the "api" object.
@@ -64,6 +65,33 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 			out = append(out, aq)
 		}
 		return out
+	}
+	wakeApp := func() (*wakeup.App, bool) {
+		a, _ := dp.App("app.wakeup")
+		w, ok := a.(*wakeup.App)
+		return w, ok
+	}
+	deps.Reminders = func() []api.Reminder {
+		w, ok := wakeApp()
+		if !ok {
+			return nil // no route uses app.wakeup
+		}
+		var out []api.Reminder
+		for _, c := range w.Calls() {
+			out = append(out, api.Reminder{ID: c.ID, User: c.User, Target: c.Target, At: c.At, Daily: c.Daily, Text: c.Text})
+		}
+		return out
+	}
+	deps.AddReminder = func(r api.Reminder) (string, error) {
+		w, ok := wakeApp()
+		if !ok {
+			return "", errors.New("no route uses app.wakeup")
+		}
+		return w.Add(wakeup.Call{User: r.User, Target: r.Target, At: r.At, Daily: r.Daily, Text: r.Text})
+	}
+	deps.DeleteReminder = func(id string) bool {
+		w, ok := wakeApp()
+		return ok && w.Remove(id)
 	}
 	timeApp := func() (*timecond.App, bool) {
 		a, _ := dp.App("app.timecond")

@@ -57,8 +57,14 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 		Queues: func() []Queue {
 			return []Queue{{Name: "sales", Waiting: 2, Members: []QueueMember{{Target: "sip:201", Calls: 4}}}}
 		},
-		Reload: func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
-		Events: hub,
+		Reminders: func() []Reminder { return []Reminder{{ID: "r1", User: "201", Text: "Meeting"}} },
+		AddReminder: func(r Reminder) (string, error) {
+			log = append(log, "remind "+r.User+r.Target+" "+r.At.UTC().Format(time.RFC3339)+" "+r.Text)
+			return "r2", nil
+		},
+		DeleteReminder: func(id string) bool { return id == "r1" },
+		Reload:         func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
+		Events:         hub,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -195,5 +201,30 @@ func BenchmarkAuth(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		s.authorized(httptest.NewRecorder(), req)
+	}
+}
+
+// TestReminders checks the endpoints of the reminder calls.
+func TestReminders(t *testing.T) {
+	ts, _, log := newTest(t)
+	if code, body := do(t, ts, "GET", "/api/v1/reminders", ""); code != 200 || !strings.Contains(body, `"text":"Meeting"`) {
+		t.Errorf("list: %d %s", code, body)
+	}
+	if code, body := do(t, ts, "POST", "/api/v1/reminders", `{"user":"202","at":"2027-01-05T09:00:00-06:00","text":"Call the bank"}`); code != 201 || !strings.Contains(body, "r2") {
+		t.Errorf("add: %d %s", code, body)
+	}
+	for _, bad := range []string{`{"at":"2027-01-05T09:00:00Z"}`, `{"user":"202"}`, `{"target":"201","at":"2027-01-05T09:00:00Z"}`, `{`} {
+		if code, _ := do(t, ts, "POST", "/api/v1/reminders", bad); code != 400 {
+			t.Errorf("%s: %d", bad, code)
+		}
+	}
+	if code, _ := do(t, ts, "DELETE", "/api/v1/reminders/r1", ""); code != 204 {
+		t.Errorf("delete: %d", code)
+	}
+	if code, _ := do(t, ts, "DELETE", "/api/v1/reminders/nope", ""); code != 404 {
+		t.Errorf("delete unknown: %d", code)
+	}
+	if got := (*log)[len(*log)-1]; got != "remind 202 2027-01-05T15:00:00Z Call the bank" {
+		t.Errorf("log %q", got)
 	}
 }

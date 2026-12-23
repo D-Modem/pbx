@@ -105,6 +105,11 @@ func (r *Reader) Next(ctx context.Context, wait time.Duration) (byte, error) {
 	}
 }
 
+// Done returns a channel that closes when the read loop stops: after
+// Stop, or when the endpoint fails, for example when the far end hangs
+// up.
+func (r *Reader) Done() <-chan struct{} { return r.done }
+
 // Keys returns the channel of the keys, for a select that also waits
 // for other events. A key read from it is not given to Next again.
 func (r *Reader) Keys() <-chan byte { return r.keys }

@@ -60,6 +60,9 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), and `members` with `target`, `dynamic`, `busy`, `calls`. See [queues.md](queues.md). |
 | `GET /api/v1/schedules` | The time condition schedules: `name`, `open`, `override`. See [timecond.md](timecond.md). |
 | `PUT /api/v1/schedules/{name}` | Sets the override of a schedule: `{"override": "open"}`, `"closed"`, `"auto"` or `"toggle"`. 204, or 400 with the error. |
+| `GET /api/v1/reminders` | The wake-up and reminder calls: `id`, `user`, `target`, `at`, `daily`, `text`. See [wakeup.md](wakeup.md). |
+| `POST /api/v1/reminders` | Adds a reminder call: `{"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}`. 201 with the `id`, or 400. |
+| `DELETE /api/v1/reminders/{id}` | Removes a wake-up or reminder call. 204, or 404. |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
 | `GET /api/v1/events` | The call events. See [Events](#events). |
 

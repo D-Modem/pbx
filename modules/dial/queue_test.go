@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -216,5 +218,85 @@ func BenchmarkQueueTake(b *testing.B) {
 	for b.Loop() {
 		ms, _, _ := q.take(w)
 		q.untake(w, ms, "")
+	}
+}
+
+// TestQueueCallback checks that a caller who presses the callback key
+// is hung up, keeps the place, is called back when the member is free,
+// and is connected to the member.
+func TestQueueCallback(t *testing.T) {
+	member, back := newLeg("member"), newLeg("back")
+	legs := make(chan *fakeLeg, 1)
+	a, q, ch := setupQueue(t, QueueConfig{Members: []string{"sip:201"}, Callback: &CallbackConfig{Caller: "queue"}}, map[string]behaviour{
+		"sip:201": func(ctx context.Context) (module.Leg, error) {
+			select {
+			case l := <-legs:
+				return l, nil
+			case <-ctx.Done():
+				return nil, &module.DialError{Cause: 18, Text: "no answer"}
+			}
+		},
+		"sip:+15551234567@pstn": answerAfter(0, back),
+	})
+	call := newCall()
+	call.From = &guard.Caller{User: "+15551234567", Trunk: "pstn"}
+	done := run(a, call, "q", "nocn")
+	waitAnswer(t, call)
+	key(call.pipe, '1', 1)
+	if err := wait(t, done); err != nil || call.Cause != 16 {
+		t.Fatalf("callback request: %v, cause %d", err, call.Cause)
+	}
+	if s := a.Queues()[0]; s.Waiting != 1 {
+		t.Fatalf("the place is gone: %+v", s)
+	}
+	// The member answers its next ring: the callback rings first.
+	legs <- member
+	waitFor(t, "callback bridge", func() bool { s := a.Queues()[0]; return s.Members[0].Busy && s.Waiting == 0 })
+	ch.mu.Lock()
+	dialled := slices.Clone(ch.dialled)
+	ch.mu.Unlock()
+	if !slices.Contains(dialled, "sip:+15551234567@pstn") {
+		t.Errorf("dialled %v", dialled)
+	}
+	member.drop()
+	waitFor(t, "end", func() bool { return !a.Queues()[0].Members[0].Busy })
+	waitFor(t, "back hung up", func() bool {
+		select {
+		case <-back.hung:
+			return true
+		default:
+			return false
+		}
+	})
+	if q.members[0].calls != 1 {
+		t.Errorf("calls %d", q.members[0].calls)
+	}
+}
+
+// TestCallbackConfig checks the defaults, the errors and the targets.
+func TestCallbackConfig(t *testing.T) {
+	c := CallbackConfig{Caller: "q"}
+	if err := c.validate(); err != nil || c.Key != "1" || c.Tries != 3 || c.Ring != 30 || !strings.Contains(c.Prompt, "Press 1") {
+		t.Errorf("defaults %+v %v", c, err)
+	}
+	for _, bad := range []CallbackConfig{{}, {Caller: "q", Key: "12"}, {Caller: "q", Tries: -1}} {
+		if bad.validate() == nil {
+			t.Errorf("%+v passed", bad)
+		}
+	}
+	for _, tc := range []struct {
+		cfg    CallbackConfig
+		caller guard.Caller
+		want   string
+	}{
+		{c, guard.Caller{User: "+15551234567", Trunk: "pstn"}, "sip:+15551234567@pstn"},
+		{c, guard.Caller{User: "201", Authenticated: true}, "sip:201"},
+		{CallbackConfig{Target: "iax:out/{number}"}, guard.Caller{User: "5551234", Trunk: "x"}, "iax:out/5551234"},
+		{c, guard.Caller{User: "anonymous", Trunk: "pstn"}, ""},
+		{c, guard.Caller{User: "", Trunk: "pstn"}, ""},
+	} {
+		if got := tc.cfg.target(tc.caller); got != tc.want {
+			t.Errorf("target(%+v) = %q, want %q", tc.caller, got, tc.want)
+		}
 	}
 }

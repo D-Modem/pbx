@@ -83,6 +83,38 @@ user of the caller.
 A static member cannot log out. D-PBX keeps the members that logged in
 in memory only: after a restart, they must log in again.
 
+## Queue callback
+
+With `callback`, a waiting caller can hang up and keep the place in
+the queue. D-PBX calls the caller back when the place comes and a
+member is free. The caller then waits as the first caller for the next
+member.
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "callback": { "key": "1", "caller": "support" }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `key` | `1` | The key that asks for a callback |
+| `caller` | none | The user that the callbacks come from, for the toll policy and the caller ID. It is necessary. |
+| `target` | see below | The dial target of the callback. `{number}` is the number of the caller and `{trunk}` the trunk of the call. |
+| `prompt` | "Press 1 at any time to hang up and get a call back..." | Said to each caller before the music |
+| `tries` | 3 | How many times D-PBX calls back |
+| `ring` | 30 | The seconds that the phone of the caller rings for one try |
+| `retry` | 60 | The seconds between two tries |
+| `expire` | 3600 | The seconds that a callback keeps its place |
+
+The default target is `sip:{number}@{trunk}` for a call from a trunk,
+and `sip:{number}` for a call from a user. A caller with no number, for
+example an anonymous caller, cannot get a callback: D-PBX tells the
+caller and the wait continues.
+
+While D-PBX calls a caller back, the callers after it can take the
+free members. Thus a caller that does not answer does not stop the
+queue.
+
 ## Control API
 
 `GET /api/v1/queues` gives the state of each queue:

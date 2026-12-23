@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 )
@@ -33,6 +34,9 @@ type QueueConfig struct {
 	MaxLen   int      `json:"maxlen"`   // the most waiting callers; 0 for no limit
 	Exit     string   `json:"exit"`     // the number that gets a caller after Wait, or when the queue has no members; empty hangs up
 	Music    string   `json:"music"`    // the class of the music on hold; empty for the default
+	// Callback lets a waiting caller hang up and get a call back when
+	// a member is free; nil for none.
+	Callback *CallbackConfig `json:"callback"`
 }
 
 // The strategies of a queue: which free members ring for one try.
@@ -118,6 +122,13 @@ func (a *App) provisionQueues() error {
 		}
 		if c.Wait < 0 || c.MaxLen < 0 || c.Wrapup < 0 {
 			return fmt.Errorf("app.queue: queue %q: a negative limit", name)
+		}
+		if c.Callback != nil {
+			cb := *c.Callback // the configuration can be shared
+			if err := cb.validate(); err != nil {
+				return fmt.Errorf("app.queue: queue %q: %w", name, err)
+			}
+			c.Callback = &cb
 		}
 		q := &queue{name: name, cfg: c, pick: pick, changed: make(chan struct{}), last: -1, now: time.Now,
 			ringTime: time.Duration(c.Ring) * time.Second, retryIn: time.Duration(c.Retry) * time.Second}
@@ -210,13 +221,7 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 			return nil, false, wake
 		}
 	}
-	var free []*qmember
-	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
-	for _, m := range q.members {
-		if !m.busy && !m.reserved && !m.lastEnd.After(ready) {
-			free = append(free, m)
-		}
-	}
+	free := q.free()
 	if len(free) == 0 {
 		return nil, false, wake
 	}
@@ -226,6 +231,19 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 	}
 	w.ringing = true
 	return ms, false, wake
+}
+
+// free returns the members that can ring now: not busy, not reserved,
+// and after their wrap-up time. The caller holds q.mu.
+func (q *queue) free() []*qmember {
+	var free []*qmember
+	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
+	for _, m := range q.members {
+		if !m.busy && !m.reserved && !m.lastEnd.After(ready) {
+			free = append(free, m)
+		}
+	}
+	return free
 }
 
 // untake frees the reserved members of a try. If target answered, its
@@ -331,9 +349,48 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	if w == nil {
 		return call.Hangup(ctx, causeQueueFull)
 	}
-	defer q.leave(w)
+	kept := false // a callback keeps the place of the caller
+	defer func() {
+		if !kept {
+			q.leave(w)
+		}
+	}()
 	if err := call.Answer(ctx); err != nil {
 		return err
+	}
+	var keys *dtmf.Reader
+	release := func() {}
+	if cb := q.cfg.Callback; cb != nil {
+		keys = dtmf.NewReader(ctx, call.Media())
+		release = sync.OnceFunc(keys.Stop)
+		defer release()
+		a.say(ctx, call, cb.Prompt)
+	}
+	for {
+		key, err := a.wait(ctx, call, q, w, opts, keys, release)
+		if !key {
+			return err
+		}
+		if target := q.cfg.Callback.target(call.Caller()); target != "" {
+			kept = true
+			return a.startCallback(ctx, call, q, w, opts, target)
+		}
+		a.say(ctx, call, callbackNoNumber)
+	}
+}
+
+// wait plays music to a caller in a queue and rings the members until
+// one answers, and connects the caller to it. A queue with a callback
+// also stops when the caller presses the callback key; then key is
+// true and err is nil.
+//
+//   - keys: the keys of the caller; nil for none.
+//   - release: stops keys before the bridge reads the media of the
+//     call.
+func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, opts options, keys *dtmf.Reader, release func()) (key bool, err error) {
+	var keyc <-chan byte
+	if keys != nil {
+		keyc = keys.Keys()
 	}
 	// The music plays until a member answers.
 	hctx, stopHold := context.WithCancel(ctx)
@@ -358,7 +415,8 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	for {
 		ms, empty, wake := q.take(w)
 		if empty {
-			return a.queueExit(ctx, call, q)
+			release()
+			return false, a.queueExit(ctx, call, q)
 		}
 		if ms != nil {
 			targets := make([]string, len(ms))
@@ -375,32 +433,43 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 				if p != nil {
 					p.side().end(ctx)
 				}
-				return nil // the caller hung up
+				return false, nil // the caller hung up
 			}
 			if p != nil {
 				q.leave(w)
 				stopHold()
 				<-held
+				release()
 				if m != nil {
 					defer q.done(m)
 				}
-				return a.connect(ctx, newSide(call, nil), p.side(), opts)
+				return false, a.connect(ctx, newSide(call, nil), p.side(), opts)
 			}
 			// No member answered: wait before the next try.
 			select {
 			case <-ctx.Done():
-				return nil
+				return false, nil
 			case <-deadline:
-				return a.queueExit(ctx, call, q)
+				release()
+				return false, a.queueExit(ctx, call, q)
+			case k := <-keyc:
+				if string(k) == q.cfg.Callback.Key {
+					return true, nil
+				}
 			case <-time.After(q.retryIn):
 			}
 			continue
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return false, nil
 		case <-deadline:
-			return a.queueExit(ctx, call, q)
+			release()
+			return false, a.queueExit(ctx, call, q)
+		case k := <-keyc:
+			if string(k) == q.cfg.Callback.Key {
+				return true, nil
+			}
 		case <-wake:
 		case <-recheck.C:
 		}

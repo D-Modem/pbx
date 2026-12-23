@@ -202,3 +202,67 @@ func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// reminders answers GET /api/v1/reminders: the wake-up and reminder
+// calls, sorted by time.
+func (s *Server) reminders(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Reminders == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Reminders()
+	if out == nil {
+		out = []Reminder{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// addReminder answers POST /api/v1/reminders with the body
+// {"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}.
+// A target, for example "sip:+15551234567@pstn", calls a number
+// outside.
+func (s *Server) addReminder(w http.ResponseWriter, r *http.Request) {
+	if s.deps.AddReminder == nil {
+		notImplemented(w)
+		return
+	}
+	var req Reminder
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad JSON: "+err.Error())
+		return
+	}
+	switch {
+	case req.User == "" && req.Target == "":
+		writeError(w, http.StatusBadRequest, `"user" or "target" is necessary`)
+		return
+	case req.Target != "" && !strings.Contains(req.Target, ":"):
+		writeError(w, http.StatusBadRequest, `"target" must be a dial target, for example "sip:201"`)
+		return
+	case req.At.IsZero():
+		writeError(w, http.StatusBadRequest, `"at" is necessary`)
+		return
+	case len(req.Text) > 1000:
+		writeError(w, http.StatusBadRequest, `"text" is too long`)
+		return
+	}
+	req.ID = ""
+	id, err := s.deps.AddReminder(req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+}
+
+// deleteReminder answers DELETE /api/v1/reminders/{id}.
+func (s *Server) deleteReminder(w http.ResponseWriter, r *http.Request) {
+	if s.deps.DeleteReminder == nil {
+		notImplemented(w)
+		return
+	}
+	if !s.deps.DeleteReminder(r.PathValue("id")) {
+		writeError(w, http.StatusNotFound, "no such call")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
