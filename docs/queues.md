@@ -98,3 +98,8 @@ See [api.md](api.md).
   wait time.
 - The statistics are in memory. The call records ([cdr.md](cdr.md))
   have each queue call with the member that answered.
+
+## Supervisors
+
+A supervisor can listen to the call of an agent, whisper to the agent,
+or join the call. See [call monitoring](features.md#call-monitoring).

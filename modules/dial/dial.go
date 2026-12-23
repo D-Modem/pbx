@@ -48,6 +48,7 @@ type App struct {
 	pickup   module.Pickup   // nil if the core has no call pickup
 	exchange module.Exchange // nil: no attended transfer and no parking
 	router   module.Router   // nil: no blind transfer of a leg
+	monitor  module.Monitor  // nil: no supervisors (app.spy)
 	log      *slog.Logger
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
@@ -84,6 +85,7 @@ func (a *App) Provision(host module.Host) error {
 	a.pickup, _ = host.(module.Pickup)
 	a.exchange, _ = host.(module.Exchange)
 	a.router, _ = host.(module.Router)
+	a.monitor, _ = host.(module.Monitor)
 	if a.info.ID == queueInfo.ID {
 		return a.provisionQueues()
 	}
@@ -180,6 +182,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.queue(ctx, call, args)
 	case pageInfo.ID:
 		return a.page(ctx, call, args)
+	case spyInfo.ID:
+		return a.spy(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {

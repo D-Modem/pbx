@@ -135,6 +135,11 @@ type session struct {
 	takes chan takeReq
 	done  chan struct{}    // closed when the session ends
 	rec   *record.Recorder // records the bridge; nil if not
+	// Supervisors (app.spy): the requests, the supervisors, and if
+	// run connects the two sides with no conversion now.
+	spies  chan spyReq
+	mon    monitor
+	native atomic.Bool
 }
 
 // connect bridges two sides until the call ends. A phone can transfer
@@ -148,7 +153,7 @@ type session struct {
 //   - far: the other side.
 func (a *App) connect(ctx context.Context, near, far *side, opts options) (err error) {
 	s := &session{a: a, opts: opts, sides: [2]*side{near, far}, near: true,
-		takes: make(chan takeReq), done: make(chan struct{})}
+		takes: make(chan takeReq), spies: make(chan spyReq), done: make(chan struct{})}
 	defer close(s.done)
 	if opts.rec {
 		if s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate); s.rec != nil {
@@ -197,6 +202,8 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			stopVideo()
 			s.lend(base, ev.take)
 			return nil
+		case evSpy:
+			// run starts again with G.711, for the supervisor.
 		case evT38:
 			if s.switchT38(base, ev.from, ev.t38) {
 				return mediaEnd(ctx, s.relayFax(ctx, base))
@@ -224,11 +231,17 @@ func (s *session) run(bctx context.Context) error {
 	// Two phones with the same wideband codec get their packets with no
 	// conversion. They send their own comfort noise; the bridge adds no
 	// noise and no music. A recording needs G.711.
+	// A supervisor needs G.711 too: accept starts run again when one
+	// joins after the check.
 	if s.rec == nil && s.opts.mode == media.ModeVoice {
 		if na, nb, ok := native(s.sides[0].leg, s.sides[1].leg); ok {
-			return media.Bridge(bctx, s.opts.mode, na, nb)
+			s.native.Store(true)
+			if s.mon.joined.Load() == 0 {
+				return media.Bridge(bctx, s.opts.mode, na, nb)
+			}
 		}
 	}
+	s.native.Store(false)
 	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
 	if s.rec != nil {
 		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)
@@ -237,6 +250,7 @@ func (s *session) run(bctx context.Context) error {
 		return media.Bridge(bctx, s.opts.mode, near, far)
 	}
 	far = g711.Convert(far, near.Format())
+	near, far = s.mon.tap(near, 0), s.mon.tap(far, 1)
 	if !s.opts.cn {
 		return media.Bridge(bctx, s.opts.mode, near, far)
 	}
@@ -275,6 +289,7 @@ const (
 	evTransfer        // a side asks for a transfer
 	evTake            // another session takes a side
 	evT38             // a side asks to change to T.38 fax
+	evSpy             // a supervisor joined a bridge with no conversion
 )
 
 // event is why the media of a session stopped.
@@ -308,21 +323,27 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 	if s.sides[0].fax != nil && s.sides[1].fax != nil && s.rec == nil {
 		f0, f1 = s.sides[0].fax.T38Switches(), s.sides[1].fax.T38Switches()
 	}
-	select {
-	case err := <-errc:
-		return event{kind: evMedia, err: err}
-	case <-callDone:
-		return event{kind: evEnded}
-	case t := <-x0:
-		return event{kind: evTransfer, from: 0, xfer: t}
-	case t := <-x1:
-		return event{kind: evTransfer, from: 1, xfer: t}
-	case r := <-s.takes:
-		return event{kind: evTake, take: r}
-	case sw := <-f0:
-		return event{kind: evT38, from: 0, t38: sw}
-	case sw := <-f1:
-		return event{kind: evT38, from: 1, t38: sw}
+	for {
+		select {
+		case err := <-errc:
+			return event{kind: evMedia, err: err}
+		case <-callDone:
+			return event{kind: evEnded}
+		case t := <-x0:
+			return event{kind: evTransfer, from: 0, xfer: t}
+		case t := <-x1:
+			return event{kind: evTransfer, from: 1, xfer: t}
+		case r := <-s.takes:
+			return event{kind: evTake, take: r}
+		case sw := <-f0:
+			return event{kind: evT38, from: 0, t38: sw}
+		case sw := <-f1:
+			return event{kind: evT38, from: 1, t38: sw}
+		case r := <-s.spies:
+			if s.accept(r) {
+				return event{kind: evSpy}
+			}
+		}
 	}
 }
 
@@ -414,10 +435,20 @@ func (s *session) lend(ctx context.Context, r takeReq) {
 
 // offer offers each side under the ID of the other side, so that an
 // attended transfer from the phone of one side takes the other side.
+// It also lets supervisors join the call of the user of each side.
 func (s *session) offer() (withdraw func()) {
 	var ws []func()
 	for i, sd := range s.sides {
-		if sd == nil || s.a.exchange == nil {
+		if sd == nil {
+			continue
+		}
+		// A supervisor can join the call of the user of the side.
+		if u := userOf(sd); u != "" && s.a.monitor != nil && s.opts.mode == media.ModeVoice {
+			ws = append(ws, s.a.monitor.Watch(u, func(ctx context.Context, sp module.Spy) error {
+				return s.join(ctx, i, sp)
+			}))
+		}
+		if s.a.exchange == nil {
 			continue
 		}
 		ws = append(ws, s.a.exchange.Offer(sd.leg.ID(), func(by string) (module.Lent, bool) {

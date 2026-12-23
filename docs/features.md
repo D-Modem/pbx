@@ -16,6 +16,8 @@ D-PBX has the usual features of an office phone system:
 - **Paging and intercom:** phones answer at once on the speaker. A
   page goes to many phones, one way. An intercom call goes to one
   phone, both ways.
+- **Call monitoring:** a supervisor listens to the call of a user, and
+  can whisper to the user or join the call (barge).
 
 Each user sets do not disturb and call forwarding from the phone, with
 a feature code. D-PBX keeps the settings in the database. With no
@@ -201,3 +203,53 @@ Most phones answer automatically only when a setting permits it, for
 example "Allow Auto Answer by Call-Info" on a Grandstream phone or DECT
 base. An analog phone on an ATA rings as for a usual call. A trunk
 ignores the request.
+
+## Call monitoring
+
+`app.spy` connects a supervisor to the call of a user. The supervisor
+dials a feature code and the user name. For example, `*55201` monitors
+the call of user 201:
+
+    "routes": {
+      "_*55X.": { "app": "app.spy", "args": ["${EXTEN:3}", "switch"] }
+    }
+
+There are three modes:
+
+| Mode | The supervisor hears | The user hears the supervisor | The other side hears the supervisor |
+| --- | --- | --- | --- |
+| `listen` | Both sides | No | No |
+| `whisper` | Both sides | Yes | No |
+| `barge` | Both sides | Yes | Yes |
+
+| Argument | Description |
+| --- | --- |
+| First argument | The user to monitor |
+| `listen`, `whisper` or `barge` | The first mode. The default is `listen`. |
+| `switch` | The supervisor changes the mode with keys: 4 listen, 5 whisper, 6 barge |
+| `beep` | The two sides hear a short tone (1400 Hz) when the supervisor joins |
+
+Rules:
+
+- The supervisor must log in (SIP digest authentication). Put the
+  route only in the context of the supervisors, so that other users
+  cannot dial it. A caller that did not log in gets cause 21 (call
+  rejected).
+- The user is the user of a phone that logged in, on either side of a
+  bridge of `app.dial`, `app.hunt` or `app.queue`. A call of a trunk
+  has no user. If the user has more than one call, the supervisor gets
+  the newest call.
+- If the user has no call, the supervisor gets cause 20 (subscriber
+  absent).
+- A data call (option `data`, a modem) cannot be monitored. A
+  supervisor would stop the modem.
+- Two phones with the same wideband codec usually connect with no
+  conversion. When a supervisor joins, the bridge changes to G.711 for
+  the rest of the call.
+- More than one supervisor can monitor the same call.
+- When the supervisor hangs up, the call continues. When the call
+  ends, D-PBX hangs up the supervisor with cause 16 (normal).
+- The log shows each supervisor, the call, and each change of the
+  mode.
+- In some places, the law requires that the parties know about the
+  monitoring. Use `beep`, or tell the callers with a prompt.

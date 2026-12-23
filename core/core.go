@@ -27,6 +27,7 @@ type Switch struct {
 	features  atomic.Pointer[module.Features]
 	pickups   pickups // the calls that ring now, for call pickup
 	exchange  exchange
+	monitors  monitors // the calls that supervisors can monitor
 	router    atomic.Pointer[module.Router]
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]
@@ -168,7 +169,7 @@ func (s *Switch) Prompt(ctx context.Context, lang string, names ...string) ([]in
 // Host returns the host of one module instance. The host implements
 // module.Switch, module.Directory, module.Clients, module.Speaker,
 // module.Recognizer, module.Prompts, module.Music, module.Features, module.Pickup,
-// module.Exchange and module.Router.
+// module.Exchange, module.Monitor and module.Router.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -239,6 +240,16 @@ func (h *host) Offer(id string, take func(by string) (module.Lent, bool)) func()
 
 // Take takes an offered leg (module.Exchange).
 func (h *host) Take(id, by string) (module.Lent, bool) { return h.sw.Take(id, by) }
+
+// Watch makes a call available to supervisors (module.Monitor).
+func (h *host) Watch(user string, join func(ctx context.Context, s module.Spy) error) func() {
+	return h.sw.Watch(user, join)
+}
+
+// Spy connects a supervisor to the call of a user (module.Monitor).
+func (h *host) Spy(ctx context.Context, user string, s module.Spy) error {
+	return h.sw.Spy(ctx, user, s)
+}
 
 // Route routes a call through the dialplan (module.Router).
 func (h *host) Route(ctx context.Context, call module.Call, dest string) error {
