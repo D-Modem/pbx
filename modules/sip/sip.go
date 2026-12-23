@@ -25,7 +25,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/guard"
@@ -49,6 +48,9 @@ type Config struct {
 	// Listen are SIP sockets on named networks (VLANs), in place of
 	// Addr: one socket for each network. Empty: one socket on Addr.
 	Listen []ListenConfig `json:"listen"`
+	// WebSocket are SIP over WebSocket sockets for browsers (WebRTC).
+	// See docs/webrtc.md.
+	WebSocket []WebSocketConfig `json:"websocket"`
 
 	// Anonymous is the dialplan context of a call that does not log
 	// in: no credentials, from an address that is not a trunk or
@@ -172,6 +174,11 @@ func (c *Channel) Provision(host module.Host) error {
 	if err != nil {
 		return err
 	}
+	ws, err := c.webSocketSpecs(nets)
+	if err != nil {
+		return err
+	}
+	specs = append(specs, ws...)
 	tlsConf, err := c.tlsConfig()
 	if err != nil {
 		return err
@@ -601,11 +608,7 @@ func (c *Channel) onAck(ep *endpoint, req *sip.Request, tx sip.ServerTransaction
 // onBye ends a dialog, incoming or outgoing. The call goroutine sees
 // the end of the dialog context and stops.
 func (c *Channel) onBye(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
-	err := ep.dialogs.ReadBye(req, tx)
-	if errors.Is(err, sipgo.ErrDialogDoesNotExists) {
-		err = ep.outDlgs.ReadBye(req, tx)
-	}
-	if err != nil {
+	if err := ep.dialogs.ReadBye(req, tx); err != nil {
 		c.respond(req, tx, 481, "Call/Transaction Does Not Exist")
 	}
 }

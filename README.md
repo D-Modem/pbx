@@ -31,6 +31,8 @@ gives modem and fax calls the same care as voice calls.
   configuration from D-PBX when it starts.
 - **Many companies on one server.** Each tenant has its own SIP
   domain, users, dialplan and trunks, and cannot reach the others.
+- **Browser phones.** A web browser can be a phone, with WebRTC
+  audio over a secure connection.
 - **Encrypted calls.** Calls can use encrypted audio (SRTP), for
   example on a trunk that goes over the internet.
 - **Separate networks.** Management, voice and internet traffic can

@@ -39,6 +39,7 @@ fields are optional.
 | `addr` | `0.0.0.0:5060` | The UDP address for SIP. Trunks with `tcp` or `tls` open their own connections. |
 | `host` | the address that the client sends to | The IP address in Contact and in the SDP. Set it when D-PBX is behind NAT. |
 | `listen` | none | SIP sockets on named networks (VLANs), in place of `addr`. See [networks.md](networks.md). |
+| `websocket` | none | SIP over WebSocket sockets for browser phones. See [webrtc.md](webrtc.md). |
 | `realm` | `dpbx` | The digest realm |
 | `users` | none | The SIP user name to password |
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
