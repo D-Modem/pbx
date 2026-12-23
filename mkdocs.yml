@@ -18,6 +18,7 @@ nav:
   - Dialplan: dialplan.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
+  - Music on hold: moh.md
   - Dialplan scripts: scripting.md
   - Time services: time.md
   - Web GUI: web.md

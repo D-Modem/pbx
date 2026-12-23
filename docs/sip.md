@@ -240,7 +240,8 @@ After the answer, the far end can send a re-INVITE or an UPDATE (RFC
 
 - **Hold.** An offer with `sendonly` or `inactive`, or with the address
   `0.0.0.0`, puts the call on hold. D-PBX stops its audio to the far
-  end. An offer with `sendrecv` takes the call off hold.
+  end. In a bridge, the other leg hears music on hold ([moh.md](moh.md)).
+  An offer with `sendrecv` takes the call off hold.
 - **New RTP address.** D-PBX sends the audio to the new address. For
   callers that are not trusted, it learns the address again from the
   first packet.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -21,7 +22,8 @@ func init() { module.Register(info) }
 
 // App is the dial application.
 type App struct {
-	sw module.Switch
+	sw    module.Switch
+	music module.Music // nil if the core has no music on hold
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -34,6 +36,7 @@ func (a *App) Provision(host module.Host) error {
 		return errors.New("app.dial: the host cannot make calls")
 	}
 	a.sw = sw
+	a.music, _ = host.(module.Music)
 	return nil
 }
 
@@ -46,6 +49,8 @@ func (a *App) Provision(host module.Host) error {
 //     given, is the ring time in seconds (default 60). "data" in any
 //     later position sets data mode on both legs. "nocn" in any later
 //     position turns off the comfort noise of a voice bridge.
+//     "moh=class" selects the class of the music on hold; without it,
+//     the default class plays. "nomoh" turns off the music.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if len(args) == 0 {
 		return errors.New("app.dial: no target")
@@ -93,7 +98,18 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if mode == media.ModeVoice && !slices.Contains(args[1:], "nocn") {
 		// Each side hears noise, not dead silence, when the other side
 		// sends no audio. Data mode never gets noise: it stops a modem.
-		near, far = cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
+		nf, ff := cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
+		// When one side holds the call, the other side hears music.
+		if a.music != nil && !slices.Contains(args[1:], "nomoh") {
+			class := option(args[1:], "moh=")
+			for _, f := range []*cn.Filter{nf, ff} {
+				if m, ok := a.music.MusicOnHold(class); ok {
+					f.SetMusic(m)
+					defer m.Close()
+				}
+			}
+		}
+		near, far = nf, ff
 	}
 	err = media.Bridge(ctx, mode, near, far)
 	if ctx.Err() != nil {
@@ -103,4 +119,15 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return nil // the far end hung up
 	}
 	return err
+}
+
+// option returns the value of the first argument with a prefix, for
+// example "jazz" for "moh=jazz", or "".
+func option(args []string, prefix string) string {
+	for _, a := range args {
+		if v, ok := strings.CutPrefix(a, prefix); ok {
+			return v
+		}
+	}
+	return ""
 }

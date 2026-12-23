@@ -45,7 +45,8 @@ same dependency versions as the host.
 | `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`: connects a call to another leg |
-| `media/cn/` | Comfort noise: the G.711 noise generator and the filter that fills the gaps of a voice bridge ([sip.md](sip.md#comfort-noise)) |
+| `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
+| `moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
@@ -142,6 +143,7 @@ Other benchmarks:
 | Online list update of one `dpbx -ppp` process, SQLite, 100 sessions online (`./clients`) | 27 µs | 21 |
 | RADIUS Access-Request with no password check: parse, Message-Authenticator, password, response (`./radius`) | 3.5 µs | 31 |
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
+| Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call
@@ -163,6 +165,11 @@ second of noise for each codec and level one time, and each frame
 copies 160 bytes from a random place in it: 39 ns, 125 times faster.
 All the calls share the tables, so the memory does not grow with the
 number of calls.
+
+Music on hold decodes each class one time and encodes each 20 ms chunk
+in both G.711 laws one time. Each call on hold then only copies 160
+bytes: 87 ns for each call, so 1,000 calls on hold cost less than 0.5 %
+of one CPU core.
 
 ## Build and test
 

@@ -19,6 +19,7 @@ type Switch struct {
 	dir      atomic.Pointer[module.Directory]
 	speaker  atomic.Pointer[module.Speaker]
 	clients  atomic.Pointer[module.Clients]
+	music    atomic.Pointer[module.Music]
 }
 
 // NewSwitch makes a switch with no channels.
@@ -77,6 +78,22 @@ func (s *Switch) ClientOf(ctx context.Context, number string) (string, bool) {
 	return "", false
 }
 
+// SetMusic sets the music on hold of the hosts.
+//
+//   - m: the music; nil for none.
+func (s *Switch) SetMusic(m module.Music) { s.music.Store(&m) }
+
+// MusicOnHold returns the music of a class for one call. With no music,
+// it returns false.
+//
+//   - class: the class name; "" is the default class.
+func (s *Switch) MusicOnHold(class string) (module.MusicStream, bool) {
+	if m := s.music.Load(); m != nil && *m != nil {
+		return (*m).MusicOnHold(class)
+	}
+	return nil, false
+}
+
 // SetSpeaker sets the speech engine of the hosts.
 //
 //   - sp: the engine; nil for none.
@@ -126,6 +143,9 @@ func (h *host) Credentials(user string) (module.Credentials, bool) { return h.sw
 func (h *host) ClientOf(ctx context.Context, number string) (string, bool) {
 	return h.sw.ClientOf(ctx, number)
 }
+
+// MusicOnHold returns the music on hold of a class (module.Music).
+func (h *host) MusicOnHold(class string) (module.MusicStream, bool) { return h.sw.MusicOnHold(class) }
 
 // Speak makes speech (module.Speaker).
 func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }

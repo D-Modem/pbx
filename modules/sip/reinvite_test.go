@@ -186,3 +186,34 @@ func TestStreamReoffer(t *testing.T) {
 		}
 	}
 }
+
+// TestReofferHeld checks the hold state that a bridge reads for music
+// on hold.
+func TestReofferHeld(t *testing.T) {
+	sess, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: media.G711u20, PT: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	st := &stream{rtp: sess, codec: sdp.PCMU, local: offerFrom(sess, "sendrecv")}
+	for i, tc := range []struct {
+		dir  string
+		addr string
+		held bool
+	}{
+		{"sendonly", "127.0.0.1:4000", true},
+		{"sendrecv", "127.0.0.1:4000", false},
+		{"inactive", "127.0.0.1:4000", true},
+		{"recvonly", "127.0.0.1:4000", false},
+		{"sendrecv", "0.0.0.0:4000", true},
+		{"sendrecv", "127.0.0.1:4000", false},
+	} {
+		offer := &sdp.Session{Addr: netip.MustParseAddrPort(tc.addr), SendRecv: tc.dir, Codecs: []sdp.Codec{sdp.PCMU}}
+		if _, err := st.reoffer(uint32(i+1), offer); err != nil {
+			t.Fatal(err)
+		}
+		if sess.Held() != tc.held {
+			t.Errorf("%s %s: held %v, want %v", tc.dir, tc.addr, sess.Held(), tc.held)
+		}
+	}
+}
