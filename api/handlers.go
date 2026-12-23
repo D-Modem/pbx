@@ -296,3 +296,13 @@ func (s *Server) hotLogout(w http.ResponseWriter, r *http.Request) {
 	s.deps.Log.Info("api: hot desk logout", "desk", desk)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// cluster answers GET /api/v1/cluster: the nodes of the cluster, this
+// node first.
+func (s *Server) cluster(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Cluster == nil {
+		notImplemented(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.deps.Cluster())
+}

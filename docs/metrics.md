@@ -49,6 +49,8 @@ The Prometheus configuration:
 | `dpbx_active_trunk_calls` | gauge | `trunk` | The calls in progress from each trunk |
 | `dpbx_registrations` | gauge | | The SIP registrations that did not expire |
 | `dpbx_hotdesk_logins` | gauge | | The users at shared phones ([features.md](features.md#hot-desking)) |
+| `dpbx_cluster_node_up` | gauge | `node` | 1 if the node of the cluster sends heartbeats. Only with a cluster ([cluster.md](cluster.md)). |
+| `dpbx_cluster_node_active` | gauge | `node` | 1 if the node has the active role. Only with a cluster. |
 | `dpbx_queue_waiting` | gauge | `queue` | The callers that wait in each queue |
 | `dpbx_queue_longest_wait_seconds` | gauge | `queue` | The longest wait in each queue |
 | `dpbx_queue_members` | gauge | `queue`, `state` | The members of each queue: `state` is `idle` or `busy` |

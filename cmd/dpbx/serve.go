@@ -22,6 +22,7 @@ import (
 	"github.com/D-Modem/pbx/backup"
 	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
+	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
@@ -121,6 +122,8 @@ type fileConfig struct {
 	// Backup sets the files of a backup (-backup) and the automatic
 	// backups.
 	Backup *backup.Config `json:"backup"`
+	// Cluster joins this server to other D-PBX servers, for failover.
+	Cluster *cluster.Config `json:"cluster"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -409,6 +412,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return errors.New("channel.sip is not a receiving channel")
 	}
 	sw.AddChannel(ch)
+	node, err := startCluster(ctx, cfg, m, log)
+	if err != nil {
+		return err
+	}
 	iaxRecv, err := loadIAX(cfg, sw)
 	if err != nil {
 		return err
@@ -482,7 +489,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
 	// The collector counts every call for the wallboard and /metrics.
-	collector := newCollector(sw, dp, m)
+	collector := newCollector(sw, dp, m, node)
 	recorders := []module.CallRecorder{collector}
 	if err := startMetrics(ctx, cfg, collector, log); err != nil {
 		return err
@@ -549,7 +556,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.API != nil {
 		apiCtx, apiCancel := context.WithCancel(ctx)
-		stop, err := startAPI(apiCtx, cfg, sw, dp, m, vm, hub, doApply, log)
+		stop, err := startAPI(apiCtx, cfg, sw, dp, m, node, vm, hub, doApply, log)
 		if err != nil {
 			apiCancel()
 			return err

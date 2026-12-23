@@ -121,7 +121,7 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | Key URI format (de facto) | `otpauth://` URIs of authenticator apps | The link that adds a secret to an authenticator app | `otp` |
 | RFC 6750 | OAuth 2.0 Bearer Token Usage | The `Authorization: Bearer` header of the control API and of `/metrics` (the token only, with no OAuth server) | `api`, `metrics` |
 | WHATWG HTML, Server-sent events | `text/event-stream` | The call events of the control API | `api` |
-| RFC 2104 | HMAC | The signature of the GUI session cookies and the CSRF tokens (HMAC-SHA256) | `web` |
+| RFC 2104 | HMAC | The signature of the GUI session cookies and the CSRF tokens, and the tag of each frame between the nodes of a cluster (HMAC-SHA256) | `web`, `cluster` |
 | RFC 6265 | HTTP State Management (cookies) | `HttpOnly`, `Secure` and `SameSite=Strict` session cookies | `web` |
 | W3C Content Security Policy | CSP | Each page permits only the files of the GUI, and no frames | `web` |
 | bcrypt | The password hash of OpenBSD | The administrator password and the passwords of the BBS | `web`, `clients` |

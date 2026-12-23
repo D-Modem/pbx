@@ -153,9 +153,11 @@ type Channel struct {
 	users   atomic.Pointer[map[string]string] // SIP user name to password; "user@tenant" for a tenant
 	tenants tenants                           // from cfg.Tenants; set at Provision
 	trunks  atomic.Pointer[map[string]*trunk]
-	loopsMu sync.Mutex                         // for loops
-	loops   map[*trunk]context.CancelCauseFunc // the running registration loops
-	streams sync.Map                           // dialog ID to the *stream of an answered call or leg
+	loopsMu sync.Mutex                                   // for loops
+	loops   map[*trunk]context.CancelCauseFunc           // the running registration loops
+	standby bool                                         // a standby node of a cluster: no trunk registrations; under loopsMu
+	onReg   atomic.Pointer[func(user string, b Binding)] // gets each REGISTER, for a cluster
+	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
@@ -379,6 +381,9 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 // startLoops starts a registration loop for each trunk with register
 // that has none. The caller holds c.loopsMu, and c.ctx is set.
 func (c *Channel) startLoops() {
+	if c.standby {
+		return
+	}
 	if c.loops == nil {
 		c.loops = make(map[*trunk]context.CancelCauseFunc)
 	}
@@ -455,6 +460,50 @@ func (c *Channel) binding(user string) (Binding, bool) {
 		}
 	}
 	return c.reg.get(user)
+}
+
+// OnRegister sets the function that gets each binding that a REGISTER
+// adds, replaces or removes. A removal has a zero Expires. The function
+// runs on the goroutine of the request, so it must not block. A
+// cluster node uses it to copy the registrations to its peers.
+//
+//   - fn: the function; nil for none.
+func (c *Channel) OnRegister(fn func(user string, b Binding)) {
+	if fn == nil {
+		c.onReg.Store(nil)
+		return
+	}
+	c.onReg.Store(&fn)
+}
+
+// Learn adds, replaces or removes (zero or past Expires) the binding
+// of a user that a peer of a cluster received. It does not call the
+// OnRegister function.
+//
+//   - user: the SIP user.
+//   - b: the binding, with its Expires.
+func (c *Channel) Learn(user string, b Binding) { c.reg.put(user, b) }
+
+// SetStandby sets the role of this node in a cluster. A standby node
+// does not register its trunks with the providers, because the active
+// node registers them; it stops its registration loops without a
+// removal. An active node starts them again.
+//
+//   - standby: true for the standby role.
+func (c *Channel) SetStandby(standby bool) {
+	c.loopsMu.Lock()
+	defer c.loopsMu.Unlock()
+	c.standby = standby
+	if standby {
+		for t, stop := range c.loops {
+			stop(context.Canceled)
+			delete(c.loops, t)
+		}
+		return
+	}
+	if c.ctx != nil {
+		c.startLoops()
+	}
 }
 
 // Registrations returns the current registrations, by SIP user.
@@ -643,7 +692,10 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if contact != nil {
 		b.Contact = contact.Address.String()
 	}
-	c.reg.set(user, b, time.Duration(expires)*time.Second)
+	b = c.reg.set(user, b, time.Duration(expires)*time.Second)
+	if fn := c.onReg.Load(); fn != nil {
+		(*fn)(user, b)
+	}
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if contact != nil && expires > 0 {

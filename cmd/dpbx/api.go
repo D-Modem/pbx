@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/api"
+	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
@@ -22,12 +23,13 @@ import (
 // startAPI starts the control API of the "api" object.
 //
 //   - ch: the SIP channel, for the registrations.
+//   - node: the cluster node; nil for no cluster.
 //   - vm: the voicemail boxes; nil for none.
 //   - hub: the call events.
 //   - reload: applies the configuration again.
 //
 // It returns the function that waits for the end of the server.
-func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, ch module.Module, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
 	acfg := *cfg.API
 	var err error
 	if acfg.Addr, err = onNetwork(cfg.Networks, acfg.Network, acfg.Addr, "127.0.0.1:8090"); err != nil {
@@ -38,6 +40,9 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 			return sw.Originate(dp, target, dest, c, ring)
 		},
+	}
+	if node != nil {
+		deps.Cluster = clusterNodes(node)
 	}
 	deps.Conferences = func() []api.Conference {
 		a, _ := dp.App("app.conference")

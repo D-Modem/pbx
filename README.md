@@ -35,6 +35,9 @@ gives modem and fax calls the same care as voice calls.
   keeps the configuration, the database and the voicemail in one file.
   The same file restores onto a new server, also with a different
   database.
+- **No single point of failure.** Two or more servers make a cluster.
+  When the active server stops, another server takes its place in a few
+  seconds, and the phones need not register again.
 - **See what happens now.** A wallboard for a screen in the office
   shows calls, queues and missed calls. Prometheus and Grafana can
   graph the same values and send alerts.

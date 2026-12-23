@@ -26,6 +26,7 @@ func testCollector(now *time.Time) *Collector {
 			return []Queue{{Name: "support", Waiting: 3, Longest: 90 * time.Second, Members: 4, Busy: 1}, {Name: "sales"}}
 		},
 		Conferences: func() []Conference { return []Conference{{Name: "a\"b", Members: 3}} },
+		Cluster:     func() []Node { return []Node{{Name: "pbx1", Up: true, Active: true}, {Name: "pbx2"}} },
 	})
 	c.now = func() time.Time { return *now }
 	return c
@@ -83,6 +84,9 @@ func TestWriteTo(t *testing.T) {
 		`dpbx_active_calls{origin="trunk"} 2`,
 		`dpbx_active_trunk_calls{trunk="pstn"} 2`,
 		`dpbx_registrations 7`,
+		`dpbx_cluster_node_up{node="pbx1"} 1`,
+		`dpbx_cluster_node_up{node="pbx2"} 0`,
+		`dpbx_cluster_node_active{node="pbx1"} 1`,
 		`dpbx_queue_longest_wait_seconds{queue="support"} 90`,
 		`dpbx_queue_members{queue="support",state="idle"} 3`,
 		`dpbx_conference_members{room="a\"b"} 3`,

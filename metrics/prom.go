@@ -114,6 +114,16 @@ func (c *Collector) WriteTo(w io.Writer) (int64, error) {
 	p.sample("dpbx_registrations", float64(s.Registrations))
 	p.family("dpbx_hotdesk_logins", "gauge", "Users that are logged in at shared phones.")
 	p.sample("dpbx_hotdesk_logins", float64(s.HotDesks))
+	if s.Cluster != nil {
+		p.family("dpbx_cluster_node_up", "gauge", "1 if the node of the cluster sends heartbeats.")
+		for _, n := range s.Cluster {
+			p.sample("dpbx_cluster_node_up", b2f(n.Up), "node", n.Name)
+		}
+		p.family("dpbx_cluster_node_active", "gauge", "1 if the node of the cluster has the active role.")
+		for _, n := range s.Cluster {
+			p.sample("dpbx_cluster_node_active", b2f(n.Active), "node", n.Name)
+		}
+	}
 
 	p.family("dpbx_queue_waiting", "gauge", "Callers that wait in each queue.")
 	for _, q := range s.Queues {
@@ -229,4 +239,12 @@ func (c *Collector) Serve(ctx context.Context, cfg *Config, log *slog.Logger) er
 		return err
 	}
 	return nil
+}
+
+// b2f returns 1 for true and 0 for false.
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
 }
