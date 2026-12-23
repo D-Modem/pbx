@@ -43,6 +43,8 @@ func (f *fakeRunner) Run(ctx context.Context, log func(string), stdin, name stri
 		os.MkdirAll(filepath.Join(f.target, "usr/share/dpbx"), 0o755)
 		os.WriteFile(filepath.Join(f.target, "usr/share/dpbx/nanorc"), []byte("set minibar\n"), 0o644)
 		os.WriteFile(filepath.Join(f.target, "etc/nanorc"), []byte("set autoindent"), 0o644)
+		os.WriteFile(filepath.Join(f.target, "bin/bash"), nil, 0o755)
+		os.WriteFile(filepath.Join(f.target, "etc/passwd"), []byte("root:x:0:0:root:/root:/bin/sh\nbin:x:1:1:bin:/bin:/sbin/nologin\n"), 0o644)
 		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
 	}
 	return nil
@@ -138,6 +140,7 @@ func TestInstallUEFI(t *testing.T) {
 		"/etc/conf.d/consolefont":      `consolefont="ter-v16n.psf.gz"`,
 		"/root/.config/btop/btop.conf": "dpbx.theme",
 		"/etc/kernel/cmdline":          "console=tty12 vt.default_red=10,200,",
+		"/etc/passwd":                  "root:x:0:0:root:/root:/bin/bash\nbin:x:1:1:bin:/bin:/sbin/nologin\n",
 	} {
 		if got := read(f); !strings.Contains(got, w) {
 			t.Errorf("%s: no %q in:\n%s", f, w, got)

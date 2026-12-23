@@ -62,6 +62,12 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		return err
 	}
 	live := installer.ReadLive()
+	// The wizard erases disks: it runs only on the install CD, never on
+	// an installed system. DPBX_SETUP_ANYWHERE=1 is for the tests of
+	// the CD in a VM or a container.
+	if !live.CD && !o.attach && os.Getenv("DPBX_SETUP_ANYWHERE") != "1" {
+		return fmt.Errorf("this is not the D-PBX install CD: dpbx-setup runs only from the CD")
+	}
 	switch {
 	case o.setPW:
 		return setSSHPassword(o.sshHelp)

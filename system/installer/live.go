@@ -14,6 +14,9 @@ type Live struct {
 	Channel string // "stable" or "edge", from /etc/dpbx-release
 	Version string // the D-PBX version of the CD, from /etc/dpbx-release
 	Skip    []string
+	// CD is true on the live system of the install CD: the root file
+	// system is in memory (tmpfs) and /etc/dpbx-release exists.
+	CD bool
 }
 
 // ReadLive reads the boot firmware, the release file of the CD and the
@@ -23,7 +26,9 @@ func ReadLive() Live {
 	if _, err := os.Stat("/sys/firmware/efi"); err == nil {
 		l.Boot = BootUEFI
 	}
+	release := false
 	if f, err := os.Open("/etc/dpbx-release"); err == nil {
+		release = true
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			k, v, _ := strings.Cut(sc.Text(), "=")
@@ -39,8 +44,25 @@ func ReadLive() Live {
 	}
 	if b, err := os.ReadFile("/proc/mounts"); err == nil {
 		l.Skip = MediaDisks(string(b))
+		l.CD = release && RootInMemory(string(b))
 	}
 	return l
+}
+
+// RootInMemory reports whether the root file system is tmpfs or ramfs,
+// as on a live system of Alpine. An installed system has its root on a
+// disk.
+//
+//   - mounts: the text of /proc/mounts.
+func RootInMemory(mounts string) bool {
+	fs := ""
+	for _, line := range strings.Split(mounts, "\n") {
+		// The last mount of "/" is the one that is in use.
+		if f := strings.Fields(line); len(f) >= 3 && f[1] == "/" {
+			fs = f[2]
+		}
+	}
+	return fs == "tmpfs" || fs == "ramfs"
 }
 
 // MediaDisks returns the disks of the file systems under /media, which

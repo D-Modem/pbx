@@ -1,9 +1,39 @@
 # The screen setting of D-PBX. The installer adds
 #   source /usr/share/dpbx/screenrc
-# to /etc/screenrc. A status bar at the bottom shows the host, the
-# windows (the current one on purple) and the time.
+# to /etc/screenrc. A purple status bar across the screen shows the
+# windows (the current one in [brackets]), the host, the date and the
+# time.
+
 startup_message off
-defscrollback 10000
+
+# Bold colors are the bright colors.
+attrcolor b ".I"
+
+# Tell screen how to set colors. AB = background, AF = foreground.
+termcapinfo xterm* 'Co#256:AB=\E[48;5;%dm:AF=\E[38;5;%dm'
+
+# Shift+PgUp and Shift+PgDn scroll the terminal.
+termcapinfo xterm|xterms|xs|rxvt ti@:te@
+
+# Erase the background with the current background color.
+defbce "on"
+
+# The windows have 256 colors.
+term xterm-256color
+
+# Keep 30000 lines to scroll back.
+defscrollback 30000
+
+# The status bar. Screen 5 reads the colors as numbers (foreground;
+# background), not as letters: 5 is magenta, the purple of D-PBX in the
+# console palette and in SSH terminals (OSC 4 of dpbx-motd.sh), 11 is
+# yellow and 15 is white.
 hardstatus alwayslastline
-# Screen 5 reads the colors as numbers: foreground;background.
-hardstatus string '%{=b 5;0} %H %{= 7;0} %-w%{=b 7;5} %n %t %{= 7;0}%+w %=%{=b 7;0} %Y-%m-%d %c '
+hardstatus string '%{= 15;5} %-w%{= 11;5}[%{=b 15;5}%n %t%{= 11;5}]%{= 15;5}%+w %-= %{=b 15;5}%H%{= 15;5} | %D %M %d %Y%{= 11;5} %C%A %{-}'
+
+# Use Ctrl+B in place of Ctrl+A (for emacs users).
+#escape ^Bb
+
+# Hide the status bar: Ctrl+A f. Show it: Ctrl+A F.
+bind f eval "hardstatus ignore"
+bind F eval "hardstatus alwayslastline"

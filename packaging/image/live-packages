@@ -20,3 +20,4 @@ tzdata
 chrony
 ca-certificates
 dmesg
+ncurses-terminfo

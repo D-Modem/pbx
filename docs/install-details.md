@@ -211,6 +211,12 @@ Alt+F12 shows the kernel log (`dmesg --follow`).
 
 ## The live system of the CD
 
+Only the CD has `dpbx-setup`. The installer removes it from the package
+list of a new system. The wizard stops with an error when the root file
+system is not in memory (tmpfs) or `/etc/dpbx-release` is missing: it
+does not run on an installed system. `DPBX_SETUP_ANYWHERE=1` turns this
+check off, for tests in a VM or a container.
+
 | File | Use |
 | --- | --- |
 | `/usr/sbin/dpbx-setup` | The wizard |
