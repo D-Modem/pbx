@@ -8,7 +8,8 @@
 #   branch on https://d-modem.github.io/pbx/<branch>/dpbx/.
 # - Both make the x86_64 install CD and boot it in QEMU with BIOS and
 #   UEFI. A push to main puts the CD on the "iso-latest" release.
-# - "Run workflow" does the same as a push to main.
+# - "Run workflow" does the same as a push to main. alpine-watch.yml
+#   starts it when Alpine has a new release.
 name: Packages
 
 on:
@@ -194,12 +195,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
+          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
+          # The Alpine release of the CD. alpine-watch.yml reads it from the
+          # notes to find a newer Alpine release.
+          alpine=$(docker run --rm "alpine:${STABLE#v}" cat /etc/alpine-release)
           # One release that each push to main replaces: old CDs do not stay.
           gh release delete iso-latest --yes --cleanup-tag || true
           gh release create iso-latest out/iso/* --prerelease \
             --title "D-PBX install CD $VERSION" \
-            --notes "The x86_64 install CD of D-PBX $VERSION, from commit $GITHUB_SHA. See docs/install.md."
+            --notes "The x86_64 install CD of D-PBX $VERSION, from commit $GITHUB_SHA. Built on Alpine $alpine. See docs/install.md."
 
   publish:
     needs: [plan, build]

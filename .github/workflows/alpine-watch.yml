@@ -1,0 +1,61 @@
+# Rebuild the packages and the install CD when Alpine has a new release
+# (docs/install-details.md).
+#
+# Each day, the job compares the newest stable Alpine release
+# (https://alpinelinux.org/releases.json) with the Alpine release of the
+# CD on the iso-latest release. When Alpine is newer, it starts the
+# Packages workflow on main. That run builds the packages for the new
+# branch too, and puts a new CD on iso-latest.
+name: Alpine watch
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: alpine-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare the Alpine releases
+        id: cmp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(curl -fsSL https://alpinelinux.org/releases.json | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)
+          b = next(b for b in d["release_branches"] if b["rel_branch"] == d["latest_stable"])
+          print(b["releases"][0]["version"])')
+          # The notes of iso-latest say "Built on Alpine X.Y.Z". No release
+          # yet, or no such line: build.
+          built=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/iso-latest" --jq .body 2>/dev/null |
+            sed -n 's/.*Built on Alpine \([0-9.]*[0-9]\).*/\1/p' || true)
+          echo "Alpine $latest; the CD has ${built:-no release}." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$latest" != "$built" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Start the Packages workflow
+        if: steps.cmp.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A run that is already in progress or queued builds the new
+          # Alpine release too: do not start a second one.
+          active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$active" -gt 0 ]; then
+            echo "A Packages run is already active." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run packages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Started the Packages workflow." >> "$GITHUB_STEP_SUMMARY"
