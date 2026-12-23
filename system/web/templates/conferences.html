@@ -1,0 +1,24 @@
+{{define "content"}}
+<h1>Conferences</h1>
+<p class="hint">This page loads again every 10 seconds. It shows only the rooms that have members.</p>
+{{$csrf := .CSRF}}
+{{range .Items}}
+<h2>{{.Name}}</h2>
+{{$room := .Name}}
+<table>
+  <thead><tr><th>Member</th><th>Joined</th><th>Audio</th><th></th></tr></thead>
+  <tbody>
+  {{range .Members}}
+    <tr>
+      <td class="mono">{{.Who}}</td><td>{{since .Joined}} ago</td><td>{{if .Muted}}Muted{{else}}Talks{{end}}</td>
+      <td><form class="inline" method="post" action="/conferences/{{$room}}/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}">
+        {{if .Muted}}<button name="do" value="unmute">Unmute</button>{{else}}<button name="do" value="mute">Mute</button>{{end}}
+        <button class="danger" name="do" value="kick">Remove</button></form></td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p>No conferences now.</p>
+{{end}}
+{{end}}

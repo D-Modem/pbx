@@ -19,7 +19,7 @@ type Config struct {
 	// CSV is a file that gets one line for each call. Empty: no file.
 	CSV string `json:"csv"`
 	// Database writes the records to the table pbx_cdr of the store.
-	// It needs a "store" at migration 9 or later.
+	// It needs a "store" at migration 10 or later.
 	Database bool `json:"database"`
 	// Queue is the number of records that can wait for the sinks;
 	// default 1024. When the queue is full, new records are lost and

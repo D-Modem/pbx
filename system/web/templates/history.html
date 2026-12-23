@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>Call history</h1>
+{{with .Items}}
+<form class="grid" method="get" action="/history">
+  <label for="from">From</label><input id="from" name="from" type="date" value="{{.Filter.Get "from"}}">
+  <label for="to">To</label><input id="to" name="to" type="date" value="{{.Filter.Get "to"}}">
+  <label for="number">Number</label><input id="number" name="number" value="{{.Filter.Get "number"}}" placeholder="A part of the caller, the number or the peer">
+  <label for="result">Result</label>
+  <select id="result" name="result">
+    {{$r := .Filter.Get "result"}}
+    <option value="">All</option>
+    {{range $v := list "answered" "no-answer" "busy" "failed"}}<option{{if eq $v $r}} selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <div class="buttons"><button class="primary">Show</button> <a href="/history">Clear</a></div>
+</form>
+<table>
+  <thead><tr><th>Started</th><th>From</th><th>Number</th><th>Peer</th><th>Result</th><th>Talk time</th><th>MOS</th><th>Recording</th></tr></thead>
+  <tbody>
+  {{$poor := .Poor}}
+  {{range .Calls}}
+    <tr>
+      <td class="nowrap">{{when .Started}}</td>
+      <td class="mono">{{.Src}}{{if .Trunk}} ({{.Trunk}}){{end}}</td>
+      <td class="mono">{{.Dst}}</td><td class="mono">{{.Peer}}</td>
+      <td class="nowrap">{{.Disposition}}{{if eq .Mode "data"}} (data){{end}}</td>
+      <td>{{talk .Answered .Ended}}</td>
+      <td class="nowrap">{{template "mos" (list .MOS $poor)}}{{if .PeerMOS}} / {{template "mos" (list .PeerMOS $poor)}}{{end}}</td>
+      <td>{{if .Recording}}<audio controls preload="none" src="/history/{{.ID}}/recording"></audio> <a href="/history/{{.ID}}/recording?download=1">Download</a>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="8">No calls.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">MOS is the estimated voice quality of the caller, then of the peer. Under {{.Poor}} is poor.</p>
+{{if .Next}}<p><a href="{{.Next}}">Older calls</a></p>{{end}}
+{{end}}
+{{end}}
+{{define "mos"}}{{$m := index . 0}}{{if $m}}<span{{if lt $m (index . 1)}} class="bad"{{end}}>{{printf "%.2f" $m}}</span>{{end}}{{end}}

@@ -36,6 +36,13 @@ import (
 // the store, the tenant and a pointer to the count of reloads.
 func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	t.Helper()
+	return testGUIWith(t, nil)
+}
+
+// testGUIWith is testGUI with a function that changes the dependencies
+// before the GUI starts; nil changes nothing.
+func testGUIWith(t *testing.T, change func(*Deps)) (*httptest.Server, *store.Store, int64, *int) {
+	t.Helper()
 	ctx := context.Background()
 	s, err := store.Open(ctx, "sqlite", "file:"+t.Name()+"?mode=memory&cache=shared")
 	if err != nil {
@@ -77,7 +84,7 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
-	gui, err := New(Config{PasswordHash: string(hash), Portal: true, WallboardKey: "tv-key"}, Deps{
+	deps := Deps{
 		Store: s, Tenant: tenant, Clients: dir, Provision: prov, Limits: &clients.Limits{Default: clients.Limit{MinutesDay: 60}, Sysops: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
 		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
@@ -107,7 +114,11 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 			calls = slices.DeleteFunc(calls, func(c Call) bool { return c.ID == id })
 			return len(calls) < n
 		},
-	})
+	}
+	if change != nil {
+		change(&deps)
+	}
+	gui, err := New(Config{PasswordHash: string(hash), Portal: true, WallboardKey: "tv-key"}, deps)
 	if err != nil {
 		t.Fatal(err)
 	}

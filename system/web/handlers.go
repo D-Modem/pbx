@@ -36,7 +36,10 @@ type page struct {
 	Clients bool // the GUI has the clients page
 	Devices bool // the GUI has the devices pages
 	Fax     bool // the GUI has the fax page
-	Portal  bool // a page of the client portal: User and CSRF are of the client
+	// The GUI has the call history, voicemail, queues and conferences
+	// pages.
+	History, Voicemail, Queues, Conferences bool
+	Portal                                  bool // a page of the client portal: User and CSRF are of the client
 	// Updates is the number of system updates, for the link in the
 	// menu; -1: no updates page.
 	Updates int
@@ -60,6 +63,9 @@ func (s *Server) routes() {
 	s.deviceRoutes()
 	s.wallboardRoutes()
 	s.faxRoutes()
+	s.historyRoutes()
+	s.voicemailRoutes()
+	s.liveRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -121,6 +127,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Clients = s.deps.Clients != nil
 	p.Devices = s.deps.Provision != nil
 	p.Fax = s.deps.SendFax != nil
+	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
+	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	p.Updates = -1
 	if s.deps.Updates != nil {
 		p.Updates = len(s.deps.Updates.State().Packages)
@@ -289,6 +297,23 @@ func (s *Server) endCall(w http.ResponseWriter, r *http.Request) {
 // since returns the time from t to now in whole seconds, for example
 // "1m5s".
 func since(t time.Time) string { return time.Since(t).Round(time.Second).String() }
+
+// when returns a time in local time, to the second.
+func when(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format(time.DateTime)
+}
+
+// talkTime returns the time from the answer to the end of a call; ""
+// if the call was not answered.
+func talkTime(answered, ended time.Time) string {
+	if answered.IsZero() || ended.Before(answered) {
+		return ""
+	}
+	return ended.Sub(answered).Round(time.Second).String()
+}
 
 // resource is one kind of row that the GUI edits.
 type resource[T any] struct {

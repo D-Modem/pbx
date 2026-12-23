@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Voicemail</h1>
+<table>
+  <thead><tr><th>Box</th><th>New</th><th>Old</th><th>Email</th></tr></thead>
+  <tbody>
+  {{range .Items}}
+    <tr><td class="mono"><a href="/voicemail/{{.Name}}">{{.Name}}</a></td><td>{{.New}}</td><td>{{.Old}}</td><td>{{.Email}}</td></tr>
+  {{else}}
+    <tr><td colspan="4">No voicemail boxes.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

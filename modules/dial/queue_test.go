@@ -206,6 +206,34 @@ func TestQueueConfig(t *testing.T) {
 	}
 }
 
+// TestSetAgent logs an agent in and out from the GUI, and checks that
+// a member of the configuration stays.
+func TestSetAgent(t *testing.T) {
+	a, _, _ := setupQueue(t, QueueConfig{Members: []string{"sip:201"}}, nil)
+	targets := func() []string {
+		var out []string
+		for _, m := range a.Queues()[0].Members {
+			out = append(out, m.Target)
+		}
+		return out
+	}
+	if err := a.SetAgent("q", "sip:202", true); err != nil || !slices.Equal(targets(), []string{"sip:201", "sip:202"}) {
+		t.Fatalf("log in: %v %v", err, targets())
+	}
+	if err := a.SetAgent("q", "sip:202", true); err != nil || len(targets()) != 2 {
+		t.Errorf("a second log-in must change nothing: %v %v", err, targets())
+	}
+	if err := a.SetAgent("q", "sip:201", false); !errors.Is(err, ErrStaticMember) {
+		t.Errorf("static member: %v", err)
+	}
+	if err := a.SetAgent("q", "sip:202", false); err != nil || !slices.Equal(targets(), []string{"sip:201"}) {
+		t.Errorf("log out: %v %v", err, targets())
+	}
+	if err := a.SetAgent("nope", "sip:202", true); !errors.Is(err, errNoQueue) {
+		t.Errorf("unknown queue: %v", err)
+	}
+}
+
 // BenchmarkQueueTake measures one try of the first caller in a queue
 // of 50 members with the leastrecent strategy: select and free.
 func BenchmarkQueueTake(b *testing.B) {
