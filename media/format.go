@@ -10,14 +10,19 @@ import (
 // Codec is the payload encoding of a frame.
 type Codec uint8
 
-// The codecs that the core knows. Other codecs are in codec workers
-// (tier 2).
+// The codecs that the core knows. The apps use G.711 only; package
+// media/codec converts the other codecs to G.711 and back.
 const (
 	CodecUnknown   Codec = iota
 	CodecPCMU            // G.711 mu-law, RTP payload type 0
 	CodecPCMA            // G.711 A-law, RTP payload type 8
 	CodecClearmode       // RFC 4040, 64 kbit/s ISDN data with no audio
+	CodecG722            // G.722 wideband, 16 kHz audio, RTP payload type 9 with an 8 kHz clock
+	CodecOpus            // Opus (RFC 6716, RFC 7587), 48 kHz clock, a dynamic payload type
 )
+
+// IsG711 tells if the codec is G.711 (either law).
+func (c Codec) IsG711() bool { return c == CodecPCMU || c == CodecPCMA }
 
 // String returns the SDP name of the codec.
 func (c Codec) String() string {
@@ -28,6 +33,10 @@ func (c Codec) String() string {
 		return "PCMA"
 	case CodecClearmode:
 		return "CLEARMODE"
+	case CodecG722:
+		return "G722"
+	case CodecOpus:
+		return "opus"
 	}
 	return fmt.Sprintf("codec(%d)", uint8(c))
 }
@@ -48,6 +57,16 @@ var (
 // Samples returns the number of samples in one frame.
 func (f Format) Samples() int {
 	return int(int64(f.Rate) * int64(f.Ptime) / int64(time.Second))
+}
+
+// Clock returns the RTP clock rate of the format. It is the sample
+// rate, but G.722 keeps the 8000 Hz clock of RFC 3551 for its 16 kHz
+// audio.
+func (f Format) Clock() int {
+	if f.Codec == CodecG722 {
+		return 8000
+	}
+	return f.Rate
 }
 
 // Mode is the processing mode of a call's media.

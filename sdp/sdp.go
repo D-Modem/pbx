@@ -17,9 +17,10 @@ import (
 
 // Codec is one payload type in an SDP media line.
 type Codec struct {
-	PT   uint8  // the RTP payload type
-	Name string // the encoding name, for example "PCMU"
-	Rate int    // the clock rate
+	PT       uint8  // the RTP payload type
+	Name     string // the encoding name, for example "PCMU"
+	Rate     int    // the clock rate
+	Channels int    // the encoding parameter of rtpmap, for example 2 for Opus; 0 writes none
 }
 
 // The codecs that D-PBX knows, with their usual payload types.
@@ -30,6 +31,10 @@ var (
 	TelephoneEvent = Codec{PT: 101, Name: "telephone-event", Rate: 8000}
 	// CN is comfort noise (RFC 3389). Offer it only for voice calls.
 	CN = Codec{PT: 13, Name: "CN", Rate: 8000}
+	// G722 has a clock of 8000 Hz for 16 kHz audio (RFC 3551 section 4.5.2).
+	G722 = Codec{PT: 9, Name: "G722", Rate: 8000}
+	// Opus always has rtpmap "opus/48000/2" (RFC 7587 section 7).
+	Opus = Codec{PT: 111, Name: "opus", Rate: 48000, Channels: 2}
 )
 
 // IsMedia tells if a codec carries the media, and is not
@@ -48,8 +53,42 @@ func (c Codec) MediaCodec() media.Codec {
 		return media.CodecPCMA
 	case "CLEARMODE":
 		return media.CodecClearmode
+	case "G722":
+		return media.CodecG722
+	case "OPUS":
+		return media.CodecOpus
 	}
 	return media.CodecUnknown
+}
+
+// Format returns the media format of a codec.
+//
+//   - ptime: the packet time; 0 is 20 ms.
+func (c Codec) Format(ptime time.Duration) media.Format {
+	if ptime == 0 {
+		ptime = 20 * time.Millisecond
+	}
+	f := media.Format{Codec: c.MediaCodec(), Rate: c.Rate, Ptime: ptime}
+	if f.Codec == media.CodecG722 {
+		f.Rate = 16000 // the audio rate; the clock stays 8000
+	}
+	return f
+}
+
+// CodecOf returns the SDP codec of a media codec, with its usual
+// payload type. An unknown codec gives PCMU.
+func CodecOf(mc media.Codec) Codec {
+	switch mc {
+	case media.CodecPCMA:
+		return PCMA
+	case media.CodecClearmode:
+		return Clearmode
+	case media.CodecG722:
+		return G722
+	case media.CodecOpus:
+		return Opus
+	}
+	return PCMU
 }
 
 // Session is one SDP description with one audio stream.
@@ -137,9 +176,11 @@ func Parse(b []byte) (*Session, error) {
 					continue
 				}
 				if i, ok := byPT[uint8(n)]; ok {
-					encName, rate, _ := strings.Cut(enc, "/")
+					encName, rest, _ := strings.Cut(enc, "/")
+					rate, chans, _ := strings.Cut(rest, "/")
 					s.Codecs[i].Name = encName
-					s.Codecs[i].Rate, _ = strconv.Atoi(strings.SplitN(rate, "/", 2)[0])
+					s.Codecs[i].Rate, _ = strconv.Atoi(rate)
+					s.Codecs[i].Channels, _ = strconv.Atoi(chans)
 				}
 			case "ptime":
 				if ms, err := strconv.ParseFloat(arg, 64); err == nil {
@@ -185,6 +226,8 @@ func staticCodec(pt uint8) Codec {
 		return PCMU
 	case 8:
 		return PCMA
+	case 9:
+		return G722
 	case 13:
 		return CN
 	}
@@ -260,7 +303,11 @@ func (s *Session) Marshal() []byte {
 	}
 	b.WriteString("\r\n")
 	for _, c := range s.Codecs {
-		fmt.Fprintf(&b, "a=rtpmap:%d %s/%d\r\n", c.PT, c.Name, c.Rate)
+		fmt.Fprintf(&b, "a=rtpmap:%d %s/%d", c.PT, c.Name, c.Rate)
+		if c.Channels > 0 {
+			fmt.Fprintf(&b, "/%d", c.Channels)
+		}
+		b.WriteString("\r\n")
 		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
 			fmt.Fprintf(&b, "a=fmtp:%d 0-16\r\n", c.PT)
 		}

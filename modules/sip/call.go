@@ -15,6 +15,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/codec"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
@@ -37,7 +38,8 @@ type call struct {
 	answered bool
 	ended    bool
 	rtp      *rtp.Session
-	stream   *stream // set by Answer, for a re-INVITE
+	stream   *stream        // set by Answer, for a re-INVITE
+	narrow   media.Endpoint // the G.711 view of rtp
 	ref      *referable
 }
 
@@ -59,14 +61,10 @@ func (c *call) Offered() []media.Format { return offerFormats(c.offer) }
 
 // offerFormats returns the media formats of the known codecs of an SDP.
 func offerFormats(s *sdp.Session) []media.Format {
-	ptime := s.Ptime
-	if ptime == 0 {
-		ptime = 20 * time.Millisecond
-	}
 	var out []media.Format
 	for _, codec := range s.Codecs {
-		if mc := codec.MediaCodec(); mc != media.CodecUnknown {
-			out = append(out, media.Format{Codec: mc, Rate: codec.Rate, Ptime: ptime})
+		if codec.MediaCodec() != media.CodecUnknown {
+			out = append(out, codec.Format(s.Ptime))
 		}
 	}
 	return out
@@ -117,14 +115,38 @@ func (c *call) SetMode(m media.Mode) error {
 	return nil
 }
 
-// Media returns the RTP session of the call. It is nil before Answer.
+// Media returns the audio of the call as G.711. It is nil before
+// Answer.
 func (c *call) Media() media.Endpoint {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.rtp == nil {
 		return nil
 	}
+	return c.narrow
+}
+
+// NativeMedia returns the RTP session in the codec of the call
+// (module.NativeMedia). It is nil before Answer.
+func (c *call) NativeMedia() media.Endpoint {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rtp == nil {
+		return nil
+	}
 	return c.rtp
+}
+
+// dataCodecs returns the codecs of a list that can carry data: G.711
+// and CLEARMODE. A modem signal does not survive a different codec.
+func dataCodecs(list []sdp.Codec) []sdp.Codec {
+	var out []sdp.Codec
+	for _, c := range list {
+		if mc := c.MediaCodec(); mc.IsG711() || mc == media.CodecClearmode {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Answer selects a codec, opens the RTP socket and sends 200 OK with
@@ -142,9 +164,9 @@ func (c *call) Answer(ctx context.Context) error {
 	prefer := c.prefer
 	switch {
 	case c.format.Codec != media.CodecUnknown:
-		prefer = []sdp.Codec{sdpCodec(c.format.Codec)}
+		prefer = []sdp.Codec{sdp.CodecOf(c.format.Codec)}
 	case c.mode == media.ModeData:
-		prefer = append([]sdp.Codec{sdp.Clearmode}, prefer...)
+		prefer = append([]sdp.Codec{sdp.Clearmode}, dataCodecs(prefer)...)
 	}
 	if c.mode == media.ModeVoice && c.ch.comfortNoise() {
 		prefer = append(slices.Clip(prefer), sdp.CN)
@@ -154,11 +176,7 @@ func (c *call) Answer(ctx context.Context) error {
 		c.reject(488, "Not Acceptable Here")
 		return err
 	}
-	ptime := c.offer.Ptime
-	if ptime == 0 {
-		ptime = 20 * time.Millisecond
-	}
-	format := media.Format{Codec: codecs[0].MediaCodec(), Rate: codecs[0].Rate, Ptime: ptime}
+	format := codecs[0].Format(c.offer.Ptime)
 
 	sess, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted})
 	if err != nil {
@@ -184,6 +202,7 @@ func (c *call) Answer(ctx context.Context) error {
 		return err
 	}
 	c.rtp, c.answered, c.stream = sess, true, st
+	c.narrow = codec.Narrow(sess, media.CodecPCMU)
 	return nil
 }
 
@@ -272,17 +291,6 @@ func ptOf(codecs []sdp.Codec, want sdp.Codec) uint8 {
 		}
 	}
 	return 0
-}
-
-// sdpCodec returns the SDP codec of a media codec.
-func sdpCodec(mc media.Codec) sdp.Codec {
-	switch mc {
-	case media.CodecPCMA:
-		return sdp.PCMA
-	case media.CodecClearmode:
-		return sdp.Clearmode
-	}
-	return sdp.PCMU
 }
 
 // sipStatus maps a Q.850 cause code to a SIP response (RFC 3398

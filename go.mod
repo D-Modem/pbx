@@ -6,9 +6,11 @@ require (
 	github.com/D-Modem/dmodem-go v0.0.0-20261223010424-c9925f796758
 	github.com/emiago/sipgo v1.7.5
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/gotranspile/g722 v0.0.0-20240123003956-384a1bb16a19
 	github.com/icholy/digest v1.2.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microsoft/go-mssqldb v1.12.0
+	github.com/pion/opus v0.2.0
 	github.com/yuin/gopher-lua v1.1.2
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
 	golang.org/x/crypto v0.55.0

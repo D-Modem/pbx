@@ -76,7 +76,7 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	}
 	s := &Session{
 		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, cnPT: cfg.CNPT, latch: cfg.Latch,
-		stats: NewStats(cfg.Format.Rate),
+		stats: NewStats(cfg.Format.Clock()),
 		wbuf:  make([]byte, 0, HeaderSize+media.MaxPayload),
 		ssrc:  rand.Uint32(),
 	}
@@ -94,7 +94,7 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 //   - remote: the address from the SDP of the other side.
 func (s *Session) Configure(format media.Format, pt, eventPT, cnPT uint8, remote netip.AddrPort) {
 	s.format, s.pt, s.evPT, s.cnPT = format, pt, eventPT, cnPT
-	s.stats = NewStats(format.Rate)
+	s.stats = NewStats(format.Clock())
 	s.SetRemote(remote)
 }
 

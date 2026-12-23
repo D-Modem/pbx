@@ -43,7 +43,7 @@ fields are optional.
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
 | `trusted_context` | `incoming` | The dialplan context of calls from `trusted` addresses |
 | `anonymous` | none | The dialplan context of calls that do not log in. Empty: such calls get a challenge. See [dialplan.md](dialplan.md#jail-anonymous-calls). |
-| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference. `CLEARMODE` is also known. |
+| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722`, `opus` and `CLEARMODE`. See [Codecs](#codecs). |
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
@@ -208,7 +208,9 @@ Each request goes through the guards of the `guard` package
 When the app answers a call, `channel.sip` does these steps:
 
 1. It selects the first codec in `codecs` that the caller offers. In
-   data mode, it puts `CLEARMODE` first.
+   data mode, it puts `CLEARMODE` first and uses only G.711 and
+   `CLEARMODE`. A bridge first tries the codec of the other leg, so
+   that no conversion is necessary.
 2. It opens an RTP socket on a random even port in the RTP range.
 3. It sends `200 OK` with the SDP answer.
 
@@ -236,6 +238,50 @@ The RTP session (`rtp.Session`) has these properties:
   example for a modem app after a voice menu, D-PBX drops the comfort
   noise packets. A modem app thus gets audio only.
 - Packets with another payload type are dropped.
+
+## Codecs
+
+| Codec | Audio | Use |
+| --- | --- | --- |
+| `PCMU`, `PCMA` | G.711, 8 kHz | All calls. Modem and fax calls use only G.711 or `CLEARMODE`. |
+| `G722` | G.722, 16 kHz, 64 kbit/s | Wideband phones, for example DECT handsets |
+| `opus` | Opus, up to 48 kHz | WebRTC clients and modern phones |
+| `CLEARMODE` | none: 64 kbit/s data | Data calls from an ISDN gateway |
+
+To use G.722 or Opus, put them first in `codecs`, for example
+`["G722", "opus", "PCMU", "PCMA"]`. A trunk can have its own `codecs`.
+
+### Conversion
+
+The apps of D-PBX (menus, voicemail, music on hold, recording) use
+G.711. D-PBX converts a G.722 or Opus call to G.711 for them, and back.
+The conversion keeps only the audio up to 4 kHz.
+
+A call between two phones with the same wideband codec does not
+change: D-PBX sends the packets of one phone to the other with no
+conversion. Thus, the call keeps its wideband audio. In such a call:
+
+- The phones send their own comfort noise. D-PBX adds none.
+- D-PBX plays no music on hold. Use the hold music of the phone.
+- The option `record` of `app.dial` makes D-PBX convert the call to
+  G.711, so that the recording has the two sides.
+
+When the two phones have different codecs, D-PBX converts each
+direction through G.711.
+
+An outgoing call offers the codecs of the caller that are in `codecs`,
+then the G.711 codecs of `codecs`. Thus, the far end can always select
+G.711.
+
+### Limits
+
+- D-PBX drops an Opus packet of more than 480 bytes: more than
+  192 kbit/s at 20 ms. A voice call uses much less.
+- The Opus encoder of D-PBX makes narrowband (8 kHz) packets, because
+  the audio comes from G.711.
+- A conversion costs CPU time: about 26 µs (G.722) and 110 µs (Opus)
+  for each 20 ms of audio in the two directions. A call with no
+  conversion costs nothing more.
 
 ## Hold and media changes
 

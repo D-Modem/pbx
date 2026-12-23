@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/codec"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
@@ -156,13 +158,13 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		dlg.Bye(context.WithoutCancel(ctx))
 		return nil, &module.DialError{Cause: 79, Text: "answer SDP: " + err.Error()}
 	}
-	format := media.Format{Codec: answer.Codecs[0].MediaCodec(), Rate: answer.Codecs[0].Rate, Ptime: ptime}
+	format := answer.Codecs[0].Format(ptime)
 	if answer.Ptime > 0 {
 		format.Ptime = answer.Ptime
 	}
 	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), answer.Addr)
 
-	l := &leg{ch: c, dlg: dlg, rtp: sess, trunk: t, ref: ref}
+	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref}
 	if cont := dlg.InviteResponse.Contact(); cont != nil {
 		ref.contact, ref.dest, ref.send = cont.Address, dlg.InviteResponse.Source(), dlg.Do
 	}
@@ -176,18 +178,45 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	return l, nil
 }
 
-// offerCodecs returns the codecs to offer: the formats of opts that
-// D-PBX knows, or else prefer. telephone-event follows, then comfort
-// noise for a voice leg if cn is true.
+// offerCodecs returns the codecs to offer.
+//
+// A voice leg offers the formats of opts that are also in prefer, in
+// the order of opts, so that two phones with the same codec need no
+// conversion. The G.711 codecs of prefer follow, because D-PBX can
+// convert any codec to G.711. With no formats in opts, the leg offers
+// prefer. A data leg offers only G.711 and CLEARMODE.
+//
+// telephone-event follows, then comfort noise for a voice leg if cn is
+// true.
 func offerCodecs(opts module.DialOptions, prefer []sdp.Codec, cn bool) []sdp.Codec {
-	var out []sdp.Codec
-	for _, f := range opts.Formats {
-		out = append(out, sdpCodec(f.Codec))
+	if opts.Mode == media.ModeData {
+		prefer = dataCodecs(prefer)
 	}
-	if len(out) == 0 {
-		out = append(out, prefer...)
+	var out []sdp.Codec
+	add := func(c sdp.Codec) {
+		if !slices.ContainsFunc(out, func(o sdp.Codec) bool { return o.MediaCodec() == c.MediaCodec() }) {
+			out = append(out, c)
+		}
+	}
+	for _, f := range opts.Formats {
+		if slices.ContainsFunc(prefer, func(p sdp.Codec) bool { return p.MediaCodec() == f.Codec }) ||
+			(f.Codec.IsG711() || f.Codec == media.CodecClearmode) && opts.Mode == media.ModeData {
+			add(sdp.CodecOf(f.Codec))
+		}
+	}
+	switch {
+	case len(out) == 0:
+		for _, p := range prefer {
+			add(p)
+		}
 		if opts.Mode == media.ModeData {
 			out = append([]sdp.Codec{sdp.Clearmode}, out...)
+		}
+	case opts.Mode == media.ModeVoice:
+		for _, p := range prefer {
+			if p.MediaCodec().IsG711() {
+				add(p)
+			}
 		}
 	}
 	out = append(out, sdp.TelephoneEvent)
@@ -202,8 +231,9 @@ type leg struct {
 	ch     *Channel
 	dlg    *sipgo.DialogClientSession
 	rtp    *rtp.Session
-	trunk  *trunk  // nil for a call to a registered user
-	stream *stream // for a re-INVITE from the far end
+	narrow media.Endpoint // the G.711 view of rtp
+	trunk  *trunk         // nil for a call to a registered user
+	stream *stream        // for a re-INVITE from the far end
 	stop   func() bool
 	once   sync.Once
 	ref    *referable
@@ -222,8 +252,12 @@ func (l *leg) Ended() <-chan struct{} { return l.dlg.Context().Done() }
 // ID returns the SIP Call-ID.
 func (l *leg) ID() string { return l.dlg.InviteRequest.CallID().Value() }
 
-// Media returns the RTP session.
-func (l *leg) Media() media.Endpoint { return l.rtp }
+// Media returns the audio of the leg as G.711.
+func (l *leg) Media() media.Endpoint { return l.narrow }
+
+// NativeMedia returns the RTP session in the codec of the leg
+// (module.NativeMedia).
+func (l *leg) NativeMedia() media.Endpoint { return l.rtp }
 
 // Hangup sends BYE, if the far end did not, and releases the leg.
 func (l *leg) Hangup(ctx context.Context, _ int) error {

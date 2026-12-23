@@ -445,3 +445,11 @@ type MessageWaiting interface {
 type Networks interface {
 	Networks() network.Set
 }
+
+// NativeMedia is a leg whose network codec is not G.711, for example
+// G.722 or Opus. Media gives its audio as G.711, for the apps;
+// NativeMedia gives the packets in the network codec, for a bridge to
+// a leg with the same codec.
+type NativeMedia interface {
+	NativeMedia() media.Endpoint
+}
