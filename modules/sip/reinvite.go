@@ -62,6 +62,9 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	}
 	dir := answerDirection(offer.SendRecv)
 	s.rtp.SetSending(!held && (dir == "sendrecv" || dir == "sendonly"))
+	// The far end holds the call when it will not receive: the other
+	// side of a bridge then gets music on hold.
+	s.rtp.SetHeld(held || offer.SendRecv == "sendonly" || offer.SendRecv == "inactive")
 
 	next := *s.local
 	next.SendRecv = dir

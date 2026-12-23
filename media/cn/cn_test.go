@@ -3,6 +3,7 @@ package cn
 import (
 	"context"
 	"math"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,6 +49,9 @@ func TestGeneratorLevel(t *testing.T) {
 func audio(seq uint16) *media.Frame {
 	f := media.NewFrame(media.G711u20, 160)
 	f.Seq, f.Timestamp = seq, uint32(seq)*160
+	for i := range f.Payload {
+		f.Payload[i] = 0x11
+	}
 	return f
 }
 
@@ -145,5 +149,64 @@ func BenchmarkFill(b *testing.B) {
 	p := make([]byte, 160)
 	for b.Loop() {
 		g.Fill(media.CodecPCMU, p)
+	}
+}
+
+// heldPipe is a pipe whose far end can hold the call.
+type heldPipe struct {
+	*media.Pipe
+	held atomic.Bool
+}
+
+func (p *heldPipe) Held() bool { return p.held.Load() }
+
+// fakeMusic fills with 0x55 and counts the ends of holds.
+type fakeMusic struct{ idle atomic.Int32 }
+
+func (m *fakeMusic) Fill(_ media.Codec, p []byte) bool {
+	for i := range p {
+		p[i] = 0x55
+	}
+	return true
+}
+
+func (m *fakeMusic) Idle() { m.idle.Add(1) }
+
+// TestFilterMusic checks the music on hold: it plays in place of the
+// source while the source is held, and stops at the end of the hold.
+func TestFilterMusic(t *testing.T) {
+	src := &heldPipe{Pipe: media.NewPipe(media.G711u20, 8)}
+	f := NewFilter(src, DefaultLevel)
+	m := &fakeMusic{}
+	f.SetMusic(m)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	src.WriteFrame(ctx, audio(1))
+	fr, err := f.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr.Release()
+
+	src.held.Store(true)
+	src.WriteFrame(ctx, audio(2)) // dropped while held
+	for i := range 3 {
+		fr, err := f.ReadFrame(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fr.Payload[0] != 0x55 || fr.Seq != uint16(2+i) {
+			t.Errorf("hold frame %d: seq %d byte %#x", i, fr.Seq, fr.Payload[0])
+		}
+		fr.Release()
+	}
+	src.held.Store(false)
+	src.WriteFrame(ctx, audio(9))
+	fr, err = f.ReadFrame(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fr.Payload[0] == 0x55 || fr.Seq != 5 || !fr.Marker || m.idle.Load() != 1 {
+		t.Errorf("after hold: seq %d marker %v idle %d", fr.Seq, fr.Marker, m.idle.Load())
 	}
 }

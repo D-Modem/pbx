@@ -18,6 +18,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
@@ -55,6 +56,9 @@ type fileConfig struct {
 	// Radius is the RADIUS server for the clients; nil for none. It
 	// needs Store with the users table of the BBS.
 	Radius *radiusConfig `json:"radius"`
+	// MOH are the classes of music on hold, by name; "default" plays
+	// when a route gives no class.
+	MOH map[string]moh.ClassConfig `json:"moh"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -192,6 +196,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sw.SetDirectory(directory(cfg.Logins))
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
+	}
+	if len(cfg.MOH) > 0 {
+		music, err := moh.New(cfg.MOH, log)
+		if err != nil {
+			return err
+		}
+		sw.SetMusic(moh.Music{S: music})
 	}
 	var dir *clients.Directory
 	if cfg.Store != nil {
