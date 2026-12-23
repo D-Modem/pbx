@@ -257,6 +257,21 @@ jobs:
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit --quiet -m "Packages ${{ needs.plan.outputs.version }} from run ${{ github.run_id }}"
           git push --force origin HEAD:gh-pages
+      - name: Start the shared repository
+        env:
+          TOKEN: ${{ secrets.DMODEM_BUMP_TOKEN }}
+        run: |
+          # The shared apk repository of the suite (d-modem.github.io/apk)
+          # collects the new packages now. Its scheduled run also gets
+          # them, so a failure here is only a warning.
+          if [ -z "$TOKEN" ]; then
+            echo "No DMODEM_BUMP_TOKEN: the shared repository gets the packages at its next scheduled run."
+            exit 0
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/D-Modem/d-modem.github.io/dispatches \
+            -d '{"event_type":"apk-published","client_payload":{"repository":"D-Modem/pbx"}}' ||
+            echo "::warning::Could not start apk.yml of D-Modem/d-modem.github.io"
 
   site:
     needs: publish
