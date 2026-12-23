@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,11 @@ type NetConfig struct {
 // is the implementation for the D-PBX distribution; tests use a fake.
 type System interface {
 	Hostname() string
+	Model() string // the maker and model of the machine; "" if not known
+	FQDN() string  // the canonical (fully qualified) name; "" if not known
+	// AssetTag returns the asset tag that the firmware keeps; "" if
+	// there is none.
+	AssetTag() string
 	Uptime() time.Duration
 	Ifaces() []Iface
 	Running() bool        // the D-PBX service runs
@@ -82,6 +88,80 @@ func (Alpine) Hostname() string {
 	h, _ := os.Hostname()
 	return h
 }
+
+// FQDN returns the canonical name of the machine, as "hostname -f"
+// tells it: from /etc/hosts, else from DNS. A name with no domain is
+// not canonical, so FQDN then returns "".
+func (Alpine) FQDN() string {
+	host, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	if strings.Contains(host, ".") {
+		return host
+	}
+	if name := hostsFQDN("/etc/hosts", host); name != "" {
+		return name
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if name, err := net.DefaultResolver.LookupCNAME(ctx, host); err == nil {
+		if name = strings.TrimSuffix(name, "."); strings.Contains(name, ".") {
+			return name
+		}
+	}
+	return ""
+}
+
+// hostsFQDN finds a host name in a hosts file and returns the first
+// name of its line that has a domain, as the C library does.
+//
+//   - path: the hosts file.
+//   - host: the host name with no domain.
+func hostsFQDN(path, host string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(b)) {
+		line, _, _ = strings.Cut(line, "#")
+		f := strings.Fields(line)
+		if len(f) < 2 || !slices.Contains(f[1:], host) {
+			continue
+		}
+		for _, name := range f[1:] {
+			if strings.HasPrefix(name, host+".") {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// dmi reads one value of the DMI data of the firmware. The
+// placeholders that some firmware gives become "".
+//
+//   - name: the file in /sys/class/dmi/id, for example "sys_vendor".
+func dmi(name string) string {
+	b, _ := os.ReadFile("/sys/class/dmi/id/" + name)
+	v := strings.TrimSpace(string(b))
+	switch strings.ToLower(v) {
+	case "to be filled by o.e.m.", "system manufacturer", "system product name",
+		"default string", "not specified", "no asset tag", "asset-1234567890", "none", "0":
+		return ""
+	}
+	return v
+}
+
+// Model returns the maker and the model of the machine from the DMI
+// data of the firmware, for example "Dell Inc. PowerEdge R250".
+func (Alpine) Model() string {
+	return strings.TrimSpace(dmi("sys_vendor") + " " + dmi("product_name"))
+}
+
+// AssetTag returns the asset tag of the chassis from the DMI data of
+// the firmware.
+func (Alpine) AssetTag() string { return dmi("chassis_asset_tag") }
 
 // Uptime returns the time since the boot, from /proc/uptime.
 func (Alpine) Uptime() time.Duration {

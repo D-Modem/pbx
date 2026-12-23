@@ -15,7 +15,13 @@ import (
 
 // Config is the setting of the console.
 type Config struct {
-	Version      string // the D-PBX version on the status screen
+	Version string // the D-PBX version on the status screen
+	// AssetTag is the label of the machine on the status screen. Empty:
+	// the asset tag of the firmware, if it has one.
+	AssetTag string
+	// SaveAssetTag keeps a new AssetTag in the configuration file. nil:
+	// the menu cannot change it.
+	SaveAssetTag func(tag string) error
 	WebPort      string // the port of the web GUI; empty: no web GUI
 	WebTLS       bool   // the web GUI uses HTTPS
 	WebHost      string // the address of the web GUI, if it listens on one address only
@@ -48,8 +54,10 @@ type App struct {
 	sys     System
 	stats   Stats
 	sample  Sample
-	cpu     history // the CPU part of each sample
-	calls   history // the calls of each sample
+	fqdn    string    // the canonical name of the machine; "" if not known
+	fqdnAt  time.Time // the time of the last lookup of fqdn
+	cpu     history   // the CPU part of each sample
+	calls   history   // the calls of each sample
 	tick    time.Duration
 	view    view
 	status  Status
@@ -101,6 +109,10 @@ func (a *App) refresh(ctx context.Context) {
 	a.status = a.cfg.Metrics.Read(ctx)
 	a.ifaces = a.sys.Ifaces()
 	a.sample = a.stats.Sample()
+	// The canonical name can need DNS: once a minute is enough.
+	if time.Since(a.fqdnAt) > time.Minute {
+		a.fqdn, a.fqdnAt = a.sys.FQDN(), time.Now()
+	}
 	a.cpu.add(a.sample.CPU)
 	a.calls.add(float64(a.status.Calls))
 }
@@ -274,14 +286,45 @@ func keys(c *Canvas, items ...string) {
 // home is the status screen.
 type home struct{}
 
+// assetTag returns the label of the machine: the one of the
+// configuration, else the one of the firmware.
+func (a *App) assetTag() string {
+	if a.cfg.AssetTag != "" {
+		return a.cfg.AssetTag
+	}
+	return a.sys.AssetTag()
+}
+
+// hardware returns the line of the machine on the status screen: the
+// model, the CPUs and the memory, for example
+// "Dell Inc. PowerEdge R250, 4 CPUs, 16.7 GB memory".
+func (a *App) hardware() string {
+	parts := make([]string, 0, 3)
+	if m := a.sys.Model(); m != "" {
+		parts = append(parts, m)
+	}
+	if n := a.sample.CPUs; n > 0 {
+		parts = append(parts, plural(n, "CPU"))
+	}
+	if a.sample.MemTotal > 0 {
+		parts = append(parts, size(float64(a.sample.MemTotal))+" memory")
+	}
+	return strings.Join(parts, ", ")
+}
+
 // draw shows the product, the host, the status and the web addresses.
 func (home) draw(a *App, c *Canvas) {
 	top := c.H / 2
 	c.Fill(0, 0, c.W, top, stTop)
 	c.Center(2, "D-PBX "+a.cfg.Version, stTopB)
-	c.Center(3, "A phone system built for modems", stTop)
-	c.Center(5, a.sys.Hostname(), stTopB)
-	c.Center(7, "Up "+duration(a.sys.Uptime()), stTop)
+	c.Center(3, a.assetTag(), stTop)
+	name := a.fqdn
+	if name == "" {
+		name = a.sys.Hostname()
+	}
+	c.Center(5, name, stTopB)
+	c.Center(7, a.hardware(), stTop)
+	c.Center(8, "Up "+duration(a.sys.Uptime()), stTop)
 
 	y := top + 1
 	st := "D-PBX is not running"
@@ -468,6 +511,17 @@ var items = []item{
 	}, func(a *App, m *menu) {
 		if a.cfg.Directory != nil {
 			a.view = newDirForm(a, m)
+		}
+	}},
+	{"Configure Asset Tag", func(a *App) []string {
+		if a.cfg.SaveAssetTag == nil {
+			return []string{"The asset tag setting is not available."}
+		}
+		return []string{"Sets the label on the status screen,", "for example an asset tag or a location.", "",
+			"Empty: the asset tag of the firmware."}
+	}, func(a *App, m *menu) {
+		if a.cfg.SaveAssetTag != nil {
+			a.view = newTagForm(a, m)
 		}
 	}},
 	{"Restart D-PBX", func(a *App) []string {

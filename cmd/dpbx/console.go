@@ -22,7 +22,7 @@ import (
 //
 //   - cfg: the configuration file.
 func consoleConfig(cfg *fileConfig) console.Config {
-	var c console.Config
+	c := console.Config{AssetTag: cfg.AssetTag}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		c.Version = bi.Main.Version
 	}
@@ -101,6 +101,7 @@ func runConsole(path string) error {
 		}
 	}
 	cc.Directory = directorySetting{path: path}
+	cc.SaveAssetTag = func(tag string) error { return saveAssetTag(path, tag) }
 	if u := newUpdater(cfg, slog.New(slog.DiscardHandler)); u != nil {
 		cc.Updates = u // the state file is the one of D-PBX
 	}

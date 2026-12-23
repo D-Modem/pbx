@@ -29,6 +29,9 @@ type fakeSys struct {
 }
 
 func (f *fakeSys) Hostname() string      { return "pbx1" }
+func (f *fakeSys) Model() string         { return "Dell Inc. PowerEdge R250" }
+func (f *fakeSys) FQDN() string          { return "pbx1.example.com" }
+func (f *fakeSys) AssetTag() string      { return "SVC-0042" }
 func (f *fakeSys) Uptime() time.Duration { return 26*time.Hour + 5*time.Minute }
 func (f *fakeSys) Ifaces() []Iface {
 	return []Iface{{Name: "eth0", Up: true, MAC: "02:00:00:00:00:01", Addrs: []string{"192.0.2.10/24"}}}
@@ -80,6 +83,8 @@ func newTest(t *testing.T) (*App, *fakeSys) {
 	a := New(Config{Version: "v1.0.0", WebPort: "8080", PasswordHash: string(h)}, sys, fakeStats{})
 	a.Resize(100, 30)
 	a.ifaces = sys.Ifaces()
+	a.sample = fakeStats{}.Sample()
+	a.fqdn = sys.FQDN()
 	return a, sys
 }
 
@@ -89,7 +94,7 @@ func TestHome(t *testing.T) {
 	a, _ := newTest(t)
 	a.status = ParseMetrics(strings.NewReader("dpbx_active_calls 3\ndpbx_active_trunk_calls{trunk=\"t\"} 2\ndpbx_registrations 7\n"), "")
 	s := screen(a)
-	for _, want := range []string{"D-PBX v1.0.0", "pbx1", "Up 1 day, 2 hours, 5 minutes",
+	for _, want := range []string{"D-PBX v1.0.0", "SVC-0042", "pbx1.example.com", "Dell Inc. PowerEdge R250, 4 CPUs, 4.0 GB memory", "Up 1 day, 2 hours, 5 minutes",
 		"3 calls, 2 on trunks, 7 phones registered", "http://192.0.2.10:8080/", "<F2> Customize System/View Logs"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("home has no %q:\n%s", want, s)
@@ -124,7 +129,7 @@ func TestLogin(t *testing.T) {
 func TestMenuActions(t *testing.T) {
 	a, sys := newTest(t)
 	typeKeys(a, "\x1b[[Bsecret\r")
-	typeKeys(a, "\x1b[B\x1b[B\r") // Restart D-PBX
+	typeKeys(a, "\x1b[B\x1b[B\x1b[B\r") // Restart D-PBX
 	if !strings.Contains(screen(a), "Restart now?") {
 		t.Fatal("no confirm box")
 	}
@@ -493,5 +498,37 @@ func TestUpdates(t *testing.T) {
 	typeKeys(a, "\ry")
 	if s := screen(a); !strings.Contains(s, "The updates are installed.") || !strings.Contains(s, "Restart the machine") {
 		t.Fatalf("install:\n%s", s)
+	}
+}
+
+// TestHostsFQDN finds the canonical name in a hosts file.
+func TestHostsFQDN(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hosts")
+	os.WriteFile(path, []byte("127.0.0.1 localhost\n# 10.0.0.9 pbx1.old.example pbx1\n10.0.0.5\tpbx1.example.com pbx1 # the PBX\n10.0.0.6 pbx2\n"), 0o644)
+	if got := hostsFQDN(path, "pbx1"); got != "pbx1.example.com" {
+		t.Errorf("pbx1: %q", got)
+	}
+	if got := hostsFQDN(path, "pbx2"); got != "" {
+		t.Errorf("pbx2: %q", got)
+	}
+}
+
+// TestAssetTag sets the asset tag from the menu. The new tag replaces the
+// tag of the firmware on the status screen, and D-PBX does not restart.
+func TestAssetTag(t *testing.T) {
+	a, sys := newTest(t)
+	var saved []string
+	a.cfg.SaveAssetTag = func(tag string) error { saved = append(saved, tag); return nil }
+	typeKeys(a, "\x1bOQsecret\r\x1b[B\x1b[B\r")
+	if s := screen(a); !strings.Contains(s, "Configure Asset Tag") {
+		t.Fatalf("form:\n%s", s)
+	}
+	typeKeys(a, "  Rack 4, U12  \r")
+	if len(saved) != 1 || saved[0] != "Rack 4, U12" || a.cfg.AssetTag != "Rack 4, U12" || sys.restarts != 0 {
+		t.Fatalf("saved %q, tag %q, restarts %d:\n%s", saved, a.cfg.AssetTag, sys.restarts, screen(a))
+	}
+	a.view = home{}
+	if s := screen(a); !strings.Contains(s, "Rack 4, U12") || strings.Contains(s, "SVC-0042") {
+		t.Fatalf("home:\n%s", s)
 	}
 }

@@ -52,6 +52,9 @@ import (
 // "store", the users, trunks and routes in the database are added to
 // the ones in the file.
 type fileConfig struct {
+	// AssetTag is the label of the machine on the console status
+	// screen; empty for the asset tag of the firmware.
+	AssetTag string `json:"asset_tag,omitempty"`
 	// SIP is the configuration of channel.sip.
 	SIP json.RawMessage `json:"sip"`
 	// IAX is the configuration of channel.iax; empty for no IAX2.
