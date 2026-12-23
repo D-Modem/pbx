@@ -45,12 +45,12 @@ type record struct {
 // its end. A slow client loses events; it never stops a call.
 type Hub struct {
 	mu      sync.Mutex
-	subs    map[chan Event]struct{}
+	subs    map[chan Event]*atomic.Int64 // each client and its count of lost events
 	dropped atomic.Int64
 }
 
 // NewHub makes a hub with no clients.
-func NewHub() *Hub { return &Hub{subs: map[chan Event]struct{}{}} }
+func NewHub() *Hub { return &Hub{subs: map[chan Event]*atomic.Int64{}} }
 
 // CallStarted sends a "call.start" event.
 func (h *Hub) CallStarted(c core.CallInfo) {
@@ -72,21 +72,30 @@ func (h *Hub) RecordCall(r module.CallRecord) {
 func (h *Hub) send(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for ch := range h.subs {
+	for ch, lost := range h.subs {
 		select {
 		case ch <- e:
 		default:
 			h.dropped.Add(1)
+			if lost != nil {
+				lost.Add(1)
+			}
 		}
 	}
 }
 
-// subscribe adds a client and returns its channel and the function
-// that removes it.
-func (h *Hub) subscribe() (<-chan Event, func()) {
-	ch := make(chan Event, 64)
+// subscribe adds a client of the stream with room for 64 events.
+func (h *Hub) subscribe() (<-chan Event, func()) { return h.Subscribe(64, nil) }
+
+// Subscribe adds a client and returns its channel and the function
+// that removes it. A full channel loses the next events.
+//
+//   - size: the number of events that wait for the client.
+//   - lost: counts the events that this client lost; nil: no count.
+func (h *Hub) Subscribe(size int, lost *atomic.Int64) (<-chan Event, func()) {
+	ch := make(chan Event, size)
 	h.mu.Lock()
-	h.subs[ch] = struct{}{}
+	h.subs[ch] = lost
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()

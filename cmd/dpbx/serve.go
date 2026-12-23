@@ -46,6 +46,7 @@ import (
 	"github.com/D-Modem/pbx/system/store"
 	"github.com/D-Modem/pbx/system/updates"
 	"github.com/D-Modem/pbx/system/web"
+	"github.com/D-Modem/pbx/system/webhook"
 )
 
 // fileConfig is the JSON configuration file of "dpbx -config". With a
@@ -120,6 +121,8 @@ type fileConfig struct {
 	CDR *cdr.Config `json:"cdr"`
 	// API is the control API; nil for none.
 	API *api.Config `json:"api"`
+	// Webhooks get the call events by HTTP POST (docs/api.md#webhooks).
+	Webhooks []webhook.Config `json:"webhooks"`
 	// Phonebook is the company phonebook: dial by name, the names of
 	// callers, and the phonebook files of the phones; nil for none.
 	Phonebook *phonebook.Config `json:"phonebook"`
@@ -528,10 +531,20 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, records)
 	}
 	var hub *api.Hub
-	if cfg.API != nil {
+	if cfg.API != nil || len(cfg.Webhooks) > 0 {
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
+	}
+	if len(cfg.Webhooks) > 0 {
+		for _, w := range cfg.Webhooks {
+			if err := w.Validate(); err != nil {
+				return err
+			}
+		}
+		hookCtx, hookCancel := context.WithCancel(ctx)
+		_, wait := webhook.Start(hookCtx, hub, cfg.Webhooks, log)
+		defer func() { hookCancel(); wait() }()
 	}
 	dp.SetRecorder(module.Recorders(recorders...))
 

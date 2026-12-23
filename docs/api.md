@@ -9,6 +9,8 @@ JSON. A program can:
 - read the message counts of a voicemail box
 - apply the configuration again
 - get the start and the end of each call as a live stream of events
+- send the same events to other programs by HTTP POST
+  ([Webhooks](#webhooks))
 
 ## Configuration
 
@@ -113,7 +115,65 @@ A comment line comes every 30 seconds, so that a proxy does not close
 the connection. A client that does not read fast enough loses events.
 A slow client never stops a call.
 
-### Example
+## Webhooks
+
+A webhook sends each call event to a URL by HTTP POST: for example to
+a CRM that shows the caller (a screen pop), or to a chat channel.
+Webhooks do not need the `"api"` object. Add a `"webhooks"` list to the
+configuration file:
+
+    "webhooks": [
+      {"url": "https://crm.example.com/dpbx", "events": ["call.start"], "secret": "<random text>"},
+      {"url": "http://10.10.0.20:8080/calls"}
+    ]
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | none | The address that gets the events (`http` or `https`) |
+| `events` | all | The event types to send: `call.start`, `call.end` |
+| `secret` | none | Signs each body. See [Signature](#signature). |
+| `timeout` | 5 | The time of one POST in seconds |
+| `queue` | 256 | The number of events that wait to be sent |
+
+The body is one event, as in [Events](#events):
+
+    POST /dpbx HTTP/1.1
+    Content-Type: application/json
+    X-DPBX-Event: call.start
+    X-DPBX-Delivery: 5f0c2a9e41b7d3c8a6e1f204
+    X-DPBX-Signature: sha256=9d1c...
+
+    {"type":"call.start","time":"...","call":{"id":"...","from":"201","dest":"600",...}}
+
+Each webhook has its own queue and sends one event at a time, in
+order. A slow or broken receiver never stops a call or the other
+webhooks.
+
+| Answer | What D-PBX does |
+| --- | --- |
+| 2xx | The event is sent. |
+| No answer, 408, 429 or 5xx | Tries again after 1 s, then after 5 s. Then the event is lost and the log has a warning. |
+| Other 4xx | The event is lost. The receiver refused it. |
+| The queue is full | New events are lost, and the log has a warning. |
+
+All tries of one event have the same `X-DPBX-Delivery`. A receiver
+can use it to ignore a copy.
+
+### Signature
+
+With a `secret`, `X-DPBX-Signature` is `sha256=` and the HMAC-SHA256
+of the body, in hex, with the secret as the key. The receiver
+calculates the same value from the body that it got, and compares the
+two with a constant-time compare. In Python:
+
+    import hmac, hashlib
+    want = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+    ok = hmac.compare_digest(want, request.headers["X-DPBX-Signature"])
+
+Use `https` for a receiver outside the management network: the body
+has the numbers of the callers.
+
+## Example
 
     curl -H "Authorization: Bearer $TOKEN" http://10.10.0.1:8090/api/v1/calls
     curl -N -H "Authorization: Bearer $TOKEN" http://10.10.0.1:8090/api/v1/events
