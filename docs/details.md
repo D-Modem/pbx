@@ -40,7 +40,9 @@ same dependency versions as the host.
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
-| `prompt/` | Plays a prompt and reads keys; a key stops the prompt |
+| `prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
+| `prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |
+| `lru/` | A small cache of the most recently used values |
 | `otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |

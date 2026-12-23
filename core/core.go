@@ -19,6 +19,7 @@ type Switch struct {
 	channels map[string]module.Channel // by scheme
 	dir      atomic.Pointer[module.Directory]
 	speaker  atomic.Pointer[module.Speaker]
+	prompts  atomic.Pointer[module.Prompts]
 	clients  atomic.Pointer[module.Clients]
 	music    atomic.Pointer[module.Music]
 	features atomic.Pointer[module.Features]
@@ -113,10 +114,27 @@ func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
 	return nil, module.ErrNoSpeech
 }
 
+// SetPrompts sets the recorded voice prompts of the hosts.
+//
+//   - p: the prompts; nil for none.
+func (s *Switch) SetPrompts(p module.Prompts) { s.prompts.Store(&p) }
+
+// Prompt returns named voice prompts (module.Prompts). With no
+// prompts, it returns module.ErrNoPrompt.
+//
+//   - lang: the language; "" is the default language.
+//   - names: the prompt names, for example "vm-youhave".
+func (s *Switch) Prompt(ctx context.Context, lang string, names ...string) ([]int16, error) {
+	if p := s.prompts.Load(); p != nil && *p != nil {
+		return (*p).Prompt(ctx, lang, names...)
+	}
+	return nil, module.ErrNoPrompt
+}
+
 // Host returns the host of one module instance. The host implements
 // module.Switch, module.Directory, module.Clients, module.Speaker,
-// module.Music, module.Features, module.Pickup, module.Exchange and
-// module.Router.
+// module.Prompts, module.Music, module.Features, module.Pickup,
+// module.Exchange and module.Router.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -195,6 +213,11 @@ func (h *host) Route(ctx context.Context, call module.Call, dest string) error {
 
 // Speak makes speech (module.Speaker).
 func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }
+
+// Prompt returns named voice prompts (module.Prompts).
+func (h *host) Prompt(ctx context.Context, lang string, names ...string) ([]int16, error) {
+	return h.sw.Prompt(ctx, lang, names...)
+}
 
 // Dial makes an outgoing leg.
 func (h *host) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {

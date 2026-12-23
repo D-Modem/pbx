@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/otp"
+	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
@@ -53,6 +54,10 @@ type fileConfig struct {
 	// TTS is the text-to-speech program of the voice apps. nil uses
 	// flite if it is in PATH, or no speech.
 	TTS *tts.Config `json:"tts"`
+	// Prompts is the folder of the recorded voice prompts that
+	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
+	// it exists, or no prompts.
+	Prompts *prompt.LibraryConfig `json:"prompts"`
 	// PPP is the PPP server of "dpbx -ppp"; nil for none.
 	PPP *pppConfig `json:"ppp"`
 	// Radius is the RADIUS server for the clients; nil for none. It
@@ -207,6 +212,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sw.SetDirectory(directory(cfg.Logins))
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
+	}
+	if p := prompts(cfg.Prompts, log); p != nil {
+		sw.SetPrompts(p)
 	}
 	if len(cfg.MOH) > 0 {
 		music, err := moh.New(cfg.MOH, log)
