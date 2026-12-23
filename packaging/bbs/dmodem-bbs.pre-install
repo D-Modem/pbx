@@ -1,0 +1,5 @@
+#!/bin/sh
+# The user and the group of the BBS.
+addgroup -S bbs 2>/dev/null
+adduser -S -D -H -h /var/lib/bbs -s /sbin/nologin -G bbs -g "D-Modem BBS" bbs 2>/dev/null
+exit 0

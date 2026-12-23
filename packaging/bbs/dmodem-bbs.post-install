@@ -1,0 +1,5 @@
+#!/bin/sh
+# The bbs group reads the settings, and the bbs user owns its data.
+chgrp bbs /etc/bbs/bbs.conf 2>/dev/null
+chown bbs:bbs /var/lib/bbs 2>/dev/null
+exit 0

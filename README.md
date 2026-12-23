@@ -60,6 +60,8 @@ exactly as it arrives. Fax can also go as T.38.
   PPP itself.
 - Videotex: a Minitel or another videotex terminal dials in and reaches
   a videotex server on the internet.
+- dmodem-login and the D-Modem BBS come as packages, each with its own
+  limits, so a busy BBS cannot slow the calls.
 - One account for each caller across the BBS, dial-up and the web
   portal, with RADIUS for other equipment.
 - Time and data limits, a list of who is online, and an API for other

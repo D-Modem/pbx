@@ -1,0 +1,22 @@
+# Settings of the dmodem-login service.
+
+# The configuration file, and the mode: -serve (the modem socket and the
+# auth socket) or -authd (the auth socket of the BBS only).
+#LOGIN_CONFIG=/etc/dmodem-login/dmodem-login.conf
+#LOGIN_MODE=-serve
+#LOGIN_LOG=/var/log/dmodem-login.log
+
+# The cgroup of the service: the login sessions and the programs of
+# their menus share these limits. The calls of D-PBX get the CPU first
+# (cpu.weight 1000 in /etc/conf.d/dpbx).
+rc_cgroup_mode="unified"
+rc_cgroup_settings="
+cpu.weight 50
+memory.high 192M
+memory.max 256M
+memory.swap.max 0
+pids.max 256
+"
+
+# Stop all the processes of the service, the sessions included.
+rc_cgroup_cleanup="YES"

@@ -29,6 +29,7 @@ audio in memory, so a container for each module would only add delay.
 | `speech` | Text to speech (`tts`) | 256 MiB | 50% | 32 | no |
 | `asr` | Speech recognition (`asr` with a command) | 2048 MiB | 200% | 64 | no |
 | `script` | The programs of modem profiles (`exec`), the cluster hooks | 256 MiB | 50% | 64 | yes |
+| `login` | dmodem-login for each modem call (`app.modem` with `sandbox=login`, [login-bbs.md](login-bbs.md)) | 256 MiB | 50% | 128 | yes |
 
 The CPU limit is in percent of one CPU: 200% is two CPUs.
 
@@ -75,7 +76,8 @@ because a cgroup v2 with child cgroups cannot have processes:
         ├── media
         ├── speech
         ├── asr
-        └── script
+        ├── script
+        └── login
 
 If D-PBX is in the root cgroup, for example in a container, the
 profiles go to `/sys/fs/cgroup/dpbx-helpers`.

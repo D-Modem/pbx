@@ -38,9 +38,20 @@ jobs:
       branches: ${{ steps.plan.outputs.branches }}
       stable: ${{ steps.plan.outputs.stable }}
       version: ${{ steps.plan.outputs.version }}
+      login_version: ${{ steps.plan.outputs.login_version }}
+      bbs_version: ${{ steps.plan.outputs.bbs_version }}
       publish: ${{ steps.plan.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
+      # dmodem-login and the BBS are packaged here too (docs/login-bbs.md).
+      - uses: actions/checkout@v7
+        with:
+          repository: D-Modem/login
+          path: src/login
+      - uses: actions/checkout@v7
+        with:
+          repository: D-Modem/bbs
+          path: src/bbs
       - id: plan
         name: Find the Alpine branches and the package version
         env:
@@ -59,6 +70,9 @@ jobs:
           # The version comes from the commit time, so each commit on main
           # has a newer version: 0_git<YYYYMMDDhhmmss>.
           version=0_git$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)
+          # dmodem-login and the BBS get the version of their own last commit.
+          login_version=0_git$(TZ=UTC git -C src/login log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)
+          bbs_version=0_git$(TZ=UTC git -C src/bbs log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)
           publish=false
           if [ "$EVENT" != pull_request ] && [ "$HAS_KEY" = true ]; then
             publish=true
@@ -67,9 +81,11 @@ jobs:
             echo "branches=$branches"
             echo "stable=$stable"
             echo "version=$version"
+            echo "login_version=$login_version"
+            echo "bbs_version=$bbs_version"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "Version $version for $branches. Publish: $publish." >> "$GITHUB_STEP_SUMMARY"
+          echo "Version $version (dmodem-login $login_version, BBS $bbs_version) for $branches. Publish: $publish." >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: plan
@@ -86,9 +102,23 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: D-Modem/login
+          path: src/login
+      - uses: actions/checkout@v7
+        with:
+          repository: D-Modem/bbs
+          path: src/bbs
+      # The newest Go of the three go.mod files. The module cache keeps the
+      # packages of all three.
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version-file: src/bbs/go.mod
+          cache-dependency-path: |
+            go.sum
+            src/login/go.sum
+            src/bbs/go.sum
       - name: Build dpbx
         env:
           CGO_ENABLED: '0'
@@ -99,6 +129,20 @@ jobs:
         run: |
           go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
           go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-setup-${{ matrix.arch }}" ./cmd/dpbx-setup
+      - name: Build dmodem-login and the BBS
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          # go-ibmterm of the BBS comes from GitHub directly.
+          GOPRIVATE: github.com/D-Modem/*
+        run: |
+          # Without PAM: a static program. The file, LDAP and SQL logins work.
+          (cd src/login && go build -trimpath -buildvcs=false -ldflags "-s -w" \
+            -o "$GITHUB_WORKSPACE/out/bin/dmodem-login-${{ matrix.arch }}" ./cmd/dmodem-login)
+          (cd src/bbs && go build -trimpath -buildvcs=false -ldflags "-s -w" \
+            -o "$GITHUB_WORKSPACE/out/bin/bbs-${{ matrix.arch }}" ./cmd/bbs)
       - if: matrix.arch != 'x86_64' && matrix.arch != 'x86'
         uses: docker/setup-qemu-action@v4
       - name: Package
@@ -106,13 +150,17 @@ jobs:
           STABLE: ${{ needs.plan.outputs.stable }}
           PLATFORM: ${{ matrix.platform }}
           DPBX_PKGVER: ${{ needs.plan.outputs.version }}
+          LOGIN_PKGVER: ${{ needs.plan.outputs.login_version }}
+          BBS_PKGVER: ${{ needs.plan.outputs.bbs_version }}
           # A pull request gets no secret: build.sh makes a throwaway key.
           APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
         run: |
           docker run --rm --platform "$PLATFORM" -v "$PWD:/work" \
-            -e DPBX_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+            -e DPBX_PKGVER -e LOGIN_PKGVER -e BBS_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
             "alpine:${STABLE#v}" /work/packaging/alpine/build.sh \
-            "out/bin/dpbx-${{ matrix.arch }}" "out/bin/dpbx-setup-${{ matrix.arch }}"
+            "out/bin/dpbx-${{ matrix.arch }}" "out/bin/dpbx-setup-${{ matrix.arch }}" \
+            "out/bin/dmodem-login-${{ matrix.arch }}" src/login \
+            "out/bin/bbs-${{ matrix.arch }}" src/bbs
       - name: Test on each Alpine branch
         env:
           BRANCHES: ${{ needs.plan.outputs.branches }}

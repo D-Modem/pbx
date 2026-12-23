@@ -57,6 +57,9 @@ type Config struct {
 	// socket, as app_dmodem does with "header = yes": one NAME=value
 	// on each line (the DMODEM_ variables), then an empty line.
 	Header bool `json:"header"`
+	// Sandbox is the sandbox profile of the program of Exec: "script"
+	// (the default) or "login", the profile of dmodem-login.
+	Sandbox string `json:"sandbox"`
 	// Dialed is the dialled number, for the DMODEM_DIALED variable.
 	// A route sets it with the argument "dialed=${EXTEN}".
 	Dialed string `json:"dialed"`
@@ -128,6 +131,8 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 			cfg.Unix = v
 		case "dialed":
 			cfg.Dialed = v
+		case "sandbox":
+			cfg.Sandbox = v
 		case "header":
 			b, err := strconv.ParseBool(v)
 			if v == "yes" || v == "no" {
@@ -161,6 +166,10 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 	if cfg.WS != "" && !strings.HasPrefix(cfg.WS, "ws://") && !strings.HasPrefix(cfg.WS, "wss://") {
 		return cfg, 0, fmt.Errorf("app.modem: ws %q is not a ws:// or wss:// address", cfg.WS)
 	}
+	// The setting of the configuration file is checked here too.
+	if cfg.Sandbox != "" && cfg.Sandbox != sandbox.Script && cfg.Sandbox != sandbox.Login {
+		return cfg, 0, fmt.Errorf("app.modem: sandbox %q is not script or login", cfg.Sandbox)
+	}
 	if cfg.TCP == "" && cfg.Unix == "" && cfg.WS == "" && cfg.Exec == "" {
 		return cfg, 0, errors.New("app.modem: set tcp, unix, ws or exec")
 	}
@@ -172,7 +181,7 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 //
 //   - call: the call.
 //   - args: "key=value" settings: tcp, unix, ws, exec, modulation,
-//     parity, header, dialed.
+//     parity, header, dialed, sandbox.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	cfg, mod, err := a.settings(args)
 	if err != nil {
@@ -338,7 +347,11 @@ func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	}
 	cmd := exec.Command("/bin/sh", "-c", s.cfg.Exec)
 	cmd.Env = append(os.Environ(), s.details.env()...)
-	done := sandbox.Apply(cmd, sandbox.Script)
+	profile := s.cfg.Sandbox
+	if profile == "" {
+		profile = sandbox.Script
+	}
+	done := sandbox.Apply(cmd, profile)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		done()
