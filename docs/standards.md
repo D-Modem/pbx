@@ -22,6 +22,7 @@ standards that D-PBX does not implement.
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
+| RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
 | RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
 
 ## RTP and media
