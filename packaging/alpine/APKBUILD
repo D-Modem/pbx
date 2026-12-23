@@ -1,0 +1,34 @@
+# Maintainer: D-Modem Authors <321592+Neo-Desktop@users.noreply.github.com>
+#
+# The D-PBX package for Alpine Linux. build.sh puts the files of "source"
+# next to this file and sets DPBX_PKGVER. The dpbx program is a static Go
+# program that CI builds before abuild runs, so abuild only packages it.
+pkgname=dpbx
+pkgver=${DPBX_PKGVER:-0}
+pkgrel=0
+pkgdesc="D-PBX, a modular phone system for ISPs, modems and BBSes"
+url="https://d-modem.github.io/pbx/"
+arch="x86_64 x86 aarch64 armv7"
+license="AGPL-3.0-only"
+depends="d-modem-keys"
+subpackages="$pkgname-openrc d-modem-keys:keys:noarch"
+source="dpbx dpbx.initd dpbx.confd d-modem-dahdi-alpine.rsa.pub"
+builddir="$srcdir"
+# The Go tests run in the Go CI. The program is already stripped.
+options="!check !strip"
+
+package() {
+	install -Dm755 "$srcdir"/dpbx "$pkgdir"/usr/bin/dpbx
+	install -Dm755 "$srcdir"/dpbx.initd "$pkgdir"/etc/init.d/dpbx
+	install -Dm644 "$srcdir"/dpbx.confd "$pkgdir"/etc/conf.d/dpbx
+	install -dm750 "$pkgdir"/etc/dpbx "$pkgdir"/var/lib/dpbx
+}
+
+# keys - the public key that signs the D-Modem apk repositories, so that
+# apk trusts them after the first install.
+keys() {
+	pkgdesc="Public signing key of the D-Modem apk repositories"
+	depends=""
+	install -Dm644 "$srcdir"/d-modem-dahdi-alpine.rsa.pub \
+		"$subpkgdir"/etc/apk/keys/d-modem-dahdi-alpine.rsa.pub
+}

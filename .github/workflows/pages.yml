@@ -1,21 +1,26 @@
 # The D-PBX site, https://d-modem.github.io/pbx/: docs/ and the README
 # with brand's shared theme and workflow (brand's docs/sites.md). A pull
-# request builds it and fails on a broken link. A push to main deploys it.
+# request builds it and fails on a broken link. A push to main and the
+# Packages workflow deploy it, with the apk repository from the gh-pages
+# branch (packaging/alpine/site-packages.sh).
 name: Pages
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'README.md', 'mkdocs.yml', '.github/workflows/pages.yml']
+    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'packaging/alpine/site-packages.sh', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['docs/**', 'README.md', 'mkdocs.yml', '.github/workflows/pages.yml']
+    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'packaging/alpine/site-packages.sh', '.github/workflows/pages.yml']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   site:
     uses: D-Modem/brand/.github/workflows/site.yml@main
+    with:
+      prepare: packaging/alpine/site-packages.sh
