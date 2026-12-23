@@ -27,7 +27,7 @@ var BasePackages = []string{
 	"bash", "busybox", "nano", "nano-syntax", "shadow", "shadow-login", "linux-pam",
 	"openssh", "openssh-server-pam", "chrony", "ca-certificates", "tzdata",
 	"iproute2", "ethtool", "pciutils", "usbutils", "nftables", "tcpdump", "sngrep",
-	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip",
+	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip", "dmesg",
 	"coreutils", "findutils", "grep", "sed", "diffutils", "procps-ng", "psmisc",
 	"ffmpeg", "ghostscript", "flite", "espeak-ng", "ppp-daemon", "sox",
 	"dpbx",
@@ -673,23 +673,43 @@ func (e *Engine) timezone() error {
 	return os.Symlink("/usr/share/zoneinfo/"+e.Plan.Timezone, lt)
 }
 
-// inittab puts the D-PBX console on tty1 in place of its getty. A
-// system with no dpbx (a test, or a base list with no D-PBX) keeps the
-// getty.
+// DmesgTTY is the inittab line of the kernel log on tty12 (Alt+F12): the
+// dmesg of util-linux follows the new messages, with times and colors.
+const DmesgTTY = "tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager"
+
+// inittab puts the D-PBX console on tty1 in place of its getty, and the
+// kernel log on tty12. A system with no dpbx (a test, or a base list with
+// no D-PBX) keeps the getty. A system with only the dmesg of BusyBox (a
+// link, which cannot follow) gets no kernel log.
 func (e *Engine) inittab() error {
-	if _, err := os.Stat(e.path("/usr/bin/dpbx")); err != nil {
-		e.Log("keep the getty on tty1: /usr/bin/dpbx is not installed")
-		return nil
-	}
 	b, err := os.ReadFile(e.path("/etc/inittab"))
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(string(b), "\n")
-	for i, l := range lines {
-		if strings.HasPrefix(l, "tty1::") {
-			lines[i] = "tty1::respawn:/usr/bin/dpbx -console -config /etc/dpbx/dpbx.json"
+	_, err = os.Stat(e.path("/usr/bin/dpbx"))
+	console := err == nil
+	if !console {
+		e.Log("keep the getty on tty1: /usr/bin/dpbx is not installed")
+	}
+	fi, err := os.Lstat(e.path("/bin/dmesg"))
+	dmesg := err == nil && fi.Mode().IsRegular()
+
+	var lines []string
+	last := -1 // the index of the last ttyN line
+	for _, l := range strings.Split(string(b), "\n") {
+		switch {
+		case console && strings.HasPrefix(l, "tty1::"):
+			l = "tty1::respawn:/usr/bin/dpbx -console -config /etc/dpbx/dpbx.json"
+		case dmesg && strings.HasPrefix(l, "tty12::"):
+			continue // the new line follows the other terminals
 		}
+		lines = append(lines, l)
+		if strings.HasPrefix(l, "tty") {
+			last = len(lines) - 1
+		}
+	}
+	if dmesg {
+		lines = slices.Insert(lines, last+1, DmesgTTY)
 	}
 	return e.write("/etc/inittab", strings.Join(lines, "\n"), 0o644)
 }

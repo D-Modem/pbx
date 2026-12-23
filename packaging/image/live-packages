@@ -19,3 +19,4 @@ kbd-bkeymaps
 tzdata
 chrony
 ca-certificates
+dmesg

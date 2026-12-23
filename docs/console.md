@@ -16,8 +16,13 @@ standard input and output. On Alpine Linux, put it on tty1 in
 
     tty1::respawn:/usr/bin/dpbx -console -config /etc/dpbx/dpbx.json
 
-The other consoles (Alt+F2 and higher) keep their getty for a shell
-log-in.
+The other consoles (Alt+F2 to Alt+F6) keep their getty for a shell
+log-in. The installer puts the kernel log on tty12 (Alt+F12):
+
+    tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager
+
+This needs the `dmesg` package (util-linux): the dmesg of BusyBox
+cannot follow the log.
 
 ## The status screen
 

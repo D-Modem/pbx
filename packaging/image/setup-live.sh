@@ -16,6 +16,10 @@ install -Dm600 "$src/doas-installer.conf" "$root/etc/doas.d/dpbx-installer.conf"
 # log-in.
 sed -i 's|^tty1::.*|tty1::respawn:/usr/sbin/dpbx-setup -attach|' "$root/etc/inittab"
 
+# The kernel log is on tty12 (Alt+F12), as on an installed system.
+sed -i '/^tty12::/d' "$root/etc/inittab"
+sed -i '/^tty6::/a tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager' "$root/etc/inittab"
+
 mkdir -p "$root/etc/runlevels/default"
 for s in dpbx-setup sshd; do
 	ln -sf "/etc/init.d/$s" "$root/etc/runlevels/default/$s"

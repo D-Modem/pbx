@@ -38,6 +38,8 @@ func (f *fakeRunner) Run(ctx context.Context, log func(string), stdin, name stri
 		}
 		os.MkdirAll(filepath.Join(f.target, "usr/bin"), 0o755)
 		os.WriteFile(filepath.Join(f.target, "usr/bin/dpbx"), nil, 0o755)
+		os.MkdirAll(filepath.Join(f.target, "bin"), 0o755)
+		os.WriteFile(filepath.Join(f.target, "bin/dmesg"), nil, 0o755)
 		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("tty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
 	}
 	return nil
@@ -125,6 +127,10 @@ func TestInstallUEFI(t *testing.T) {
 		if got := read(f); !strings.Contains(got, w) {
 			t.Errorf("%s: no %q in:\n%s", f, w, got)
 		}
+	}
+	// The kernel log follows the other terminals.
+	if got := read("/etc/inittab"); !strings.Contains(got, "tty2::respawn:/sbin/getty 38400 tty2\n"+DmesgTTY+"\n") {
+		t.Errorf("no kernel log on tty12 in:\n%s", got)
 	}
 	if l, _ := os.Readlink(filepath.Join(e.Target, "etc/localtime")); l != "/usr/share/zoneinfo/Europe/Berlin" {
 		t.Errorf("localtime: %q", l)
