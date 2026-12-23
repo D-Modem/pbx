@@ -107,18 +107,18 @@ func (s *Server) serve(conn net.Conn) {
 			fmt.Fprint(conn, "\r\n")
 			ok()
 		case strings.HasPrefix(upper, "UID FETCH "):
-			uid, _ := strconv.Atoi(strings.Fields(cmd)[2])
+			uid := parseUID(cmd)
 			s.mu.Lock()
-			m, found := s.msgs[uint32(uid)]
+			m, found := s.msgs[uid]
 			s.mu.Unlock()
 			if found {
 				fmt.Fprintf(conn, "* 1 FETCH (UID %d BODY[] {%d}\r\n%s)\r\n", uid, len(m), m)
 			}
 			ok()
 		case strings.HasPrefix(upper, "UID STORE "):
-			uid, _ := strconv.Atoi(strings.Fields(cmd)[2])
+			uid := parseUID(cmd)
 			s.mu.Lock()
-			s.seen[uint32(uid)] = true
+			s.seen[uid] = true
 			s.mu.Unlock()
 			ok()
 		case upper == "LOGOUT":
@@ -129,4 +129,17 @@ func (s *Server) serve(conn net.Conn) {
 			fmt.Fprintf(conn, "%s BAD unknown\r\n", tag)
 		}
 	}
+}
+
+// parseUID returns the UID in a "UID FETCH" or "UID STORE" command, or 0
+// when it is not a 32-bit number.
+//
+//   - cmd: the command with no tag, for example "UID FETCH 7 BODY.PEEK[]".
+func parseUID(cmd string) uint32 {
+	f := strings.Fields(cmd)
+	if len(f) < 3 {
+		return 0
+	}
+	uid, _ := strconv.ParseUint(f[2], 10, 32)
+	return uint32(uid)
 }

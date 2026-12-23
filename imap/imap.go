@@ -71,11 +71,11 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 	if mailbox == "" {
 		mailbox = "INBOX"
 	}
-	if _, err := c.cmd("LOGIN " + quote(cfg.User) + " " + quote(cfg.Password)); err != nil {
+	if _, err := c.cmd("LOGIN", quote(cfg.User)+" "+quote(cfg.Password)); err != nil {
 		conn.Close()
 		return nil, err
 	}
-	if _, err := c.cmd("SELECT " + quote(mailbox)); err != nil {
+	if _, err := c.cmd("SELECT", quote(mailbox)); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -84,13 +84,13 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 
 // Close logs out and closes the connection.
 func (c *Client) Close() error {
-	c.cmd("LOGOUT")
+	c.cmd("LOGOUT", "")
 	return c.conn.Close()
 }
 
 // Unseen returns the UIDs of the messages with no \Seen flag.
 func (c *Client) Unseen() ([]uint32, error) {
-	lines, err := c.cmd("UID SEARCH UNSEEN")
+	lines, err := c.cmd("UID SEARCH", "UNSEEN")
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (c *Client) Unseen() ([]uint32, error) {
 // Fetch returns the whole message (RFC 5322) of a UID. It does not set
 // the \Seen flag.
 func (c *Client) Fetch(uid uint32) ([]byte, error) {
-	lines, err := c.cmd(fmt.Sprintf("UID FETCH %d BODY.PEEK[]", uid))
+	lines, err := c.cmd("UID FETCH", fmt.Sprintf("%d BODY.PEEK[]", uid))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (c *Client) Fetch(uid uint32) ([]byte, error) {
 
 // MarkSeen sets the \Seen flag of a UID.
 func (c *Client) MarkSeen(uid uint32) error {
-	_, err := c.cmd(fmt.Sprintf(`UID STORE %d +FLAGS.SILENT (\Seen)`, uid))
+	_, err := c.cmd("UID STORE", fmt.Sprintf(`%d +FLAGS.SILENT (\Seen)`, uid))
 	return err
 }
 
@@ -138,11 +138,19 @@ type response struct {
 }
 
 // cmd sends a command and reads the responses until its tagged one. It
-// returns an error if the tagged response is not OK.
-func (c *Client) cmd(command string) ([]response, error) {
+// returns an error if the tagged response is not OK. The error names
+// only the verb, so that a password in args never goes into a log.
+//
+//   - verb: the command name, for example "LOGIN".
+//   - args: the arguments, or "".
+func (c *Client) cmd(verb, args string) ([]response, error) {
 	c.tag++
 	tag := "a" + strconv.Itoa(c.tag)
-	if _, err := io.WriteString(c.conn, tag+" "+command+"\r\n"); err != nil {
+	send := tag + " " + verb
+	if args != "" {
+		send += " " + args
+	}
+	if _, err := io.WriteString(c.conn, send+"\r\n"); err != nil {
 		return nil, err
 	}
 	var out []response
@@ -153,7 +161,6 @@ func (c *Client) cmd(command string) ([]response, error) {
 		}
 		if rest, ok := strings.CutPrefix(line, tag+" "); ok {
 			if !strings.HasPrefix(rest, "OK") {
-				verb, _, _ := strings.Cut(command, " ")
 				return nil, fmt.Errorf("imap: %s: %s", verb, rest)
 			}
 			return out, nil
