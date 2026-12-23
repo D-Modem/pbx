@@ -16,11 +16,13 @@ import (
 // side is one end of a bridge: the incoming call, a leg that answered,
 // a call that picked up, or a leg that another bridge lent.
 type side struct {
-	leg     module.Leg
-	xfers   <-chan module.Transfer // nil if the far end cannot transfer
-	by      guard.Caller           // the user that can transfer
-	ended   <-chan struct{}        // nil if the end shows only as the end of the media
-	release func()                 // gives a lent or picked leg back; nil: hang it up
+	leg   module.Leg
+	xfers <-chan module.Transfer // nil if the far end cannot transfer
+	by    guard.Caller           // the user that can transfer
+	ended <-chan struct{}        // closes when the far end hangs up; nil if unknown. The bridge
+	// waits for the end of the media, so that the last frames still go
+	// through; ended only stops the route of a blind transfer.
+	release func() // gives a lent or picked leg back; nil: hang it up
 	once    sync.Once
 }
 
@@ -174,7 +176,7 @@ func (s *session) run(bctx context.Context) error {
 // The kinds of event that stop the media of a session.
 const (
 	evMedia    = iota // the media stopped: a side hung up
-	evEnded           // a side hung up (its signalling)
+	evEnded           // the incoming call ended (its context)
 	evTransfer        // a side asks for a transfer
 	evTake            // another session takes a side
 )
@@ -206,10 +208,6 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 	case err := <-errc:
 		return event{kind: evMedia, err: err}
 	case <-callDone:
-		return event{kind: evEnded}
-	case <-s.sides[0].ended:
-		return event{kind: evEnded}
-	case <-s.sides[1].ended:
 		return event{kind: evEnded}
 	case t := <-x0:
 		return event{kind: evTransfer, from: 0, xfer: t}
