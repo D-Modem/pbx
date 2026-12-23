@@ -34,6 +34,9 @@ gives modem and fax calls the same care as voice calls.
   basic rate lines on DAHDI cards, as a phone company line or as the
   exchange for an old ISDN PBX. Data calls at 64 kbit/s go through
   unchanged.
+- **Mobile network trunks.** USB cellular modems make and take calls
+  with a SIM card. Text messages go to and from the SIP phones, and
+  USSD codes such as `*100#` work from a phone.
 - **SS7 carrier links.** D-PBX connects to SS7 networks over IP
   (SIGTRAN) and makes and takes ISUP calls on carrier circuits.
 - **Phones that set themselves up.** A phone or a DECT base gets its

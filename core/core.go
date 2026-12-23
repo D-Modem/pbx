@@ -262,3 +262,22 @@ func (h *host) Prompt(ctx context.Context, lang string, names ...string) ([]int1
 func (h *host) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {
 	return h.sw.Dial(ctx, target, opts)
 }
+
+// SendText sends a text message with the channel of the target scheme
+// (module.Texter).
+//
+//   - target: for example "sip:201" or "gsm:+15551234".
+//   - t: the message.
+func (s *Switch) SendText(ctx context.Context, target string, t module.Text) error {
+	scheme, _, _ := strings.Cut(target, ":")
+	tx, ok := s.channels[scheme].(module.Texter)
+	if !ok {
+		return fmt.Errorf("%w: %q", module.ErrNoText, target)
+	}
+	return tx.SendText(ctx, target, t)
+}
+
+// SendText sends a text message (module.Texter).
+func (h *host) SendText(ctx context.Context, target string, t module.Text) error {
+	return h.sw.SendText(ctx, target, t)
+}
