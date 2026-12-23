@@ -49,6 +49,7 @@ same dependency versions as the host.
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
+| `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |

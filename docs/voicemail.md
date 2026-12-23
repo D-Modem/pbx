@@ -36,7 +36,7 @@ Only the boxes in `boxes` exist.
 | `dir` | The folder of the boxes. The default is `/var/spool/dpbx/voicemail`. The user of `dpbx` must have write access. |
 | `maxSeconds` | The longest message, in seconds. The default is 180. |
 | `maxMessages` | The most messages in one box. The default is 100. A full box takes no more messages. |
-| `boxes` | The boxes, by number. A box number has only letters, digits, `-` and `_`. |
+| `boxes` | The boxes, by number. A box number has only letters, digits, `-`, `_` and `@`. A box of a user of a tenant is `user@tenant` ([tenants.md](tenants.md)). |
 | `smtp` | The mail server for voicemail to email. Leave it out for no email. |
 
 Each box has these fields. All are optional.

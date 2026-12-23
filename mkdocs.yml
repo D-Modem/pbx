@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Networks and VLANs: networks.md
+  - Tenants: tenants.md
   - Dialplan: dialplan.md
   - Phone features: features.md
   - Voicemail: voicemail.md

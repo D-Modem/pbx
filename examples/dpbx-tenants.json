@@ -1,0 +1,51 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "100": "change-me-admin"
+    },
+    "trunks": {
+      "acme-pstn": { "host": "sip.example.net", "user": "15551000000", "password": "change-me", "register": true, "context": "acme-incoming" },
+      "beta-pstn": { "host": "sip.example.net", "user": "15552000000", "password": "change-me", "register": true, "context": "beta-incoming" }
+    },
+    "tenants": {
+      "acme": {
+        "domain": "acme.pbx.example.net",
+        "users": { "201": "change-me-acme-201", "202": "change-me-acme-202" },
+        "trunks": ["acme-pstn"]
+      },
+      "beta": {
+        "domain": "beta.pbx.example.net",
+        "users": { "201": "change-me-beta-201" },
+        "trunks": ["beta-pstn"]
+      }
+    }
+  },
+  "contexts": {
+    "acme": {
+      "routes": {
+        "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}@acme", "20", "vm"] },
+        "_1NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN}@acme-pstn"] }
+      }
+    },
+    "acme-incoming": {
+      "routes": {
+        "15551000000": { "app": "app.dial", "args": ["sip:201@acme&sip:202@acme", "30"] }
+      }
+    },
+    "beta": {
+      "routes": {
+        "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}@beta", "20"] },
+        "_1NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN}@beta-pstn"] }
+      }
+    },
+    "beta-incoming": {
+      "routes": {
+        "15552000000": { "app": "app.dial", "args": ["sip:201@beta", "30"] }
+      }
+    }
+  },
+  "routes": {
+    "_1XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] }
+  }
+}

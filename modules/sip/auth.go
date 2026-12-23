@@ -81,22 +81,25 @@ const (
 //   - header: the header value.
 //   - method: the SIP method of the request.
 //   - src: the IP address of the client, without the port.
-func (a *auth) check(header, method, src string) (string, authResult) {
+//   - tenant: the tenant of the domain of the request; "" for none.
+//     The user name that check returns is "user@tenant".
+func (a *auth) check(header, method, src, tenant string) (string, authResult) {
 	cred, err := digest.ParseCredentials(header)
 	if err != nil || cred.Realm != a.realm {
 		return "", authBad
 	}
+	name := qualify(cred.Username, tenant) // the user inside D-PBX
 	raw, err := base64.RawURLEncoding.DecodeString(cred.Nonce)
 	if err != nil || len(raw) != 24 {
-		return cred.Username, authBad
+		return name, authBad
 	}
 	t := binary.BigEndian.Uint64(raw[:8])
 	if !hmac.Equal(raw[8:], a.sign(t, src)) {
-		return cred.Username, authBad
+		return name, authBad
 	}
-	password, ok := a.users(cred.Username)
+	password, ok := a.users(name)
 	if !ok {
-		return cred.Username, authBad
+		return name, authBad
 	}
 
 	// Make the expected response from the same parameters.
@@ -109,10 +112,10 @@ func (a *auth) check(header, method, src string) (string, authResult) {
 		Count: cred.Nc, Cnonce: cred.Cnonce,
 	})
 	if err != nil || subtle.ConstantTimeCompare([]byte(want.Response), []byte(cred.Response)) != 1 {
-		return cred.Username, authBad
+		return name, authBad
 	}
 	if age := a.now().Unix() - int64(t); age < 0 || age > int64(nonceLife/time.Second) {
-		return cred.Username, authStale
+		return name, authStale
 	}
-	return cred.Username, authOK
+	return name, authOK
 }

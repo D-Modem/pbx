@@ -54,6 +54,21 @@ func (s *Switch) Dial(ctx context.Context, target string, opts module.DialOption
 	return ch.Dial(ctx, target, opts)
 }
 
+// LocalUser returns the user of a target that rings a phone of a
+// local user (module.LocalUsers). It asks the channel of the target.
+// For a channel that does not implement LocalUsers, a target with no
+// "@" is a local user.
+func (h *host) LocalUser(target string) (string, bool) {
+	scheme, u, _ := strings.Cut(target, ":")
+	if lu, ok := h.sw.channels[scheme].(module.LocalUsers); ok {
+		return lu.LocalUser(target)
+	}
+	if u == "" || strings.Contains(u, "@") {
+		return "", false
+	}
+	return u, true
+}
+
 // SetDirectory sets where the hosts find the credentials of users. It
 // is safe while calls run, so that a reload can change the users.
 //

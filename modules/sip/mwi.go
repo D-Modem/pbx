@@ -179,7 +179,7 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	if !ok {
 		return
 	}
-	if to := req.To(); to == nil || (to.Address.User != user && to.Address.User != "") {
+	if to := req.To(); to == nil || (qualify(to.Address.User, c.requestTenant(req)) != user && to.Address.User != "") {
 		c.respond(req, tx, 403, "Forbidden")
 		return
 	}

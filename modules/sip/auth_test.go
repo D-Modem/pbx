@@ -42,7 +42,7 @@ func TestAuth(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			a.now = func() time.Time { return now.Add(tc.age) }
-			_, got := a.check(respond(t, chal, tc.user, tc.password), "INVITE", tc.src)
+			_, got := a.check(respond(t, chal, tc.user, tc.password), "INVITE", tc.src, "")
 			if got != tc.want {
 				t.Fatalf("got %d, want %d", got, tc.want)
 			}
@@ -57,6 +57,6 @@ func BenchmarkAuthCheck(b *testing.B) {
 	h := respond(&testing.T{}, a.challenge("192.0.2.1", false), "201", "secret")
 	b.ReportAllocs()
 	for b.Loop() {
-		a.check(h, "INVITE", "192.0.2.1")
+		a.check(h, "INVITE", "192.0.2.1", "")
 	}
 }

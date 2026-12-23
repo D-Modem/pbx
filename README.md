@@ -28,6 +28,8 @@ gives modem and fax calls the same care as voice calls.
   Opus) between phones that support it.
 - **Phones that set themselves up.** A phone or a DECT base gets its
   configuration from D-PBX when it starts.
+- **Many companies on one server.** Each tenant has its own SIP
+  domain, users, dialplan and trunks, and cannot reach the others.
 - **Separate networks.** Management, voice and internet traffic can
   each have their own VLAN or network card. The GUI, the phones and
   the trunks each stay on their own network.

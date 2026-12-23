@@ -61,7 +61,7 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 				tx.Respond(res)
 				return
 			}
-			user, r := o.regAuth.check(h.Value(), "REGISTER", "127.0.0.1")
+			user, r := o.regAuth.check(h.Value(), "REGISTER", "127.0.0.1", "")
 			if r != authOK {
 				tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
 				return
@@ -84,7 +84,7 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 				tx.Respond(res)
 				return
 			}
-			if _, r := o.auth.check(h.Value(), "INVITE", "127.0.0.1"); r != authOK {
+			if _, r := o.auth.check(h.Value(), "INVITE", "127.0.0.1", ""); r != authOK {
 				tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
 				return
 			}
