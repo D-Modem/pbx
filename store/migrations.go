@@ -86,16 +86,15 @@ var Migrations = []Migration{
 			Indexes: []Index{{Name: "pbx_cdr_started", Columns: []string{"started"}}},
 		},
 	}},
-	{Version: 2, Name: "generic trunks", SQL: func(d *Dialect) []string {
-		return addColumns(d, "pbx_trunks", trunkColumns2)
-	}},
-	{Version: 3, Name: "log-in PINs and contexts", SQL: func(d *Dialect) []string {
-		return append(addColumns(d, "pbx_extensions", []Column{
+	{Version: 2, Name: "generic trunks", Add: []Addition{{"pbx_trunks", trunkColumns2}}},
+	{Version: 3, Name: "log-in PINs and contexts", Add: []Addition{
+		{"pbx_extensions", []Column{
 			{Name: "pin", Type: TypeString, Null: true},         // a fixed PIN for app.auth and voicemail
 			{Name: "totp_secret", Type: TypeString, Null: true}, // the base32 secret of a time-based PIN
-		}), addColumns(d, "pbx_trunks", []Column{
+		}},
+		{"pbx_trunks", []Column{
 			{Name: "context", Type: TypeString, Null: true}, // the dialplan context of incoming calls; NULL is "incoming"
-		})...)
+		}},
 	}},
 	{Version: 4, Name: "client numbers", Tables: []Table{
 		{
@@ -234,14 +233,12 @@ var Migrations = []Migration{
 			},
 		},
 	}},
-	{Version: 9, Name: "call records", SQL: func(d *Dialect) []string {
-		return addColumns(d, "pbx_cdr", []Column{
-			{Name: "context", Type: TypeString, Null: true},   // the dialplan context of the last route
-			{Name: "app", Type: TypeString, Null: true},       // the app of the last route
-			{Name: "peer", Type: TypeString, Null: true},      // the target that answered, for example "sip:202"
-			{Name: "recording", Type: TypeString, Null: true}, // the file of the call recording
-		})
-	}},
+	{Version: 9, Name: "call records", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "context", Type: TypeString, Null: true},   // the dialplan context of the last route
+		{Name: "app", Type: TypeString, Null: true},       // the app of the last route
+		{Name: "peer", Type: TypeString, Null: true},      // the target that answered, for example "sip:202"
+		{Name: "recording", Type: TypeString, Null: true}, // the file of the call recording
+	}}}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column
@@ -257,17 +254,4 @@ var trunkColumns2 = []Column{
 	{Name: "match_from", Type: TypeText, Null: true},     // the IP prefixes of incoming calls
 	{Name: "allow_prefixes", Type: TypeText, Null: true}, // number prefixes that can go out
 	{Name: "deny_prefixes", Type: TypeText, Null: true},  // number prefixes that cannot
-}
-
-// addColumns returns the statements that add columns to a table.
-//
-//   - d: the dialect.
-//   - table: the table name.
-//   - cols: the columns; each must permit NULL.
-func addColumns(d *Dialect, table string, cols []Column) []string {
-	out := make([]string, len(cols))
-	for i, c := range cols {
-		out[i] = d.AddColumn(table, c)
-	}
-	return out
 }

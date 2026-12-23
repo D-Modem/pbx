@@ -40,6 +40,10 @@ func main() {
 	runPPPFlag := flag.Bool("ppp", false, "with -config: run a PPP server on standard input and output, for the program of a modem profile")
 	fetchPrompts := flag.String("fetch-prompts", "", `download open voice prompt sets (set IDs or languages, separated by commas, or "all"); "list" shows the sets and stops`)
 	promptsDir := flag.String("prompts-dir", "", `with -fetch-prompts: the prompt folder (default: "dir" of "prompts" in -config, else "prompts")`)
+	backupTo := flag.String("backup", "", `with -config: write a backup of the configuration, the database and the spool files to this .tar.gz file ("-" for standard output) and stop`)
+	restoreFrom := flag.String("restore", "", "with -config: restore a backup file of -backup and stop. A missing configuration file comes from the backup.")
+	replace := flag.Bool("replace", false, "with -restore: delete the rows that the database has before the restore")
+	overwrite := flag.Bool("overwrite", false, "with -restore: replace the configuration file and the spool files that exist")
 	flag.Parse()
 
 	switch {
@@ -83,6 +87,19 @@ func main() {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
 			os.Exit(1)
 		}
+	case (*backupTo != "" || *restoreFrom != "") && *config != "":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		var err error
+		if *backupTo != "" {
+			err = runBackup(ctx, *config, *backupTo, os.Stderr)
+		} else {
+			err = runRestore(ctx, *config, *restoreFrom, *replace, *overwrite, os.Stderr)
+		}
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
 	case *runPPPFlag && *config != "":
 		cfg, err := readConfig(*config)
 		if err == nil {
@@ -122,7 +139,7 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate, -hash-password, -new-token or -fetch-prompts")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -backup or -restore, -modules, -migrate, -hash-password, -new-token or -fetch-prompts")
 		os.Exit(2)
 	}
 }

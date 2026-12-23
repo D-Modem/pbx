@@ -27,7 +27,7 @@ same dependency versions as the host.
 | --- | --- |
 | `module/` | The module registry, the capability interfaces, the lifecycle (`Load`, `Close`) and the call context (`Dialled`) |
 | `bus/` | The media bus protocol between the core and worker processes |
-| `store/` | The database: dialects, the schema, the migrations ([store.md](store.md)) |
+| `store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
 | `store/<driver>/` | One package for each database driver |
 | `rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
 | `sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
@@ -101,6 +101,7 @@ same dependency versions as the host.
 | `ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
 | `radius/` | The RADIUS server: packets, PAP, Message-Authenticator, accounting and Disconnect-Request ([radius.md](radius.md)) |
 | `web/` | The web GUI ([web.md](web.md)), with the wallboard. Templates and CSS are embedded. |
+| `backup/` | Makes and restores backups: a `.tar.gz` with a manifest, the configuration file, a portable dump of the database (`store.Dump`) and the spool files; automatic backups with a limit on the number of files ([backup.md](backup.md)). A restore writes files only under the paths of the backup and of the configuration. A backup and restore of 10,000 call records takes about 0.5 s on SQLite. |
 | `metrics/` | Counts the calls that end and makes snapshots of the switch, for the wallboard and for Prometheus at `/metrics` ([metrics.md](metrics.md)). The text format is written with the standard library. `RecordCall` costs about 110 ns per call with no allocations; a scrape with 20 trunks and 20 queues takes about 60 µs. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |

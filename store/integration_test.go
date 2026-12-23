@@ -1,10 +1,12 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,6 +117,46 @@ func checkBackend(t *testing.T, name, dsn string) {
 	}
 
 	checkConfig(t, ctx, s)
+	checkDump(t, ctx, s)
+}
+
+// checkDump dumps the database, loads the dump back over the rows,
+// and checks that a second dump is the same and that new rows get new
+// ids.
+func checkDump(t *testing.T, ctx context.Context, s *store.Store) {
+	tables := store.Schema(store.Migrations)
+	var first bytes.Buffer
+	n, err := s.Dump(ctx, &first, tables)
+	if err != nil || n < 5 {
+		t.Fatalf("Dump: %d rows, %v", n, err)
+	}
+	if _, err := s.Load(ctx, bytes.NewReader(first.Bytes()), tables, false); !errors.Is(err, store.ErrNotEmpty) {
+		t.Fatalf("Load into rows: %v", err)
+	}
+	if got, err := s.Load(ctx, bytes.NewReader(first.Bytes()), tables, true); err != nil || got != n {
+		t.Fatalf("Load: %d rows, %v; want %d", got, err, n)
+	}
+	var second bytes.Buffer
+	if _, err := s.Dump(ctx, &second, tables); err != nil {
+		t.Fatal(err)
+	}
+	// The first lines are the headers, with the time of each dump.
+	_, a, _ := bytes.Cut(first.Bytes(), []byte("\n"))
+	_, b, _ := bytes.Cut(second.Bytes(), []byte("\n"))
+	if !bytes.Equal(a, b) {
+		t.Fatalf("the dumps are not the same:\n%s\n---\n%s", a, b)
+	}
+	tenant, err := s.Tenant(ctx, "after-restore", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var max int64
+	if err := s.QueryRow(ctx, "SELECT MAX(id) FROM pbx_tenants WHERE id <> ?", tenant).Scan(&max); err != nil || tenant <= max {
+		t.Fatalf("new tenant id %d after the restore, the largest before is %d (%v)", tenant, max, err)
+	}
+	if _, err := s.Load(ctx, strings.NewReader(`{"format":1,"version":999}`), tables, true); err == nil {
+		t.Fatal("Load of a newer schema: no error")
+	}
 }
 
 // checkConfig writes a configuration with the config API and reads it
