@@ -35,8 +35,10 @@ then on.
 | `dpbx` | The `dpbx` and `dpbx-console` programs in `/usr/bin`, the folders `/etc/dpbx` and `/var/lib/dpbx`, the bash prompt (`/etc/bash/dpbx.sh`) and the message of the day (`/etc/profile.d/dpbx-motd.sh`). See [The shell](console.md#the-shell). |
 | `dpbx-openrc` | The OpenRC service (`/etc/init.d/dpbx`, `/etc/conf.d/dpbx`). apk installs it when OpenRC is installed. |
 | `d-modem-keys` | The public signing key in `/etc/apk/keys`. `dpbx` needs it, so apk keeps the key up to date. |
-| `dmodem-login`, `dmodem-bbs` | dmodem-login and the D-Modem BBS, with their OpenRC services in `-openrc` packages ([login-bbs.md](login-bbs.md)) |
 | `dpbx-setup` | The setup wizard of the install CD. Only the live system of the CD installs it. It does not run on an installed system ([install-details.md](install-details.md#the-live-system-of-the-cd)). |
+
+dmodem-login and the D-Modem BBS have their own repositories
+([login-bbs.md](login-bbs.md)). The same key signs them.
 
 The helper programs (for example `ffmpeg`, `sox` and `ghostscript`) are
 in the Alpine repositories. Install the ones that your configuration uses.
@@ -58,7 +60,7 @@ key in the repository.
 | --- | --- |
 | Architectures | `x86_64`, `x86`, `aarch64`, `armv7` |
 | Alpine branches | Each branch that is not at end of life, and `edge` |
-| Version | `0_git<time of the commit, UTC>`, for example `0_git20261223142407`. For `dmodem-login` and `dmodem-bbs`, the commit of their own repository |
+| Version | `0_git<time of the commit, UTC>`, for example `0_git20261223142407`. |
 
 `dpbx` is a static program, so the same package works on all branches.
 Each branch gets its own index, made by the `apk` of that branch. The
@@ -76,8 +78,7 @@ The Packages workflow (`.github/workflows/packages.yml`):
 
 The steps for each architecture:
 
-1. `go build` makes a static `dpbx` and `dpbx-setup`, and a static
-   `dmodem-login` and `bbs` from the `main` branch of their repositories.
+1. `go build` makes a static `dpbx` and `dpbx-setup`.
    The Go module cache stays between runs.
 2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
    the newest stable branch. QEMU runs the containers of `aarch64` and

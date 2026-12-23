@@ -194,8 +194,11 @@ func TestInstallBIOSRestore(t *testing.T) {
 		t.Error("a BIOS install with a staged backup ran a UEFI or stage command")
 	}
 	b, _ := os.ReadFile(filepath.Join(e.Target, "etc/apk/repositories"))
-	if !strings.Contains(string(b), "/alpine/edge/community") {
-		t.Errorf("repositories of edge: %s", b)
+	for _, w := range []string{"/alpine/edge/community\n", "https://d-modem.github.io/pbx/edge/dpbx\n",
+		"https://d-modem.github.io/login/edge/login\n", "https://d-modem.github.io/bbs/edge/bbs\n"} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("repositories of edge: no %q in:\n%s", w, b)
+		}
 	}
 }
 

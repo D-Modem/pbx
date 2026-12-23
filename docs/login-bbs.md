@@ -9,13 +9,23 @@ D-Modem programs are made for these calls:
 - The [D-Modem BBS](https://github.com/D-Modem/bbs) takes modem callers
   and telnet, SSH and web callers.
 
-The D-PBX apk repository has a package for each program. The three
+Each program has its own apk repository, next to the D-PBX
+repository. The installer of D-PBX adds the three repositories to
+`/etc/apk/repositories`. The three
 programs share the `users` table, so a caller has one account
 ([clients.md](clients.md)).
 
 ## Install
 
     apk add dmodem-login dmodem-bbs
+
+On a D-PBX system from an older install CD, add the two repositories
+first:
+
+    branch=v$(cut -d. -f1,2 /etc/alpine-release)    # or edge
+    echo "https://d-modem.github.io/login/$branch/login" >> /etc/apk/repositories
+    echo "https://d-modem.github.io/bbs/$branch/bbs" >> /etc/apk/repositories
+    apk update
 
 | Package | Contents |
 | --- | --- |
@@ -165,6 +175,14 @@ can write only to its own folders.
 
 ## Updates
 
-CI builds the two packages from the newest commit of the `main` branch
-of each repository, when the Packages workflow of D-PBX runs. The
-version is the time of that commit: `0_git<YYYYMMDDhhmmss>`.
+Each repository builds, tests, signs and publishes its own packages
+when its `main` branch changes. The packaging files (`APKBUILD`, the
+OpenRC services, the cgroup settings) are in `packaging/alpine/` of each
+repository. The version is the time of the commit:
+`0_git<YYYYMMDDhhmmss>`. The [system updates](updates.md) find the new
+packages.
+
+| Program | Repository | Documentation |
+| --- | --- | --- |
+| dmodem-login | `https://d-modem.github.io/login/<branch>/login/` | [Alpine packages](https://d-modem.github.io/login/packages/) |
+| The BBS | `https://d-modem.github.io/bbs/<branch>/bbs/` | [Alpine packages](https://d-modem.github.io/bbs/Alpine-Packages.html) |

@@ -64,6 +64,9 @@ for new in "$WORK"/out/apk/*/; do
 	echo "publish.sh: $branch/$arch"
 	mkdir -p "$dest"
 	cp "$new"/*.apk "$dest"/
+	# dmodem-login and the BBS now have repositories of their own
+	# (docs/login-bbs.md). Their old packages must not stay here.
+	rm -f "$dest"/dmodem-login-*.apk "$dest"/dmodem-bbs-*.apk
 	# A package that another key signed (an old key name) cannot stay:
 	# apk would not trust it.
 	for f in "$dest"/*.apk; do
