@@ -1,0 +1,347 @@
+package ss7
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/D-Modem/pbx/ss7/m3ua"
+	"github.com/D-Modem/pbx/ss7/mtp3"
+)
+
+// Config is the "ss7" object of the configuration file.
+type Config struct {
+	// PointCode is the local point code, for example "2-100-3".
+	PointCode string `json:"pointCode"`
+	// Format is the point code format: "itu" (the default) or "ansi".
+	Format string `json:"format,omitempty"`
+	// National sets the network indicator to national (2); the default
+	// is international (0).
+	National bool `json:"national,omitempty"`
+	// STP transfers the messages for other point codes between links.
+	STP bool `json:"stp,omitempty"`
+	// Listen is the local address of the kernel SCTP server, for
+	// example "0.0.0.0:2905"; empty for none. Links with the role
+	// "server" and the transport "sctp" use it.
+	Listen string `json:"listen,omitempty"`
+	// Links are the M3UA associations.
+	Links []LinkConfig `json:"links"`
+}
+
+// LinkConfig is one M3UA association.
+type LinkConfig struct {
+	Name string `json:"name"`
+	// Remote is the address of the far end, "host:port". For a server
+	// link, only its address must match.
+	Remote string `json:"remote"`
+	// Local is the local address of a client or a UDP link; empty lets
+	// the system choose (not for a UDP server).
+	Local string `json:"local,omitempty"`
+	// Transport is "sctp" (the default; Linux only) or "udp" (SCTP
+	// over UDP, RFC 6951).
+	Transport string `json:"transport,omitempty"`
+	// Role is "asp" (the default: D-PBX starts ASPUP and ASPAC) or
+	// "server" (the far end starts them).
+	Role string `json:"role,omitempty"`
+	// RoutingContext is the routing context; 0 for none.
+	RoutingContext uint32 `json:"routingContext,omitempty"`
+	// TrafficMode is "override", "loadshare" or "broadcast"; empty
+	// sends none.
+	TrafficMode string `json:"trafficMode,omitempty"`
+	// Heartbeat is the BEAT interval in seconds; 0 for none.
+	Heartbeat int `json:"heartbeat,omitempty"`
+	// Routes are the destination point codes that the link reaches.
+	// None puts the link on the default route.
+	Routes []string `json:"routes,omitempty"`
+}
+
+// link is a resolved LinkConfig.
+type link struct {
+	LinkConfig
+	cfg    m3ua.Config
+	remote netip.AddrPort
+	local  netip.AddrPort
+	dpcs   []uint32
+}
+
+// Service runs the M3UA associations and the MTP3 router.
+type Service struct {
+	Router *mtp3.Router
+	Format mtp3.Format
+
+	log   *slog.Logger
+	links []*link
+	lis   *m3ua.Listener
+
+	mu    sync.Mutex
+	state map[string]m3ua.State
+	conns map[string]*m3ua.Association
+
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+// retry is the wait before a new attempt of a client link.
+const retry = 5 * time.Second
+
+// Start checks the configuration and starts the links. A client link
+// connects again after each failure, until Close.
+func Start(cfg Config, log *slog.Logger) (*Service, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	f, err := mtp3.ParseFormat(cfg.Format)
+	if err != nil {
+		return nil, err
+	}
+	pc, err := f.ParsePC(cfg.PointCode)
+	if err != nil {
+		return nil, fmt.Errorf("ss7: pointCode: %w", err)
+	}
+	var ni uint8
+	if cfg.National {
+		ni = 2
+	}
+	s := &Service{Router: mtp3.NewRouter(pc, ni, log), Format: f, log: log,
+		state: make(map[string]m3ua.State), conns: make(map[string]*m3ua.Association)}
+	s.Router.SetSTP(cfg.STP)
+	seen := map[string]bool{}
+	for _, lc := range cfg.Links {
+		l, err := resolve(lc, f, log)
+		if err != nil {
+			return nil, err
+		}
+		if seen[l.Name] {
+			return nil, fmt.Errorf("ss7: link %q is twice", l.Name)
+		}
+		seen[l.Name] = true
+		s.links = append(s.links, l)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	if cfg.Listen != "" {
+		addr, err := netip.ParseAddrPort(cfg.Listen)
+		if err != nil {
+			cancel()
+			return nil, fmt.Errorf("ss7: listen: %w", err)
+		}
+		if s.lis, err = m3ua.ListenSCTP(addr); err != nil {
+			cancel()
+			return nil, err
+		}
+		s.wg.Go(func() { s.acceptSCTP(ctx) })
+	}
+	for _, l := range s.links {
+		switch {
+		case l.Transport == "udp":
+			s.wg.Go(func() { s.runUDP(ctx, l) })
+		case l.cfg.Role == m3ua.RoleASP:
+			s.wg.Go(func() { s.runClient(ctx, l) })
+		}
+	}
+	return s, nil
+}
+
+// resolve checks a link configuration.
+func resolve(lc LinkConfig, f mtp3.Format, log *slog.Logger) (*link, error) {
+	l := &link{LinkConfig: lc}
+	bad := func(format string, args ...any) (*link, error) {
+		return nil, fmt.Errorf("ss7: link %q: "+format, append([]any{lc.Name}, args...)...)
+	}
+	if lc.Name == "" {
+		return bad("no name")
+	}
+	var err error
+	if l.remote, err = netip.ParseAddrPort(lc.Remote); err != nil {
+		return bad("remote: %v", err)
+	}
+	if lc.Local != "" {
+		if l.local, err = netip.ParseAddrPort(lc.Local); err != nil {
+			return bad("local: %v", err)
+		}
+	}
+	switch lc.Transport {
+	case "", "sctp":
+		l.Transport = "sctp"
+	case "udp":
+		if !l.local.IsValid() || l.local.Port() == 0 {
+			return bad("a udp link needs a local address with a port")
+		}
+	default:
+		return bad("transport %q is not sctp or udp", lc.Transport)
+	}
+	l.cfg = m3ua.Config{RoutingContext: lc.RoutingContext, Heartbeat: time.Duration(lc.Heartbeat) * time.Second,
+		Log: log.With("link", lc.Name)}
+	switch lc.Role {
+	case "", "asp":
+	case "server":
+		l.cfg.Role = m3ua.RoleServer
+	default:
+		return bad("role %q is not asp or server", lc.Role)
+	}
+	switch lc.TrafficMode {
+	case "":
+	case "override":
+		l.cfg.TrafficMode = m3ua.TrafficOverride
+	case "loadshare":
+		l.cfg.TrafficMode = m3ua.TrafficLoadshare
+	case "broadcast":
+		l.cfg.TrafficMode = m3ua.TrafficBroadcast
+	default:
+		return bad("trafficMode %q is not known", lc.TrafficMode)
+	}
+	for _, r := range lc.Routes {
+		pc, err := f.ParsePC(r)
+		if err != nil {
+			return bad("%v", err)
+		}
+		l.dpcs = append(l.dpcs, pc)
+	}
+	return l, nil
+}
+
+// runClient connects a kernel SCTP client link again after each end.
+func (s *Service) runClient(ctx context.Context, l *link) {
+	for ctx.Err() == nil {
+		conn, err := m3ua.DialSCTP(l.local, l.remote)
+		if err == nil {
+			s.run(ctx, l, conn)
+		} else {
+			s.log.Warn("ss7: connect", "link", l.Name, "err", err)
+		}
+		sleep(ctx, retry)
+	}
+}
+
+// runUDP runs an SCTP over UDP link, as a client or a server, again
+// after each end.
+func (s *Service) runUDP(ctx context.Context, l *link) {
+	for ctx.Err() == nil {
+		uc, err := net.ListenUDP("udp", net.UDPAddrFromAddrPort(l.local))
+		if err != nil {
+			s.log.Warn("ss7: udp", "link", l.Name, "err", err)
+			sleep(ctx, retry)
+			continue
+		}
+		pc := m3ua.PeerConn(uc, net.UDPAddrFromAddrPort(l.remote))
+		stop := context.AfterFunc(ctx, func() { uc.Close() })
+		var conn m3ua.Conn
+		if l.cfg.Role == m3ua.RoleServer {
+			conn, err = m3ua.AcceptUDP(pc)
+		} else {
+			conn, err = m3ua.DialUDP(pc)
+		}
+		if err == nil {
+			s.run(ctx, l, conn)
+		} else {
+			s.log.Warn("ss7: sctp over udp", "link", l.Name, "err", err)
+		}
+		stop()
+		uc.Close()
+		sleep(ctx, retry)
+	}
+}
+
+// acceptSCTP accepts the kernel SCTP associations of server links.
+func (s *Service) acceptSCTP(ctx context.Context) {
+	stop := context.AfterFunc(ctx, func() { s.lis.Close() })
+	defer stop()
+	for {
+		conn, from, err := s.lis.Accept()
+		if err != nil {
+			if ctx.Err() == nil {
+				s.log.Warn("ss7: accept", "err", err)
+			}
+			return
+		}
+		l := s.serverLink(from)
+		if l == nil {
+			s.log.Warn("ss7: association from an unknown address refused", "from", from)
+			conn.Close()
+			continue
+		}
+		s.wg.Go(func() { s.run(ctx, l, conn) })
+	}
+}
+
+// serverLink returns the server link whose remote address is from.
+func (s *Service) serverLink(from netip.AddrPort) *link {
+	for _, l := range s.links {
+		if l.cfg.Role == m3ua.RoleServer && l.Transport == "sctp" && l.remote.Addr() == from.Addr().Unmap() {
+			return l
+		}
+	}
+	return nil
+}
+
+// run runs one association of a link until it ends.
+func (s *Service) run(ctx context.Context, l *link, conn m3ua.Conn) {
+	h := m3ua.Handler{
+		Data:        func(_ uint32, d m3ua.ProtocolData) { s.Router.Deliver(l.Name, d) },
+		Destination: func(pc uint32, ok bool) { s.Router.SetAvailable(l.Name, pc, ok) },
+		State: func(st m3ua.State) {
+			s.mu.Lock()
+			s.state[l.Name] = st
+			s.mu.Unlock()
+			s.log.Info("ss7: link", "link", l.Name, "state", st.String())
+		},
+	}
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	a, err := m3ua.Start(sctx, conn, l.cfg, h)
+	cancel()
+	if err != nil {
+		s.log.Warn("ss7: start", "link", l.Name, "err", err)
+		conn.Close()
+		return
+	}
+	s.mu.Lock()
+	if old := s.conns[l.Name]; old != nil {
+		old.Close() // a new association replaces the old one
+	}
+	s.conns[l.Name] = a
+	s.mu.Unlock()
+	s.Router.AddLink(l.Name, a, l.dpcs...)
+	select {
+	case <-a.Done():
+	case <-ctx.Done():
+		a.Close()
+	}
+	s.mu.Lock()
+	if s.conns[l.Name] == a {
+		delete(s.conns, l.Name)
+		s.Router.RemoveLink(l.Name)
+	}
+	s.mu.Unlock()
+}
+
+// States returns the ASP state of each link.
+func (s *Service) States() map[string]m3ua.State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]m3ua.State, len(s.links))
+	for _, l := range s.links {
+		out[l.Name] = s.state[l.Name]
+	}
+	return out
+}
+
+// Close stops the links.
+func (s *Service) Close() error {
+	s.cancel()
+	s.wg.Wait()
+	return nil
+}
+
+// sleep waits for d or the end of ctx.
+func sleep(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}

@@ -27,6 +27,7 @@ import (
 	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
+	"github.com/D-Modem/pbx/ss7"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
 	"github.com/D-Modem/pbx/voicemail"
@@ -41,6 +42,8 @@ type fileConfig struct {
 	SIP json.RawMessage `json:"sip"`
 	// IAX is the configuration of channel.iax; empty for no IAX2.
 	IAX json.RawMessage `json:"iax"`
+	// SS7 is the SS7 signalling over SIGTRAN (M3UA); nil for none.
+	SS7 *ss7.Config `json:"ss7"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -323,6 +326,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if iaxRecv != nil {
 		defer func() { err = errors.Join(err, module.Close(iaxRecv.(module.Module))) }()
+	}
+	if cfg.SS7 != nil {
+		// The SS7 links. ISUP trunks on them come in a later version.
+		sig, err := ss7.Start(*cfg.SS7, log)
+		if err != nil {
+			return err
+		}
+		defer sig.Close()
 	}
 
 	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })

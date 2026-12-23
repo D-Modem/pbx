@@ -39,6 +39,7 @@ same dependency versions as the host.
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
+| `ss7/`, `ss7/m3ua/`, `ss7/mtp3/` | SS7 over SIGTRAN: the M3UA messages and ASP state machine on SCTP, the MTP3 router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
 | `asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
 | `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
 | `prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
@@ -163,6 +164,8 @@ Other benchmarks:
 | Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
 | Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
 | Find the end of an answer in one 20 ms frame (`./asr`) | 95 ns | 0 |
+| Encode and decode one M3UA DATA message (`./ss7/m3ua`) | 290 ns | 10 |
+| Route one MTP3 message on two links (`./ss7/mtp3`) | 51 ns | 0 |
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |
