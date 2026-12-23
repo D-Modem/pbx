@@ -26,7 +26,8 @@ gives modem and fax calls the same care as voice calls.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
-  VG204, DECT bases, and any SIP trunk. Wideband audio (G.722 and
+  VG204, DECT bases, any SIP trunk, and IAX2 phones and trunks to
+  connect to Asterisk. Wideband audio (G.722 and
   Opus) between phones that support it.
 - **Phones that set themselves up.** A phone or a DECT base gets its
   configuration from D-PBX when it starts.

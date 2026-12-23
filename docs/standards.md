@@ -5,7 +5,7 @@ each one it implements. "Part" means that D-PBX implements only the
 items in the "What D-PBX does" column. The last section lists
 standards that D-PBX does not implement.
 
-## SIP and SDP
+## SIP, SDP and IAX2
 
 | Standard | Title | What D-PBX does | Code |
 | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ standards that D-PBX does not implement.
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. One T.38 stream (`m=image`). Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
 | RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
+| RFC 5456 | IAX: Inter-Asterisk eXchange Version 2 | Part. Full and mini frames, retransmission with sequence numbers, NEW, ACCEPT, AUTHREQ and AUTHREP (MD5), HANGUP, REJECT, REGREQ, REGAUTH, REGACK, REGREJ, REGREL, PING, POKE, LAGRQ, voice (G.711 and G.722) and DTMF frames. Call tokens as in Asterisk. No encryption, no trunk mode and no native transfer. | `iax`, `modules/iax` |
 | RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
 
 ## RTP and media

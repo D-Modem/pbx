@@ -95,3 +95,19 @@ func checkExample(t *testing.T, path string) {
 	}
 	dp.Close()
 }
+
+// TestIAXExample loads the IAX2 example and its channel.
+func TestIAXExample(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-iax.json")
+	cfg, err := readConfig("../../examples/dpbx-iax.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.IAX = json.RawMessage(`{"addr":"127.0.0.1:0","users":{"301":"x"}}`)
+	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	r, err := loadIAX(cfg, sw)
+	if err != nil || r == nil {
+		t.Fatalf("loadIAX: %v %v", r, err)
+	}
+	module.Close(r.(module.Module))
+}
