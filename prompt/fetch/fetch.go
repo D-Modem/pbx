@@ -33,6 +33,7 @@ import (
 
 	"github.com/D-Modem/pbx/media/wav"
 	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/sandbox"
 	"github.com/D-Modem/pbx/tts"
 )
 
@@ -283,6 +284,7 @@ func FFmpegGSM(ctx context.Context, gsm []byte) ([]int16, error) {
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-loglevel", "error",
 		"-f", "gsm", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1")
 	cmd.Stdin = bytes.NewReader(gsm)
+	defer sandbox.Apply(cmd, sandbox.Media)()
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {

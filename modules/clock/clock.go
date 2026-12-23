@@ -17,6 +17,7 @@ import (
 
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // info is the registry entry of the module.
@@ -139,6 +140,7 @@ func (a *App) play(ctx context.Context, p *tone.Player, pos []string) error {
 		args = append(args, pos[1])
 	}
 	cmd := exec.CommandContext(ctx, a.cfg.Command, args...)
+	defer sandbox.Apply(cmd, sandbox.Media)()
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

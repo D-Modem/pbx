@@ -26,6 +26,7 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // info is the registry entry of the module.
@@ -257,25 +258,30 @@ func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
 		return d.DialContext(ctx, "tcp", s.cfg.TCP)
 	}
 	cmd := exec.Command("/bin/sh", "-c", s.cfg.Exec)
+	done := sandbox.Apply(cmd, sandbox.Script)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		done()
 		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		done()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		done()
 		return nil, err
 	}
-	return &program{cmd: cmd, in: stdin, out: stdout}, nil
+	return &program{cmd: cmd, in: stdin, out: stdout, done: done}, nil
 }
 
 // program is a running command as a ReadWriteCloser.
 type program struct {
-	cmd *exec.Cmd
-	in  io.WriteCloser
-	out io.ReadCloser
+	cmd  *exec.Cmd
+	in   io.WriteCloser
+	out  io.ReadCloser
+	done func() // the end of the sandbox of the program
 }
 
 // Read reads the output of the program.
@@ -289,5 +295,6 @@ func (p *program) Close() error {
 	p.in.Close()
 	p.cmd.Process.Kill()
 	p.cmd.Wait()
+	p.done()
 	return nil
 }

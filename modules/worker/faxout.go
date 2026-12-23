@@ -26,6 +26,7 @@ import (
 	"github.com/D-Modem/pbx/mailer"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // FaxSendConfig is the sending of faxes: app.worker reads a mailbox,
@@ -537,7 +538,9 @@ func (fs *faxSender) store(kind string, data []byte) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	defer sandbox.Apply(cmd, sandbox.Media)()
+	if out, err := cmd.CombinedOutput(); err != nil {
 		os.Remove(tif)
 		fs.a.log.Warn("app.worker: fax convert", "err", err, "output", string(out))
 		return "", errors.New("the PDF file could not be converted to fax pages")

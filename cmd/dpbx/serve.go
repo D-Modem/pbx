@@ -38,6 +38,7 @@ import (
 	"github.com/D-Modem/pbx/phonebook"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
+	"github.com/D-Modem/pbx/sandbox"
 	"github.com/D-Modem/pbx/screen"
 	"github.com/D-Modem/pbx/ss7"
 	"github.com/D-Modem/pbx/store"
@@ -127,6 +128,9 @@ type fileConfig struct {
 	Backup *backup.Config `json:"backup"`
 	// Cluster joins this server to other D-PBX servers, for failover.
 	Cluster *cluster.Config `json:"cluster"`
+	// Sandbox sets the limits of the helper programs. nil: on, with
+	// the default limits.
+	Sandbox *sandbox.Config `json:"sandbox"`
 	// Updates looks for system updates. nil: the defaults, with the
 	// package manager of the system.
 	Updates *updates.Config `json:"updates"`
@@ -335,6 +339,12 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := prepare(ctx, cfg, log); err != nil {
 		return err
 	}
+	// The helper programs run in the sandbox, with its limits.
+	var sb sandbox.Config
+	if cfg.Sandbox != nil {
+		sb = *cfg.Sandbox
+	}
+	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	sw.SetDirectory(directory(cfg.Logins))
