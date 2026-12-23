@@ -1,0 +1,5 @@
+{
+  "extends": "grandstream-base",
+  "models": ["GXP2140", "GXP2135", "GXP2130", "GXP2160", "GXP2170", "GRP2614", "GRP2615", "GRP2616"],
+  "lines": {"kind": "account", "count": 4}
+}

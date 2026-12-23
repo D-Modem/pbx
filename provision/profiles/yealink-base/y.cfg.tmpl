@@ -1,0 +1,47 @@
+{{- /*
+y.cfg.tmpl is the MAC file of a Yealink phone: one "key = value" on each
+line. Account N of the phone is line N. The keys are from the Yealink
+administrator guides of the T4x and T5x phones. The block "raw" writes
+the raw.<key> device settings last, so that the sysop can set any key.
+*/ -}}
+#!version:1.0.0.1
+## Made by D-PBX for {{line .Device.Name}}
+{{- $modem := false}}
+{{- range .Lines}}
+
+## Account {{.Port}}: extension {{line .Number}}
+account.{{.Port}}.enable = 1
+account.{{.Port}}.label = {{line .Number}}
+account.{{.Port}}.display_name = {{line .Name}}
+account.{{.Port}}.auth_name = {{line .User}}
+account.{{.Port}}.user_name = {{line .User}}
+account.{{.Port}}.password = {{line .Secret}}
+account.{{.Port}}.sip_server.1.address = {{line $.Server.SIPHost}}
+account.{{.Port}}.sip_server.1.port = {{$.Server.SIPPort}}
+account.{{.Port}}.sip_server.1.transport_type = {{if eq $.Server.Transport "tcp"}}1{{else if eq $.Server.Transport "tls"}}2{{else}}0{{end}}
+{{- if .ModemSafe}}{{$modem = true}}
+## Data line: G.711 only
+account.{{.Port}}.codec.pcmu.enable = 1
+account.{{.Port}}.codec.pcma.enable = 1
+account.{{.Port}}.codec.g722.enable = 0
+account.{{.Port}}.codec.g729.enable = 0
+account.{{.Port}}.codec.opus.enable = 0
+{{- end}}
+{{- end}}
+{{- if $modem}}
+
+## A data line is on this phone: no silence suppression
+voice.vad = 0
+{{- end}}
+
+## Provisioning: D-PBX; a check-sync NOTIFY fetches the file again with no reboot
+static.auto_provision.server.url = {{.Server.ProvScheme}}://{{.Server.ProvHost}}/{{if ne .Server.ProvScheme "tftp"}}{{.Server.ProvPath}}/{{end}}
+sip.notify_reboot_enable = 0
+{{- if .Server.NTP}}
+local_time.ntp_server1 = {{line .Server.NTP}}
+{{- end}}
+{{- block "raw" .}}
+{{- range $k, $v := .Raw}}
+{{line $k}} = {{line $v}}
+{{- end}}
+{{- end}}

@@ -1,0 +1,34 @@
+{{- /*
+spa.xml.tmpl is the profile of a Cisco SPA112, SPA122, ATA191 or ATA192
+(the XML "flat-profile" format). FXS port N is line N. Set the Profile
+Rule of a new ATA to the URL of this file one time, on its web page:
+https://<server>/p/<token>/spa$MA.xml. After that, the file keeps the
+rule. The raw.<parameter> device settings are written last.
+*/ -}}
+<flat-profile>
+  <Provision_Enable ua="na">Yes</Provision_Enable>
+  <Profile_Rule ua="na">{{.Server.ProvScheme}}://{{xml .Server.ProvHost}}/{{if ne .Server.ProvScheme "tftp"}}{{xml .Server.ProvPath}}/{{end}}spa$MA.xml</Profile_Rule>
+{{- if .Server.NTP}}
+  <Primary_NTP_Server ua="na">{{xml .Server.NTP}}</Primary_NTP_Server>
+{{- end}}
+{{- range .Lines}}
+  <!-- FXS {{.Port}}: extension {{xml .Number}} -->
+  <Line_Enable_{{.Port}}_ ua="na">Yes</Line_Enable_{{.Port}}_>
+  <Proxy_{{.Port}}_ ua="na">{{xml $.Server.SIPHost}}:{{$.Server.SIPPort}}</Proxy_{{.Port}}_>
+  <Register_{{.Port}}_ ua="na">Yes</Register_{{.Port}}_>
+  <SIP_Transport_{{.Port}}_ ua="na">{{if eq $.Server.Transport "tcp"}}TCP{{else if eq $.Server.Transport "tls"}}TLS{{else}}UDP{{end}}</SIP_Transport_{{.Port}}_>
+  <Display_Name_{{.Port}}_ ua="na">{{xml .Name}}</Display_Name_{{.Port}}_>
+  <User_ID_{{.Port}}_ ua="na">{{xml .User}}</User_ID_{{.Port}}_>
+  <Password_{{.Port}}_ ua="na">{{xml .Secret}}</Password_{{.Port}}_>
+{{- if .ModemSafe}}
+  <!-- Data line: G.711 only, no silence suppression, no echo canceller -->
+  <Preferred_Codec_{{.Port}}_ ua="na">G711u</Preferred_Codec_{{.Port}}_>
+  <Use_Pref_Codec_Only_{{.Port}}_ ua="na">Yes</Use_Pref_Codec_Only_{{.Port}}_>
+  <Silence_Supp_Enable_{{.Port}}_ ua="na">No</Silence_Supp_Enable_{{.Port}}_>
+  <Echo_Canc_Enable_{{.Port}}_ ua="na">No</Echo_Canc_Enable_{{.Port}}_>
+{{- end}}
+{{- end}}
+{{- range $k, $v := .Raw}}
+  <{{xml $k}} ua="na">{{xml $v}}</{{xml $k}}>
+{{- end}}
+</flat-profile>

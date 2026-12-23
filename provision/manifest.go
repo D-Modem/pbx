@@ -13,6 +13,7 @@ package provision
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 )
 
@@ -23,7 +24,11 @@ type Manifest struct {
 	Vendor  string   `json:"vendor"`
 	Models  []string `json:"models"`
 	Status  string   `json:"status"` // "tested" or "untested"
-	Class   string   `json:"class"`  // "voice" (the default) or "network"
+	// OUI are the first 6 hex digits (lower case) of the MAC addresses
+	// of the vendor. When the file names of two profiles match the
+	// request of an unknown device, the profile with its OUI is noted.
+	OUI   []string `json:"oui"`
+	Class string   `json:"class"` // "voice" (the default) or "network"
 	// Abstract is true for a family profile that only other profiles
 	// extend. No device can use it.
 	Abstract   bool       `json:"abstract"`
@@ -87,6 +92,7 @@ func merge(parent, child Manifest) Manifest {
 	setString(&out.Status, child.Status)
 	setString(&out.Class, child.Class)
 	setSlice(&out.Models, child.Models)
+	setSlice(&out.OUI, child.OUI)
 	setSlice(&out.Identify, child.Identify)
 	setSlice(&out.Transports, child.Transports)
 	setSlice(&out.Files, child.Files)
@@ -135,6 +141,11 @@ var (
 func (m Manifest) validate() error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	for _, o := range m.OUI {
+		if !ouiPattern.MatchString(o) {
+			bad("oui %q is not 6 lower-case hex digits", o)
+		}
+	}
 	if m.Abstract {
 		return nil
 	}
@@ -175,6 +186,15 @@ func (m Manifest) validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// ouiPattern matches an OUI in Manifest.OUI.
+var ouiPattern = regexp.MustCompile(`^[0-9a-f]{6}$`)
+
+// hasOUI tells if a MAC address (12 lower-case hex digits) has one of
+// the OUIs of the profile.
+func (m Manifest) hasOUI(mac string) bool {
+	return len(mac) == 12 && slices.Contains(m.OUI, mac[:6])
 }
 
 // identify returns the identify methods of a file.

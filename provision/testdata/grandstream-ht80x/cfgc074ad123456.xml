@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gs_provision version="1">
+  <mac>c074ad123456</mac>
+  <config version="1">
+    <!-- Account 1: extension 201 -->
+    <P271>1</P271>
+    <P47>10.20.0.1:5060</P47>
+    <P35>201</P35>
+    <P36>201</P36>
+    <P34>s3cret&#xA;201</P34>
+    <P3>Front &lt;desk&gt;</P3>
+    <!-- Account 2: extension 202 -->
+    <P401>1</P401>
+    <P747>10.20.0.1:5060</P747>
+    <P735>202</P735>
+    <P736>202</P736>
+    <P734>s3cret-202</P734>
+    <P703>Modem &amp; fax</P703>
+    <!-- Data line: set G.711 only and no silence suppression for FXS 2
+         on the web page of the ATA, or as raw.P<n> device settings. -->
+    <!-- Provisioning: 0 TFTP, 1 HTTP, 2 HTTPS; then the server path -->
+    <P212>2</P212>
+    <P237>10.20.0.1:8443/p/TOKEN</P237>
+  </config>
+</gs_provision>

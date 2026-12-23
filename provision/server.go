@@ -148,7 +148,10 @@ func (s *Server) Fetch(ctx context.Context, r Request) (File, error) {
 // renders the file. It tries each profile file whose name matches. It
 // also returns the Then value of the file.
 func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, string, error) {
-	pendingDone := false
+	// The profile to note for an unknown device: the first whose file
+	// name matched, or the first of those with the OUI of the device.
+	var pendMAC, pendProfile string
+	pendOUI := false
 	for _, name := range s.catalog.Names() {
 		p := s.catalog.Profile(name)
 		if !slices.Contains(p.Transports, r.Transport) {
@@ -161,11 +164,10 @@ func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, str
 			}
 			dev, err := s.identify(ctx, p, f, r, caps)
 			if errors.Is(err, ErrNotFound) {
-				// Record an unknown MAC address one time, with the
-				// first profile whose file name matched.
-				if mac := caps["mac"]; mac != "" && !pendingDone {
-					pendingDone = true
-					s.notePending(ctx, mac, name, r)
+				if mac := caps["mac"]; mac != "" && mac != zeroMAC && !pendOUI {
+					if pendProfile == "" || p.hasOUI(mac) {
+						pendMAC, pendProfile, pendOUI = mac, name, p.hasOUI(mac)
+					}
 				}
 				continue
 			}
@@ -182,8 +184,15 @@ func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, str
 			return out, dev, f.Then, err
 		}
 	}
+	if pendProfile != "" {
+		s.notePending(ctx, pendMAC, pendProfile, r)
+	}
 	return File{}, store.Device{}, "", ErrNotFound
 }
+
+// zeroMAC is the MAC address in the name of a shared default file, for
+// example 000000000000.cfg of Poly phones. It is not a device.
+const zeroMAC = "000000000000"
 
 // permitted checks the token and the secrets rule of a request for a
 // file of a known device.

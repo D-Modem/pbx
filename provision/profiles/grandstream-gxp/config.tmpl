@@ -1,0 +1,22 @@
+{{- /*
+config.tmpl is the "config" block of the Grandstream GXP21xx and GRP261x
+desk phones. Account N of the phone is line N; D-PBX sets accounts 1 to 4.
+
+P-values of each account (Grandstream configuration templates):
+account active, SIP server, SIP user ID, authenticate ID, password,
+display name.
+  account 1: P271 P47  P35  P36  P34  P3
+  account 2: P401 P402 P404 P405 P406 P407
+  account 3: P501 P502 P504 P505 P506 P507
+  account 4: P601 P602 P604 P605 P606 P607
+*/ -}}
+{{define "config"}}
+{{- $srv := printf "%s:%d" .Server.SIPHost .Server.SIPPort}}
+{{- range .Lines}}
+{{- if eq .Port 1}}{{template "gs-account" (list . $srv 271 47 35 36 34 3)}}
+{{- else if eq .Port 2}}{{template "gs-account" (list . $srv 401 402 404 405 406 407)}}
+{{- else if eq .Port 3}}{{template "gs-account" (list . $srv 501 502 504 505 506 507)}}
+{{- else if eq .Port 4}}{{template "gs-account" (list . $srv 601 602 604 605 606 607)}}
+{{- end}}
+{{- end}}
+{{- end}}
