@@ -1,0 +1,35 @@
+{{define "content"}}
+{{with .Status}}
+<h1>Wallboard</h1>
+<p class="hint">This page loads again every 5 seconds. Last update {{.Time.Format "15:04:05"}}.</p>
+<div class="tiles">
+  <div class="tile"><span class="value">{{.Calls}}</span><span class="label">Calls now</span></div>
+  <div class="tile"><span class="value">{{index .ByOrigin "trunk"}}</span><span class="label">Outside calls now</span></div>
+  <div class="tile{{if .Waiting}} warn{{end}}"><span class="value">{{.Waiting}}</span><span class="label">Callers waiting</span></div>
+  <div class="tile{{if ge .Longest .Alert}} bad{{end}}"><span class="value">{{dur .Longest}}</span><span class="label">Longest wait</span></div>
+  <div class="tile"><span class="value">{{.Today.Answered}}</span><span class="label">Answered today</span></div>
+  <div class="tile{{if .Today.Missed}} warn{{end}}"><span class="value">{{.Today.Missed}}</span><span class="label">Missed today</span></div>
+  <div class="tile"><span class="value">{{dur .Today.AvgAnswer}}</span><span class="label">Mean time to answer</span></div>
+  <div class="tile"><span class="value">{{.Registrations}}</span><span class="label">Phones registered</span></div>
+</div>
+{{if .Queues}}
+<h2>Queues</h2>
+<table>
+  <thead><tr><th>Queue</th><th>Waiting</th><th>Longest wait</th><th>Agents free</th><th>Agents on a call</th></tr></thead>
+  <tbody>
+  {{$alert := .Alert}}
+  {{range .Queues}}
+    <tr><td>{{.Name}}</td><td>{{.Waiting}}</td><td{{if ge .Longest $alert}} class="bad"{{end}}>{{dur .Longest}}</td><td>{{sub .Members .Busy}}</td><td>{{.Busy}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{if .Conferences}}
+<h2>Conferences</h2>
+<table>
+  <thead><tr><th>Room</th><th>Members</th></tr></thead>
+  <tbody>{{range .Conferences}}<tr><td>{{.Name}}</td><td>{{.Members}}</td></tr>{{end}}</tbody>
+</table>
+{{end}}
+{{end}}
+{{end}}

@@ -42,3 +42,9 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 @media (max-width: 40em) { form.grid { grid-template-columns: 1fr; } form.grid .hint, form.grid .buttons { grid-column: 1; } }
 p.hint { color: var(--muted); font-size: 0.85rem; }
 td.small { font-size: 0.8rem; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.tile { background: var(--panel); padding: 1rem; border-top: 3px solid var(--muted); display: flex; flex-direction: column; }
+.tile .value { font-family: var(--mono); font-size: 2.4rem; font-weight: 700; line-height: 1.1; }
+.tile .label { color: var(--muted); }
+.tile.warn { border-color: var(--accent); } .tile.bad { border-color: var(--bad); }
+.tile.bad .value, td.bad { color: var(--bad); }

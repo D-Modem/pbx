@@ -22,6 +22,7 @@ import (
 	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
@@ -113,6 +114,9 @@ type fileConfig struct {
 	// Phonebook is the company phonebook: dial by name, the names of
 	// callers, and the phonebook files of the phones; nil for none.
 	Phonebook *phonebook.Config `json:"phonebook"`
+	// Metrics serves the call counts and the state of the switch for
+	// Prometheus at /metrics.
+	Metrics *metrics.Config `json:"metrics"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -472,7 +476,12 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
-	var recorders []module.CallRecorder
+	// The collector counts every call for the wallboard and /metrics.
+	collector := newCollector(sw, dp, m)
+	recorders := []module.CallRecorder{collector}
+	if err := startMetrics(ctx, cfg, collector, log); err != nil {
+		return err
+	}
 	if records != nil {
 		recorders = append(recorders, records)
 	}
@@ -482,9 +491,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
 	}
-	if len(recorders) > 0 {
-		dp.SetRecorder(module.Recorders(recorders...))
-	}
+	dp.SetRecorder(module.Recorders(recorders...))
 
 	if reread == nil {
 		reread = func() (*fileConfig, error) { return nil, errors.New("this server cannot reload") }
@@ -525,7 +532,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		stop, err := startGUI(guiCtx, cfg, m, dp, prov, doApply, log)
+		stop, err := startGUI(guiCtx, cfg, m, dp, prov, collector, doApply, log)
 		if err != nil {
 			guiCancel()
 			return err
@@ -687,9 +694,10 @@ type registrar interface {
 //   - cfg: the configuration, with Web and Store.
 //   - ch: the SIP channel, for the registrations on the status page.
 //   - dp: the dialplan, for the calls page.
+//   - collector: the live state of the switch, for the wallboard.
 //   - prov: the provisioning server, for the devices pages; nil for none.
 //   - reload: applies the store to the running D-PBX.
-func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, collector *metrics.Collector, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
 	if cfg.Store == nil {
 		return nil, errors.New("web: the GUI needs a \"store\"")
 	}
@@ -701,7 +709,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall}
+	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: collector.Snapshot}
 	if prov != nil {
 		deps.Provision = prov // not a nil pointer in the interface
 	}

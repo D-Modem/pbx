@@ -100,7 +100,8 @@ same dependency versions as the host.
 | `ppp/pool/` | The address pool, with one lock file for each address |
 | `ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
 | `radius/` | The RADIUS server: packets, PAP, Message-Authenticator, accounting and Disconnect-Request ([radius.md](radius.md)) |
-| `web/` | The web GUI ([web.md](web.md)). Templates and CSS are embedded. |
+| `web/` | The web GUI ([web.md](web.md)), with the wallboard. Templates and CSS are embedded. |
+| `metrics/` | Counts the calls that end and makes snapshots of the switch, for the wallboard and for Prometheus at `/metrics` ([metrics.md](metrics.md)). The text format is written with the standard library. `RecordCall` costs about 110 ns per call with no allocations; a scrape with 20 trunks and 20 queues takes about 60 µs. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
 | `scripts/screenshots/` | A demonstration GUI with example data, and the Playwright script that makes the screenshots in `docs/images` |

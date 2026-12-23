@@ -119,7 +119,7 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | RFC 4226 | HOTP: An HMAC-Based One-Time Password Algorithm | The truncation of the code (HMAC-SHA1) | `otp` |
 | RFC 6238 | TOTP: Time-Based One-Time Password Algorithm | Time-based PINs for log-in: 30 s steps, one step of clock skew each way, and no second use of a code | `otp`, `pin` |
 | Key URI format (de facto) | `otpauth://` URIs of authenticator apps | The link that adds a secret to an authenticator app | `otp` |
-| RFC 6750 | OAuth 2.0 Bearer Token Usage | The `Authorization: Bearer` header of the control API (the token only, with no OAuth server) | `api` |
+| RFC 6750 | OAuth 2.0 Bearer Token Usage | The `Authorization: Bearer` header of the control API and of `/metrics` (the token only, with no OAuth server) | `api`, `metrics` |
 | WHATWG HTML, Server-sent events | `text/event-stream` | The call events of the control API | `api` |
 | RFC 2104 | HMAC | The signature of the GUI session cookies and the CSRF tokens (HMAC-SHA256) | `web` |
 | RFC 6265 | HTTP State Management (cookies) | `HttpOnly`, `Secure` and `SameSite=Strict` session cookies | `web` |
@@ -141,6 +141,7 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | RFC 6350 | vCard 4.0: the phonebook file `/phonebook/vcard.vcf` | `phonebook/format.go` |
 | Phone XML directories | The phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones | `phonebook/format.go` |
 | pcap (libpcap) | Writes a capture of the RTP of a call, for Wireshark and tcpdump | `pcap` |
+| Prometheus text format 0.0.4 | `/metrics`: `# HELP` and `# TYPE` lines, counters, gauges and histograms with cumulative `le` buckets ([metrics.md](metrics.md)) | `metrics` |
 
 ## Not implemented
 
