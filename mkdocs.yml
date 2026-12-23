@@ -20,6 +20,7 @@ nav:
   - Fax over IP (T.38): fax.md
   - Video calls: video.md
   - SS7 signalling: ss7.md
+  - ISDN lines: isdn.md
   - IAX2: iax.md
   - Networks and VLANs: networks.md
   - Tenants: tenants.md

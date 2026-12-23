@@ -30,6 +30,10 @@ gives modem and fax calls the same care as voice calls.
   VG204, DECT bases, any SIP trunk, and IAX2 phones and trunks to
   connect to Asterisk. Wideband audio (G.722 and Opus) and video
   between phones that support them.
+- **ISDN lines.** D-PBX connects to ISDN primary rate (E1, T1) and
+  basic rate lines on DAHDI cards, as a phone company line or as the
+  exchange for an old ISDN PBX. Data calls at 64 kbit/s go through
+  unchanged.
 - **SS7 carrier links.** D-PBX connects to SS7 networks over IP
   (SIGTRAN) and makes and takes ISUP calls on carrier circuits.
 - **Phones that set themselves up.** A phone or a DECT base gets its

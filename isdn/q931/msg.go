@@ -1,0 +1,350 @@
+// Package q931 is the call control of the ISDN D channel (ITU-T
+// Q.931): messages, information elements, and the call states of the
+// user and the network side.
+package q931
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// Discriminator is the protocol discriminator of Q.931.
+const Discriminator = 0x08
+
+// Type is a message type.
+type Type uint8
+
+// The message types (Q.931 table 4-2).
+const (
+	MsgAlerting        Type = 0x01
+	MsgCallProceeding  Type = 0x02
+	MsgProgress        Type = 0x03
+	MsgSetup           Type = 0x05
+	MsgConnect         Type = 0x07
+	MsgSetupAck        Type = 0x0d
+	MsgConnectAck      Type = 0x0f
+	MsgDisconnect      Type = 0x45
+	MsgRestart         Type = 0x46
+	MsgRelease         Type = 0x4d
+	MsgRestartAck      Type = 0x4e
+	MsgReleaseComplete Type = 0x5a
+	MsgNotify          Type = 0x6e
+	MsgStatusEnquiry   Type = 0x75
+	MsgInformation     Type = 0x7b
+	MsgStatus          Type = 0x7d
+)
+
+// typeNames are the names of the message types, for the logs.
+var typeNames = map[Type]string{MsgAlerting: "ALERTING", MsgCallProceeding: "CALL PROCEEDING", MsgProgress: "PROGRESS",
+	MsgSetup: "SETUP", MsgConnect: "CONNECT", MsgSetupAck: "SETUP ACKNOWLEDGE", MsgConnectAck: "CONNECT ACKNOWLEDGE",
+	MsgDisconnect: "DISCONNECT", MsgRestart: "RESTART", MsgRelease: "RELEASE", MsgRestartAck: "RESTART ACKNOWLEDGE",
+	MsgReleaseComplete: "RELEASE COMPLETE", MsgNotify: "NOTIFY", MsgStatusEnquiry: "STATUS ENQUIRY",
+	MsgInformation: "INFORMATION", MsgStatus: "STATUS"}
+
+// String returns the name of the type.
+func (t Type) String() string {
+	if n, ok := typeNames[t]; ok {
+		return n
+	}
+	return fmt.Sprintf("0x%02x", uint8(t))
+}
+
+// The information element identifiers (Q.931 table 4-3).
+const (
+	IEBearer       uint8 = 0x04
+	IECause        uint8 = 0x08
+	IECallState    uint8 = 0x14
+	IEChannel      uint8 = 0x18
+	IEProgress     uint8 = 0x1e
+	IEDisplay      uint8 = 0x28
+	IECalling      uint8 = 0x6c
+	IECalled       uint8 = 0x70
+	IERestart      uint8 = 0x79
+	IESendComplete uint8 = 0xa1 // a single octet element
+)
+
+// IE is an information element. A single octet element has no Data.
+type IE struct {
+	ID   uint8
+	Data []byte
+}
+
+// Message is one Q.931 message.
+type Message struct {
+	CRLen   int    // the length of the call reference: 1 (basic rate) or 2 (primary rate)
+	CR      uint16 // the call reference value; 0 is the global call reference
+	FromDst bool   // the flag: the sender did not make the call reference
+	Type    Type
+	IEs     []IE
+}
+
+// The errors of Decode.
+var (
+	ErrShort  = errors.New("q931: message too short")
+	ErrFormat = errors.New("q931: bad message")
+)
+
+// Get returns the data of the first element with the ID, or nil.
+func (m *Message) Get(id uint8) []byte {
+	for _, ie := range m.IEs {
+		if ie.ID == id {
+			if ie.Data == nil {
+				return []byte{}
+			}
+			return ie.Data
+		}
+	}
+	return nil
+}
+
+// Add adds an element and returns the message.
+func (m *Message) Add(id uint8, data []byte) *Message {
+	m.IEs = append(m.IEs, IE{ID: id, Data: data})
+	return m
+}
+
+// Append adds the encoded message to b.
+func (m Message) Append(b []byte) []byte {
+	b = append(b, Discriminator, byte(m.CRLen))
+	var flag byte
+	if m.FromDst {
+		flag = 0x80
+	}
+	if m.CRLen == 2 {
+		b = append(b, flag|byte(m.CR>>8&0x7f), byte(m.CR))
+	} else {
+		b = append(b, flag|byte(m.CR&0x7f))
+	}
+	b = append(b, byte(m.Type))
+	for _, ie := range m.IEs {
+		if ie.ID&0x80 != 0 {
+			b = append(b, ie.ID)
+			continue
+		}
+		b = append(b, ie.ID, byte(len(ie.Data)))
+		b = append(b, ie.Data...)
+	}
+	return b
+}
+
+// Decode reads a message. The data of the elements point into b.
+func Decode(b []byte) (Message, error) {
+	if len(b) < 3 {
+		return Message{}, ErrShort
+	}
+	if b[0] != Discriminator {
+		return Message{}, fmt.Errorf("%w: protocol discriminator 0x%02x", ErrFormat, b[0])
+	}
+	m := Message{CRLen: int(b[1] & 0x0f)}
+	if m.CRLen > 2 || len(b) < 3+m.CRLen {
+		return m, ErrFormat
+	}
+	cr := b[2 : 2+m.CRLen]
+	if m.CRLen > 0 {
+		m.FromDst = cr[0]&0x80 != 0
+		for i, v := range cr {
+			if i == 0 {
+				v &= 0x7f
+			}
+			m.CR = m.CR<<8 | uint16(v)
+		}
+	}
+	m.Type = Type(b[2+m.CRLen])
+	for i := 3 + m.CRLen; i < len(b); {
+		id := b[i]
+		if id&0x80 != 0 {
+			m.IEs = append(m.IEs, IE{ID: id})
+			i++
+			continue
+		}
+		if i+2 > len(b) || i+2+int(b[i+1]) > len(b) {
+			return m, fmt.Errorf("%w: element 0x%02x", ErrFormat, id)
+		}
+		m.IEs = append(m.IEs, IE{ID: id, Data: b[i+2 : i+2+int(b[i+1])]})
+		i += 2 + int(b[i+1])
+	}
+	return m, nil
+}
+
+// The information transfer capabilities of a bearer.
+const (
+	TransferSpeech  uint8 = 0x00
+	TransferDigital uint8 = 0x08 // unrestricted digital information (UDI)
+	TransferAudio   uint8 = 0x10 // 3.1 kHz audio
+)
+
+// Bearer is a bearer capability element.
+type Bearer struct {
+	Transfer uint8 // TransferSpeech, TransferDigital or TransferAudio
+	ULaw     bool  // the G.711 law of speech and audio: true µ-law, false A-law
+}
+
+// Append encodes the bearer capability: circuit mode, 64 kbit/s, and
+// G.711 for speech and audio.
+func (bc Bearer) Append(b []byte) []byte {
+	b = append(b, 0x80|bc.Transfer, 0x90)
+	if bc.Transfer == TransferDigital {
+		return b
+	}
+	if bc.ULaw {
+		return append(b, 0xa2)
+	}
+	return append(b, 0xa3)
+}
+
+// ParseBearer reads a bearer capability.
+func ParseBearer(b []byte) (Bearer, error) {
+	if len(b) < 2 {
+		return Bearer{}, ErrShort
+	}
+	bc := Bearer{Transfer: b[0] & 0x1f}
+	// Skip the octets of the rate (4a, 4b) to layer 1 (octet 5).
+	for i := 1; i < len(b); i++ {
+		if b[i]&0x60 == 0x20 { // layer 1 identification
+			bc.ULaw = b[i]&0x1f == 2
+			break
+		}
+	}
+	return bc, nil
+}
+
+// Channel is a channel identification element.
+type Channel struct {
+	Exclusive bool // only this channel; false: preferred
+	Number    int  // the B channel; 0 for any
+}
+
+// Append encodes the channel identification.
+//
+//   - pri: the format of a primary rate interface.
+func (c Channel) Append(b []byte, pri bool) []byte {
+	var o3 byte = 0x80
+	if c.Exclusive {
+		o3 |= 0x08
+	}
+	if !pri {
+		switch {
+		case c.Number == 1 || c.Number == 2:
+			return append(b, o3|byte(c.Number))
+		default:
+			return append(b, o3|3) // any channel
+		}
+	}
+	o3 |= 0x20 // primary rate
+	if c.Number == 0 {
+		return append(b, o3|3)
+	}
+	// As indicated in the next octets: CCITT coding, a channel
+	// number, B channel units.
+	return append(b, o3|1, 0x83, 0x80|byte(c.Number))
+}
+
+// ParseChannel reads a channel identification.
+func ParseChannel(b []byte) (Channel, error) {
+	if len(b) < 1 {
+		return Channel{}, ErrShort
+	}
+	c := Channel{Exclusive: b[0]&0x08 != 0}
+	sel := b[0] & 3
+	if b[0]&0x20 == 0 { // basic rate
+		if sel == 1 || sel == 2 {
+			c.Number = int(sel)
+		}
+		return c, nil
+	}
+	if sel != 1 {
+		return c, nil
+	}
+	i := 1
+	if b[0]&0x40 != 0 { // an interface identifier
+		for i < len(b) && b[i]&0x80 == 0 {
+			i++
+		}
+		i++
+	}
+	// Octet 3.2, then the channel number in 3.3.
+	if i+1 >= len(b) {
+		return c, ErrShort
+	}
+	c.Number = int(b[i+1] & 0x7f)
+	return c, nil
+}
+
+// The types of number.
+const (
+	NumUnknown       uint8 = 0
+	NumInternational uint8 = 1
+	NumNational      uint8 = 2
+	NumSubscriber    uint8 = 4
+)
+
+// Number is a called or calling party number.
+type Number struct {
+	Digits     string // IA5 digits, and * and #
+	Type       uint8  // the type of number
+	Plan       uint8  // the numbering plan: 1 ISDN (E.164)
+	Restricted bool   // a calling number that is not for presentation
+}
+
+// AppendCalled encodes a called party number.
+func (n Number) AppendCalled(b []byte) []byte {
+	return append(append(b, 0x80|n.Type<<4|n.Plan&0x0f), n.Digits...)
+}
+
+// AppendCalling encodes a calling party number, provided by the user
+// and not screened.
+func (n Number) AppendCalling(b []byte) []byte {
+	pres := byte(0)
+	if n.Restricted {
+		pres = 1
+	}
+	return append(append(b, n.Type<<4|n.Plan&0x0f, 0x80|pres<<5), n.Digits...)
+}
+
+// ParseNumber reads a called or calling party number.
+func ParseNumber(b []byte) (Number, error) {
+	if len(b) < 1 {
+		return Number{}, ErrShort
+	}
+	n := Number{Type: b[0] >> 4 & 7, Plan: b[0] & 0x0f}
+	i := 1
+	if b[0]&0x80 == 0 && len(b) > 1 { // octet 3a
+		n.Restricted = b[1]>>5&3 == 1
+		i = 2
+	}
+	var sb strings.Builder
+	for _, c := range b[i:] {
+		if c >= '0' && c <= '9' || c == '*' || c == '#' {
+			sb.WriteByte(c)
+		}
+	}
+	n.Digits = sb.String()
+	return n, nil
+}
+
+// Cause is a cause element (Q.850).
+type Cause struct {
+	Value    uint8
+	Location uint8 // 0 user, 1 private network of the local user, 2 public network of the local user ...
+}
+
+// Append encodes the cause with the ITU-T coding standard.
+func (c Cause) Append(b []byte) []byte { return append(b, 0x80|c.Location&0x0f, 0x80|c.Value&0x7f) }
+
+// ParseCause reads a cause.
+func ParseCause(b []byte) (Cause, error) {
+	if len(b) < 2 {
+		return Cause{}, ErrShort
+	}
+	c := Cause{Location: b[0] & 0x0f}
+	i := 1
+	if b[0]&0x80 == 0 {
+		i++
+	}
+	if i >= len(b) {
+		return c, ErrShort
+	}
+	c.Value = b[i] & 0x7f
+	return c, nil
+}
