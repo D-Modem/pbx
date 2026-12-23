@@ -302,6 +302,10 @@ func Restore(ctx context.Context, r io.Reader, o RestoreOptions) (Restored, erro
 		if err != nil {
 			return res, fmt.Errorf("backup: %w", err)
 		}
+		if strings.Contains(h.Name, "..") {
+			// No entry of Write has "..": the archive was changed.
+			return res, fmt.Errorf("backup: %s has \"..\"", h.Name)
+		}
 		switch {
 		case h.Name == configName && o.Config != "":
 			if res.Config, err = restoreConfig(tr, o); err != nil {
