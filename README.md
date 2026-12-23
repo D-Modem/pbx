@@ -30,6 +30,8 @@ gives modem and fax calls the same care as voice calls.
   VG204, DECT bases, any SIP trunk, and IAX2 phones and trunks to
   connect to Asterisk. Wideband audio (G.722 and Opus) and video
   between phones that support them.
+- **SS7 carrier links.** D-PBX connects to SS7 networks over IP
+  (SIGTRAN) and makes and takes ISUP calls on carrier circuits.
 - **Phones that set themselves up.** A phone or a DECT base gets its
   configuration from D-PBX when it starts.
 - **Many companies on one server.** Each tenant has its own SIP

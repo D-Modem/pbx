@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/network"
@@ -44,6 +45,8 @@ type fileConfig struct {
 	IAX json.RawMessage `json:"iax"`
 	// SS7 is the SS7 signalling over SIGTRAN (M3UA); nil for none.
 	SS7 *ss7.Config `json:"ss7"`
+	// ISUP are the ISUP circuit groups on the SS7 links; nil for none.
+	ISUP *isupch.Config `json:"isup"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -327,13 +330,28 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if iaxRecv != nil {
 		defer func() { err = errors.Join(err, module.Close(iaxRecv.(module.Module))) }()
 	}
+	receivers := []module.Receiver{recv}
+	if iaxRecv != nil {
+		receivers = append(receivers, iaxRecv)
+	}
+	if cfg.ISUP != nil && cfg.SS7 == nil {
+		return errors.New("dpbx: the isup object needs an ss7 object")
+	}
 	if cfg.SS7 != nil {
-		// The SS7 links. ISUP trunks on them come in a later version.
+		// The SS7 links, and the ISUP trunks on them.
 		sig, err := ss7.Start(*cfg.SS7, log)
 		if err != nil {
 			return err
 		}
 		defer sig.Close()
+		if cfg.ISUP != nil {
+			ch, err := isupch.New(*cfg.ISUP, sig, log)
+			if err != nil {
+				return err
+			}
+			sw.AddChannel(ch)
+			receivers = append(receivers, ch)
+		}
 	}
 
 	dp, err := core.NewDialplanContexts(dialplanContexts(cfg), func(id string) module.Host { return sw.Host(id, jsonDecoder(cfg.Apps[id])) })
@@ -417,17 +435,21 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
-	if iaxRecv == nil {
+	if len(receivers) == 1 {
 		return recv.Receive(ctx, dp)
 	}
-	// The two channels receive calls until ctx ends or one fails.
+	// The channels receive calls until ctx ends or one fails.
 	rctx, rcancel := context.WithCancel(ctx)
 	defer rcancel()
-	errs := make(chan error, 2)
-	for _, r := range []module.Receiver{recv, iaxRecv} {
+	errs := make(chan error, len(receivers))
+	for _, r := range receivers {
 		go func() { errs <- r.Receive(rctx, dp); rcancel() }()
 	}
-	return errors.Join(<-errs, <-errs)
+	var all []error
+	for range receivers {
+		all = append(all, <-errs)
+	}
+	return errors.Join(all...)
 }
 
 // loadIAX loads channel.iax when the configuration has an "iax"
