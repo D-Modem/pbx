@@ -33,6 +33,7 @@ import (
 
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/clients/clientstest"
+	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 	_ "github.com/D-Modem/pbx/system/store/sqlite" // the SQLite driver
 	"github.com/D-Modem/pbx/system/web"
@@ -91,6 +92,7 @@ func main() {
 		History:    true, RecordDir: recDir,
 		Queues: demoLive{now}, Conferences: demoLive{now},
 		Features: demoFeatures(),
+		Addons:   demoAddons(dir),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -347,4 +349,75 @@ func demoFeatures() *features.Memory {
 	f := new(features.Memory)
 	f.SetUserFeatures(context.Background(), "202", module.UserFeatures{ForwardBusy: "*97", ForwardNoAnswer: "+15559870000"})
 	return f
+}
+
+// demoAddons returns dmodem-login and the BBS with copies of their
+// settings files in dir, and services that answer with no system.
+//
+//   - dir: the folder of the demonstration.
+func demoAddons(dir string) *addon.Manager {
+	prog := filepath.Join(dir, "addon-program")
+	os.WriteFile(prog, nil, 0o755)
+	var out []*addon.Addon
+	for _, a := range addon.Defaults {
+		c := *a
+		c.Program = prog
+		c.Files = nil
+		for _, f := range a.Files {
+			f.Path = filepath.Join(dir, filepath.Base(f.Path))
+			os.WriteFile(f.Path, []byte(demoFiles[f.Name+"."+a.Name]), 0o640)
+			c.Files = append(c.Files, f)
+		}
+		out = append(out, &c)
+	}
+	run := func(_ context.Context, name string, args ...string) (string, error) {
+		switch {
+		case name == "rc-service" && args[1] == "status":
+			return " * status: started", nil
+		case name == "rc-update":
+			return "  dmodem-bbs | default", nil
+		}
+		return "configuration OK", nil
+	}
+	return addon.New(out, run)
+}
+
+// demoFiles are the settings files of the demonstration, by
+// "file.addon".
+var demoFiles = map[string]string{
+	"settings.bbs": `; bbs.conf - a BBS for telnet, TN3270 and modem callers
+[general]
+; the system's name, its sysop's, and where it is
+name = Retro Line BBS
+sysop = Sydney
+location = Springfield
+log = syslog
+goodbye = Thanks for calling.
+
+[listen telnet]
+type = telnet
+address = :2300
+
+; app_dmodem's [bbs] profile: modem callers, raw
+[listen modem]
+type = raw
+address = 127.0.0.1:2323
+header = yes
+`,
+	"settings.login": `[general]
+log = syslog
+auth = file sql
+banner = "\r\nWelcome to Retro Line.\r\n"
+attempts = 3
+login_timeout = 90
+idle_timeout = 300
+time_limit = 60m
+daily_limit = 3h
+
+[guest]
+enabled = yes
+name = guest
+time_limit = 15m
+`,
+	"users.login": "# dmodem-login.users - user:password, one per line\nsysop:$2a$10$demo\n",
 }

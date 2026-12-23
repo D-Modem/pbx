@@ -18,6 +18,7 @@ import (
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/otp"
+	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -44,6 +45,8 @@ type page struct {
 	// Updates is the number of system updates, for the link in the
 	// menu; -1: no updates page.
 	Updates int
+	// Addons are the installed add-ons, for the links in the menu.
+	Addons []*addon.Addon
 }
 
 // routes registers the handlers.
@@ -58,6 +61,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
 	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
 	s.updatesRoutes()
+	s.addonRoutes()
 	s.clientRoutes()
 	s.onlineRoutes()
 	s.portalRoutes()
@@ -134,6 +138,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Fax = s.deps.SendFax != nil
 	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
+	if s.deps.Addons != nil {
+		p.Addons = s.deps.Addons.Installed()
+	}
 	p.Updates = -1
 	if s.deps.Updates != nil {
 		p.Updates = len(s.deps.Updates.State().Packages)
