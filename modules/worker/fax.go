@@ -24,8 +24,13 @@ type FaxConfig struct {
 	// To are the addresses by dialled number, for example
 	// {"15552234569": "office@example.com"}.
 	To map[string]string `json:"to"`
-	// Default is the address of a number that is not in To; empty: such
-	// a fax stays in the directory of the worker only.
+	// Voicemail sends a fax to the address of the voicemail box of the
+	// dialled number, when To has no entry: each user with a box gets
+	// a personal fax machine.
+	Voicemail bool `json:"voicemail"`
+	// Default is the address of a number that is not in To and has no
+	// box address; empty: such a fax stays in the directory of the
+	// worker only.
 	Default string `json:"default"`
 	// Keep keeps the TIFF file after the email. Without it, app.worker
 	// deletes the file when the email is sent.
@@ -41,10 +46,10 @@ const maxFaxFile = 64 << 20
 // needed for fax to email; with "send" only, it is optional and sends
 // the results.
 func (c *FaxConfig) validate() error {
-	if len(c.To) == 0 && c.Default == "" && c.Send == nil {
-		return errors.New("no address: set to, default or send")
+	if len(c.To) == 0 && c.Default == "" && !c.Voicemail && c.Send == nil {
+		return errors.New("no address: set to, voicemail, default or send")
 	}
-	if c.SMTP.Addr != "" || c.Send == nil {
+	if c.SMTP.Addr != "" || len(c.To) > 0 || c.Default != "" || c.Voicemail {
 		if err := c.SMTP.Validate(); err != nil {
 			return err
 		}
@@ -55,10 +60,18 @@ func (c *FaxConfig) validate() error {
 	return nil
 }
 
-// address returns the address of a dialled number, or "".
-func (c *FaxConfig) address(dialled string) string {
-	if a, ok := c.To[dialled]; ok {
-		return a
+// faxAddress returns the address of a fax to a dialled number: the
+// entry of To, then the address of the voicemail box of the number
+// (with Voicemail), then Default. It returns "" for none.
+func (a *App) faxAddress(dialled string) string {
+	c := a.cfg.Fax
+	if to, ok := c.To[dialled]; ok {
+		return to
+	}
+	if c.Voicemail && a.boxes != nil {
+		if to := a.boxes.Email(dialled); to != "" {
+			return to
+		}
 	}
 	return c.Default
 }
@@ -111,7 +124,7 @@ func (a *App) faxReceived(caller guard.Caller, dialled, stats string) {
 	if cfg == nil || r.send || r.result != "NO_ERROR" || r.file == "" {
 		return
 	}
-	to := cfg.address(dialled)
+	to := a.faxAddress(dialled)
 	if to == "" {
 		return
 	}

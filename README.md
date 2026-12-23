@@ -22,7 +22,8 @@ gives modem and fax calls the same care as voice calls.
 - **The usual phone features.** Busy lamp keys, text messages
   between phones, ring groups, call forwarding, do not disturb,
   pickup, transfer, parking, voicemail with email, fax to email as
-  PDF, email to fax and fax from the web page, conference rooms,
+  PDF, email to fax, fax from the web page, a personal fax machine on
+  each extension, conference rooms,
   call queues with callback, wake-up and reminder calls, DISA,
   hot-desking, paging and
   intercom, call monitoring (listen, whisper

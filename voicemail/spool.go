@@ -154,6 +154,24 @@ func (s *Spool) HasMailbox(box string) bool {
 	return ok && validName(box)
 }
 
+// Email returns the address of a box, or "" for none
+// (module.MailboxEmail).
+func (s *Spool) Email(box string) string { return s.cfg.Boxes[box].Email }
+
+// BoxOfEmail returns the box that has an address, ignoring case. Two
+// boxes with one address give the lowest box number.
+func (s *Spool) BoxOfEmail(addr string) (string, bool) {
+	found := ""
+	for box, b := range s.cfg.Boxes {
+		if b.Email != "" && strings.EqualFold(b.Email, addr) && (found == "" || box < found) {
+			found = box
+		}
+	}
+	return found, found != ""
+}
+
+var _ module.MailboxEmail = (*Spool)(nil)
+
 // path returns the path of a file of a box.
 func (s *Spool) path(box, name string) string { return filepath.Join(s.cfg.Dir, box, name) }
 

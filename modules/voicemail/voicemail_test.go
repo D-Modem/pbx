@@ -2,7 +2,10 @@ package voicemail
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +14,8 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/g711"
+	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	vm "github.com/D-Modem/pbx/voicemail"
@@ -237,5 +242,146 @@ func TestGreeting(t *testing.T) {
 	wait(t, done)
 	if g := spool.Greeting("202"); len(g) < 4000 {
 		t.Fatalf("greeting: %d samples", len(g))
+	}
+}
+
+// faxCall is a call that can ask for T.38.
+type faxCall struct {
+	*moduletest.MediaCall
+	t38 chan module.T38Switch
+}
+
+func (c *faxCall) T38Switches() <-chan module.T38Switch { return c.t38 }
+func (c *faxCall) SwitchT38(context.Context, module.T38Params) (module.T38Params, error) {
+	return module.T38Params{}, errors.New("no T.38")
+}
+func (c *faxCall) FaxMedia() media.PacketEndpoint { return nil }
+
+// setupFax loads app.voicemail with fax detection to the context "fax".
+func setupFax(t *testing.T) (module.App, *vm.Spool, *speaker) {
+	t.Helper()
+	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	sp := new(speaker)
+	sw.SetSpeaker(sp)
+	spool, err := vm.New(vm.Config{Dir: t.TempDir(), Boxes: map[string]vm.Box{"201": {}}}, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw.SetVoicemail(spool)
+	m, err := module.Load("app.voicemail", sw.Host("app.voicemail", func(v any) error { return json.Unmarshal([]byte(`{"fax": "fax"}`), v) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.(module.App), spool, sp
+}
+
+// sendCNG sends the calling tone of a fax: 0.5 s of 1100 Hz, then 3 s
+// of silence, until stop closes.
+func sendCNG(c *moduletest.MediaCall, stop <-chan struct{}) {
+	amp := tone.Amplitude(-15)
+	for n := 0; ; n++ {
+		select {
+		case <-stop:
+			return
+		case <-time.After(2 * time.Millisecond):
+		}
+		f := media.NewFrame(media.G711u20, 160)
+		for i := range f.Payload {
+			v := 0.0
+			if n%175 < 25 {
+				v = amp * math.Sin(2*math.Pi*tone.FaxCNG*float64(n*160+i)/8000)
+			}
+			f.Payload[i] = g711.EncodeULaw(int16(v))
+		}
+		if c.M.In.WriteFrame(context.Background(), f) != nil {
+			return
+		}
+	}
+}
+
+// TestLeaveFax sends a fax caller to the fax context during the
+// greeting, with no message, and a T.38 request too.
+func TestLeaveFax(t *testing.T) {
+	a, spool, sp := setupFax(t)
+	c := moduletest.NewMediaCall()
+	drain(c)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(context.Background(), c, []string{"201"}) }()
+	sp.waitSaid(t, "is not available")
+	stop := make(chan struct{})
+	defer close(stop)
+	go sendCNG(c, stop)
+	select {
+	case err := <-done:
+		var g *module.Goto
+		if !errors.As(err, &g) || g.Context != "fax" || g.Exten != "201" {
+			t.Fatalf("result %v, want goto fax,201", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no fax detection")
+	}
+	if ms, _ := spool.Messages("201"); len(ms) != 0 {
+		t.Errorf("a fax left %d messages", len(ms))
+	}
+
+	fc := &faxCall{MediaCall: moduletest.NewMediaCall(), t38: make(chan module.T38Switch, 1)}
+	drain(fc.MediaCall)
+	go func() { done <- a.Run(context.Background(), fc, []string{"201"}) }()
+	refused := make(chan bool, 1)
+	fc.t38 <- module.T38Switch{Reply: func(_ module.T38Params, ok bool) { refused <- !ok }}
+	select {
+	case err := <-done:
+		var g *module.Goto
+		if !errors.As(err, &g) || g.Context != "fax" {
+			t.Fatalf("T.38: result %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("T.38: no fax detection")
+	}
+	if !<-refused {
+		t.Error("the T.38 request was accepted")
+	}
+}
+
+// sendSilence sends silent frames every 2 ms until stop closes.
+func sendSilence(c *moduletest.MediaCall, stop <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		case <-time.After(2 * time.Millisecond):
+		}
+		f := media.NewFrame(media.G711u20, 160)
+		for i := range f.Payload {
+			f.Payload[i] = 0xFF // mu-law zero
+		}
+		if c.M.In.WriteFrame(context.Background(), f) != nil {
+			return
+		}
+	}
+}
+
+// TestLeaveFaxSilence sends a silent caller after the beep to the fax
+// context: a fax that a person started by hand.
+func TestLeaveFaxSilence(t *testing.T) {
+	a, spool, _ := setupFax(t)
+	c := moduletest.NewMediaCall()
+	drain(c)
+	stop := make(chan struct{})
+	defer close(stop)
+	go sendSilence(c, stop)
+	done := make(chan error, 1)
+	go func() { done <- a.Run(context.Background(), c, []string{"201"}) }()
+	select {
+	case err := <-done:
+		var g *module.Goto
+		if !errors.As(err, &g) || g.Context != "fax" || g.Exten != "201" {
+			t.Fatalf("result %v, want goto fax,201", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no fax after the silence")
+	}
+	if ms, _ := spool.Messages("201"); len(ms) != 0 {
+		t.Errorf("%d messages", len(ms))
 	}
 }

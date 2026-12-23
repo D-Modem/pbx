@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/mail"
 	"os"
 	"path/filepath"
@@ -267,5 +268,50 @@ func TestFileKind(t *testing.T) {
 		if got := fileKind(tc.mt, tc.name); got != tc.want {
 			t.Errorf("fileKind(%q, %q) = %q, want %q", tc.mt, tc.name, got, tc.want)
 		}
+	}
+}
+
+// fakeBoxes are voicemail boxes with addresses.
+type fakeBoxes map[string]string
+
+func (b fakeBoxes) Email(box string) string { return b[box] }
+func (b fakeBoxes) BoxOfEmail(addr string) (string, bool) {
+	for box, a := range b {
+		if strings.EqualFold(a, addr) {
+			return box, true
+		}
+	}
+	return "", false
+}
+
+// TestPersonalFax checks the address of a received fax from the
+// voicemail box of the dialled number, and an email to fax from the
+// address of a box, which goes as the user of the box.
+func TestPersonalFax(t *testing.T) {
+	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := &FaxSendConfig{IMAP: imap.Config{Addr: "x:993"}, Users: true, Target: "sip:{number}@pstn", Caller: "fax", Spool: t.TempDir()}
+	cfg := &FaxConfig{SMTP: mailer.SMTP{Addr: "x:25", From: "pbx@example.com"}, To: map[string]string{"300": "sales@example.com"},
+		Voicemail: true, Default: "office@example.com", Send: send}
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{cfg: Config{Fax: cfg}, boxes: fakeBoxes{"201": "ann@example.com"}, log: slog.New(slog.DiscardHandler)}
+	for dialled, want := range map[string]string{"300": "sales@example.com", "201": "ann@example.com", "202": "office@example.com"} {
+		if got := a.faxAddress(dialled); got != want {
+			t.Errorf("faxAddress(%s) = %q, want %q", dialled, got, want)
+		}
+	}
+
+	fs := &faxSender{a: a, cfg: send}
+	job, problem := fs.parse([]byte(faxEmail("Ann <ANN@example.com>", "fax+15551234567@example.com", "", tif)))
+	if job == nil || problem != "" || job.caller != "201" || job.number != "15551234567" {
+		t.Fatalf("user email: %+v %q", job, problem)
+	}
+	removeAll(job.files)
+	if job, _ := fs.parse([]byte(faxEmail("eve@example.com", "fax+15551234567@example.com", "", tif))); job != nil {
+		t.Error("an address with no box and no senders entry is accepted")
 	}
 }

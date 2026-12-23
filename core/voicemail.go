@@ -121,4 +121,23 @@ func (h *host) MessageCounts(user string) (newMsgs, oldMsgs int, ok bool) {
 	return h.sw.MessageCounts(user)
 }
 
-var _ module.Voicemail = (*host)(nil)
+// Email returns the address of a box, if the boxes know addresses.
+func (h *host) Email(box string) string {
+	if me, ok := h.sw.mailboxes().(module.MailboxEmail); ok {
+		return me.Email(box)
+	}
+	return ""
+}
+
+// BoxOfEmail returns the box of an address, if the boxes know addresses.
+func (h *host) BoxOfEmail(addr string) (string, bool) {
+	if me, ok := h.sw.mailboxes().(module.MailboxEmail); ok {
+		return me.BoxOfEmail(addr)
+	}
+	return "", false
+}
+
+var (
+	_ module.Voicemail    = (*host)(nil)
+	_ module.MailboxEmail = (*host)(nil)
+)

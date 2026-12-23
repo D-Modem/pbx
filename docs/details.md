@@ -65,6 +65,7 @@ same dependency versions as the host.
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |
 | `modules/sip/video.go`, `modules/dial/video.go` | Video pass-through: the video codecs of one leg go to the other, and the bridge relays the video packets ([video.md](video.md)) |
 | `modules/sip/t38.go`, `media/packets.go` | T.38 fax pass-through: the change of two legs to T.38, and the relay of the UDPTL packets ([fax.md](fax.md)) |
+| `modules/dial/fax.go`, `modules/voicemail/voicemail.go`, `media/tone/detect.go` | The personal fax machine: `tone.FaxWatcher` finds the fax calling tone (CNG) in the caller audio. Voicemail and an answered call send a fax caller to the fax context; voicemail also uses silence after the beep ([fax.md](fax.md#a-personal-fax-machine-for-each-user)) |
 | `dtlssrtp/` | DTLS-SRTP: the DTLS handshake on the RTP socket makes the SRTP keys ([srtp.md](srtp.md#dtls-srtp)) |
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
@@ -203,6 +204,7 @@ Other benchmarks:
 | RADIUS Access-Request with no password check: parse, Message-Authenticator, password, response (`./radius`) | 3.5 µs | 31 |
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
 | Modem and fax tone detector, one 20 ms G.711 frame, 4 Goertzel filters (`./media/tone`) | 1.05 µs | 0 |
+| Fax watcher, one 20 ms G.711 frame (`./media/tone`, BenchmarkFaxWatcher) | 1.1 µs | 0 |
 | Ring group of 10 phones that answer at once: settings, pickup entry, dials, hang-up of 9 legs (`./modules/dial`, no SIP) | 31 µs | 101 |
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 | Mu-law to A-law conversion in a bridge, two 20 ms frames (`./media/g711`) | 266 ns | 0 |

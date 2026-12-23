@@ -40,8 +40,12 @@ type FaxSendConfig struct {
 	Poll int `json:"poll"`
 	// Senders are the addresses that can send faxes: "ann@example.com"
 	// or "*@example.com". Email from other addresses is ignored. It
-	// must be set with IMAP.
+	// must be set with IMAP, unless Users is on.
 	Senders []string `json:"senders"`
+	// Users lets the owner of each voicemail box send faxes from the
+	// address of the box. The fax goes as that user: the toll fraud
+	// policy checks the user, and the caller ID is the box number.
+	Users bool `json:"users"`
 	// Target is what to dial; "{number}" is the fax number, for example
 	// "sip:{number}@pstn".
 	Target string `json:"target"`
@@ -80,7 +84,7 @@ const (
 // validate checks the settings and sets the defaults.
 func (c *FaxSendConfig) validate() error {
 	switch {
-	case c.IMAP.Addr != "" && len(c.Senders) == 0:
+	case c.IMAP.Addr != "" && len(c.Senders) == 0 && !c.Users:
 		return errors.New("send: no senders: email from anyone would make calls")
 	case !strings.Contains(c.Target, "{number}"):
 		return errors.New(`send: the target has no "{number}"`)
@@ -134,6 +138,7 @@ type faxJob struct {
 	number string   // the fax number
 	files  []string // the TIFF files in the spool, in order
 	pages  int      // the pages of the last try, for the reply
+	caller string   // the user of the calls; "" for the Caller of the configuration
 	status *module.FaxStatus
 }
 
@@ -334,11 +339,15 @@ func (fs *faxSender) parse(raw []byte) (*faxJob, string) {
 		return nil, ""
 	}
 	from, err := mail.ParseAddress(m.Header.Get("From"))
-	if err != nil || !fs.cfg.allowed(from.Address) || failedAuth(m.Header) {
+	var box string // the voicemail box of the sender, with Users
+	if err == nil && fs.cfg.Users && fs.a.boxes != nil {
+		box, _ = fs.a.boxes.BoxOfEmail(from.Address)
+	}
+	if err != nil || (box == "" && !fs.cfg.allowed(from.Address)) || failedAuth(m.Header) {
 		fs.a.log.Warn("app.worker: fax email from a sender that is not allowed", "from", m.Header.Get("From"))
 		return nil, ""
 	}
-	job := &faxJob{from: from.Address, number: faxNumber(m.Header)}
+	job := &faxJob{from: from.Address, number: faxNumber(m.Header), caller: box}
 	if job.number == "" {
 		return &faxJob{from: from.Address}, "no fax number: put it in the subject, or after + in the address (fax+15551234567@...)"
 	}
@@ -585,6 +594,9 @@ func (fs *faxSender) call(ctx context.Context, job *faxJob) (faxResult, error) {
 		return faxResult{}, err
 	}
 	caller := guard.Caller{Authenticated: true, User: fs.cfg.Caller}
+	if job.caller != "" {
+		caller.User = job.caller // a user sends from the address of the box
+	}
 	target := strings.ReplaceAll(fs.cfg.Target, "{number}", job.number)
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(fs.cfg.Ring)*time.Second)
 	leg, err := fs.sw.Dial(dctx, target, module.DialOptions{
