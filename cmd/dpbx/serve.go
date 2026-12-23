@@ -460,6 +460,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	setPhonebook(dp, sw, cfg)
+	dp.SetHotDesks(sw) // a call from a shared phone is a call from its user
 	if pc := cfg.Phonebook; pc != nil && pc.Listen != "" {
 		// A reload changes the contacts; a new address needs a restart.
 		book := func() *phonebook.Book { b, _ := sw.Phonebook().(*phonebook.Book); return b }

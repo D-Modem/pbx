@@ -63,6 +63,8 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			return "r2", nil
 		},
 		DeleteReminder: func(id string) bool { return id == "r1" },
+		HotDesks:       func() []HotDesk { return []HotDesk{{Desk: "desk1", User: "201"}} },
+		HotLogout:      func(desk string) bool { return desk == "desk1" },
 		Reload:         func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
 		Events:         hub,
 	})
@@ -226,5 +228,19 @@ func TestReminders(t *testing.T) {
 	}
 	if got := (*log)[len(*log)-1]; got != "remind 202 2027-01-05T15:00:00Z Call the bank" {
 		t.Errorf("log %q", got)
+	}
+}
+
+// TestHotDesks checks the list of hot-desk log-ins and a logout.
+func TestHotDesks(t *testing.T) {
+	ts, _, _ := newTest(t)
+	if code, body := do(t, ts, "GET", "/api/v1/hotdesks", ""); code != 200 || !strings.Contains(body, `"desk":"desk1"`) || strings.Contains(body, "until") {
+		t.Errorf("list: %d %s", code, body)
+	}
+	if code, _ := do(t, ts, "DELETE", "/api/v1/hotdesks/desk1", ""); code != 204 {
+		t.Errorf("logout: %d", code)
+	}
+	if code, _ := do(t, ts, "DELETE", "/api/v1/hotdesks/desk9", ""); code != 404 {
+		t.Errorf("logout of a free desk: %d", code)
 	}
 }

@@ -69,7 +69,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := c.checkTenant(opts.Caller, user, ""); err != nil {
 			return nil, &module.DialError{Cause: 21, Text: err.Error()}
 		}
-		b, ok := c.reg.get(user)
+		b, ok := c.binding(user)
 		if !ok {
 			return nil, &module.DialError{Cause: 20, Text: user + " is not registered"}
 		}

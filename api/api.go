@@ -93,6 +93,14 @@ type Reminder struct {
 	Text   string    `json:"text"` // the text of the reminder; empty for a wake-up call
 }
 
+// HotDesk is a user that is logged in at a shared phone (app.hotdesk).
+type HotDesk struct {
+	Desk  string    `json:"desk"`           // the device account of the phone
+	User  string    `json:"user"`           // the user that is logged in
+	Since time.Time `json:"since"`          // when the user logged in
+	Until time.Time `json:"until,omitzero"` // when the log-in ends; absent for no end
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -124,6 +132,11 @@ type Deps struct {
 	// DeleteReminder removes a wake-up or reminder call, and tells if
 	// it was found.
 	DeleteReminder func(id string) bool
+	// HotDesks lists the users at shared phones (app.hotdesk).
+	HotDesks func() []HotDesk
+	// HotLogout logs out the user of a desk, and tells if a user was
+	// logged in.
+	HotLogout func(desk string) bool
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -185,6 +198,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/reminders", s.reminders)
 	s.handle("POST /api/v1/reminders", s.addReminder)
 	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
+	s.handle("GET /api/v1/hotdesks", s.hotDesks)
+	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }

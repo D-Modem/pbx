@@ -63,6 +63,8 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/reminders` | The wake-up and reminder calls: `id`, `user`, `target`, `at`, `daily`, `text`. See [wakeup.md](wakeup.md). |
 | `POST /api/v1/reminders` | Adds a reminder call: `{"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}`. 201 with the `id`, or 400. |
 | `DELETE /api/v1/reminders/{id}` | Removes a wake-up or reminder call. 204, or 404. |
+| `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
+| `DELETE /api/v1/hotdesks/{desk}` | Logs out the user of a desk. 204, or 404 if no user is at the desk. |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
 | `GET /api/v1/events` | The call events. See [Events](#events). |
 

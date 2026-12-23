@@ -29,6 +29,7 @@ type Switch struct {
 	exchange  exchange
 	monitors  monitors // the calls that supervisors can monitor
 	phonebook atomic.Pointer[module.Phonebook]
+	hotDesks  hotDesks // the users at shared phones
 	router    atomic.Pointer[module.Router]
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]

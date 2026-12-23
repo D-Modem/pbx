@@ -11,6 +11,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/auth"
 	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/modules/sip"
@@ -92,6 +93,24 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	deps.DeleteReminder = func(id string) bool {
 		w, ok := wakeApp()
 		return ok && w.Remove(id)
+	}
+	// The hot desks come from the switch. A logout goes through
+	// app.hotdesk, if a route uses it, so that its file changes too.
+	deps.HotDesks = func() []api.HotDesk {
+		var out []api.HotDesk
+		for _, d := range sw.HotDesks() {
+			out = append(out, api.HotDesk(d))
+		}
+		return out
+	}
+	deps.HotLogout = func(desk string) bool {
+		if a, _ := dp.App("app.hotdesk"); a != nil {
+			if h, ok := a.(*auth.App); ok {
+				return h.Logout(desk)
+			}
+		}
+		_, ok := sw.HotLogout(desk)
+		return ok
 	}
 	timeApp := func() (*timecond.App, bool) {
 		a, _ := dp.App("app.timecond")

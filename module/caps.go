@@ -623,6 +623,32 @@ type Monitor interface {
 	Spy(ctx context.Context, user string, s Spy) error
 }
 
+// HotDesk is the log-in of a user at a shared phone (hot-desking).
+type HotDesk struct {
+	Desk  string    `json:"desk"`  // the device account of the shared phone, for example "desk1"
+	User  string    `json:"user"`  // the user that is logged in
+	Since time.Time `json:"since"` // when the user logged in
+	Until time.Time `json:"until"` // when the log-in ends; zero for no end
+}
+
+// HotDesks keeps the users that are logged in at shared phones. The
+// core gives a host that implements it to all modules. A user is at
+// one desk only, and a desk has one user only.
+type HotDesks interface {
+	// HotLogin logs a user in at a desk. It logs out the user of the
+	// desk and logs the user out of another desk.
+	HotLogin(d HotDesk)
+	// HotLogout logs out the user of a desk. It returns the user, or
+	// false if no user was logged in.
+	HotLogout(desk string) (user string, ok bool)
+	// DeskUser returns the user that is logged in at a desk.
+	DeskUser(desk string) (user string, ok bool)
+	// UserDesk returns the desk that a user is logged in at.
+	UserDesk(user string) (desk string, ok bool)
+	// HotDesks returns all log-ins, sorted by desk.
+	HotDesks() []HotDesk
+}
+
 // Contact is one entry of the company phonebook.
 type Contact struct {
 	Name   string `json:"name"`   // the name, for example "Ada Lovelace"

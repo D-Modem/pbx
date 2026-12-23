@@ -266,3 +266,33 @@ func (s *Server) deleteReminder(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// hotDesks answers GET /api/v1/hotdesks: the users at shared phones,
+// sorted by desk.
+func (s *Server) hotDesks(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.HotDesks == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.HotDesks()
+	if out == nil {
+		out = []HotDesk{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// hotLogout answers DELETE /api/v1/hotdesks/{desk}: it logs out the
+// user of the desk.
+func (s *Server) hotLogout(w http.ResponseWriter, r *http.Request) {
+	if s.deps.HotLogout == nil {
+		notImplemented(w)
+		return
+	}
+	desk := r.PathValue("desk")
+	if !s.deps.HotLogout(desk) {
+		writeError(w, http.StatusNotFound, "no user at the desk")
+		return
+	}
+	s.deps.Log.Info("api: hot desk logout", "desk", desk)
+	w.WriteHeader(http.StatusNoContent)
+}
