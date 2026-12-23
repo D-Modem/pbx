@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Item}}
+<h1>{{if .Ext.Name}}{{.Ext.Name}} ({{.Ext.Number}}){{else}}Extension {{.Ext.Number}}{{end}}</h1>
+{{if .Settings}}
+<h2>Calls to your phone</h2>
+<form class="grid" method="post" action="/phone/features">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label for="dnd">Do not disturb</label>
+  <span><input id="dnd" name="dnd" type="checkbox" value="1"{{if .Features.DND}} checked{{end}}> Callers get busy</span>
+  <label for="forward_all">Forward all calls to</label><input id="forward_all" name="forward_all" value="{{.Features.ForwardAll}}" inputmode="tel" maxlength="32">
+  <label for="forward_busy">Forward when busy to</label><input id="forward_busy" name="forward_busy" value="{{.Features.ForwardBusy}}" inputmode="tel" maxlength="32">
+  <label for="forward_noanswer">Forward when no answer to</label><input id="forward_noanswer" name="forward_noanswer" value="{{.Features.ForwardNoAnswer}}" inputmode="tel" maxlength="32">
+  <p class="hint">Leave a number empty for no forward. The feature codes of your phone change the same settings.</p>
+  <div class="buttons"><button class="primary">Save</button></div>
+</form>
+{{end}}
+{{if .Voicemail}}
+<h2>Voicemail</h2>
+<table>
+  <thead><tr><th>From</th><th>Time</th><th>Length</th><th>Message</th><th></th></tr></thead>
+  <tbody>
+  {{range .Messages}}
+    <tr>
+      <td class="mono">{{if .FromName}}{{.FromName}} {{end}}{{.From}}{{if .New}} <span class="badge">new</span>{{end}}</td>
+      <td class="nowrap">{{when .Time}}</td><td>{{dur .Duration}}</td>
+      <td><audio controls preload="none" src="/phone/voicemail/{{.ID}}/audio"></audio> <a href="/phone/voicemail/{{.ID}}/audio?download=1">Download</a>
+        {{if .Transcript}}<p class="small">{{.Transcript}}</p>{{end}}</td>
+      <td>
+        {{if .New}}<form class="inline" method="post" action="/phone/voicemail/{{.ID}}/heard"><input type="hidden" name="csrf" value="{{$csrf}}"><button>Mark heard</button></form>{{end}}
+        <form class="inline" method="post" action="/phone/voicemail/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">No messages.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{if .History}}
+<h2>Your last calls</h2>
+<table>
+  <thead><tr><th>Started</th><th>From</th><th>Number</th><th>Result</th><th>Talk time</th><th>Recording</th></tr></thead>
+  <tbody>
+  {{range .Calls}}
+    <tr>
+      <td class="nowrap">{{when .Started}}</td><td class="mono">{{.Src}}</td><td class="mono">{{.Dst}}</td>
+      <td class="nowrap">{{.Disposition}}</td><td>{{talk .Answered .Ended}}</td>
+      <td>{{if .Recording}}<audio controls preload="none" src="/phone/calls/{{.ID}}/recording"></audio> <a href="/phone/calls/{{.ID}}/recording?download=1">Download</a>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No calls.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{end}}
+{{end}}

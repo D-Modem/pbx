@@ -8,7 +8,8 @@
 //	go run ./scripts/screenshots -addr 127.0.0.1:8099
 //
 // The administrator log-in is "admin" with the password "demo". The
-// portal log-in is "nightowl" with the password "demo".
+// portal log-in is "nightowl" with the password "demo". The user portal
+// log-in is extension 202 with the PIN 1234.
 package main
 
 import (
@@ -24,6 +25,8 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media/wav"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/features"
 	"github.com/D-Modem/pbx/service/metrics"
 
 	"golang.org/x/crypto/bcrypt"
@@ -76,7 +79,7 @@ func main() {
 		log.Fatal(err)
 	}
 	now := time.Now()
-	gui, err := web.New(web.Config{Addr: *addr, PasswordHash: string(hash), Portal: true}, web.Deps{
+	gui, err := web.New(web.Config{Addr: *addr, PasswordHash: string(hash), Portal: true, UserPortal: true}, web.Deps{
 		Store: st, Tenant: tenant, Clients: dirc,
 		Limits:     &clients.Limits{Default: clients.Limit{MinutesDay: 120, SessionsDay: 6, MBMonth: 500}},
 		Log:        slog.New(slog.NewTextHandler(os.Stderr, nil)),
@@ -87,6 +90,7 @@ func main() {
 		Wallboard:  func() metrics.Snapshot { return wallboard(now) },
 		History:    true, RecordDir: recDir,
 		Queues: demoLive{now}, Conferences: demoLive{now},
+		Features: demoFeatures(),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -328,3 +332,11 @@ func (d demoLive) Rooms() []web.Room {
 
 func (demoLive) Mute(string, int, bool) bool { return true }
 func (demoLive) Kick(string, int) bool       { return true }
+
+// demoFeatures returns the settings of the user portal screenshot:
+// extension 202 forwards to a mobile when it does not answer.
+func demoFeatures() *features.Memory {
+	f := new(features.Memory)
+	f.SetUserFeatures(context.Background(), "202", module.UserFeatures{ForwardBusy: "*97", ForwardNoAnswer: "+15559870000"})
+	return f
+}

@@ -614,7 +614,8 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		stop, err := startGUI(guiCtx, cfg, m, dp, prov, collector, spool, doApply, log)
+		parts := guiParts{ch: m, dp: dp, prov: prov, collector: collector, spool: spool, features: userFeatures}
+		stop, err := startGUI(guiCtx, cfg, parts, doApply, log)
 		if err != nil {
 			guiCancel()
 			return err
@@ -769,18 +770,25 @@ type registrar interface {
 	Registered(user string) (sip.Binding, bool)
 }
 
+// guiParts are the parts of the running D-PBX that the GUI shows.
+type guiParts struct {
+	ch        module.Module      // the SIP channel, for the registrations on the status page
+	dp        *core.Dialplan     // the dialplan, for the calls, queues and conferences pages
+	prov      *provision.Service // the provisioning server, for the devices pages; nil for none
+	collector *metrics.Collector // the live state of the switch, for the wallboard
+	spool     *voicemail.Spool   // the voicemail boxes; nil for none
+	features  module.Features    // do not disturb and the forwards, for the user portal
+}
+
 // startGUI opens the store for the GUI and starts it. It returns a
 // function that waits for the GUI to stop after ctx ends, and closes the
 // store.
 //
 //   - cfg: the configuration, with Web and Store.
-//   - ch: the SIP channel, for the registrations on the status page.
-//   - dp: the dialplan, for the calls page.
-//   - collector: the live state of the switch, for the wallboard.
-//   - prov: the provisioning server, for the devices pages; nil for none.
-//   - spool: the voicemail boxes, for the voicemail pages; nil for none.
+//   - parts: the parts of D-PBX that the GUI shows.
 //   - reload: applies the store to the running D-PBX.
-func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, collector *metrics.Collector, spool *voicemail.Spool, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+	ch, dp, prov, spool := parts.ch, parts.dp, parts.prov, parts.spool
 	if cfg.Store == nil {
 		return nil, errors.New("web: the GUI needs a \"store\"")
 	}
@@ -792,8 +800,8 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: collector.Snapshot,
-		Login: ldapLogin(cfg, log)}
+	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
+		Login: ldapLogin(cfg, log), Features: parts.features}
 	if cfg.updater != nil {
 		deps.Updates = cfg.updater // not a nil pointer in the interface
 	}

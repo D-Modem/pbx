@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="login">
+<h1>D-PBX</h1>
+<p class="hint">Log in with your extension number and the PIN of your phone.</p>
+<form class="grid" method="post" action="/phone/login">
+  <label for="user">Extension</label>
+  <input id="user" name="user" inputmode="numeric" autocomplete="username" required autofocus>
+  <label for="password">PIN</label>
+  <input id="password" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+  <p class="hint">With a time-based PIN, type the fixed PIN and then the 6 digits of the app.</p>
+  <div class="buttons"><button class="primary">Log in</button></div>
+</form>
+</div>
+{{end}}

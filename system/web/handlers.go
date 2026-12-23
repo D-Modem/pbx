@@ -40,6 +40,7 @@ type page struct {
 	// pages.
 	History, Voicemail, Queues, Conferences bool
 	Portal                                  bool // a page of the client portal: User and CSRF are of the client
+	Phone                                   bool // a page of the user portal: User and CSRF are of the extension
 	// Updates is the number of system updates, for the link in the
 	// menu; -1: no updates page.
 	Updates int
@@ -66,6 +67,7 @@ func (s *Server) routes() {
 	s.historyRoutes()
 	s.voicemailRoutes()
 	s.liveRoutes()
+	s.phoneRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -118,8 +120,11 @@ func (s *Server) routes() {
 // then incomplete.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
 	sess := s.sess
-	if p.Portal {
+	switch {
+	case p.Portal:
 		sess = s.csess
+	case p.Phone:
+		sess = s.psess
 	}
 	if p.User == "" {
 		p.User, _, _ = sess.user(r)

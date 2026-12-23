@@ -66,5 +66,10 @@ async function shot(page, name) {
   await logIn(client, base + '/me/login', 'nightowl', 'demo');
   await shot(client, 'gui-portal');
 
+  // The user portal of extension 202, also in its own context.
+  const phone = await browser.newPage({ viewport, deviceScaleFactor: 2 });
+  await logIn(phone, base + '/phone/login', '202', '1234');
+  await shot(phone, 'gui-phone');
+
   await browser.close();
 })();

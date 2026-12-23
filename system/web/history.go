@@ -100,16 +100,22 @@ func historyFilter(q url.Values) (store.CallFilter, error) {
 	return f, errors.Join(errs...)
 }
 
-// recording sends the recording of a call record. The file must be in
-// the folder of the recordings: a changed database cannot read other
-// files. "download=1" asks the browser to save the file.
-func (s *Server) recording(w http.ResponseWriter, r *http.Request) {
+// recording sends the recording of the call record of the path.
+func (s *Server) recording(w http.ResponseWriter, r *http.Request) { s.sendRecording(w, r, "") }
+
+// sendRecording sends the recording of the call record "id" of the
+// path. The file must be in the folder of the recordings: a changed
+// database cannot read other files. "download=1" asks the browser to
+// save the file.
+//
+//   - user: only a call of this user; "" for all.
+func (s *Server) sendRecording(w http.ResponseWriter, r *http.Request, user string) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	path, err := s.deps.Store.CallRecording(r.Context(), s.deps.Tenant, id)
+	path, err := s.deps.Store.CallRecording(r.Context(), s.deps.Tenant, id, user)
 	if err != nil || !inside(s.deps.RecordDir, path) {
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			s.deps.Log.Error("web: recording", "id", id, "err", err)

@@ -8,7 +8,12 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-{{if and .User .Portal}}
+{{if and .User .Phone}}
+<header>
+  <a class="home" href="/phone">D-PBX</a>
+  <form method="post" action="/phone/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
+</header>
+{{else if and .User .Portal}}
 <header>
   <a class="home" href="/me">D-PBX</a>
   <form method="post" action="/me/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
