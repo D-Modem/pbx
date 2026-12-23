@@ -1,0 +1,100 @@
+# Conference rooms
+
+A conference room lets many callers talk together. Each caller hears
+all the other callers. The `app.conference` app puts a call in a room.
+
+- A room can have a PIN. The caller keys the PIN to go in.
+- A room can have a limit of members.
+- A caller can mute and unmute their own line.
+- A short tone tells the members when a caller comes in or goes out.
+
+A room starts when the first caller comes in. It stops when the last
+caller goes out.
+
+## Set up
+
+Add the rooms to the `"app.conference"` object in `"apps"`, and add a
+route to each room. `examples/dpbx-conference.json` has a full
+example.
+
+    "apps": {
+      "app.conference": {
+        "max": 20,
+        "rooms": {
+          "staff":   { "pin": "4321" },
+          "lecture": { "muted": true, "max": 100 },
+          "lobby":   { "quiet": true }
+        }
+      }
+    },
+    "routes": {
+      "800": { "app": "app.conference", "args": ["staff"] },
+      "801": { "app": "app.conference", "args": ["lecture"] },
+      "802": { "app": "app.conference", "args": ["lobby"] }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `rooms` | none | The rooms, by name |
+| `open` | `false` | When `true`, a route can name a room that is not in `rooms`. Such a room has no PIN. |
+| `max` | 0 | The default limit of members of a room. 0 is no limit. |
+
+Each room has these fields. All are optional.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `pin` | none | The PIN to go in |
+| `max` | `max` of the app | The most members |
+| `muted` | `false` | Callers come in muted, for example for a lecture. Each caller can unmute with `*`. |
+| `quiet` | `false` | No tone when a caller comes in or goes out |
+
+The argument of the app is the room name. The argument can use the
+dialled number, for example `"args": ["${EXTEN}"]` with `"open": true`
+gives one room for each number.
+
+## Use
+
+1. Dial the number of the room.
+2. If the room has a PIN, a beep plays. Key the PIN and then `#`.
+   Three short tones tell that the PIN is correct. After three wrong
+   PINs, D-PBX ends the call.
+3. Talk.
+
+| Key | Action |
+| --- | --- |
+| `*` | Mute or unmute your line. Two low tones: muted. One high tone: live. |
+| `#` | Go out of the room |
+
+If the room is full, the caller hears busy tone and D-PBX ends the call
+with cause 17 (user busy). An unknown room or a wrong PIN ends the call
+with cause 21 (call rejected).
+
+## Control API
+
+`GET /api/v1/conferences` gives the rooms that have members:
+
+    [{"name": "staff", "members": 3}]
+
+See [api.md](api.md).
+
+## How it works
+
+Each room has one mixer goroutine. Each 20 ms, the mixer:
+
+1. Takes 20 ms of audio from each member that is not muted.
+2. Adds all the audio together.
+3. For each member, removes the audio of that member from the sum,
+   adds the tones for that member, and sends the result.
+
+So a caller does not hear their own voice. The mixer decodes and
+encodes G.711. A wideband phone (G.722 or Opus) is converted to G.711
+at its call, as for the other apps.
+
+Each member keeps at most 120 ms of audio that the mixer has not used.
+If a phone sends audio faster than the mixer uses it, the oldest audio
+is dropped, so that the delay stays short. If a member cannot take a
+frame in 20 ms, the member loses that frame. A slow member does not
+stop the room.
+
+One tick takes about 1.2 µs for each member, with no allocations. A
+room with 50 members uses about 0.3% of one CPU core.

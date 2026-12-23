@@ -52,6 +52,12 @@ type Registration struct {
 	Expires time.Time `json:"expires"`
 }
 
+// Conference is a conference room that has members.
+type Conference struct {
+	Name    string `json:"name"`
+	Members int    `json:"members"`
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -67,6 +73,8 @@ type Deps struct {
 	Registrations func() []Registration
 	// Voicemail gives the counts of the boxes; nil for no voicemail.
 	Voicemail module.Voicemail
+	// Conferences lists the conference rooms that have members.
+	Conferences func() []Conference
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -121,6 +129,7 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/originate", s.originate)
 	s.handle("GET /api/v1/registrations", s.registrations)
 	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)
+	s.handle("GET /api/v1/conferences", s.conferences)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }

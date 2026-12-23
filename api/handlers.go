@@ -127,6 +127,20 @@ func (s *Server) voicemail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"box": box, "new": n, "old": o})
 }
 
+// conferences answers GET /api/v1/conferences: the rooms that have
+// members, sorted by name.
+func (s *Server) conferences(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Conferences == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Conferences()
+	if out == nil {
+		out = []Conference{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // reload answers POST /api/v1/reload: apply the configuration again.
 func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Reload == nil {

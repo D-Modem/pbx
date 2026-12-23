@@ -18,8 +18,8 @@ gives modem and fax calls the same care as voice calls.
   text-to-speech, or with recorded voice prompts from open-source
   projects in eight languages.
 - **The usual phone features.** Ring groups, call forwarding, do not
-  disturb, pickup, transfer, parking, voicemail with email, call
-  records and call recording.
+  disturb, pickup, transfer, parking, voicemail with email,
+  conference rooms, call records and call recording.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco

@@ -6,6 +6,7 @@ package main
 import (
 	_ "github.com/D-Modem/pbx/modules/auth"
 	_ "github.com/D-Modem/pbx/modules/clock"
+	_ "github.com/D-Modem/pbx/modules/conference"
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
 	_ "github.com/D-Modem/pbx/modules/features"

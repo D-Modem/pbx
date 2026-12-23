@@ -183,6 +183,7 @@ D-PBX finds the route in this order:
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
 | `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
 | `app.pickup` | user (optional) | Answers a call that rings another phone ([features.md](features.md#call-pickup)) |
+| `app.conference` | room | The caller goes in a conference room ([conference.md](conference.md)) |
 | `app.voicemail` | box (optional; the default is the dialled number) | The caller leaves a message in the box ([voicemail.md](voicemail.md)) |
 | `app.vmmain` | box (optional; the default is the user of the caller) | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)) |
 | `app.park` | space (optional; the default is the dialled number), `time=seconds`, `moh=class` | Parks the call in the space, or connects to the call in the space ([call parking](features.md#call-parking)) |
