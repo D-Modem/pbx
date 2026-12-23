@@ -103,6 +103,72 @@ file and their order stay as they are. The form does not show
 and `timeout`; the console keeps their values. To remove the directory,
 set "Use a directory" to off and push Enter.
 
+## The shell
+
+The `dpbx` package sets up the shell of the sysop. It changes nothing
+for shells that are not interactive.
+
+### Message of the day
+
+![The message of the day](images/motd.png)
+
+At each log-in (SSH, a getty or the shell of the menu),
+`/etc/profile.d/dpbx-motd.sh` runs `dpbx -motd`. The message shows:
+
+| Line | Meaning |
+| --- | --- |
+| Bar | The version of D-PBX and the FQDN of the machine |
+| Under the bar | The asset tag and the hardware |
+| D-PBX | The service and its calls, trunk calls and registered phones |
+| Cluster | The role of this node, in a cluster only |
+| Uptime, Load, Memory | The time since the boot, the load average and the used memory |
+| Disk | The used and free space of each file system |
+| Temp | The highest temperature of the sensors |
+| Interfaces | The addresses of each interface |
+| Web GUI or Setup | The addresses of the web GUI, or the setup code while the setup wizard waits |
+| Updates | The number of available updates, and a restart after a new kernel |
+
+The load, memory, disk and temperature lines are green below 75%,
+yellow below 90% and red at 90% or more. `DPBX_CONFIG` sets a different
+configuration file. An empty `/etc/motd` removes the text of Alpine:
+the installer writes it.
+
+### Prompt and colors
+
+`/etc/bash/dpbx.sh` sets the prompt for each interactive bash:
+`user@host folder #`. The user name is red for root and green for the
+other users. The host name is purple. A command that fails shows its
+exit status in red before the next prompt.
+
+The prompt and the message of the day use the D-PBX palette. They use
+24-bit color when `COLORTERM` is `truecolor` or `24bit`, 256 colors
+when `TERM` contains `256color`, and the 16 colors of the Linux console
+in other terminals. `NO_COLOR` or a `dumb` terminal turns the color off.
+
+ls, grep and ip use the colors of Debian and Ubuntu: the default colors
+of GNU `dircolors` and `--color=auto`. The file also sets:
+
+| Command | Use |
+| --- | --- |
+| `dpbx-console` | The status screen of tty1 on this terminal |
+| `dpbx-log` | Follow the log of D-PBX (`less +F /var/log/dpbx.log`) |
+| `ll`, `la`, `l` | `ls -alF`, `ls -A` and `ls -CF` |
+
+### Sysop tools
+
+A new system has these tools, in addition to the base of Alpine:
+
+| Tool | Use |
+| --- | --- |
+| `htop`, `btop` | Processes, CPU and memory |
+| `iotop-c` | Disk input and output of each process |
+| `iftop` | Network traffic of each connection |
+| `nethogs` | Network traffic of each process |
+| `screen` | Sessions that continue after you disconnect |
+| `7z` (7zip) | Archives |
+| `sngrep`, `tcpdump` | SIP calls and packets |
+| GNU tools | coreutils, findutils, grep, sed, diffutils, procps-ng, psmisc |
+
 ## Keys
 
 | Key | Use |

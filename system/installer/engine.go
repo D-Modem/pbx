@@ -18,13 +18,17 @@ import (
 )
 
 // BasePackages are the packages of each new system: the base of Alpine,
-// the tools of the first release checklist, and D-PBX. The install CD
-// can replace the list (Engine.Base).
+// the tools of the first release checklist, the monitor tools of the
+// sysop (htop, btop, iotop-c, iftop, nethogs), the GNU tools in place
+// of the BusyBox ones, and D-PBX. The install CD can replace the list
+// (Engine.Base).
 var BasePackages = []string{
 	"alpine-base", "linux-lts", "linux-firmware-none", "mkinitfs", "e2fsprogs", "dosfstools",
 	"bash", "busybox", "nano", "nano-syntax", "shadow", "shadow-login", "linux-pam",
 	"openssh", "openssh-server-pam", "chrony", "ca-certificates", "tzdata",
 	"iproute2", "ethtool", "pciutils", "usbutils", "nftables", "tcpdump", "sngrep",
+	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip",
+	"coreutils", "findutils", "grep", "sed", "diffutils", "procps-ng", "psmisc",
 	"ffmpeg", "ghostscript", "flite", "espeak-ng", "ppp-daemon", "sox",
 	"dpbx",
 }
@@ -583,6 +587,9 @@ func (e *Engine) configure(ctx context.Context) error {
 		{"/etc/hosts", hosts, 0o644},
 		{"/etc/timezone", p.Timezone + "\n", 0o644},
 		{"/etc/apk/repositories", p.Repositories(alpineBranch()), 0o644},
+		// The text of Alpine for a new user goes: the MOTD of D-PBX
+		// (/etc/profile.d/dpbx-motd.sh) shows the live status instead.
+		{"/etc/motd", "", 0o644},
 	}
 	if p.Network.Iface != "" {
 		ifaces := console.SetStanza("auto lo\niface lo inet loopback\n", p.Network)

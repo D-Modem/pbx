@@ -38,6 +38,7 @@ func main() {
 	hash := flag.Bool("hash-password", false, "read a password from standard input, write its hash for web.password_hash and stop")
 	newTok := flag.Bool("new-token", false, "write a new token for the control API and its hash for api.tokens, and stop")
 	consoleFlag := flag.Bool("console", false, "with -config: show the full-screen console on this terminal (tty1 of the D-PBX distribution)")
+	motdFlag := flag.Bool("motd", false, "write the message of the day for a shell log-in and stop: the machine, its load and the status of D-PBX (with -config: of that configuration)")
 	runPPPFlag := flag.Bool("ppp", false, "with -config: run a PPP server on standard input and output, for the program of a modem profile")
 	fetchPrompts := flag.String("fetch-prompts", "", `download open voice prompt sets (set IDs or languages, separated by commas, or "all"); "list" shows the sets and stops`)
 	promptsDir := flag.String("prompts-dir", "", `with -fetch-prompts: the prompt folder (default: "dir" of "prompts" in -config, else "prompts")`)
@@ -106,6 +107,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
 			os.Exit(1)
 		}
+	case *motdFlag:
+		runMOTD(*config)
 	case *runPPPFlag && *config != "":
 		cfg, err := readConfig(*config)
 		if err == nil {

@@ -378,12 +378,20 @@ func (home) key(a *App, e Event) {
 	}
 }
 
-// duration writes a time as days, hours and minutes.
+// duration writes a time as days, hours and minutes, with no leading
+// zero parts: "17 minutes", "2 hours, 0 minutes".
 //
 //   - d: the time.
 func duration(d time.Duration) string {
 	m := int(d.Minutes())
-	return plural(m/1440, "day") + ", " + plural(m/60%24, "hour") + ", " + plural(m%60, "minute")
+	parts := []string{plural(m/1440, "day"), plural(m/60%24, "hour"), plural(m%60, "minute")}
+	switch {
+	case m >= 1440:
+		return strings.Join(parts, ", ")
+	case m >= 60:
+		return strings.Join(parts[1:], ", ")
+	}
+	return parts[2]
 }
 
 // plural writes a count and a noun, with "s" when the count is not 1.
