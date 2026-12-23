@@ -79,6 +79,11 @@ type Addon struct {
 	Inline bool
 	Files  []File  // Files[0] is the settings file of the program
 	Fields []Field // the main settings form
+	// Folders are the folders of the files that the settings use.
+	Folders []Folder
+	// FileSettings are the settings that name one file, for example
+	// [general] banner_file. The page sets one to a file of a folder.
+	FileSettings []Field
 	// CheckArgs returns the arguments of Program that check a settings
 	// file; nil: no check.
 	CheckArgs func(path string) []string
@@ -230,13 +235,20 @@ var ErrCheck = errors.New("the check of the program refused the file")
 //
 // It returns the output of the check and of the service.
 func (m *Manager) SetValues(ctx context.Context, a *Addon, values map[string]string) (string, error) {
+	return m.set(ctx, a, a.Fields, values)
+}
+
+// set writes fields to the settings file, checks it and applies it
+// (Write). A field that is not in values, or that has its old value,
+// stays as it is.
+func (m *Manager) set(ctx context.Context, a *Addon, fields []Field, values map[string]string) (string, error) {
 	f := a.Files[0]
 	text, err := m.Read(f)
 	if err != nil {
 		return "", err
 	}
 	doc := ini.Parse(text, a.Inline)
-	for _, fd := range a.Fields {
+	for _, fd := range fields {
 		v, ok := values[fd.ID()]
 		if !ok {
 			continue
@@ -256,6 +268,50 @@ func (m *Manager) SetValues(ctx context.Context, a *Addon, values map[string]str
 		}
 	}
 	return m.Write(ctx, a, f, doc.String())
+}
+
+// UseFolder sets the setting of a folder (Folder.Setting) to the path
+// of the folder, so that the program uses its files.
+func (m *Manager) UseFolder(ctx context.Context, a *Addon, f Folder) (string, error) {
+	if f.Setting.Key == "" {
+		return "", fmt.Errorf("%s has no setting", f.Label)
+	}
+	if _, err := a.open(f); err != nil { // the check of the program needs the folder
+		return "", err
+	}
+	return m.set(ctx, a, []Field{f.Setting}, map[string]string{f.Setting.ID(): f.Path})
+}
+
+// FolderInUse tells whether the setting of a folder names the folder.
+func (m *Manager) FolderInUse(a *Addon, f Folder) bool {
+	if f.Setting.Key == "" {
+		return true
+	}
+	text, err := m.Read(a.Files[0])
+	if err != nil {
+		return false
+	}
+	v, _ := ini.Parse(text, a.Inline).Get(f.Setting.Section, f.Setting.Key)
+	return filepath.Clean(v) == filepath.Clean(f.Path)
+}
+
+// UseFile sets a file setting (FileSettings, by Field.ID) to a file of
+// a folder. An empty name clears the setting.
+func (m *Manager) UseFile(ctx context.Context, a *Addon, setting string, f Folder, name string) (string, error) {
+	for _, fs := range a.FileSettings {
+		if fs.ID() != setting {
+			continue
+		}
+		path := ""
+		if name != "" {
+			if err := checkName(name); err != nil {
+				return "", err
+			}
+			path = filepath.Join(f.Path, name)
+		}
+		return m.set(ctx, a, []Field{fs}, map[string]string{setting: path})
+	}
+	return "", fmt.Errorf("addon: %s has no file setting %q", a.Title, setting)
 }
 
 // valid checks a value of a field.

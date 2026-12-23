@@ -1,0 +1,15 @@
+{{define "content"}}
+{{with .Item}}
+<p><a href="/addons/{{.Addon.Name}}">{{.Addon.Title}}</a> › <a href="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}">{{.Folder.Label}}</a></p>
+<h1>{{if .File}}{{.File}}{{else}}New text file{{end}}</h1>
+<form method="post" action="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}/save">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{if .File}}<input type="hidden" name="file" value="{{.File}}">{{else}}
+  <label for="file">File name</label> <input id="file" name="file" required placeholder="banner.asc">
+  {{end}}
+  <textarea class="file" name="text" rows="24" spellcheck="false" aria-label="Contents">{{.Text}}</textarea>
+  <p><label><input type="checkbox" name="crlf" {{if .CRLF}}checked{{end}}> Keep CRLF line ends (for screens that go to the modem as they are)</label></p>
+  <div class="actions"><button class="primary">Save</button><a href="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}">Cancel</a></div>
+</form>
+{{end}}
+{{end}}

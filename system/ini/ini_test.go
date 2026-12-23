@@ -85,3 +85,14 @@ func TestSectionsOnlyHints(t *testing.T) {
 		t.Errorf("sections %v", s)
 	}
 }
+
+// TestCommentedSection uses a section that is only a comment, and its
+// commented-out settings.
+func TestCommentedSection(t *testing.T) {
+	d := Parse("[database]\nx = 1\n\n; keeping callers out\n;[security]\n;deny_file = /etc/bbs/deny.txt\n;ban = 60\n", false)
+	d.Set("security", "deny_file", "/etc/bbs/text/deny.txt")
+	want := "[database]\nx = 1\n\n; keeping callers out\n[security]\ndeny_file = /etc/bbs/text/deny.txt\n;ban = 60\n"
+	if got := d.String(); got != want {
+		t.Errorf("got %q", got)
+	}
+}

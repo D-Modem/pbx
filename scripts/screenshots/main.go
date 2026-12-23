@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media/wav"
@@ -368,6 +369,12 @@ func demoAddons(dir string) *addon.Manager {
 			os.WriteFile(f.Path, []byte(demoFiles[f.Name+"."+a.Name]), 0o640)
 			c.Files = append(c.Files, f)
 		}
+		c.Folders = nil
+		for _, f := range a.Folders {
+			f.Path = filepath.Join(dir, a.Name+"-"+f.Name)
+			os.MkdirAll(f.Path, 0o750)
+			c.Folders = append(c.Folders, f)
+		}
 		out = append(out, &c)
 	}
 	run := func(_ context.Context, name string, args ...string) (string, error) {
@@ -379,7 +386,21 @@ func demoAddons(dir string) *addon.Manager {
 		}
 		return "configuration OK", nil
 	}
-	return addon.New(out, run)
+	m := addon.New(out, run)
+	// Some files in the text folder of the BBS, one of them in use.
+	bbs := out[1]
+	text, _ := bbs.Folder("text")
+	for name, data := range map[string]string{
+		"banner.ans": "\x1b[1;35mRetro Line BBS\x1b[0m\r\n300 to 33600 bit/s\r\n",
+		"motd.asc":   "The line is down for maintenance on Sunday.\n",
+		"deny.txt":   "203.0.113.0/24\n",
+		"logo.png":   "\x89PNG\r\n\x1a\n\x00",
+	} {
+		m.PutEntry(bbs, text, name, strings.NewReader(data))
+	}
+	m.UseFile(context.Background(), bbs, "general.banner_file", text, "banner.ans")
+	m.UseFile(context.Background(), bbs, "general.logo", text, "logo.png")
+	return m
 }
 
 // demoFiles are the settings files of the demonstration, by

@@ -26,6 +26,13 @@
   <div class="buttons"><button class="primary">Save</button></div>
 </form>
 
+{{if .Folders}}
+<h2>Files that the settings use</h2>
+<ul>
+{{range .Folders}}<li><a href="/addons/{{$.Item.Name}}/folders/{{.Name}}">{{.Label}}</a> <span class="hint mono">{{.Path}}</span></li>{{end}}
+</ul>
+{{end}}
+
 {{range .Files}}
 <h2>{{.Label}}</h2>
 <p class="hint"><span class="mono">{{.Path}}</span>. {{.Help}}{{if .Check}} D-PBX saves the file only when the program accepts it.{{end}}</p>

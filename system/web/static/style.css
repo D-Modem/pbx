@@ -66,3 +66,4 @@ form.grid table.wide td.mono { white-space: nowrap; }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700; text-align: center; }
 pre.output { white-space: pre-wrap; }
 td audio { width: 12rem; height: 2rem; vertical-align: middle; }
+td .actions { margin: 0; flex-wrap: wrap; }

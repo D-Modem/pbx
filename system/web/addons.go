@@ -19,6 +19,7 @@ func (s *Server) addonRoutes() {
 	s.mux.HandleFunc("POST /addons/{name}/settings", s.auth(s.addonSettings))
 	s.mux.HandleFunc("POST /addons/{name}/files/{file}", s.auth(s.addonFile))
 	s.mux.HandleFunc("POST /addons/{name}/service/{action}", s.auth(s.addonService))
+	s.folderRoutes()
 }
 
 // addonView is the data of an add-on page.

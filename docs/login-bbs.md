@@ -45,6 +45,8 @@ The [web GUI](web.md) has a page for each program that is installed:
 | Main settings | The usual settings in a form. Each field shows its section and key in the file. |
 | Files | The full settings file in a text box, for all other settings. dmodem-login also has its users file. |
 
+| Files that the settings use | The folders of banners, messages, pictures, screens, menus and scripts: upload, edit, download and delete files, and set a setting to a file ([Files that the settings use](#files-that-the-settings-use)) |
+
 D-PBX changes only the lines of the settings that you change. The
 comments, the blank lines and the order of the file stay, so you can
 still edit the file by hand. A setting that is in the file only as a
@@ -62,6 +64,43 @@ After a save:
   `[authd]`.
 - **The BBS** reloads its settings when its service runs. Its log tells
   which changes wait for a restart.
+
+## Files that the settings use
+
+The settings name other files: a banner file, a logo, the screens of
+the BBS. Each page lists the folders of these files. Open a folder to
+manage its files.
+
+![The text folder of the BBS](images/gui-bbs-files.png)
+
+| Program | Folder | Files | Setting |
+| --- | --- | --- | --- |
+| dmodem-login | `/etc/dmodem-login/text` | Banners and messages of the day | `banner_file`, `motd_file` |
+| BBS | `/etc/bbs/text` | Banners, messages of the day, logos (PNG), the lists of refused addresses and names | `banner_file`, `motd_file`, `logo`, `tn3270_logo`, `[security] deny_file`, `name_deny_file` |
+| BBS | `/etc/bbs/screens` | Display files: `NAME.ans`, `NAME.asc`, `NAME.3270` | `screens_dir` |
+| BBS | `/etc/bbs/menus` | `NAME.menu` | `menus_dir` |
+| BBS | `/etc/bbs/scripts` | `NAME.js` | `scripts_dir` |
+
+On a folder page:
+
+- **Upload** sends one or more files, at most 8 MiB each. A file with
+  the name of a file in the folder replaces it.
+- **Edit** opens a text file in a text box. **New text file** makes
+  one. Keep CRLF line ends for a screen that goes to the modem as it
+  is.
+- **Use** sets a setting to the file, for example `banner_file`. The
+  program checks the settings first. "Used by" shows the settings that
+  name each file.
+- **Delete** removes a file. A file that a setting uses cannot be
+  removed: change the setting first.
+- **Use this folder** sets the setting of a folder, for example
+  `screens_dir`, when the settings do not name the folder yet.
+
+D-PBX makes a folder when it is not there. The folders get mode 0750
+and the files get mode 0640, with the group of the settings file. Thus
+the BBS, which runs as the `bbs` user, can read them, and other users
+cannot. A file name is one plain name: D-PBX does not write outside
+the folder, and it does not follow links.
 
 ## How a call gets to the program
 
