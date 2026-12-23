@@ -46,7 +46,8 @@ ends the session before.
    With no cards, push Next.
 3. **Database and directory.** The database of the web GUI: SQLite on
    this machine, PostgreSQL, MySQL, MariaDB or SQL Server
-   ([store.md](store.md)). The directory is optional
+   ([store.md](store.md)). A SQLite file outside `/var/lib/dpbx` must be
+   in a folder that exists. The directory is optional
    ([ldap.md](ldap.md)). Each has a Test button.
 4. **First user.** The extension, the name, the SIP password and an
    optional PIN of the first phone. The wizard makes a random SIP
