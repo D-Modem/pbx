@@ -23,7 +23,8 @@ gives modem and fax calls the same care as voice calls.
   between phones, ring groups, call forwarding, do not disturb,
   pickup, transfer, parking, voicemail with email, fax to email as
   PDF and email to fax, conference rooms,
-  call queues, paging and intercom, office hours and holidays, call
+  call queues, paging and intercom, call monitoring (listen, whisper
+  and barge), office hours and holidays, call
   records and call recording.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.

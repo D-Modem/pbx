@@ -560,3 +560,65 @@ type Networks interface {
 type NativeMedia interface {
 	NativeMedia() media.Endpoint
 }
+
+// SpyMode is what a supervisor does on a call that it monitors.
+type SpyMode int32
+
+// The monitor modes.
+const (
+	// SpyListen: the supervisor hears the two sides. Nobody hears the
+	// supervisor.
+	SpyListen SpyMode = iota
+	// SpyWhisper: the supervisor also speaks to the user that it
+	// monitors (for example an agent). The other side does not hear it.
+	SpyWhisper
+	// SpyBarge: the supervisor speaks to the two sides.
+	SpyBarge
+)
+
+// String returns the name of the mode: listen, whisper or barge.
+func (m SpyMode) String() string {
+	switch m {
+	case SpyWhisper:
+		return "whisper"
+	case SpyBarge:
+		return "barge"
+	}
+	return "listen"
+}
+
+// Spy is a request of a supervisor to monitor the call of a user.
+type Spy struct {
+	// Call is the call of the supervisor. The monitored bridge answers
+	// it.
+	Call Call
+	// By is the user of the supervisor, for the logs.
+	By string
+	// Mode is the first mode.
+	Mode SpyMode
+	// Switch lets the supervisor change the mode with keys: 4 listen,
+	// 5 whisper, 6 barge.
+	Switch bool
+	// Beep plays a short tone to the two sides when the supervisor
+	// joins. Some laws require it.
+	Beep bool
+}
+
+// ErrNotMonitored tells that a user has no call that a supervisor can
+// monitor: no bridge, or a data call.
+var ErrNotMonitored = errors.New("module: the user has no call to monitor")
+
+// Monitor connects a supervisor to the call of a user: listen, whisper
+// and barge. The core gives a host that implements it to all apps.
+type Monitor interface {
+	// Watch makes a call of a user available to supervisors until
+	// withdraw.
+	//
+	//   - user: the user on the call.
+	//   - join: connects a supervisor; it returns when the supervisor
+	//     hangs up or the call ends.
+	Watch(user string, join func(ctx context.Context, s Spy) error) (withdraw func())
+	// Spy connects a supervisor to the newest call of a user. It
+	// returns ErrNotMonitored if the user has no call.
+	Spy(ctx context.Context, user string, s Spy) error
+}

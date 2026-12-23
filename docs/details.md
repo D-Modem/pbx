@@ -56,6 +56,7 @@ same dependency versions as the host.
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
+| `modules/dial/monitor.go`, `core/monitor.go` | `app.spy`: a supervisor listens to the call of a user, whispers to the user, or speaks to the two sides (barge). The taps of the bridge copy and mix the audio ([features.md](features.md#call-monitoring)) |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
 | `ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
@@ -208,6 +209,7 @@ Other benchmarks:
 | GSM 06.10 encode, one 20 ms frame (`./media/gsm`) | 25 µs | 0 |
 | GSM 06.10 decode, one 20 ms frame (`./media/gsm`) | 5.2 µs | 0 |
 | Conference mix, one 20 ms tick for each member that talks: decode, sum, encode and send (`./modules/conference`; 57 µs for 50 members) | 1.2 µs | 0 |
+| Call monitoring, one 20 ms frame through the two taps of a bridge, with no supervisor and with one in barge mode, pipes included (`./modules/dial`) | 0.29 µs / 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
 | Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
