@@ -4,8 +4,12 @@
 // sends the data of the call to a TCP server or to a program, as the
 // profiles of the C++ worker do.
 //
-// The Go modem has V.22bis, V.22, Bell 212A, V.21 and Bell 103. For
-// faster modems, send the call to app.worker and the C++ worker.
+// The Go modem has V.22bis, V.22, Bell 212A, V.21, V.23 and Bell 103.
+// For faster modems, send the call to app.worker and the C++ worker.
+//
+// With V.23 (1200/75 bit/s) and 7-bit characters with parity, a
+// videotex terminal (Minitel, Prestel, BTX) reaches a videotex server
+// over TCP or WebSocket.
 package modem
 
 import (
@@ -43,17 +47,27 @@ type Config struct {
 	// Exec is a command (sh -c) that gets the data of each call on its
 	// standard input and output. Exec is used when TCP is empty.
 	Exec string `json:"exec"`
+	// WS is the WebSocket address that gets the data of each call, for
+	// example "wss://videotex.example.org/ws". WS is used when TCP is
+	// empty.
+	WS string `json:"ws"`
 	// Modulation is the fastest modulation, as the +MS name: V32B,
-	// V32, V22B (the default), V22, B212, V21 or B103. V32B and V32 fall
-	// back to V.22bis, V.21 and V.23 when the caller does not do V.32.
+	// V32, V22B (the default), V22, B212, V23, V21 or B103. V32B and V32
+	// fall back to V.22bis, V.21 and V.23 when the caller does not do
+	// V.32. V23 is the 1200/75 bit/s modem of videotex.
 	Modulation string `json:"modulation"`
+	// Parity is the parity of 7-bit characters: "even" or "odd". D-PBX
+	// removes the parity bit from the data of the caller, and adds it
+	// to the data of the server. Empty or "none": 8-bit characters with
+	// no change. A Minitel uses "even".
+	Parity string `json:"parity"`
 }
 
 // modulations maps the +MS names to the pumps of the Go modem.
 var modulations = map[string]pump.ID{
 	"V32B": pump.V32bis, "V32": pump.V32,
 	"V22B": pump.V22bis, "V22": pump.V22, "B212": pump.Bell212A,
-	"V21": pump.V21, "B103": pump.Bell103,
+	"V23": pump.V23, "V21": pump.V21, "B103": pump.Bell103,
 }
 
 // The Q.850 causes that the app uses.
@@ -95,8 +109,12 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 			cfg.TCP = v
 		case "exec":
 			cfg.Exec = v
+		case "ws":
+			cfg.WS = v
 		case "modulation":
 			cfg.Modulation = v
+		case "parity":
+			cfg.Parity = v
 		default:
 			return cfg, 0, fmt.Errorf("app.modem: unknown argument %q", k)
 		}
@@ -108,8 +126,17 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 			return cfg, 0, fmt.Errorf("app.modem: unknown modulation %q", cfg.Modulation)
 		}
 	}
-	if cfg.TCP == "" && cfg.Exec == "" {
-		return cfg, 0, errors.New("app.modem: set tcp or exec")
+	switch strings.ToLower(cfg.Parity) {
+	case "", "none", "even", "odd":
+		cfg.Parity = strings.ToLower(cfg.Parity)
+	default:
+		return cfg, 0, fmt.Errorf("app.modem: parity %q is not none, even or odd", cfg.Parity)
+	}
+	if cfg.WS != "" && !strings.HasPrefix(cfg.WS, "ws://") && !strings.HasPrefix(cfg.WS, "wss://") {
+		return cfg, 0, fmt.Errorf("app.modem: ws %q is not a ws:// or wss:// address", cfg.WS)
+	}
+	if cfg.TCP == "" && cfg.WS == "" && cfg.Exec == "" {
+		return cfg, 0, errors.New("app.modem: set tcp, ws or exec")
 	}
 	return cfg, id, nil
 }
@@ -118,7 +145,7 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 // call ends or the modem loses the carrier.
 //
 //   - call: the call.
-//   - args: "key=value" settings: tcp, exec, modulation.
+//   - args: "key=value" settings: tcp, ws, exec, modulation, parity.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	cfg, mod, err := a.settings(args)
 	if err != nil {
@@ -236,8 +263,12 @@ func (s *session) dataSide(ctx context.Context) {
 	s.mu.Lock()
 	s.peer = p
 	s.mu.Unlock()
-	go io.Copy(p, s.m)
-	io.Copy(s.m, p)
+	var line io.ReadWriter = s.m
+	if s.cfg.Parity == "even" || s.cfg.Parity == "odd" {
+		line = &parity{rw: s.m, odd: s.cfg.Parity == "odd"}
+	}
+	go io.Copy(p, line)
+	io.Copy(line, p)
 	// The server or the program ended: hang up.
 	s.m.Hangup()
 }
@@ -251,11 +282,17 @@ func (s *session) closePeer() {
 	}
 }
 
-// dial opens the data side: a TCP connection or a program.
+// dial opens the data side: a TCP connection, a WebSocket or a
+// program.
 func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	if s.cfg.TCP != "" {
 		d := net.Dialer{Timeout: 10 * time.Second}
 		return d.DialContext(ctx, "tcp", s.cfg.TCP)
+	}
+	if s.cfg.WS != "" {
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return dialWS(dctx, s.cfg.WS, s.cfg.Parity == "even" || s.cfg.Parity == "odd")
 	}
 	cmd := exec.Command("/bin/sh", "-c", s.cfg.Exec)
 	done := sandbox.Apply(cmd, sandbox.Script)
