@@ -38,6 +38,8 @@ type stream struct {
 	t38    chan module.T38Switch // the requests of the far end to the bridge; nil if T.38 is off
 	fax    bool                  // the stream changed to T.38
 	dialog dialogFns             // sends re-INVITEs to the far end
+
+	video *rtp.Session // the video socket; nil without video (video.go)
 }
 
 // checkCSeq records the CSeq of a request from the far end. It must be
@@ -101,6 +103,7 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	next := *s.local
 	next.SendRecv, next.Crypto = dir, crypto
 	restarted := s.restartICE(offer, &next)
+	s.reofferVideo(offer, &next)
 	if next.SendRecv != s.local.SendRecv || rekeyed || restarted {
 		next.Version = version(s.local) + 1 // RFC 3264 section 8: a changed SDP has a new version
 	}

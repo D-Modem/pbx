@@ -68,6 +68,7 @@ func (a *App) bridge(ctx context.Context, call module.Call, p peer, opts options
 		far.end(ctx)
 		return errors.New("dial: the two legs have no common codec for data")
 	}
+	acceptVideo(call, far.leg)
 	if err := call.Answer(ctx); err != nil {
 		far.end(ctx)
 		return err
@@ -170,6 +171,8 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 		}
 	}()
 
+	stopVideo := s.relayVideo(base)
+	defer func() { stopVideo() }()
 	for {
 		bctx, stop := context.WithCancel(base)
 		errc := make(chan error, 1)
@@ -183,12 +186,14 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 		case evMedia, evEnded:
 			return mediaEnd(ctx, ev.err)
 		case evTransfer:
+			stopVideo() // the video belongs to the two sides of the start
 			if g, done := s.transfer(ctx, ev.from, ev.xfer); done {
 				return g
 			}
 			withdraw()
 			withdraw = s.offer()
 		case evTake:
+			stopVideo()
 			s.lend(base, ev.take)
 			return nil
 		case evT38:
@@ -476,4 +481,45 @@ func (s *session) relayFax(ctx, base context.Context) error {
 		base = ctx
 	}
 	return media.RelayPackets(base, s.sides[0].fax.FaxMedia(), s.sides[1].fax.FaxMedia())
+}
+
+// acceptVideo makes the incoming call answer with the video codecs of
+// the far leg, when both have video.
+func acceptVideo(call module.Call, far module.Leg) {
+	vc, ok := module.As[module.VideoCall](call)
+	if !ok {
+		return
+	}
+	if fv, ok := module.As[module.Video](far); ok {
+		if codecs := fv.VideoCodecs(); len(codecs) > 0 {
+			vc.AcceptVideo(codecs) // an error answers with no video
+		}
+	}
+}
+
+// relayVideo relays the video packets of the two sides, when both have
+// video, until the returned function is called or a side ends.
+//
+//   - ctx: the context of the media.
+func (s *session) relayVideo(ctx context.Context) (stop func()) {
+	a, okA := module.As[module.Video](s.sides[0].leg)
+	b, okB := module.As[module.Video](s.sides[1].leg)
+	if !okA || !okB {
+		return func() {}
+	}
+	ma, mb := a.VideoMedia(), b.VideoMedia()
+	if ma == nil || mb == nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// Each side gets the payload types of its own answer.
+		toA := &ptRewriter{PacketEndpoint: ma, pts: ptMap(b.VideoCodecs(), a.VideoCodecs())}
+		toB := &ptRewriter{PacketEndpoint: mb, pts: ptMap(a.VideoCodecs(), b.VideoCodecs())}
+		media.RelayPackets(ctx, toA, toB)
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { cancel(); <-done }) }
 }

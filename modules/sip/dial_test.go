@@ -34,6 +34,8 @@ type answerOpts struct {
 	noSRTP    bool                              // answer an SRTP offer with plain RTP
 	gotSRTP   chan<- bool                       // receives true for each call answered with SRTP
 	fax       *net.UDPConn                      // if set, accept a re-INVITE to T.38 on this socket; else 488
+	video     *net.UDPConn                      // if set, accept video on this socket
+	videoPT   uint8                             // the payload type of the video answer; 0 keeps the offer's
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -156,6 +158,13 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		}
 		if o.gotSRTP != nil {
 			o.gotSRTP <- crypto != nil
+		}
+		if o.video != nil && offer.Video != nil {
+			c := offer.Video.Codecs[0]
+			if o.videoPT != 0 {
+				c.PT = o.videoPT
+			}
+			ans.Video = &sdp.Video{Index: offer.Video.Index, Addr: o.video.LocalAddr().(*net.UDPAddr).AddrPort(), Proto: offer.Video.Proto, Codecs: []sdp.VideoCodec{c}, RTCPMux: true}
 		}
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
 			// D-PBX sends ACK and then BYE to a plain answer to an SRTP

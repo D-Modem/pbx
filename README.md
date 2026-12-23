@@ -27,8 +27,8 @@ gives modem and fax calls the same care as voice calls.
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
   VG204, DECT bases, any SIP trunk, and IAX2 phones and trunks to
-  connect to Asterisk. Wideband audio (G.722 and
-  Opus) between phones that support it.
+  connect to Asterisk. Wideband audio (G.722 and Opus) and video
+  between phones that support them.
 - **Phones that set themselves up.** A phone or a DECT base gets its
   configuration from D-PBX when it starts.
 - **Many companies on one server.** Each tenant has its own SIP

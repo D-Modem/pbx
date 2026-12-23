@@ -43,6 +43,9 @@ type call struct {
 	stream   *stream        // set by Answer, for a re-INVITE
 	narrow   media.Endpoint // the G.711 view of rtp
 	ref      *referable
+	// Video (video.go).
+	videoCodecs []sdp.VideoCodec // the codecs that AcceptVideo chose, then the answered codecs
+	video       *rtp.Session     // the video socket; nil without video
 }
 
 // Transfers returns the transfer requests of the phone
@@ -206,9 +209,15 @@ func (c *call) Answer(ctx context.Context) error {
 	if agent != nil {
 		setICE(answer, iceCreds, c.offer)
 	}
+	if err := c.answerVideo(answer); err != nil {
+		sess.Close()
+		c.reject(500, "Server Internal Error")
+		return err
+	}
 	tr, err := answerDTLS(c.srtp, c.offer, answer, sess.WritePacket)
 	if err != nil {
 		sess.Close()
+		c.closeVideo()
 		c.reject(500, "Server Internal Error")
 		return err
 	}
@@ -227,7 +236,7 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP,
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP, video: c.video,
 		t38: c.ch.t38Requests(), dialog: dialogFns{do: c.dlg.Do, write: c.dlg.WriteRequest}}
 	if cont := req.Contact(); cont != nil {
 		st.dialog.target = cont.Address
@@ -239,6 +248,7 @@ func (c *call) Answer(ctx context.Context) error {
 	if err := c.dlg.RespondSDP(answer.Marshal()); err != nil {
 		c.ch.removeStream(st)
 		sess.Close()
+		c.closeVideo()
 		return err
 	}
 	c.rtp, c.answered, c.stream = sess, true, st
@@ -319,6 +329,7 @@ func (c *call) finish(err error) {
 		c.ch.log.Info("sip: rtp", "id", c.ID(), "stats", c.rtp.Report())
 		c.rtp.Close()
 	}
+	c.closeVideo()
 }
 
 // ptOf returns the payload type of a codec, by its name, in a list of

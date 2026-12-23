@@ -59,8 +59,9 @@ func faxOffer(c *net.UDPConn) *sdp.Session {
 }
 
 // relay sends pkt from src to the address to and checks that dst gets
-// it. It returns the source address that dst sees.
-func relay(t *testing.T, src, dst *net.UDPConn, to netip.AddrPort, pkt []byte) netip.AddrPort {
+// want (pkt if want is nil). It returns the source address that dst
+// sees.
+func relay(t *testing.T, src, dst *net.UDPConn, to netip.AddrPort, pkt []byte, want ...byte) netip.AddrPort {
 	t.Helper()
 	if _, err := src.WriteToUDPAddrPort(pkt, to); err != nil {
 		t.Fatal(err)
@@ -68,8 +69,11 @@ func relay(t *testing.T, src, dst *net.UDPConn, to netip.AddrPort, pkt []byte) n
 	dst.SetReadDeadline(time.Now().Add(5 * time.Second))
 	buf := make([]byte, 1500)
 	n, from, err := dst.ReadFromUDPAddrPort(buf)
-	if err != nil || !bytes.Equal(buf[:n], pkt) {
-		t.Fatalf("got %x %v, want %x", buf[:n], err, pkt)
+	if want == nil {
+		want = pkt
+	}
+	if err != nil || !bytes.Equal(buf[:n], want) {
+		t.Fatalf("got %x %v, want %x", buf[:n], err, want)
 	}
 	return from
 }
