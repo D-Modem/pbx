@@ -227,3 +227,23 @@ func TestVTPalette(t *testing.T) {
 		}
 	}
 }
+
+// TestCDPackages checks that the list of the CD has the packages of all
+// plans, and never the setup wizard.
+func TestCDPackages(t *testing.T) {
+	pk := CDPackages([]string{"dpbx", "dpbx-setup", "bash", "bash"})
+	for _, want := range []string{"dpbx", "bash", "ukify", "syslinux", "xfsprogs", "btrfs-progs", "lvm2", "cryptsetup", "cloud-init"} {
+		if !slices.Contains(pk, want) {
+			t.Errorf("CDPackages has no %s: %v", want, pk)
+		}
+	}
+	if slices.Contains(pk, "dpbx-setup") {
+		t.Errorf("CDPackages has dpbx-setup: %v", pk)
+	}
+	if !slices.IsSorted(pk) || len(slices.Compact(slices.Clone(pk))) != len(pk) {
+		t.Errorf("CDPackages is not sorted or has copies: %v", pk)
+	}
+	if !slices.Contains(CDPackages(nil), "linux-lts") {
+		t.Error("CDPackages(nil) does not use BasePackages")
+	}
+}

@@ -33,6 +33,30 @@ data.
 - **Less time to wait.** The copy of the system starts after the disk
   screens. The wizard asks for the profile and SSH while the copy runs.
 
+## Get the CD
+
+Download the newest x86_64 CD from the
+[iso-latest release](https://github.com/D-Modem/pbx/releases/tag/iso-latest).
+Each change to D-PBX makes a new CD. Compare the file with its
+`.sha256` file:
+
+    sha256sum -c dpbx-*-x86_64.iso.sha256
+
+To make a USB drive, write the ISO file to the full drive. This erases
+the drive. On Linux:
+
+    dd if=dpbx-VERSION-x86_64.iso of=/dev/sdX bs=4M conv=fsync
+
+The CD boots on a PC with BIOS or with UEFI. Secure Boot must be off.
+The boot menu has two items:
+
+| Item | Use |
+| --- | --- |
+| Install D-PBX | Starts after 5 seconds |
+| Install D-PBX, serial ttyS0 | Also sends the kernel messages to the first serial port at 115200 baud |
+
+![The boot menu of the CD with UEFI](images/iso-grub.png)
+
 ## Install
 
 1. Boot the machine from the install CD (USB drive or ISO).

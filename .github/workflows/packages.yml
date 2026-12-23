@@ -1,16 +1,19 @@
-# Build, test and publish the D-PBX apk packages (docs/packages.md).
+# Build, test and publish the D-PBX apk packages (docs/packages.md) and
+# the install CD (docs/install-details.md).
 #
 # - A pull request that changes the packaging builds and tests the
 #   packages with a throwaway key. It publishes nothing.
 # - A push to main builds, tests and signs the packages with
 #   APK_BUILD_PRIVATE_KEY, then publishes them for each supported Alpine
 #   branch on https://d-modem.github.io/pbx/<branch>/dpbx/.
+# - Both make the x86_64 install CD and boot it in QEMU with BIOS and
+#   UEFI. A push to main puts the CD on the "iso-latest" release.
 # - "Run workflow" does the same as a push to main.
 name: Packages
 
 on:
   pull_request:
-    paths: ['packaging/**', '.github/workflows/packages.yml']
+    paths: ['packaging/**', 'cmd/dpbx-setup/**', 'system/installer/**', '.github/workflows/packages.yml']
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**.md', 'mkdocs.yml', '.github/workflows/pages.yml']
@@ -92,7 +95,9 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           GOARM: ${{ matrix.goarm }}
           VERSION: ${{ needs.plan.outputs.version }}
-        run: go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
+          go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-setup-${{ matrix.arch }}" ./cmd/dpbx-setup
       - if: matrix.arch != 'x86_64' && matrix.arch != 'x86'
         uses: docker/setup-qemu-action@v4
       - name: Package
@@ -105,7 +110,8 @@ jobs:
         run: |
           docker run --rm --platform "$PLATFORM" -v "$PWD:/work" \
             -e DPBX_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
-            "alpine:${STABLE#v}" /work/packaging/alpine/build.sh "out/bin/dpbx-${{ matrix.arch }}"
+            "alpine:${STABLE#v}" /work/packaging/alpine/build.sh \
+            "out/bin/dpbx-${{ matrix.arch }}" "out/bin/dpbx-setup-${{ matrix.arch }}"
       - name: Test on each Alpine branch
         env:
           BRANCHES: ${{ needs.plan.outputs.branches }}
@@ -124,6 +130,76 @@ jobs:
             out/apk/
             out/keys/
           retention-days: 14
+      - if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-bin-${{ matrix.arch }}
+          path: out/bin/dpbx-setup-${{ matrix.arch }}
+          retention-days: 1
+
+  iso:
+    needs: [plan, build]
+    name: ISO x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages-x86_64
+          path: out
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup-bin-x86_64
+          path: out/bin
+      - name: Build the install CD
+        env:
+          STABLE: ${{ needs.plan.outputs.stable }}
+          DPBX_PKGVER: ${{ needs.plan.outputs.version }}
+          # A pull request gets no secret: build-iso.sh makes a throwaway key.
+          APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
+        run: |
+          chmod +x out/bin/*
+          docker run --rm -v "$PWD:/work" -e DPBX_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
+            "alpine:${STABLE#v}" /work/packaging/iso/build-iso.sh
+          sudo chown -R "$(id -u)" out
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 ovmf socat
+          # KVM for the runner user.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+      - name: Boot with BIOS
+        run: MENU_AT=3 packaging/iso/boot-test.sh out/iso/*.iso bios out/boot
+      - name: Boot with UEFI
+        run: MENU_AT=8 packaging/iso/boot-test.sh out/iso/*.iso uefi out/boot
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: boot-test
+          path: out/boot/
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iso-x86_64
+          path: out/iso/
+          retention-days: 14
+          compression-level: 0
+      - name: Put the CD on the iso-latest release
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          # One release that each push to main replaces: old CDs do not stay.
+          gh release delete iso-latest --yes --cleanup-tag || true
+          gh release create iso-latest out/iso/* --prerelease \
+            --title "D-PBX install CD $VERSION" \
+            --notes "The x86_64 install CD of D-PBX $VERSION, from commit $GITHUB_SHA. See docs/install.md."
 
   publish:
     needs: [plan, build]

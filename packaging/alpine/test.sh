@@ -32,6 +32,12 @@ dpbx -modules | grep -q . || fail "dpbx -modules wrote nothing"
 [ -x /etc/init.d/dpbx-splash ] || fail "no /etc/init.d/dpbx-splash"
 [ -s /usr/share/dpbx/logo.ppm ] || fail "no boot logo"
 /etc/local.d/dpbx-ready.start | grep -q Uptime || fail "no status at the end of the boot"
+# The setup wizard of the CD: it must stop on a system that is not the CD.
+[ -x /usr/sbin/dpbx-setup ] || fail "no /usr/sbin/dpbx-setup"
+[ -s /usr/share/dpbx-setup/splash.bmp ] || fail "no splash of the unified kernel image"
+dpbx-setup -cd-packages | grep -qx linux-lts || fail "dpbx-setup -cd-packages has no kernel"
+if dpbx-setup -text 2>/tmp/setup.err; then fail "dpbx-setup ran outside the CD"; fi
+grep -q "not the D-PBX install CD" /tmp/setup.err || fail "dpbx-setup: $(cat /tmp/setup.err)"
 # A log-in shell must show the MOTD once and get the D-PBX prompt.
 out=$(TERM=xterm-256color bash -l -i -c 'echo "PS1=$PS1"' 2>&1) || fail "bash -l failed"
 echo "$out" | grep -q "Uptime" || fail "no MOTD at log-in"

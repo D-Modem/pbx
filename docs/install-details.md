@@ -217,24 +217,98 @@ system is not in memory (tmpfs) or `/etc/dpbx-release` is missing: it
 does not run on an installed system. `DPBX_SETUP_ANYWHERE=1` turns this
 check off, for tests in a VM or a container.
 
+The `dpbx-setup` apk package has the wizard and its files. Only the live
+system of the CD installs it.
+
 | File | Use |
 | --- | --- |
 | `/usr/sbin/dpbx-setup` | The wizard |
 | `/etc/init.d/dpbx-setup` | The service (`packaging/image/dpbx-setup.initd`) |
 | `/etc/ssh/sshd_config.d/50-dpbx-installer.conf` | The SSH setting of the installer user (`packaging/image/sshd-installer.conf`) |
 | `/etc/doas.d/dpbx-installer.conf` | The shell of the installer user (`packaging/image/doas-installer.conf`) |
-| `/etc/dpbx-release` | `CHANNEL=stable` or `edge`, and `VERSION=` |
-| `/etc/apk/repositories`, `/etc/apk/keys` | The repository on the CD, with all the packages of a new system |
-| `/usr/share/dpbx-setup/packages` | The base packages of a new system, one on each line. Without it, the wizard uses `installer.BasePackages`. |
-| `/usr/share/dpbx-setup/optional` | The optional packages: a name and a description on each line |
 | `/usr/share/dpbx-setup/splash.bmp` | The splash of the unified kernel image |
 
-`packaging/image/live-packages` lists the packages of the live system: the tools
-of the steps above. `packaging/image/setup-live.sh` puts the files on a live
-system.
+The overlay of the CD (`dpbx-install.apkovl.tar.gz`) has these files:
 
-The repository on the CD must have a `noarch` folder (a link to the
-folder of the architecture): apk 3 gets the `noarch` packages from it.
+| File | Use |
+| --- | --- |
+| `/etc/dpbx-release` | `CHANNEL=stable` or `edge`, and `VERSION=` |
+| `/etc/apk/repositories`, `/etc/apk/keys` | The repository on the CD (`/media/cdrom/apks`), with all the packages of a new system, and its keys |
+| `/etc/apk/world` | The packages of the live system: `packaging/image/live-packages`, `dpbx-setup`, `dpbx` and `bash` |
+| `/etc/inittab` | The wizard on tty1 and the kernel log on tty12 (`packaging/image/setup-live.sh`) |
+| `/etc/network/interfaces` | DHCP on `eth0` |
+| `/etc/runlevels/` | The services: `dpbx-splash`, `networking`, `sshd`, `dpbx-setup` and the services of Alpine |
+
+These files are optional:
+
+| File | Use |
+| --- | --- |
+| `/usr/share/dpbx-setup/packages` | The base packages of a new system, one on each line. Without it, the wizard uses `installer.BasePackages`. |
+| `/usr/share/dpbx-setup/optional` | The optional packages: a name and a description on each line |
+
+The repository on the CD must have a `noarch` folder: apk 3 gets the
+`noarch` packages from it.
+
+## Build the CD
+
+The `Packages` workflow (`.github/workflows/packages.yml`) builds the
+x86_64 CD after the packages. A pull request gets a CD that a
+throwaway key signs. A push to `main` signs the CD with
+`APK_BUILD_PRIVATE_KEY` and puts it on the `iso-latest` release. Each
+push replaces that release.
+
+| File | Use |
+| --- | --- |
+| `packaging/iso/build-iso.sh` | Runs `mkimage.sh` of Alpine in an Alpine container. It gets the scripts from the aports branch of the container. |
+| `packaging/iso/mkimg.dpbx.sh` | The `dpbx` profile. It replaces some functions of `mkimg.base.sh`: the repository with the `noarch` folder, the boot menus and the volume label. |
+| `packaging/iso/genapkovl-dpbx.sh` | Makes the overlay of the live system |
+| `packaging/iso/theme.txt`, `select_c.png` | The GRUB theme (UEFI) |
+| `packaging/iso/installer-*.png` | The pictures of the boot menus, from the brand repository (`boot/`) |
+| `packaging/iso/boot-test.sh` | Boots the CD in QEMU and waits for the SSH server of the live system |
+
+The Go code gives two lists to the build. Thus the CD and the
+installer use the same data:
+
+| Command | Output |
+| --- | --- |
+| `dpbx-setup -cd-packages` | All the packages that an install can need: `installer.CDPackages`. The repository of the CD has these packages and their dependencies. |
+| `dpbx-setup -cd-cmdline` | The kernel options of the D-PBX look: `installer.BootOptions` |
+
+To build the CD on a computer with Docker:
+
+    go build -o out/bin/dpbx-x86_64 ./cmd/dpbx
+    go build -o out/bin/dpbx-setup-x86_64 ./cmd/dpbx-setup
+    docker run --rm -v "$PWD:/work" -e DPBX_PKGVER=0_git1 alpine:3.25 \
+      /work/packaging/alpine/build.sh out/bin/dpbx-x86_64 out/bin/dpbx-setup-x86_64
+    docker run --rm -v "$PWD:/work" -e DPBX_PKGVER=0_git1 alpine:3.25 \
+      /work/packaging/iso/build-iso.sh
+    packaging/iso/boot-test.sh out/iso/dpbx-0_git1-x86_64.iso bios out/boot
+
+The CD is `out/iso/dpbx-<version>-x86_64.iso`, about 710 MB.
+
+### The boot menus
+
+| Firmware | Boot loader | Look |
+| --- | --- | --- |
+| BIOS | SYSLINUX with `vesamenu.c32` | `installer-640x480.png`, the colors of the brand repository (`docs/boot.md`) |
+| UEFI | GRUB with `gfxterm` | `theme.txt`: `installer-1920x1080.png`, the menu in the empty middle. With no graphic mode, the text menu in the D-PBX colors. |
+
+The two menus have the same items. The kernel options of the live
+system are the same as on an installed system: the boot messages go to
+tty12 and the console uses the D-PBX palette.
+
+### The boot test
+
+`boot-test.sh ISO bios|uefi OUT-FOLDER` boots the default item in QEMU
+with 2 GB of memory, and with OVMF for UEFI. It passes when the SSH
+server of the live system sends its version: then the CD booted, the
+initramfs found the repository of the CD, and the live system installed
+its packages and started its services. The test saves pictures in
+OUT-FOLDER: the boot menu, tty1 with the wizard and tty12 with the
+kernel log. The workflow keeps them as the `boot-test` artifact.
+
+On 2026-12-23, with no KVM: the BIOS boot took 96 s and the UEFI boot
+took 107 s to the SSH server.
 
 ## Tests
 
