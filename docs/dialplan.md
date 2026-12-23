@@ -244,6 +244,7 @@ D-PBX finds the route in this order:
 | `app.voicemail` | box (optional; the default is the dialled number) | The caller leaves a message in the box ([voicemail.md](voicemail.md)) |
 | `app.vmmain` | box (optional; the default is the user of the caller) | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)) |
 | `app.park` | space (optional; the default is the dialled number), `time=seconds`, `moh=class` | Parks the call in the space, or connects to the call in the space ([call parking](features.md#call-parking)) |
+| `app.hotdesk` | `toggle`, `login` or `logout` (optional) | A log-in at a shared phone: calls to the user ring the phone, and calls from it are from the user ([features.md](features.md#hot-desking)) |
 | `app.disa` | context, `user=N` (optional) | Direct Inward System Access: a log-in, dial tone, and a call to the number that the caller dials, as that user ([DISA](#disa)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
 | `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |

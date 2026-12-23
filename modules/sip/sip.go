@@ -165,6 +165,7 @@ type Channel struct {
 	mwi      mwiSubs                 // the message-summary and dialog subscriptions
 	presence presence                // the calls of each local user, for the busy lamps
 	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
+	desks    module.HotDesks         // the users at shared phones; nil for none
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -181,6 +182,7 @@ func (c *Channel) Provision(host module.Host) error {
 			c.counts.Store(&cn)
 		}
 		c.texts, _ = host.(module.Texter)
+		c.desks, _ = host.(module.HotDesks)
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
 		}
@@ -440,6 +442,20 @@ func (*Channel) Scheme() string { return "sip" }
 
 // Registered returns the binding of a user, if the user is registered.
 func (c *Channel) Registered(user string) (Binding, bool) { return c.reg.get(user) }
+
+// binding returns the binding that rings a user: the binding of the
+// shared phone that the user is logged in at (hot-desking), or else
+// the binding of the user.
+func (c *Channel) binding(user string) (Binding, bool) {
+	if c.desks != nil {
+		if desk, ok := c.desks.UserDesk(user); ok {
+			if b, ok := c.reg.get(desk); ok {
+				return b, true
+			}
+		}
+	}
+	return c.reg.get(user)
+}
 
 // Registrations returns the current registrations, by SIP user.
 func (c *Channel) Registrations() map[string]Binding { return c.reg.all() }

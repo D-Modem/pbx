@@ -31,7 +31,7 @@ same dependency versions as the host.
 | `store/<driver>/` | One package for each database driver |
 | `rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
 | `sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
-| `core/` | The dialplan ([dialplan.md](dialplan.md)) and the switch, which sends dial targets to channel drivers |
+| `core/` | The dialplan ([dialplan.md](dialplan.md)) and the switch, which sends dial targets to channel drivers. The switch also keeps the hot-desk log-ins (`core/hotdesk.go`), and the dialplan changes the caller of a call from a desk to its user. |
 | `pcap/` | The per-call packet capture writer |
 | `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
@@ -84,7 +84,7 @@ same dependency versions as the host.
 | `features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
 | `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
 | `moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
-| `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)). `app.disa`: the same log-in, then dial tone and a call as the user, with a ban of caller numbers ([dialplan.md](dialplan.md#disa)) |
+| `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)). `app.disa`: the same log-in, then dial tone and a call as the user, with a ban of caller numbers ([dialplan.md](dialplan.md#disa)). `app.hotdesk`: a log-in at a shared phone ([features.md](features.md#hot-desking)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
 | `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |

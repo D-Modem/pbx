@@ -104,7 +104,7 @@ func (c *Channel) toTrunk(ctx context.Context, req *sip.Request, tx sip.ServerTr
 //   - to: the local user.
 //   - ctype: the Content-Type; empty for text/plain.
 func (c *Channel) relay(ctx context.Context, from, name, to, ctype string, body []byte) (int, string) {
-	b, ok := c.reg.get(to)
+	b, ok := c.binding(to)
 	if !ok {
 		return 480, "Temporarily Unavailable"
 	}

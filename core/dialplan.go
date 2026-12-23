@@ -76,6 +76,7 @@ type Dialplan struct {
 	screener  atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
 	phonebook atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
 	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
+	hotDesks  atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
 }
 
 // table is one set of routes.
@@ -286,6 +287,11 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 		rc := newRecordedCall(call, dest)
 		ctx, call = module.WithNotes(ctx, rc.notes), rc
 		defer func() { (*r).RecordCall(rc.record(ctx)) }()
+	}
+	if c, ok := d.atDesk(call.Caller()); ok {
+		// A call from a shared phone is a call from the user that is
+		// logged in at it.
+		call = &asCaller{Call: call, caller: c}
 	}
 	name := contextOf(call.Caller())
 	call, name, err := d.screen(ctx, call, name)

@@ -255,3 +255,65 @@ Rules:
   mode.
 - In some places, the law requires that the parties know about the
   monitoring. Use `beep`, or tell the callers with a prompt.
+
+## Hot-desking
+
+With hot-desking, users share phones. A user logs in at a free phone
+(a desk) with the user number and the PIN. Until the user logs out:
+
+- Calls to the user ring the desk.
+- Calls from the desk are calls from the user. The caller ID, the
+  caller name of the phonebook, the toll fraud policy and the
+  voicemail code `${CALLERID}` are those of the user.
+- Texts (SIP MESSAGE) to the user go to the desk.
+
+Each desk is a usual SIP account, for example `desk1`, and the phone of
+the desk registers with it. Add a feature code for `app.hotdesk`:
+
+    "routes": {
+      "*45": { "app": "app.hotdesk" }
+    }
+
+1. The user dials `*45` at a free desk.
+2. The user hears one beep and keys the user number, then `#`.
+3. The user hears two beeps and keys the PIN, then `#`.
+4. The user hears three short tones, and D-PBX hangs up.
+
+To log out, the user dials `*45` again at the desk and hears three
+short tones. The log-in uses the same users, PINs, time-based PINs and
+lockout as `app.auth` ([dialplan.md](dialplan.md#log-in-from-the-jail)).
+
+| Argument | Description |
+| --- | --- |
+| None, or `toggle` | Log out the user of the desk. If no user is at the desk, ask for a log-in. |
+| `login` | Ask for a log-in. A new log-in replaces the user at the desk. |
+| `logout` | Log out the user of the desk |
+
+    "apps": {
+      "app.hotdesk": { "desks": ["desk"], "logout": "03:00", "hours": 12 }
+    }
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `desks` | The accounts that can be desks, as prefixes. A phone that is not a desk gets cause 21 (call rejected), with no answer. | All local phones |
+| `logout` | The time of day (`HH:MM`, local time) when all users log out | None |
+| `hours` | The longest log-in, in hours | No limit |
+| `file` | The file that keeps the log-ins over a restart | `/var/spool/dpbx/hotdesk.json` |
+
+Rules:
+
+- A user is at one desk only. A log-in at a second desk logs the user
+  out of the first desk.
+- Only a phone that logged in (SIP digest authentication) can be a
+  desk. A trunk call gets cause 21.
+- The context of the desk does not change. Put the desks in the
+  context that the users must have.
+- If the phone of the desk is not registered, calls to the user get
+  cause 20 (subscriber absent). A phone of the user's own account does
+  not ring while the user is at a desk.
+- The message waiting lamp and the busy lamps of the desk show the
+  account of the desk, not of the user.
+- Calls to the user ring a desk only on SIP. A call from an IAX2 desk
+  is a call from the user.
+- The log shows each log-in and logout. The API lists the log-ins and
+  can log out a desk ([api.md](api.md)).

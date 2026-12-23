@@ -30,8 +30,15 @@ func newDISA(t *testing.T, cfg Config) *App {
 // the digits after the first sound.
 func runDISA(t *testing.T, a *App, from string, keys string, args ...string) (error, *moduletest.MediaCall) {
 	t.Helper()
+	return runAs(t, a, guard.Caller{User: from, Trunk: "pstn"}, keys, args...)
+}
+
+// runAs runs the app on a call from a caller. The caller keys the
+// digits after the first sound.
+func runAs(t *testing.T, a *App, from guard.Caller, keys string, args ...string) (error, *moduletest.MediaCall) {
+	t.Helper()
 	c := moduletest.NewMediaCall()
-	c.From = &guard.Caller{User: from, Trunk: "pstn"}
+	c.From = &from
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	go func() {

@@ -1,6 +1,8 @@
-// Package auth is the app.auth module: the caller keys a user number
-// and a PIN, and on success the call goes to another context as that
-// user. With it, an anonymous call can leave the jail context.
+// Package auth has the apps that log in with the keypad: app.auth
+// (the caller keys a user number and a PIN, and on success the call
+// goes to another context as that user, so that an anonymous call can
+// leave the jail context), app.disa (a log-in from outside, then dial
+// tone) and app.hotdesk (a log-in at a shared phone).
 package auth
 
 import (
@@ -8,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/D-Modem/pbx/guard"
@@ -18,15 +21,17 @@ import (
 	"github.com/D-Modem/pbx/pin"
 )
 
-// The registry entries of app.auth and app.disa. init sets them,
-// because each New refers to its own entry.
-var info, disaInfo module.Info
+// The registry entries of app.auth, app.disa and app.hotdesk. init
+// sets them, because each New refers to its own entry.
+var info, disaInfo, hotDeskInfo module.Info
 
 func init() {
 	info = module.Info{ID: "app.auth", New: func() module.Module { return &App{info: info} }}
 	disaInfo = module.Info{ID: "app.disa", New: func() module.Module { return &App{info: disaInfo} }}
+	hotDeskInfo = module.Info{ID: "app.hotdesk", New: func() module.Module { return &App{info: hotDeskInfo} }}
 	module.Register(info)
 	module.Register(disaInfo)
+	module.Register(hotDeskInfo)
 }
 
 // Config is the configuration of app.auth.
@@ -40,6 +45,19 @@ type Config struct {
 	// Tries failed log-ins in one call; default 60. Two such calls in
 	// an hour start the ban.
 	Ban int `json:"ban"`
+
+	// Desks are the device accounts that can be hot desks
+	// (app.hotdesk), as prefixes, for example "desk"; empty for all
+	// local phones.
+	Desks []string `json:"desks"`
+	// Logout is the time of day, as "HH:MM", when app.hotdesk logs out
+	// all users; empty for none.
+	Logout string `json:"logout"`
+	// Hours is the longest log-in of app.hotdesk; 0 for no limit.
+	Hours int `json:"hours"`
+	// File keeps the log-ins of app.hotdesk over a restart; default
+	// /var/spool/dpbx/hotdesk.json.
+	File string `json:"file"`
 }
 
 // The limits of an entry.
@@ -51,7 +69,7 @@ const (
 // causeRejected is the Q.850 cause of a call that does not log in.
 const causeRejected = 21
 
-// App is app.auth or app.disa. The two apps share the log-in.
+// App is app.auth, app.disa or app.hotdesk. The apps share the log-in.
 type App struct {
 	info module.Info
 	cfg  Config
@@ -60,6 +78,9 @@ type App struct {
 	// bans are the caller numbers that failed the log-in of app.disa.
 	bans *guard.Banlist
 	log  *slog.Logger
+	// desks keeps the log-ins of app.hotdesk.
+	desks  module.HotDesks
+	saveMu sync.Mutex // for the file of the log-ins
 
 	// Tests change these.
 	now      func() time.Time
@@ -92,6 +113,9 @@ func (a *App) Provision(host module.Host) error {
 		a.cfg.Ban = 60
 	}
 	a.bans = guard.NewBanlist(2, time.Hour, time.Duration(a.cfg.Ban)*time.Minute, nil)
+	if a.info.ID == hotDeskInfo.ID {
+		return a.provisionHotDesk(host)
+	}
 	return nil
 }
 
@@ -106,8 +130,11 @@ func (a *App) Provision(host module.Host) error {
 //     keeps the dialled number. "data" in a later position answers in
 //     data mode, so that the answer prefers CLEARMODE.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
-	if a.info.ID == disaInfo.ID {
+	switch a.info.ID {
+	case disaInfo.ID:
 		return a.disa(ctx, call, args)
+	case hotDeskInfo.ID:
+		return a.hotdesk(ctx, call, args)
 	}
 	if len(args) == 0 || args[0] == "" {
 		return errors.New("app.auth: no context")

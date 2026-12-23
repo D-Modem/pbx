@@ -66,6 +66,10 @@ type Caller struct {
 	// (a phone on the site), OriginOutside, or "" (the channel does not
 	// know; core decides from Trunk and Authenticated).
 	Origin string
+	// Desk is the device account of a hot desk (app.hotdesk) when a user
+	// is logged in at it: User is then the logged-in user. Empty if
+	// none.
+	Desk string
 }
 
 // The values of Caller.Origin.
