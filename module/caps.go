@@ -368,6 +368,37 @@ type Transferable interface {
 	Ended() <-chan struct{}
 }
 
+// T38Params are the T.38 attributes of an SDP (ITU-T T.38 annex D),
+// for example "T38FaxVersion:0". A relay gives them from one leg to the
+// other with no change.
+type T38Params struct {
+	Attrs []string
+}
+
+// T38Switch is a request of the far end of a leg to change the media of
+// the call from audio to T.38 fax (a re-INVITE with m=image).
+type T38Switch struct {
+	Params T38Params
+	// Reply answers the request: the parameters of the answer and true,
+	// or false to refuse it (the call stays on audio).
+	Reply func(p T38Params, ok bool)
+}
+
+// FaxRelay is a leg whose media can change to T.38 fax over UDPTL. A
+// bridge of two such legs relays the T.38 packets (T.38 pass-through).
+// A channel driver implements it on legs that can do T.38.
+type FaxRelay interface {
+	Leg
+	// T38Switches returns the requests of the far end to change to T.38.
+	T38Switches() <-chan T38Switch
+	// SwitchT38 asks the far end to change to T.38 with the parameters
+	// of the other leg. It returns the parameters of the answer.
+	SwitchT38(ctx context.Context, p T38Params) (T38Params, error)
+	// FaxMedia returns the UDPTL packets of the leg after a change to
+	// T.38.
+	FaxMedia() media.PacketEndpoint
+}
+
 // Lent is a leg that one app lends to another: the far side of a
 // bridge for an attended transfer, or a parked call. The app that takes
 // it calls Release when it is done, and then the lender ends the leg.

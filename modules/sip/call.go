@@ -227,7 +227,11 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP,
+		t38: c.ch.t38Requests(), dialog: dialogFns{do: c.dlg.Do, write: c.dlg.WriteRequest}}
+	if cont := req.Contact(); cont != nil {
+		st.dialog.target = cont.Address
+	}
 	if cont := req.Contact(); cont != nil {
 		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
 	}

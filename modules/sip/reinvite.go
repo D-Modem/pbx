@@ -9,6 +9,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/ice"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/rtp"
 	"github.com/D-Modem/pbx/sdp"
 )
@@ -32,6 +33,22 @@ type stream struct {
 	remoteKey []byte
 	ice       *ice.Agent // nil if the call does not use ICE
 	remoteFP  string     // the DTLS fingerprint of the far end; empty without DTLS-SRTP
+
+	// T.38 pass-through (t38.go).
+	t38    chan module.T38Switch // the requests of the far end to the bridge; nil if T.38 is off
+	fax    bool                  // the stream changed to T.38
+	dialog dialogFns             // sends re-INVITEs to the far end
+}
+
+// checkCSeq records the CSeq of a request from the far end. It must be
+// higher than the CSeq of the last request (RFC 3261 section 12.2.2).
+// s.mu is held.
+func (s *stream) checkCSeq(cseq uint32) error {
+	if s.cseq != 0 && cseq <= s.cseq {
+		return errOldCSeq
+	}
+	s.cseq = cseq
+	return nil
 }
 
 // errCodecChange tells that a new offer does not have the codec of the
@@ -53,12 +70,14 @@ var errOldCSeq = errors.New("sip: the CSeq is not higher than the last one")
 func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cseq != 0 && cseq <= s.cseq {
-		return nil, errOldCSeq
+	if err := s.checkCSeq(cseq); err != nil {
+		return nil, err
 	}
-	s.cseq = cseq
 	if offer == nil {
 		return s.local.Marshal(), nil
+	}
+	if s.fax {
+		return nil, errNoT38 // no change back to audio after T.38
 	}
 	if !hasCodec(offer, s.codec) {
 		return nil, errCodecChange
@@ -179,7 +198,22 @@ func (c *Channel) onReinvite(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 			return
 		}
 	}
-	body, err := s.reoffer(req.CSeq().SeqNo, offer)
+	var body []byte
+	var err error
+	if offer != nil && offer.Image != nil {
+		// A change to T.38 fax.
+		s.mu.Lock()
+		err = s.checkCSeq(req.CSeq().SeqNo)
+		s.mu.Unlock()
+		if err == nil {
+			// The other leg must answer first: that can take some
+			// seconds.
+			c.respond(req, tx, 100, "Trying")
+			body, err = s.faxOffer(c.ctx, offer)
+		}
+	} else {
+		body, err = s.reoffer(req.CSeq().SeqNo, offer)
+	}
 	if errors.Is(err, errOldCSeq) {
 		c.respond(req, tx, 500, "Server Internal Error") // RFC 3261 section 12.2.2
 		return

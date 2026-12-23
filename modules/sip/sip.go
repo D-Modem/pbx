@@ -68,7 +68,10 @@ type Config struct {
 	SRTP string `json:"srtp"`
 	// ICE answers an offer with ICE as an ICE-lite agent; default
 	// true. See docs/sip.md.
-	ICE    *bool `json:"ice"`
+	ICE *bool `json:"ice"`
+	// T38 relays T.38 fax between two legs that change to T.38 (T.38
+	// pass-through); default true. See docs/fax.md.
+	T38    *bool `json:"t38"`
 	RTPMin int   `json:"rtp_min"` // the lowest RTP port; default 10000
 	RTPMax int   `json:"rtp_max"` // the highest RTP port; default 20000
 

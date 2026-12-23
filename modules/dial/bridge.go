@@ -25,6 +25,7 @@ type side struct {
 	// through; ended only stops the route of a blind transfer.
 	release func() // gives a lent or picked leg back; nil: hang it up
 	once    sync.Once
+	fax     module.FaxRelay // nil if the leg cannot change to T.38
 }
 
 // newSide makes a side of a leg.
@@ -36,6 +37,7 @@ func newSide(leg module.Leg, release func()) *side {
 	if t, ok := module.As[module.Transferable](leg); ok {
 		s.xfers, s.by, s.ended = t.Transfers(), t.Transferrer(), t.Ended()
 	}
+	s.fax, _ = module.As[module.FaxRelay](leg)
 	return s
 }
 
@@ -189,6 +191,11 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 		case evTake:
 			s.lend(base, ev.take)
 			return nil
+		case evT38:
+			if s.switchT38(base, ev.from, ev.t38) {
+				return mediaEnd(ctx, s.relayFax(ctx, base))
+			}
+			// The other side refused: the call stays on audio.
 		}
 	}
 }
@@ -248,6 +255,7 @@ const (
 	evEnded           // the incoming call ended (its context)
 	evTransfer        // a side asks for a transfer
 	evTake            // another session takes a side
+	evT38             // a side asks to change to T.38 fax
 )
 
 // event is why the media of a session stopped.
@@ -257,6 +265,7 @@ type event struct {
 	from int // the side of a transfer
 	xfer module.Transfer
 	take takeReq
+	t38  module.T38Switch
 }
 
 // wait waits for the next event of a session.
@@ -273,6 +282,13 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 	if s.opts.mode == media.ModeData {
 		x0, x1 = nil, nil // a data call is never transferred
 	}
+	// T.38 pass-through needs two sides that can change to T.38. A
+	// fax that stays on audio needs nothing: data mode keeps it
+	// bit-exact.
+	var f0, f1 <-chan module.T38Switch
+	if s.sides[0].fax != nil && s.sides[1].fax != nil && s.rec == nil {
+		f0, f1 = s.sides[0].fax.T38Switches(), s.sides[1].fax.T38Switches()
+	}
 	select {
 	case err := <-errc:
 		return event{kind: evMedia, err: err}
@@ -284,6 +300,10 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 		return event{kind: evTransfer, from: 1, xfer: t}
 	case r := <-s.takes:
 		return event{kind: evTake, take: r}
+	case sw := <-f0:
+		return event{kind: evT38, from: 0, t38: sw}
+	case sw := <-f1:
+		return event{kind: evT38, from: 1, t38: sw}
 	}
 }
 
@@ -427,3 +447,33 @@ func (c *legCall) SetMode(m media.Mode) error {
 // SetFormat keeps the codec of the leg: the bridge converts a mu-law
 // side and an A-law side.
 func (c *legCall) SetFormat(media.Format) error { return nil }
+
+// switchT38 asks the other side to change to T.38 when side from asks
+// for it, and answers side from. It tells if the two sides changed.
+//
+//   - ctx: the context of the media.
+//   - from: the side that asks.
+//   - sw: its request.
+func (s *session) switchT38(ctx context.Context, from int, sw module.T38Switch) bool {
+	other := s.sides[1-from].fax
+	p, err := other.SwitchT38(ctx, sw.Params)
+	if err != nil {
+		s.a.log.Info("dial: no T.38", "err", err)
+		sw.Reply(module.T38Params{}, false)
+		return false
+	}
+	sw.Reply(p, true)
+	return true
+}
+
+// relayFax relays the T.38 packets of the two sides until one side
+// hangs up, or the incoming call ends while it is a side.
+//
+//   - ctx: the context of the incoming call.
+//   - base: the context of the media.
+func (s *session) relayFax(ctx, base context.Context) error {
+	if s.near {
+		base = ctx
+	}
+	return media.RelayPackets(base, s.sides[0].fax.FaxMedia(), s.sides[1].fax.FaxMedia())
+}
