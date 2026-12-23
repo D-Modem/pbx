@@ -5,6 +5,10 @@ const (
 	LoginConfig = "/etc/dmodem-login/dmodem-login.conf"
 	LoginUsers  = "/etc/dmodem-login/dmodem-login.users"
 	BBSConfig   = "/etc/bbs/bbs.conf"
+	// LoginText and BBSText are the folders of the files that D-PBX
+	// manages for the settings: banners, messages, pictures, lists.
+	LoginText = "/etc/dmodem-login/text"
+	BBSText   = "/etc/bbs/text"
 )
 
 // yesNo is the choice of a Bool field.
@@ -21,6 +25,14 @@ var Login = &Addon{
 			Help: "All the settings. The comments in the file tell what each one does."},
 		{Name: "users", Label: "Users file (dmodem-login.users)", Path: LoginUsers, Mode: 0o600,
 			Help: "The users of auth = file: one user:hash on each line. dmodem-login -hash makes a hash. The users of the BBS and of SQL are on the Clients page."},
+	},
+	Folders: []Folder{
+		{Name: "text", Label: "Text files", Path: LoginText,
+			Help: "Banners and messages of the day. A file can have the ANSI colors."},
+	},
+	FileSettings: []Field{
+		{Section: "general", Key: "banner_file", Label: "Banner file"},
+		{Section: "general", Key: "motd_file", Label: "Message of the day file"},
 	},
 	CheckArgs: func(path string) []string { return []string{"-config", path, "-check"} },
 	Note:      "The next call uses the new settings. Restart the service only for changes to [server] and [authd].",
@@ -50,6 +62,27 @@ var BBS = &Addon{
 	Files: []File{
 		{Name: "settings", Label: "Settings (bbs.conf)", Path: BBSConfig, Mode: 0o640, Check: true,
 			Help: "All the settings. The comments in the file tell what each one does."},
+	},
+	Folders: []Folder{
+		{Name: "text", Label: "Text and pictures", Path: BBSText,
+			Help: "Banners, messages of the day, logos (PNG) and the lists of refused addresses and names."},
+		{Name: "screens", Label: "Screens", Path: "/etc/bbs/screens",
+			Help:    "The display files: NAME.ans (ANSI, CP437), NAME.asc (text), NAME.3270. For example logon, newuser, welcome, goodbye.",
+			Setting: Field{Section: "general", Key: "screens_dir", Label: "Screens folder"}},
+		{Name: "menus", Label: "Menus", Path: "/etc/bbs/menus",
+			Help:    "NAME.menu is the menu NAME. main.menu replaces the built-in main menu.",
+			Setting: Field{Section: "general", Key: "menus_dir", Label: "Menus folder"}},
+		{Name: "scripts", Label: "Scripts", Path: "/etc/bbs/scripts",
+			Help:    "JavaScript: NAME.js runs from a menu's script:NAME. logon.js runs after each login.",
+			Setting: Field{Section: "general", Key: "scripts_dir", Label: "Scripts folder"}},
+	},
+	FileSettings: []Field{
+		{Section: "general", Key: "banner_file", Label: "Banner file"},
+		{Section: "general", Key: "motd_file", Label: "Message of the day file"},
+		{Section: "general", Key: "logo", Label: "Logo (PNG)"},
+		{Section: "general", Key: "tn3270_logo", Label: "3270 logo (PNG)"},
+		{Section: "security", Key: "deny_file", Label: "Refused addresses"},
+		{Section: "security", Key: "name_deny_file", Label: "Refused user names"},
 	},
 	CheckArgs: func(path string) []string { return []string{"-config", path, "check"} },
 	Apply:     "reload",

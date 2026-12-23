@@ -1,0 +1,49 @@
+{{define "content"}}
+{{with .Item}}
+<p><a href="/addons/{{.Addon.Name}}">{{.Addon.Title}}</a></p>
+<h1>{{.Folder.Label}}</h1>
+<p class="hint"><span class="mono">{{.Folder.Path}}</span>. {{.Folder.Help}}</p>
+{{if not .InUse}}
+<p class="notice" role="status">The settings do not use this folder yet: <span class="mono">[{{.Folder.Setting.Section}}] {{.Folder.Setting.Key}}</span> does not name it.</p>
+<form class="inline" method="post" action="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="primary">Use this folder</button></form>
+{{end}}
+
+<table>
+  <thead><tr><th>File</th><th>Size</th><th>Changed</th><th>Used by</th><th></th></tr></thead>
+  <tbody>
+  {{range .Entries}}
+    <tr>
+      <td class="mono"><a href="/addons/{{$.Item.Addon.Name}}/folders/{{$.Item.Folder.Name}}/files/{{.Name}}">{{.Name}}</a></td>
+      <td>{{bytes .Size}}</td>
+      <td>{{.ModTime.Format "2006-01-02 15:04"}}</td>
+      <td class="mono">{{join .UsedBy ", "}}</td>
+      <td><div class="actions">
+        {{if .Text}}<a href="/addons/{{$.Item.Addon.Name}}/folders/{{$.Item.Folder.Name}}/edit?file={{.Name}}">Edit</a>{{end}}
+        {{if $.Item.Addon.FileSettings}}
+        <form class="inline" method="post" action="/addons/{{$.Item.Addon.Name}}/folders/{{$.Item.Folder.Name}}/use">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="file" value="{{.Name}}">
+          <select name="setting" aria-label="Setting for {{.Name}}">{{range $.Item.Addon.FileSettings}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+          <button>Use</button>
+        </form>
+        {{end}}
+        <form class="inline" method="post" action="/addons/{{$.Item.Addon.Name}}/folders/{{$.Item.Folder.Name}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="file" value="{{.Name}}"><button>Delete</button></form>
+      </div></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">The folder has no files.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .Addon.FileSettings}}<p class="hint">"Use" sets the chosen setting to the file, and the program checks the settings. To clear a setting, edit the settings file on the <a href="/addons/{{.Addon.Name}}">{{.Addon.Title}}</a> page. A file that a setting uses cannot be deleted.</p>{{end}}
+
+<h2>Upload files</h2>
+<form method="post" action="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}/upload" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="file" name="files" multiple aria-label="Files">
+  <button class="primary">Upload</button>
+  <p class="hint">At most 8 MiB a file. A file with the name of a file here replaces it.</p>
+</form>
+<p><a href="/addons/{{.Addon.Name}}/folders/{{.Folder.Name}}/edit">New text file</a></p>
+
+{{end}}
+{{end}}

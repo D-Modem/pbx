@@ -134,10 +134,23 @@ func (d *Doc) Sections() []string {
 
 // Set sets a key in a section. It changes the line of the key, or else
 // the first commented-out line of the key in the section, or else adds
-// a line at the end of the section. A section that is not there is
-// added at the end of the file. The value is quoted when it needs
+// a line at the end of the section. A section that is only a comment
+// gets its line back; a section that is not there is added at the end
+// of the file. The value is quoted when it needs
 // quotes, or when the old value had them.
 func (d *Doc) Set(section, key, value string) {
+	// A section that is there only as a comment (";[security]") gets
+	// its line back, so that its commented-out settings are used.
+	if !d.has(section) {
+		for i, s := range d.lines {
+			t := strings.TrimSpace(s)
+			if (strings.HasPrefix(t, ";") || strings.HasPrefix(t, "#")) &&
+				strings.TrimSpace(t[1:]) == "["+section+"]" {
+				d.lines[i] = "[" + section + "]"
+				break
+			}
+		}
+	}
 	cur, end, hint := "", -1, -1
 	for i, s := range d.lines {
 		l := d.parseLine(s)

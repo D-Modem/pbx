@@ -221,7 +221,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v }}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login", "addon"} {
+		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)
