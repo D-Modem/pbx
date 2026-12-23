@@ -124,7 +124,9 @@ func New(cfg Config, log *slog.Logger, changed func(box string, newMsgs, oldMsgs
 	}
 	s := &Spool{cfg: cfg, log: log, changed: changed}
 	if cfg.SMTP != nil {
-		s.sendMail = cfg.SMTP.send
+		s.sendMail = func(ctx context.Context, to string, m module.VoicemailMessage, box string, audio []byte, attach bool) error {
+			return cfg.SMTP.Send(ctx, mailMessage(to, m, box, audio, attach))
+		}
 	}
 	return s, nil
 }
