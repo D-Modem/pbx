@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/moh"
@@ -47,6 +48,8 @@ type fileConfig struct {
 	SS7 *ss7.Config `json:"ss7"`
 	// ISUP are the ISUP circuit groups on the SS7 links; nil for none.
 	ISUP *isupch.Config `json:"isup"`
+	// ISDN are the ISDN lines of DAHDI cards; nil for none.
+	ISDN *isdnch.Config `json:"isdn"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -333,6 +336,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	receivers := []module.Receiver{recv}
 	if iaxRecv != nil {
 		receivers = append(receivers, iaxRecv)
+	}
+	if cfg.ISDN != nil {
+		ch, err := isdnch.New(*cfg.ISDN, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
 	}
 	if cfg.ISUP != nil && cfg.SS7 == nil {
 		return errors.New("dpbx: the isup object needs an ss7 object")

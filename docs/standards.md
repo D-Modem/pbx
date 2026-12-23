@@ -66,6 +66,8 @@ standards that D-PBX does not implement.
 | ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
 | RFC 6716 | Definition of the Opus Audio Codec | Decode (all modes) and encode (narrowband SILK), with the `pion/opus` library | `media/codec` |
 | RFC 7587 | RTP Payload Format for the Opus Speech and Audio Codec | `opus/48000/2`, a 48 kHz RTP clock, payload type 111 in an offer | `sdp`, `media/codec` |
+| ITU-T Q.921 | ISDN user-network interface - Data link layer specification (LAPD) | Part. I, RR, RNR, REJ, SABME, DM, UI, DISC, UA and FRMR frames, multiple frame operation with a window of 7, T200, T203 and N200, and TEI assignment on the user side of a basic rate line. No XID. | `isdn/q921` |
+| ITU-T Q.931 | ISDN user-network interface layer 3 specification for basic call control | Part. User and network side: SETUP, CALL PROCEEDING, SETUP ACKNOWLEDGE, ALERTING, PROGRESS, CONNECT, CONNECT ACKNOWLEDGE, DISCONNECT, RELEASE, RELEASE COMPLETE, STATUS ENQUIRY, STATUS and RESTART. Speech, 3.1 kHz audio and unrestricted digital bearers. T303, T305 and T308. No overlap sending and no supplementary services. | `isdn/q931`, `modules/isdn` |
 | ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
 | ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |

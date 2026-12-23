@@ -1,0 +1,94 @@
+# ISDN lines
+
+D-PBX makes and takes calls on ISDN lines of DAHDI cards:
+
+- Primary rate (PRI): E1 with 30 B channels, or T1 with 23 B
+  channels.
+- Basic rate (BRI): 2 B channels.
+
+D-PBX can be either side of a line:
+
+- The user side: the line comes from a telephone company.
+- The network side: D-PBX is the exchange of the line, for example
+  for an old ISDN PBX or an ISDN terminal adapter.
+
+## Before you start
+
+1. Install the DAHDI drivers and tools for your card. Some
+   distributions, for example Alpine Linux, do not have DAHDI
+   packages. Then build DAHDI from source.
+2. In `/etc/dahdi/system.conf`, give the D channel the `hardhdlc`
+   signalling and the B channels the `bchan` signalling. For example,
+   for an E1 on span 1:
+
+        span=1,1,0,ccs,hdb3,crc4
+        bchan=1-15,17-31
+        hardhdlc=16
+
+3. Run `dahdi_cfg -vv`.
+4. Make sure that the user of `dpbx serve` can open
+   `/dev/dahdi/channel`.
+
+## Configuration
+
+Add an `"isdn"` object to the configuration file of `dpbx serve`:
+
+    "isdn": {
+      "spans": [
+        {"name": "telco", "type": "pri", "channel": 1,
+         "context": "from-telco"},
+        {"name": "old-pbx", "type": "bri", "side": "network",
+         "channel": 32, "context": "from-old-pbx"}
+      ]
+    }
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `name` | | A unique name. Dial targets and incoming calls use it. |
+| `type` | `pri` | `pri` or `bri` |
+| `side` | `user` | `user` or `network` |
+| `ptmp` | false | On the user side of a basic rate line, ask the network for a TEI (point-to-multipoint). Without it, the TEI is 0 (point-to-point). |
+| `channel` | | The DAHDI channel number of timeslot 1 of the span. `dahdi_scan` shows it. |
+| `law` | `alaw` | `alaw` (E1 and most basic rate lines) or `ulaw` (T1) |
+| `dchannel` | 16, 24 or 3 | The timeslot of the D channel: 16 for E1, 24 for T1, 3 for basic rate |
+| `bchannels` | all | The timeslots of the B channels, for example `1-15,17-31` |
+| `context` | `incoming` | The dialplan context of incoming calls |
+
+To call out on a span, dial `isdn:<number>@<span>`, for example
+`isdn:+15551000@telco`. `isdn:<number>` uses the first span. A number
+with `+` goes out as an international number.
+
+## How it works
+
+1. D-PBX opens the D channel and sets up the data link (Q.921). If the
+   D channel fails, D-PBX opens it again after 5 seconds.
+2. An outgoing call takes a free B channel and sends SETUP. ALERTING
+   tells that the far end rings, and CONNECT tells that it answers.
+   The network side can give the call another B channel.
+3. An incoming SETUP gets CALL PROCEEDING with its B channel, and then
+   goes to the dialplan. D-PBX sends ALERTING when the call rings and
+   CONNECT when it answers.
+4. DISCONNECT, RELEASE and RELEASE COMPLETE end the call and free the
+   B channel.
+5. If both sides take the same B channel at the same time, the
+   network side keeps it. On the user side, D-PBX tries another
+   channel.
+6. RESTART from the far end ends the calls on the channels that it
+   names.
+
+## Data calls
+
+A call in data mode, for example a modem or an ISDN terminal adapter
+call, goes out as an unrestricted digital call (UDI) at 64 kbit/s.
+On an incoming UDI call, and on an outgoing data call, D-PBX turns off
+the echo canceller and the gain of the B channel. The bits then go
+through with no change, as with CLEARMODE on SIP.
+
+## Limits
+
+- D-PBX sends all digits in SETUP. It does not do overlap sending.
+- There are no supplementary services, for example call transfer.
+- On a basic rate line, the network side supports one terminal with
+  TEI 0 (point-to-point).
+- Early media (tones before the answer) is not connected.
+- A change to the `isdn` object needs a restart of `dpbx serve`.
