@@ -158,7 +158,7 @@ autoinstall:
 | `apk.mirror` | D-PBX | |
 | `packages` | Common | apk packages |
 | `mode`, `restore.source` | D-PBX | `restore.source` sets `mode: restore`. |
-| `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, and the D-Modem repositories of D-PBX, dmodem-login and the BBS, for the Alpine branch of the CD, or `edge` for the edge channel. |
+| `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, and the shared D-Modem repository (D-PBX, dmodem-login and the BBS), for the Alpine branch of the CD, or `edge` for the edge channel. |
 
 The new system keeps the plan of each install in
 `/var/log/dpbx-setup/autoinstall-user-data` (mode 0600). It has the
