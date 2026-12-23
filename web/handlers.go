@@ -37,6 +37,9 @@ type page struct {
 	Devices bool // the GUI has the devices pages
 	Fax     bool // the GUI has the fax page
 	Portal  bool // a page of the client portal: User and CSRF are of the client
+	// Updates is the number of system updates, for the link in the
+	// menu; -1: no updates page.
+	Updates int
 }
 
 // routes registers the handlers.
@@ -50,6 +53,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /reload", s.auth(s.reloadNow))
 	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
 	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
+	s.updatesRoutes()
 	s.clientRoutes()
 	s.onlineRoutes()
 	s.portalRoutes()
@@ -117,6 +121,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Clients = s.deps.Clients != nil
 	p.Devices = s.deps.Provision != nil
 	p.Fax = s.deps.SendFax != nil
+	p.Updates = -1
+	if s.deps.Updates != nil {
+		p.Updates = len(s.deps.Updates.State().Packages)
+	}
 	if _, session, ok := sess.user(r); ok {
 		p.CSRF = sess.csrf(session)
 	}
@@ -250,11 +258,13 @@ func (s *Server) reload(ctx context.Context) error {
 // Only these fixed texts show, so that a link cannot put its own text
 // on a page.
 var notices = map[string]string{
-	"saved":    "Saved. D-PBX uses the new configuration.",
-	"deleted":  "Deleted. D-PBX uses the new configuration.",
-	"reloaded": "D-PBX uses the configuration in the database.",
-	"ended":    "The call is ended.",
-	"gone":     "The call had ended already.",
+	"saved":      "Saved. D-PBX uses the new configuration.",
+	"deleted":    "Deleted. D-PBX uses the new configuration.",
+	"reloaded":   "D-PBX uses the configuration in the database.",
+	"ended":      "The call is ended.",
+	"gone":       "The call had ended already.",
+	"checked":    "The check for updates is done.",
+	"installing": "The install of the updates has started.",
 }
 
 // calls shows the calls that run now. The page loads again every 5

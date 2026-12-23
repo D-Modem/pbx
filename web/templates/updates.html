@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>Updates</h1>
+{{with .Item}}
+{{if .Running}}<p class="notice" role="status">The updates are being installed. This page loads again every 5 seconds.</p>{{end}}
+{{if .Reboot}}<p class="error" role="alert">The last install changed the kernel or its drivers. Restart the machine to use them.</p>{{end}}
+<p>{{if .Checked.IsZero}}D-PBX has not checked for updates yet.{{else}}Last check: {{.Checked.Format "2006-01-02 15:04"}} ({{since .Checked}} ago).{{end}}
+{{if not .Installed.IsZero}} Last install: {{.Installed.Format "2006-01-02 15:04"}}.{{end}}</p>
+<div class="actions">
+  <form class="inline" method="post" action="/updates/check"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button {{if .Running}}disabled{{end}}>Check now</button></form>
+  {{if .Packages}}<form class="inline" method="post" action="/updates/install"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="primary" {{if .Running}}disabled{{end}}>Install {{len .Packages}} updates</button></form>{{end}}
+</div>
+<table>
+  <thead><tr><th>Package</th><th>Installed</th><th>Available</th></tr></thead>
+  <tbody>
+  {{range .Packages}}
+    <tr><td class="mono">{{.Name}}</td><td class="mono">{{.Installed}}</td><td class="mono">{{.Available}}</td></tr>
+  {{else}}
+    <tr><td colspan="3">The system is up to date.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">An update of D-PBX restarts D-PBX. Calls in progress end.</p>
+{{if .Output}}<h2>Output of the last install</h2><pre class="output">{{.Output}}</pre>{{end}}
+{{end}}
+{{end}}
