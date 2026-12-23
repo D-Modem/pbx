@@ -321,7 +321,12 @@ PostgreSQL and SQL Server ([store.md](store.md)).
 3. For each modulation, `scripts/modem-call.py` dials, waits for
    `CONNECT`, and sends random data in the two directions. The data must
    arrive with no errors.
-4. D-PBX must lose no RTP packets.
+4. With `DMODEM_DPBX`, the modem of 202 also calls the echo line 300.
+   D-PBX gives the call to `app.worker`, and `dmodem-dpbx` (from the
+   same release) answers it with a modem. Its profile `echo` runs `cat`
+   on the modem line, so the data comes back to the caller. The data
+   must come back with no errors. `ECHO_CALLS` sets the modulations.
+5. D-PBX must lose no RTP packets.
 
 Results on a GitHub runner are in the summary of each run. Local results
 (4-core Intel Xeon):
@@ -342,3 +347,7 @@ Run the calls on your computer (as root, because `dmodemd` makes the
 
     go build -o /tmp/dpbx ./cmd/dpbx
     sudo scripts/modem-ci.sh /tmp/dpbx /path/to/dmodemd /tmp/modem-logs V34:8192
+
+Add the echo line:
+
+    sudo DMODEM_DPBX=/path/to/dmodem-dpbx scripts/modem-ci.sh /tmp/dpbx /path/to/dmodemd /tmp/modem-logs V34:8192
