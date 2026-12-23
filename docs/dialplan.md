@@ -159,6 +159,51 @@ entries in one call, and the seconds to wait for the first key of an
 entry. The phone must send the keys as RFC 4733 events
 ([sip.md](sip.md)).
 
+### DISA
+
+`app.disa` (Direct Inward System Access) lets a user call in from
+outside, log in, and make a call as if from the office phone. For
+example, a user on a mobile phone calls the DISA number, logs in, and
+dials a long distance number through the trunks of the company.
+
+    "incoming": {
+      "15552234500": { "app": "app.disa", "args": ["local"] }
+    }
+
+1. The caller hears one beep and keys the user number, then `#`.
+2. The caller hears two beeps and keys the PIN, then `#`.
+3. The caller hears three short tones and then dial tone.
+4. The caller dials the number. `#` or a pause of 4 seconds ends it.
+   The call goes to that number in the context of `args[0]`, as the
+   user that logged in.
+
+The log-in is the same as for `app.auth`: the same users, PINs,
+time-based PINs and lockout.
+
+| Argument | Description |
+| --- | --- |
+| First argument | The context of the number that the caller dials |
+| `user=N` | Ask only for the PIN of user N. Use it for one DISA PIN that a group shares. |
+
+DISA is a common target of toll fraud. D-PBX protects it:
+
+- A caller number that fails the log-in in two calls in one hour is
+  refused for `ban` minutes (default 60). D-PBX does not answer these
+  calls.
+- `callers` limits DISA to some caller numbers, as prefixes. A caller
+  ID can be false, so use it with a PIN, not in place of a PIN.
+- The toll fraud policy of the user applies to the number that the
+  caller dials ([security.md](security.md)).
+- Each DISA call, each failure and each refusal is a warning in the
+  log, with the caller number.
+
+    "apps": {
+      "app.disa": { "callers": ["+1555123"], "ban": 120, "tries": 3 }
+    }
+
+Use a time-based PIN for DISA users. A fixed PIN that leaks gives free
+calls to anyone.
+
 ## Patterns
 
 A key that starts with `_` is a pattern, as in Asterisk:
@@ -199,6 +244,7 @@ D-PBX finds the route in this order:
 | `app.voicemail` | box (optional; the default is the dialled number) | The caller leaves a message in the box ([voicemail.md](voicemail.md)) |
 | `app.vmmain` | box (optional; the default is the user of the caller) | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)) |
 | `app.park` | space (optional; the default is the dialled number), `time=seconds`, `moh=class` | Parks the call in the space, or connects to the call in the space ([call parking](features.md#call-parking)) |
+| `app.disa` | context, `user=N` (optional) | Direct Inward System Access: a log-in, dial tone, and a call to the number that the caller dials, as that user ([DISA](#disa)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
 | `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |
 | `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |

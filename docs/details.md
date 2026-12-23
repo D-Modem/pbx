@@ -84,7 +84,7 @@ same dependency versions as the host.
 | `features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
 | `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
 | `moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
-| `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)) |
+| `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)). `app.disa`: the same log-in, then dial tone and a call as the user, with a ban of caller numbers ([dialplan.md](dialplan.md#disa)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
 | `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |
