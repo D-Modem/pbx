@@ -1,9 +1,10 @@
 # The screen setting of D-PBX. The installer adds
 #   source /usr/share/dpbx/screenrc
 # to /etc/screenrc. A status bar at the bottom shows the host, the
-# windows (the current one on purple) and the time.
+# windows (the current one in white) and the time, on a purple bar
+# across the width of the screen.
 startup_message off
 defscrollback 10000
 hardstatus alwayslastline
 # Screen 5 reads the colors as numbers: foreground;background.
-hardstatus string '%{=b 5;0} %H %{= 7;0} %-w%{=b 7;5} %n %t %{= 7;0}%+w %=%{=b 7;0} %Y-%m-%d %c '
+hardstatus string '%{=b 7;5} %H %{= 7;5} %-w%{= 0;7} %n %t %{= 7;5}%+w %=%{=b 7;5} %Y-%m-%d %c '

@@ -446,6 +446,9 @@ func (e *Engine) packages() []string {
 		// cloud-init grows the root file system with resize2fs.
 		pk = append(pk, "cloud-init", "e2fsprogs-extra")
 	}
+	// The setup wizard stays on the CD: an installed system never gets
+	// it, even from a base list of a CD that names it.
+	pk = slices.DeleteFunc(pk, func(p string) bool { return p == "dpbx-setup" })
 	slices.Sort(pk)
 	return slices.Compact(pk)
 }

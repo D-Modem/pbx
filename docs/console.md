@@ -192,7 +192,7 @@ The installer sets the boot of a new system to show D-Modem, not Linux:
 | Console font | Terminus 8x16 (`font-terminus`, the `consolefont` service) |
 | `/etc/issue` | The log-in banner of Alt+F2 to Alt+F6: D-PBX, the host and its addresses. `dpbx-ready.start` writes it at each boot. |
 | nano | The syntax colors of `nano-syntax`, line numbers and purple bars (`/usr/share/dpbx/nanorc`, added to `/etc/nanorc`) |
-| screen | A status bar with the host, the windows and the time (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
+| screen | A purple status bar across the screen, with the host, the windows and the time (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
 | btop | The `dpbx` theme for root (`/root/.config/btop/btop.conf`). On the Linux console, btop uses its 16-color mode. |
 
 The uptime record is in `/var/lib/dpbx/uptime-record`. Remove the file
