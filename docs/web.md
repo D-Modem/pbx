@@ -44,6 +44,10 @@ On a new installation, the setup wizard does these steps for you
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
 | Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
+| History | The call records, with a filter, the voice quality and the recordings ([Call history](#call-history)). The page is there only when D-PBX writes the call records to the database. |
+| Voicemail | The voicemail boxes and their messages: listen, download, mark as heard, delete ([Voicemail](#voicemail)). The page is there only with a `"voicemail"` object. |
+| Queues | The call queues: the waiting callers, the members, and the log-in and log-out of agents ([Queues and conferences](#queues-and-conferences)). The page is there only when a route uses `app.queue`. |
+| Conferences | The conference rooms that have members: mute, unmute and remove a member ([Queues and conferences](#queues-and-conferences)). The page is there only when a route uses `app.conference`. |
 | Extensions | The SIP users: number, name, SIP user name and password, device profile, and the log-in PINs. "Make a new secret" makes a time-based PIN. Open the extension again to see the secret and the link that adds it to an authenticator app. |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
@@ -99,6 +103,62 @@ A screen on the wall must not have an administrator session. Set
 with no menu. Anyone with the key can see the wallboard, so keep the
 screen on the office network. The counts start again when D-PBX
 starts. For history and alerts, use Prometheus ([metrics.md](metrics.md)).
+
+## Call history
+
+The History page shows the call records of the table `pbx_cdr`, the
+newest first, 50 on each page. "Older calls" opens the next page. Set
+`"cdr": {"database": true}` to write the records
+([cdr.md](cdr.md#configuration)).
+
+![The call history](images/gui-history.png)
+
+| Filter | Function |
+| --- | --- |
+| From, To | The days of the start of the call, in local time. Both days are included. |
+| Number | A part of the caller, the dialled number or the peer |
+| Result | `answered`, `no-answer`, `busy` or `failed` |
+
+The MOS column shows the estimated voice quality of the caller, then
+of the peer ([cdr.md](cdr.md#call-quality)). A value under 3.6 is red.
+A data call has no MOS.
+
+A call with a recording has an audio player and a download link. The
+GUI sends only files in the `record_dir` of `app.dial`. If the
+database names a file in a different folder, the GUI answers 404.
+
+## Voicemail
+
+The Voicemail page shows each box with its new and old messages and
+its email address. Open a box to see its messages: the caller, the
+time, the length and the transcript, if there is one. Each message has
+an audio player and a download link.
+
+Listening on the web does not mark a message as heard, thus the lamp
+of the phone stays on. "Mark heard" marks it as heard. "Delete" deletes
+it. The log records each change with the administrator.
+
+## Queues and conferences
+
+These pages show the live state of the switch. They load again every
+10 seconds.
+
+| Queues | Conferences |
+| --- | --- |
+| ![The queues page](images/gui-queues.png) | ![The conferences page](images/gui-conferences.png) |
+
+The Queues page shows each queue with its waiting callers, its longest
+wait and its members. A member is from the configuration ("members" of
+the queue) or an agent. An agent logs in with the agent feature code
+of the queue, or here: type the target, for example `sip:201`, and
+select "Log in". "Log out" removes an agent. A member of the
+configuration cannot log out. An agent log-in stays until D-PBX stops
+or the configuration loads again.
+
+The Conferences page shows each room that has members, with the caller
+and the time in the room. "Mute" and "Unmute" change the audio of the
+member, and the member hears the same tone as for "*". "Remove" hangs
+up the call of the member.
 
 ## Security
 

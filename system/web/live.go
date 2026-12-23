@@ -1,0 +1,159 @@
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Queue is the state of one call queue, for the queues page.
+type Queue struct {
+	Name    string
+	Waiting int           // the callers that wait
+	Longest time.Duration // the longest wait now
+	Members []QueueMember
+}
+
+// QueueMember is one member of a queue.
+type QueueMember struct {
+	Target string // for example "sip:201"
+	Agent  bool   // logged in with the agent feature code or the GUI; false for a member of the configuration
+	Busy   bool   // on a queue call, or rings for one
+	Calls  int    // the queue calls that the member took
+}
+
+// Queues are the call queues of D-PBX, for the queues page.
+type Queues interface {
+	// Queues returns the state of all queues, sorted by name.
+	Queues() []Queue
+	// SetAgent logs a member in (in true) or out of a queue.
+	SetAgent(queue, target string, in bool) error
+}
+
+// Room is one conference room that has members, for the conferences
+// page.
+type Room struct {
+	Name    string
+	Members []RoomMember
+}
+
+// RoomMember is one caller in a room.
+type RoomMember struct {
+	ID     int
+	Who    string // the user or the caller ID
+	Joined time.Time
+	Muted  bool
+}
+
+// Conferences are the conference rooms of D-PBX, for the conferences
+// page.
+type Conferences interface {
+	// Rooms returns the rooms that have members, sorted by name.
+	Rooms() []Room
+	// Mute mutes (on true) or unmutes a member, and tells if the room
+	// has it.
+	Mute(room string, id int, on bool) bool
+	// Kick hangs up a member, and tells if the room has it.
+	Kick(room string, id int) bool
+}
+
+// liveNotices are the messages of the queues and conferences pages
+// after a change, by the "done" value of the query.
+var liveNotices = map[string]string{
+	"in":       "The agent is logged in.",
+	"out":      "The agent is logged out.",
+	"muted":    "The member is muted.",
+	"unmuted":  "The member can talk.",
+	"kicked":   "The member is removed from the room.",
+	"notfound": "The member is not in the room now.",
+}
+
+// liveRoutes registers the queues and conferences pages, for the parts
+// that D-PBX has.
+func (s *Server) liveRoutes() {
+	if s.deps.Queues != nil {
+		s.mux.HandleFunc("GET /queues", s.auth(s.queues))
+		s.mux.HandleFunc("POST /queues/{name}/agents", s.auth(s.setAgent))
+	}
+	if s.deps.Conferences != nil {
+		s.mux.HandleFunc("GET /conferences", s.auth(s.conferences))
+		s.mux.HandleFunc("POST /conferences/{room}/{id}", s.auth(s.roomMember))
+	}
+}
+
+// livePage makes the page of the queues or the conferences, with the
+// notice or the error of the query. The pages load again every 10
+// seconds.
+//
+//   - title: the page title.
+//   - items: the rows of the page.
+func livePage(r *http.Request, title string, items any) page {
+	q := r.URL.Query()
+	return page{Title: title, Refresh: 10, Items: items, Notice: liveNotices[q.Get("done")], Error: q.Get("error")}
+}
+
+// queues shows each queue with its callers and members.
+func (s *Server) queues(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "queues", livePage(r, "Queues", s.deps.Queues.Queues()))
+}
+
+// setAgent logs the member of the form "target" in or out of a queue,
+// as the form "in" ("1" or "0") tells.
+func (s *Server) setAgent(w http.ResponseWriter, r *http.Request) {
+	name, target, in := r.PathValue("name"), strings.TrimSpace(r.PostFormValue("target")), r.PostFormValue("in") == "1"
+	if target == "" {
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("Type the target of the agent, for example sip:201."), http.StatusSeeOther)
+		return
+	}
+	user, _, _ := s.sess.user(r)
+	if err := s.deps.Queues.SetAgent(name, target, in); err != nil {
+		s.deps.Log.Warn("web: queue agent", "user", user, "queue", name, "target", target, "err", err)
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("No change: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	done := "out"
+	if in {
+		done = "in"
+	}
+	s.deps.Log.Info("web: queue agent "+done, "user", user, "queue", name, "target", target)
+	http.Redirect(w, r, "/queues?done="+done, http.StatusSeeOther)
+}
+
+// conferences shows each room with its members.
+func (s *Server) conferences(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "conferences", livePage(r, "Conferences", s.deps.Conferences.Rooms()))
+}
+
+// roomMember mutes, unmutes or removes a member of a room, as the form
+// "do" ("mute", "unmute" or "kick") tells.
+func (s *Server) roomMember(w http.ResponseWriter, r *http.Request) {
+	room := r.PathValue("room")
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	c := s.deps.Conferences
+	var found bool
+	done := r.PostFormValue("do")
+	switch done {
+	case "mute":
+		found, done = c.Mute(room, id, true), "muted"
+	case "unmute":
+		found, done = c.Mute(room, id, false), "unmuted"
+	case "kick":
+		found, done = c.Kick(room, id), "kicked"
+	default:
+		http.Error(w, "unknown action", http.StatusBadRequest)
+		return
+	}
+	user, _, _ := s.sess.user(r)
+	if !found {
+		done = "notfound"
+	} else {
+		s.deps.Log.Info("web: conference "+done, "user", user, "room", room, "member", id)
+	}
+	http.Redirect(w, r, "/conferences?done="+done, http.StatusSeeOther)
+}

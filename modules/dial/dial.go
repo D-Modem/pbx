@@ -75,6 +75,9 @@ type Config struct {
 // ModuleInfo returns the registry entry of the module.
 func (a *App) ModuleInfo() module.Info { return a.info }
 
+// RecordDir returns the folder of the call recordings.
+func (a *App) RecordDir() string { return a.cfg.RecordDir }
+
 // Provision keeps the switch of the core and its optional
 // capabilities.
 func (a *App) Provision(host module.Host) error {

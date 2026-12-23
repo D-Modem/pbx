@@ -12,6 +12,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"log"
@@ -19,8 +20,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
+	"github.com/D-Modem/pbx/media/wav"
 	"github.com/D-Modem/pbx/service/metrics"
 
 	"golang.org/x/crypto/bcrypt"
@@ -63,6 +66,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	recDir := filepath.Join(dir, "recordings")
+	if err := fillHistory(ctx, st, tenant, recDir, time.Now()); err != nil {
+		log.Fatal(err)
+	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte("demo"), bcrypt.MinCost)
 	if err != nil {
@@ -78,6 +85,8 @@ func main() {
 		Calls:      func() []web.Call { return calls(now) },
 		EndCall:    func(string) bool { return true },
 		Wallboard:  func() metrics.Snapshot { return wallboard(now) },
+		History:    true, RecordDir: recDir,
+		Queues: demoLive{now}, Conferences: demoLive{now},
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -238,3 +247,84 @@ func wallboard(now time.Time) metrics.Snapshot {
 		Today:       metrics.Today{Calls: 212, Inbound: 147, Answered: 139, Missed: 8, AvgAnswer: 11 * time.Second, LongestAnswer: 96 * time.Second, AvgMOS: 4.31, PoorCalls: 2},
 	}
 }
+
+// fillHistory adds call records for the call history, and one
+// recording.
+//
+//   - st: the database.
+//   - tenant: the tenant of the rows.
+//   - recDir: the folder of the recordings.
+//   - now: the time of the screenshots.
+func fillHistory(ctx context.Context, st *store.Store, tenant int64, recDir string, now time.Time) error {
+	rec := filepath.Join(recDir, "demo.wav")
+	if err := os.MkdirAll(recDir, 0o755); err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	if err := wav.Encode(&b, make([]int16, 8000), 8000); err != nil {
+		return err
+	}
+	if err := os.WriteFile(rec, b.Bytes(), 0o644); err != nil {
+		return err
+	}
+	cols := []string{"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "trunk_id", "peer", "disposition", "cause", "mode", "bytes_in", "bytes_out", "recording", "mos", "peer_mos"}
+	type row struct {
+		ago          time.Duration
+		src, dst     string
+		trunk        any
+		peer         string
+		disp         string
+		cause        int
+		mode         string
+		talk         time.Duration
+		recording    any
+		mos, peerMOS any
+	}
+	rows := []row{
+		{5 * time.Hour, "+15550001111", "15552230102", 1, "sip:201", "answered", 16, "voice", 3 * time.Minute, nil, 438, 441},
+		{4 * time.Hour, "201", "15559870000", nil, "sip:+15559870000@pstn", "answered", 16, "voice", 7 * time.Minute, rec, 436, 402},
+		{3 * time.Hour, "+15550002222", "15552230100", 1, "", "answered", 16, "data", 25 * time.Minute, nil, nil, nil},
+		{150 * time.Minute, "202", "203", nil, "", "no-answer", 19, "voice", 0, nil, nil, nil},
+		{2 * time.Hour, "+15550003333", "15552230102", 1, "sip:202", "answered", 16, "voice", 90 * time.Second, nil, 331, 429},
+		{time.Hour, "201", "202", nil, "", "busy", 17, "voice", 0, nil, nil, nil},
+		{20 * time.Minute, "+15550004444", "15552230101", 1, "", "answered", 16, "data", 12 * time.Minute, nil, nil, nil},
+	}
+	for i, r := range rows {
+		started := now.Add(-r.ago).UTC()
+		var answered any
+		if r.talk > 0 {
+			answered = started.Add(6 * time.Second)
+		}
+		_, err := st.Insert(ctx, "pbx_cdr", cols, tenant, "demo-"+strconv.Itoa(i), started, answered, started.Add(6*time.Second+r.talk),
+			r.src, r.dst, r.trunk, r.peer, r.disp, r.cause, r.mode, 0, 0, r.recording, r.mos, r.peerMOS)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// demoLive is the queues and conference rooms of the screenshots.
+type demoLive struct{ now time.Time }
+
+func (d demoLive) Queues() []web.Queue {
+	return []web.Queue{
+		{Name: "sales", Members: []web.QueueMember{{Target: "sip:201", Calls: 3}}},
+		{Name: "support", Waiting: 2, Longest: 75 * time.Second, Members: []web.QueueMember{
+			{Target: "sip:201", Busy: true, Calls: 11}, {Target: "sip:202", Calls: 8}, {Target: "sip:203", Agent: true, Busy: true, Calls: 5},
+		}},
+	}
+}
+
+func (demoLive) SetAgent(string, string, bool) error { return nil }
+
+func (d demoLive) Rooms() []web.Room {
+	return []web.Room{{Name: "sysops", Members: []web.RoomMember{
+		{ID: 1, Who: "Front desk <201>", Joined: d.now.Add(-12 * time.Minute)},
+		{ID: 2, Who: "+15550001111", Joined: d.now.Add(-9 * time.Minute), Muted: true},
+		{ID: 3, Who: "Workshop <202>", Joined: d.now.Add(-2 * time.Minute)},
+	}}}
+}
+
+func (demoLive) Mute(string, int, bool) bool { return true }
+func (demoLive) Kick(string, int) bool       { return true }

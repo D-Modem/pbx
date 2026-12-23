@@ -3,6 +3,7 @@ package conference
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +23,14 @@ const maxQueue = 6 * frameSamples
 type member struct {
 	ep  media.Endpoint
 	law media.Codec // PCMU or PCMA
+
+	// Set before the member joins, then read only.
+	id     int       // unique in the app, for the GUI
+	who    string    // the caller: the user or the caller ID
+	joined time.Time // when the caller joined
+
+	kick     chan struct{} // closed when the administrator removes the caller
+	kickOnce sync.Once
 
 	mu    sync.Mutex
 	q     []int16     // the audio of the caller that is not mixed yet
@@ -46,7 +55,7 @@ func newMember(ep media.Endpoint, seq uint16, ts uint32) *member {
 	if ep.Format().Codec == media.CodecPCMA {
 		law = media.CodecPCMA
 	}
-	return &member{ep: ep, law: law, seq: seq, ts: ts, q: make([]int16, 0, maxQueue+media.MaxPayload), done: make(chan struct{})}
+	return &member{ep: ep, law: law, seq: seq, ts: ts, q: make([]int16, 0, maxQueue+media.MaxPayload), done: make(chan struct{}), kick: make(chan struct{})}
 }
 
 // push adds the audio of one frame of the caller (dtmf.Reader.Tap).
@@ -80,6 +89,13 @@ func (m *member) setMuted(v bool) {
 	m.mu.Lock()
 	m.muted = v
 	m.mu.Unlock()
+}
+
+// isMuted tells if the caller is muted.
+func (m *member) isMuted() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.muted
 }
 
 // toggleMute changes the mute and returns the new value.
@@ -170,6 +186,25 @@ func (r *room) leave(m *member) {
 			break
 		}
 	}
+}
+
+// find returns the member with an id; nil if the room does not have it.
+func (r *room) find(id int) *member {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.members {
+		if m.id == id {
+			return m
+		}
+	}
+	return nil
+}
+
+// list returns a copy of the member list.
+func (r *room) list() []*member {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.members)
 }
 
 // count returns the number of members.

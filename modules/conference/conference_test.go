@@ -270,3 +270,48 @@ type sink struct{}
 func (sink) Format() media.Format                               { return media.G711u20 }
 func (sink) ReadFrame(context.Context) (*media.Frame, error)    { select {} }
 func (sink) WriteFrame(_ context.Context, f *media.Frame) error { f.Release(); return nil }
+
+// TestControl lists the members of a room, mutes one, and removes it
+// as the GUI does.
+func TestControl(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := newApp(Config{Open: true})
+	c, done := start(ctx, a, "ops")
+	waitMembers(t, a, "ops", 1)
+	go func() { // drain
+		for {
+			f, err := c.M.Out.ReadFrame(ctx)
+			if err != nil {
+				return
+			}
+			f.Release()
+		}
+	}()
+	ms := a.Members("ops")
+	if len(ms) != 1 || ms[0].Muted || ms[0].Joined.IsZero() {
+		t.Fatalf("members %+v", ms)
+	}
+	id := ms[0].ID
+	if !a.Mute("ops", id, true) || !a.Members("ops")[0].Muted {
+		t.Error("the member is not muted")
+	}
+	if a.Mute("ops", id+1, true) || a.Kick("other", id) || a.Members("other") != nil {
+		t.Error("an unknown member or room must not match")
+	}
+	if !a.Kick("ops", id) {
+		t.Fatal("kick did not find the member")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("kick does not end the call")
+	}
+	if c.Cause != 16 {
+		t.Errorf("cause %d, want 16", c.Cause)
+	}
+	waitMembers(t, a, "ops", 0)
+}

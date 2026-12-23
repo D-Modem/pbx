@@ -169,6 +169,12 @@ func (q *queue) toggle(target string) bool {
 	if !q.members[i].dynamic {
 		return true
 	}
+	q.drop(i)
+	return false
+}
+
+// drop removes the member at index i. The caller holds q.mu.
+func (q *queue) drop(i int) {
 	q.members = slices.Delete(q.members, i, i+1)
 	for j, m := range q.members {
 		m.index = j
@@ -176,7 +182,38 @@ func (q *queue) toggle(target string) bool {
 	if q.last >= i {
 		q.last--
 	}
-	return false
+}
+
+// ErrStaticMember tells that a member of the configuration cannot log
+// out of a queue.
+var ErrStaticMember = errors.New("app.queue: a member of the configuration cannot log out")
+
+// SetAgent logs a member in or out of a queue, as the agent feature code
+// does, for the GUI.
+//
+//   - name: the queue.
+//   - target: the member, for example "sip:201".
+//   - in: true logs in, false logs out.
+func (a *App) SetAgent(name, target string, in bool) error {
+	q, ok := a.queues[name]
+	if !ok {
+		return errNoQueue
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	i := slices.IndexFunc(q.members, func(m *qmember) bool { return m.target == target })
+	switch {
+	case in == (i >= 0):
+		return nil // no change
+	case in:
+		q.add(target, true)
+	case !q.members[i].dynamic:
+		return ErrStaticMember
+	default:
+		q.drop(i)
+	}
+	q.signal()
+	return nil
 }
 
 // join puts a caller at the end of the queue. It returns nil if the

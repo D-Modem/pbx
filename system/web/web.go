@@ -93,7 +93,19 @@ type Deps struct {
 	// Updates looks for system updates and installs them. nil: no
 	// updates page.
 	Updates Updater
-	Log     *slog.Logger
+	// History shows the call history page: D-PBX writes its call
+	// records to the table pbx_cdr of Store.
+	History bool
+	// RecordDir is the folder of the call recordings. The history
+	// plays only the files in it. Empty: no recordings.
+	RecordDir string
+	// Voicemail is the voicemail store. nil: no voicemail pages.
+	Voicemail Mailboxes
+	// Queues are the call queues. nil: no queues page.
+	Queues Queues
+	// Conferences are the conference rooms. nil: no conferences page.
+	Conferences Conferences
+	Log         *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -187,9 +199,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
-	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }}
+	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
+		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v }}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates"} {
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+		"history", "voicemail", "mailbox", "queues", "conferences"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

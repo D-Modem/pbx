@@ -23,6 +23,7 @@ import (
 	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tts"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/dial"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
@@ -383,11 +384,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, closeFeatures()) }()
 	sw.SetFeatures(userFeatures)
-	var vm module.Voicemail // for the control API
+	var (
+		vm    module.Voicemail // for the control API
+		spool *voicemail.Spool // for the GUI
+	)
 	if cfg.Voicemail != nil {
 		// The voicemail boxes. A change of the counts lights the lamps.
-		spool, err := voicemail.New(*cfg.Voicemail, log, sw.MessageWaiting)
-		if err != nil {
+		if spool, err = voicemail.New(*cfg.Voicemail, log, sw.MessageWaiting); err != nil {
 			return err
 		}
 		spool.SetRecognizer(recognizer)
@@ -611,7 +614,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		stop, err := startGUI(guiCtx, cfg, m, dp, prov, collector, doApply, log)
+		stop, err := startGUI(guiCtx, cfg, m, dp, prov, collector, spool, doApply, log)
 		if err != nil {
 			guiCancel()
 			return err
@@ -775,8 +778,9 @@ type registrar interface {
 //   - dp: the dialplan, for the calls page.
 //   - collector: the live state of the switch, for the wallboard.
 //   - prov: the provisioning server, for the devices pages; nil for none.
+//   - spool: the voicemail boxes, for the voicemail pages; nil for none.
 //   - reload: applies the store to the running D-PBX.
-func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, collector *metrics.Collector, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.Dialplan, prov *provision.Service, collector *metrics.Collector, spool *voicemail.Spool, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
 	if cfg.Store == nil {
 		return nil, errors.New("web: the GUI needs a \"store\"")
 	}
@@ -814,6 +818,18 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		deps.Limits = cfg.PPP.Limits
 	}
 	setFax(&deps, dp)
+	if spool != nil {
+		deps.Voicemail = spool // not a nil pointer in the interface
+	}
+	setLive(&deps, dp)
+	// The history reads the call records that the "cdr" object writes
+	// to the database.
+	deps.History = cfg.CDR != nil && cfg.CDR.Database
+	if a, _ := dp.App("app.dial"); a != nil {
+		if d, ok := a.(*dial.App); ok {
+			deps.RecordDir = d.RecordDir()
+		}
+	}
 	if reg, ok := ch.(registrar); ok {
 		deps.Registered = func(user string) (web.Registration, bool) {
 			b, ok := reg.Registered(user)

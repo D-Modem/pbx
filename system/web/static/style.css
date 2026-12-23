@@ -47,7 +47,8 @@ td.small { font-size: 0.8rem; color: var(--muted); }
 .tile .value { font-family: var(--mono); font-size: 2.4rem; font-weight: 700; line-height: 1.1; }
 .tile .label { color: var(--muted); }
 .tile.warn { border-color: var(--accent); } .tile.bad { border-color: var(--bad); }
-.tile.bad .value, td.bad { color: var(--bad); }
+.tile.bad .value, td.bad, span.bad { color: var(--bad); }
+td.nowrap { white-space: nowrap; }
 /* The setup wizard */
 ol.steps { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; padding: 0; margin: 0 0 1rem; color: var(--muted); }
 ol.steps li[aria-current="step"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
@@ -63,3 +64,4 @@ form.grid table.wide { margin-bottom: 0.4rem; background: var(--bg); }
 form.grid table.wide td.mono { white-space: nowrap; }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700; text-align: center; }
 pre.output { white-space: pre-wrap; }
+td audio { width: 12rem; height: 2rem; vertical-align: middle; }

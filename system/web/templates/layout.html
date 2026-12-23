@@ -20,6 +20,10 @@
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
     <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
     <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>
+    {{if .History}}<a href="/history" {{if eq .Title "History"}}aria-current="page"{{end}}>History</a>{{end}}
+    {{if .Voicemail}}<a href="/voicemail" {{if eq .Title "Voicemail"}}aria-current="page"{{end}}>Voicemail</a>{{end}}
+    {{if .Queues}}<a href="/queues" {{if eq .Title "Queues"}}aria-current="page"{{end}}>Queues</a>{{end}}
+    {{if .Conferences}}<a href="/conferences" {{if eq .Title "Conferences"}}aria-current="page"{{end}}>Conferences</a>{{end}}
     <a href="/extensions" {{if eq .Title "Extensions"}}aria-current="page"{{end}}>Extensions</a>
     <a href="/trunks" {{if eq .Title "Trunks"}}aria-current="page"{{end}}>Trunks</a>
     <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>

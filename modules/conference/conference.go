@@ -17,6 +17,7 @@ import (
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // info is the registry entry of the module.
@@ -73,8 +74,9 @@ var (
 type App struct {
 	cfg Config
 
-	mu    sync.Mutex
-	rooms map[string]*room // the rooms that have members
+	mu     sync.Mutex
+	rooms  map[string]*room // the rooms that have members
+	lastID int              // the id of the last member
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -118,6 +120,77 @@ func (a *App) Rooms() []Room {
 	}
 	slices.SortFunc(out, func(x, y Room) int { return cmp.Compare(x.Name, y.Name) })
 	return out
+}
+
+// Member is one caller in a room, for the GUI.
+type Member struct {
+	ID     int       `json:"id"`
+	Who    string    `json:"who"` // the user or the caller ID
+	Joined time.Time `json:"joined"`
+	Muted  bool      `json:"muted"`
+}
+
+// Members returns the callers in a room, in the order they joined; nil
+// if the room has no members.
+func (a *App) Members(name string) []Member {
+	r := a.room(name)
+	if r == nil {
+		return nil
+	}
+	var out []Member
+	for _, m := range r.list() {
+		out = append(out, Member{ID: m.id, Who: m.who, Joined: m.joined, Muted: m.isMuted()})
+	}
+	return out
+}
+
+// Mute mutes or unmutes a caller, and plays the tone of the change to
+// the caller. It tells if the room has the caller.
+//
+//   - name: the room.
+//   - id: the caller, from Members.
+//   - on: true mutes, false unmutes.
+func (a *App) Mute(name string, id int, on bool) bool {
+	m := a.member(name, id)
+	if m == nil {
+		return false
+	}
+	m.setMuted(on)
+	if on {
+		m.play(muteTone)
+	} else {
+		m.play(liveTone)
+	}
+	return true
+}
+
+// Kick removes a caller from a room and hangs up the call. It tells if
+// the room has the caller.
+//
+//   - name: the room.
+//   - id: the caller, from Members.
+func (a *App) Kick(name string, id int) bool {
+	m := a.member(name, id)
+	if m == nil {
+		return false
+	}
+	m.kickOnce.Do(func() { close(m.kick) })
+	return true
+}
+
+// room returns the room of a name; nil if it has no members.
+func (a *App) room(name string) *room {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.rooms[name]
+}
+
+// member returns a caller in a room; nil if not found.
+func (a *App) member(name string, id int) *member {
+	if r := a.room(name); r != nil {
+		return r.find(id)
+	}
+	return nil
 }
 
 // settings returns the configuration of a room.
@@ -203,6 +276,11 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	seq, ts := play.Next()
 	m := newMember(ep, seq, ts)
 	m.setMuted(rc.Muted)
+	m.who, m.joined = callerName(call.Caller()), time.Now()
+	a.mu.Lock()
+	a.lastID++
+	m.id = a.lastID
+	a.mu.Unlock()
 	r, err := a.join(name, m, rc.Max)
 	if err != nil {
 		_ = play.Play(ctx, tone.Busy.Source(), 3*time.Second)
@@ -227,6 +305,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 			return ctx.Err()
 		case <-m.done:
 			return nil // the call ended
+		case <-m.kick:
+			return call.Hangup(ctx, 16)
 		case k := <-keys.Keys():
 			switch k {
 			case '*':
@@ -240,6 +320,18 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 			}
 		}
 	}
+}
+
+// callerName returns the caller for the member list: the user, with the
+// caller ID name if there is one.
+func callerName(c guard.Caller) string {
+	switch {
+	case c.Name != "" && c.User != "":
+		return c.Name + " <" + c.User + ">"
+	case c.User != "":
+		return c.User
+	}
+	return c.Name
 }
 
 // askPIN asks for the PIN. A beep asks for each entry, which ends with

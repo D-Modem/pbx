@@ -108,6 +108,16 @@ func checkBackend(t *testing.T, name, dsn string) {
 		t.Fatalf("read back: started=%v answered=%v std=%q spend=%d safe=%v user=%v", started, answered, std, spend, safe, user)
 	}
 
+	// The call history: a part of the number, with LIKE and its escape
+	// character, and the name of the trunk.
+	calls, err := s.ListCalls(ctx, tenant, store.CallFilter{Number: "5552"})
+	if err != nil || len(calls) != 1 || calls[0].Trunk != "telnyx" || !calls[0].Answered.IsZero() || calls[0].MOS != 0 {
+		t.Fatalf("ListCalls: %+v %v", calls, err)
+	}
+	if calls, err := s.ListCalls(ctx, tenant, store.CallFilter{Number: "5_5"}); err != nil || len(calls) != 0 {
+		t.Fatalf("ListCalls must escape _: %+v %v", calls, err)
+	}
+
 	// The unique index on (tenant_id, name) must refuse a second trunk
 	// with the same name.
 	if _, err := s.Insert(ctx, "pbx_trunks",

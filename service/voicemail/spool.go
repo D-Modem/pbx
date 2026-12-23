@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -152,6 +153,12 @@ func validName(n string) bool {
 func (s *Spool) HasMailbox(box string) bool {
 	_, ok := s.cfg.Boxes[box]
 	return ok && validName(box)
+}
+
+// Boxes returns the names of the boxes of the configuration, sorted.
+// It leaves out a name that HasMailbox refuses.
+func (s *Spool) Boxes() []string {
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(s.cfg.Boxes)), func(b string) bool { return !validName(b) })
 }
 
 // Email returns the address of a box, or "" for none
