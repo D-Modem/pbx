@@ -178,7 +178,7 @@ D-PBX finds the route in this order:
 | --- | --- | --- |
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process that has the application, over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
-| `app.modem` | `tcp=host:port`, `exec=command`, `modulation=V22B` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.22bis and slower). When the modems connect, it sends the data to the TCP address or to the command ([Go modem](#go-modem)) |
+| `app.modem` | `tcp=host:port`, `exec=command`, `modulation=V22B` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.32bis and slower). When the modems connect, it sends the data to the TCP address or to the command ([Go modem](#go-modem)) |
 | `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh`, `ring=seconds`, `vm`, `vm=box` and `record` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). `record` records the call ([cdr.md](cdr.md#call-recording)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
 | `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
@@ -225,7 +225,7 @@ The `"apps"` object sets the default settings:
 | --- | --- |
 | `tcp` | The TCP address that gets the data of each call |
 | `exec` | The command that gets the data of each call. D-PBX uses it when `tcp` is empty |
-| `modulation` | The fastest modulation, as the `AT+MS` name: `V22B` (default), `V22`, `B212`, `V21` or `B103` |
+| `modulation` | The fastest modulation, as the `AT+MS` name: `V32B`, `V32`, `V22B` (default), `V22`, `B212`, `V21` or `B103`. With `V32B` or `V32`, the modem falls back to V.22bis, V.21 or V.23 when the caller does not do V.32 |
 
 ## App configuration
 

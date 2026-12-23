@@ -36,8 +36,14 @@ func TestCall(t *testing.T) {
 	}
 	in, out := make([]int16, 160), make([]int16, 160)
 	msg := []byte("app.modem in the D-PBX process")
+	// The answerer looks for V.42 for 3*T400 (2.25 s) after the connect
+	// and drops what comes in that time, so the caller sends 3 s later.
+	connected := -1
 	for f := 0; f < 1500 && !bytes.Contains(got, msg); f++ {
-		if p.Process(in, out) == pump.Connect {
+		if p.Process(in, out) == pump.Connect && connected < 0 {
+			connected = f
+		}
+		if connected >= 0 && f == connected+150 {
 			tx.Write(msg)
 		}
 		fr := media.NewFrame(media.G711u20, 160)
@@ -94,6 +100,9 @@ func TestSettings(t *testing.T) {
 	a := &App{cfg: Config{TCP: "127.0.0.1:2323"}}
 	if _, id, err := a.settings([]string{"modulation=v21"}); err != nil || id != pump.V21 {
 		t.Errorf("modulation=v21: %v %v", id, err)
+	}
+	if _, id, err := a.settings([]string{"modulation=v32b"}); err != nil || id != pump.V32bis {
+		t.Errorf("modulation=v32b: %v %v", id, err)
 	}
 	if _, _, err := a.settings([]string{"modulation=V34"}); err == nil {
 		t.Error("V34 is not in the Go modem yet")
