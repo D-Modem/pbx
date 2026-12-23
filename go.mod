@@ -19,6 +19,7 @@ require (
 	github.com/pion/stun/v3 v3.1.7
 	github.com/yuin/gopher-lua v1.1.2
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.55.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0

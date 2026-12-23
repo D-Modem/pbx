@@ -1,0 +1,185 @@
+package installer
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeRunner records the commands and makes the files that the commands
+// of the copy would make.
+type fakeRunner struct {
+	cmds   []string
+	target string
+	fail   string // a command that fails
+}
+
+// Run records a command. blkid gives a UUID; apk makes an inittab and
+// the init scripts of the services.
+func (f *fakeRunner) Run(ctx context.Context, log func(string), stdin, name string, args ...string) error {
+	line := strings.TrimSpace(name + " " + strings.Join(args, " "))
+	if stdin != "" {
+		line += " <<" + strings.TrimSpace(stdin)
+	}
+	f.cmds = append(f.cmds, line)
+	if f.fail != "" && strings.HasPrefix(line, f.fail) {
+		return os.ErrInvalid
+	}
+	switch name {
+	case "blkid":
+		log("uuid-" + filepath.Base(args[len(args)-1]))
+	case "apk":
+		os.MkdirAll(filepath.Join(f.target, "etc/init.d"), 0o755)
+		for _, s := range []string{"devfs", "networking", "chronyd", "sshd"} {
+			os.WriteFile(filepath.Join(f.target, "etc/init.d", s), nil, 0o755)
+		}
+		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("tty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
+	}
+	return nil
+}
+
+// testEngine returns an engine with a fake runner on a temporary
+// target, and device nodes that exist (the test files).
+func testEngine(t *testing.T, p *Plan) (*Engine, *fakeRunner) {
+	t.Helper()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "mnt")
+	keys := filepath.Join(dir, "keys")
+	os.MkdirAll(keys, 0o755)
+	os.WriteFile(filepath.Join(keys, "a.rsa.pub"), []byte("KEY"), 0o644)
+	p.Disk = filepath.Join(dir, "sda")
+	for i := range p.Parts {
+		os.WriteFile(PartDev(p.Disk, i+1), nil, 0o644)
+	}
+	r := &fakeRunner{target: target}
+	return &Engine{Plan: p, Run: r, Target: target, KeysDir: keys, RepoFile: "/etc/apk/repositories",
+		Base: []string{"alpine-base", "linux-lts"}, Work: dir}, r
+}
+
+// TestInstallUEFI runs the install of a UEFI plan and checks the
+// commands and the files of the new system.
+func TestInstallUEFI(t *testing.T) {
+	p := NewPlan(BootUEFI, "stable")
+	p.RootHash, _ = HashPassword("pw")
+	p.Timezone = "Europe/Berlin"
+	p.Network = NetConfig{Iface: "eth0", Address: "192.0.2.10/24", Gateway: "192.0.2.1", DNS: []string{"192.0.2.53"}}
+	p.SSH.Keys = []string{"ssh-ed25519 AAAA test"}
+	p.Late = []string{"echo done"}
+	e, r := testEngine(t, p)
+	var steps []string
+	e.Step = func(n, total int, name string) { steps = append(steps, name) }
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Partition the disk", "Format the partitions", "Mount the file systems", "Copy the system",
+		"Configure the system", "Install the boot loader", "Run the late commands"}
+	if !slices.Equal(steps, want) {
+		t.Errorf("steps: %v", steps)
+	}
+	all := strings.Join(r.cmds, "\n")
+	for _, w := range []string{
+		"sfdisk --wipe always --wipe-partitions always " + p.Disk + " <<label: gpt\nsize=512MiB, type=U\nsize=2048MiB, type=S\ntype=L",
+		"mkfs.vfat -F 32 -n EFI " + p.Disk + "1",
+		"mkswap -L dpbx-swap " + p.Disk + "2",
+		"mkfs.ext4 -F -q -L dpbx-root " + p.Disk + "3",
+		"mount -t ext4 " + p.Disk + "3 " + e.Target,
+		"apk add --root " + e.Target + " --no-progress",
+		"efibootmgr kernel-hooks linux-lts systemd-efistub ukify",
+		"chroot " + e.Target + " rc-update add networking boot",
+		"chroot " + e.Target + " chpasswd -e <<root:$6$",
+		"chroot " + e.Target + " " + ukiHookPath + " lts",
+		"chroot " + e.Target + " /bin/sh -c echo done",
+		"umount -l " + e.Target,
+	} {
+		if !strings.Contains(all, w) {
+			t.Errorf("no command %q in:\n%s", w, all)
+		}
+	}
+	// The root mounts before the EFI system partition.
+	if strings.Index(all, "mount -t ext4") > strings.Index(all, "mount -t vfat") {
+		t.Error("the EFI system partition mounts before the root")
+	}
+	read := func(p string) string {
+		b, err := os.ReadFile(filepath.Join(e.Target, p))
+		if err != nil {
+			t.Error(err)
+		}
+		return string(b)
+	}
+	for f, w := range map[string]string{
+		"/etc/fstab":                                "UUID=uuid-sda3\t/\text4\trw,relatime\t0\t1",
+		"/etc/network/interfaces":                   "iface eth0 inet static\n\taddress 192.0.2.10/24\n\tgateway 192.0.2.1",
+		"/etc/resolv.conf":                          "nameserver 192.0.2.53",
+		"/etc/inittab":                              "tty1::respawn:/usr/bin/dpbx -console",
+		"/etc/kernel/cmdline":                       "root=UUID=uuid-sda3 rootfstype=ext4",
+		"/root/.ssh/authorized_keys":                "ssh-ed25519 AAAA test",
+		"/etc/ssh/sshd_config.d/50-dpbx-setup.conf": "PermitRootLogin prohibit-password",
+		"/etc/apk/keys/a.rsa.pub":                   "KEY",
+		"/var/log/dpbx-setup/autoinstall-user-data": "timezone: Europe/Berlin",
+	} {
+		if got := read(f); !strings.Contains(got, w) {
+			t.Errorf("%s: no %q in:\n%s", f, w, got)
+		}
+	}
+	if l, _ := os.Readlink(filepath.Join(e.Target, "etc/localtime")); l != "/usr/share/zoneinfo/Europe/Berlin" {
+		t.Errorf("localtime: %q", l)
+	}
+	if st, _ := os.Stat(filepath.Join(e.Target, "var/log/dpbx-setup/autoinstall-user-data")); st.Mode().Perm() != 0o600 {
+		t.Errorf("the copy of the plan has mode %v", st.Mode())
+	}
+}
+
+// TestInstallBIOSRestore runs a BIOS install with a restore from a
+// local file and xfs, and checks the commands that differ.
+func TestInstallBIOSRestore(t *testing.T) {
+	p := NewPlan(BootBIOS, "edge")
+	p.RootHash, _ = HashPassword("pw")
+	p.Parts[1].FS = "xfs"
+	p.Mode = ModeRestore
+	src := filepath.Join(t.TempDir(), "b.tar.gz")
+	os.WriteFile(src, []byte("not checked here"), 0o600)
+	p.Restore = src
+	e, r := testEngine(t, p)
+	e.Staged = src
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(r.cmds, "\n")
+	for _, w := range []string{
+		"<<label: dos\nsize=2048MiB, type=S\ntype=L, bootable",
+		"mkfs.xfs -f -q -L dpbx-root",
+		"syslinux xfsprogs",
+		"chroot " + e.Target + " extlinux --install /boot",
+		"dd bs=440 count=1 conv=notrunc",
+		"chroot " + e.Target + " dpbx -config /etc/dpbx/dpbx.json -restore /var/tmp/dpbx-restore.tar.gz -replace -overwrite",
+	} {
+		if !strings.Contains(all, w) {
+			t.Errorf("no command %q in:\n%s", w, all)
+		}
+	}
+	if strings.Contains(all, "efibootmgr") || strings.Contains(all, "Get the backup") {
+		t.Error("a BIOS install with a staged backup ran a UEFI or stage command")
+	}
+	b, _ := os.ReadFile(filepath.Join(e.Target, "etc/apk/repositories"))
+	if !strings.Contains(string(b), "/alpine/edge/community") {
+		t.Errorf("repositories of edge: %s", b)
+	}
+}
+
+// TestInstallError stops at the failed command and still unmounts.
+func TestInstallError(t *testing.T) {
+	p := NewPlan(BootUEFI, "stable")
+	p.RootHash = "$6$x$y"
+	e, r := testEngine(t, p)
+	r.fail = "apk"
+	err := e.Install(context.Background())
+	if err == nil || !strings.HasPrefix(err.Error(), "Copy the system:") {
+		t.Fatalf("error: %v", err)
+	}
+	if last := r.cmds[len(r.cmds)-1]; !strings.HasPrefix(last, "umount -l") {
+		t.Errorf("the last command is %q, not an unmount", last)
+	}
+}
