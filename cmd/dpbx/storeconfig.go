@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
@@ -52,6 +53,7 @@ func loadStore(ctx context.Context, cfg *fileConfig) (int, error) {
 	}
 	mergeRoutes(cfg, db.Routes)
 	mergeLogins(cfg, db.Extensions)
+	cfg.storeContacts = storeContacts(db.Extensions)
 	return len(db.Extensions) + len(db.Trunks) + len(db.Routes), nil
 }
 
@@ -148,6 +150,18 @@ func mergeLogins(cfg *fileConfig, exts []store.Extension) {
 		}
 		cfg.Logins[e.Number] = module.Credentials{PIN: e.PIN, TOTP: e.TOTP}
 	}
+}
+
+// storeContacts returns the enabled extensions with a name, as
+// contacts of the phonebook.
+func storeContacts(exts []store.Extension) []module.Contact {
+	var out []module.Contact
+	for _, e := range exts {
+		if e.Enabled && strings.TrimSpace(e.Name) != "" && e.Number != "" {
+			out = append(out, module.Contact{Name: e.Name, Number: e.Number})
+		}
+	}
+	return out
 }
 
 // tenantName returns the tenant of a store configuration, or

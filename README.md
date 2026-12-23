@@ -24,7 +24,8 @@ gives modem and fax calls the same care as voice calls.
   pickup, transfer, parking, voicemail with email, fax to email as
   PDF and email to fax, conference rooms,
   call queues, paging and intercom, call monitoring (listen, whisper
-  and barge), office hours and holidays, call
+  and barge), dial by name and a company phonebook for the phones,
+  office hours and holidays, call
   records and call recording.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.

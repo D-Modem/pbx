@@ -61,6 +61,7 @@ standards that D-PBX does not implement.
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
 | ITU-T T.38 | Procedures for real-time Group 3 facsimile communication over IP networks | Part. Pass-through: D-PBX changes two SIP legs to T.38 with re-INVITEs (Annex D) and relays the UDPTL packets with no change. No T.38 gateway to audio. | `modules/sip/t38.go`, `media/packets.go` |
 | RFC 3501 | Internet Message Access Protocol (IMAP4rev1) | Part. A client: LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH BODY.PEEK[], UID STORE \Seen. TLS from the start. | `imap` |
+| ITU-T E.161 | Arrangement of digits, letters and symbols on telephones | The letters of the keypad for dial by name (2 is A, B, C) | `phonebook` |
 | RFC 8601 | Message Header Field for Indicating Message Authentication Status | Email to fax ignores email with a failed DMARC, DKIM or SPF result | `modules/worker/faxout.go` |
 | ITU-T T.4 | Standardization of Group 3 facsimile terminals for document transmission | Part. Decode of one-dimensional coding (modified Huffman) with EOLs and fill bits, for fax to email | `fax/mh.go` |
 | TIFF 6.0 and RFC 3949 | TIFF class F (fax) files | Part. Read of the pages that the D-Modem fax worker writes: T.4 1D, and uncompressed grey and RGB | `fax/tiff.go` |
@@ -137,6 +138,8 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | --- | --- | --- |
 | WAV (RIFF, 16-bit PCM) | Reads prompts and music on hold, at any rate, mono or stereo. Writes voicemail (mono) and call recordings (stereo) at 8000 Hz. | `media/wav`, `media/record` |
 | RFC 4180 | CSV | The call record file: a header line, then one line for each call | `cdr/csv.go` |
+| RFC 6350 | vCard 4.0: the phonebook file `/phonebook/vcard.vcf` | `phonebook/format.go` |
+| Phone XML directories | The phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones | `phonebook/format.go` |
 | pcap (libpcap) | Writes a capture of the RTP of a call, for Wireshark and tcpdump | `pcap` |
 
 ## Not implemented

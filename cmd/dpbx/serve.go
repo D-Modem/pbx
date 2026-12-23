@@ -30,6 +30,7 @@ import (
 	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/otp"
+	"github.com/D-Modem/pbx/phonebook"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/screen"
@@ -109,6 +110,14 @@ type fileConfig struct {
 	CDR *cdr.Config `json:"cdr"`
 	// API is the control API; nil for none.
 	API *api.Config `json:"api"`
+	// Phonebook is the company phonebook: dial by name, the names of
+	// callers, and the phonebook files of the phones; nil for none.
+	Phonebook *phonebook.Config `json:"phonebook"`
+
+	// storeContacts are the extensions of the store with a name (set
+	// by loadStore); book is the phonebook (set by prepare).
+	storeContacts []module.Contact
+	book          *phonebook.Book
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -174,7 +183,50 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		}
 		log.Info("dpbx: configuration from the store", "database", cfg.Store.Database, "entries", n)
 	}
+	if err := buildPhonebook(cfg); err != nil {
+		return err
+	}
 	return checkLogins(cfg.Logins)
+}
+
+// buildPhonebook makes the phonebook of cfg: the contacts of the file,
+// and the extensions of the store with a name unless NoUsers. A
+// contact of the file replaces an extension with the same number.
+func buildPhonebook(cfg *fileConfig) error {
+	pc := cfg.Phonebook
+	if pc == nil {
+		return nil
+	}
+	if _, err := pc.Validate(); err != nil {
+		return err
+	}
+	contacts := slices.Clone(pc.Contacts)
+	if !pc.NoUsers {
+		for _, c := range cfg.storeContacts {
+			if !slices.ContainsFunc(pc.Contacts, func(x module.Contact) bool { return x.Number == c.Number }) {
+				contacts = append(contacts, c)
+			}
+		}
+	}
+	b, err := phonebook.New(contacts)
+	if err != nil {
+		return err
+	}
+	cfg.book = b
+	return nil
+}
+
+// setPhonebook gives the phonebook of cfg to the switch (dial by
+// name and the HTTP server of the phonebook files) and to the dialplan
+// (caller names). With no phonebook, each gets none.
+func setPhonebook(dp *core.Dialplan, sw *core.Switch, cfg *fileConfig) {
+	if cfg.book == nil {
+		sw.SetPhonebook(nil)
+		dp.SetPhonebook(nil)
+		return
+	}
+	sw.SetPhonebook(cfg.book)
+	dp.SetPhonebook(cfg.book)
 }
 
 // checkLogins makes sure that each PIN has only digits and each
@@ -407,6 +459,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := setEmergency(dp, sw, cfg.Emergency, log); err != nil {
 		return err
 	}
+	setPhonebook(dp, sw, cfg)
+	if pc := cfg.Phonebook; pc != nil && pc.Listen != "" {
+		// A reload changes the contacts; a new address needs a restart.
+		book := func() *phonebook.Book { b, _ := sw.Phonebook().(*phonebook.Book); return b }
+		go func() {
+			if err := phonebook.Serve(ctx, pc, book, log); err != nil {
+				log.Error("dpbx: phonebook server", "err", err)
+			}
+		}()
+	}
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
 	var recorders []module.CallRecorder
@@ -555,6 +617,7 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, sw *core.Swi
 	if err := setEmergency(dp, sw, cfg.Emergency, log); err != nil {
 		return err
 	}
+	setPhonebook(dp, sw, cfg)
 	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
 	return nil
 }

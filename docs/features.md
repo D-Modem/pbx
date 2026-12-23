@@ -16,6 +16,7 @@ D-PBX has the usual features of an office phone system:
 - **Paging and intercom:** phones answer at once on the speaker. A
   page goes to many phones, one way. An intercom call goes to one
   phone, both ways.
+- **Dial by name and phonebook:** see [phonebook.md](phonebook.md).
 - **Call monitoring:** a supervisor listens to the call of a user, and
   can whisper to the user or join the call (barge).
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/D-Modem/pbx/guard"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 )
 
@@ -60,5 +61,34 @@ func TestScreen(t *testing.T) {
 	d.SetScreener(nil)
 	if r := route(t, d, trunk, "600"); r.args[0] != "incoming" {
 		t.Fatalf("no screen: %v", r.args)
+	}
+}
+
+// namesBook is a phonebook that knows one number.
+type namesBook struct{ module.Phonebook }
+
+func (namesBook) Name(n string) (string, bool) { return "Supplier", n == "+15551234567" }
+
+// TestPhonebookNames checks that the phonebook gives the caller name of
+// a trunk call, over the name of the screen, and not of a user call.
+func TestPhonebookNames(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{
+		ContextLocal:    {Routes: map[string]Target{"600": to("local")}},
+		ContextIncoming: {Routes: map[string]Target{"600": to("incoming")}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetScreener(&fixedScreen{seen: new(guard.Caller), v: Verdict{Name: "CNAM NAME"}})
+	d.SetPhonebook(namesBook{})
+	if r := route(t, d, &guard.Caller{User: "+15551234567", Trunk: "t"}, "600"); r.caller.Name != "Supplier" {
+		t.Errorf("known number: %q", r.caller.Name)
+	}
+	if r := route(t, d, &guard.Caller{User: "+15550000000", Trunk: "t"}, "600"); r.caller.Name != "CNAM NAME" {
+		t.Errorf("unknown number: %q", r.caller.Name)
+	}
+	if r := route(t, d, &guard.Caller{User: "+15551234567", Authenticated: true}, "600"); r.caller.Name != "" {
+		t.Errorf("user call: %q", r.caller.Name)
 	}
 }

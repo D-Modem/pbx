@@ -54,21 +54,45 @@ func (d *Dialplan) Screener() Screener {
 // screen runs the screen on a call from a trunk. It returns the call
 // with the new caller name, and the context to use.
 func (d *Dialplan) screen(ctx context.Context, call module.Call, name string) (module.Call, string, error) {
-	s := d.screener.Load()
 	c := call.Caller()
-	if s == nil || c.Trunk == "" {
+	if c.Trunk == "" {
 		return call, name, nil
 	}
-	v := (*s).Screen(ctx, c)
-	if v.Block {
-		return call, name, errors.Join(ErrBlocked, call.Hangup(ctx, CauseRejected))
+	caller := c.Name
+	if s := d.screener.Load(); s != nil {
+		v := (*s).Screen(ctx, c)
+		if v.Block {
+			return call, name, errors.Join(ErrBlocked, call.Hangup(ctx, CauseRejected))
+		}
+		if v.Name != "" {
+			caller = v.Name
+		}
+		if v.Context != "" {
+			name = v.Context
+		}
 	}
-	if v.Name != "" && v.Name != c.Name {
-		c.Name = v.Name
+	// The company phonebook knows the callers better than CNAM.
+	if b := d.phonebook.Load(); b != nil && *b != nil {
+		if n, ok := (*b).Name(c.User); ok {
+			caller = n
+		}
+	}
+	if caller != c.Name {
+		c.Name = caller
 		call = &asCaller{Call: call, caller: c}
 	}
-	if v.Context != "" {
-		name = v.Context
-	}
 	return call, name, nil
+}
+
+// SetPhonebook sets the phonebook that gives the caller names of the
+// calls from trunks. A name in the phonebook replaces the name of the
+// trunk and of the screen.
+//
+//   - p: the phonebook; nil for none.
+func (d *Dialplan) SetPhonebook(p module.Phonebook) {
+	if p == nil {
+		d.phonebook.Store(nil)
+		return
+	}
+	d.phonebook.Store(&p)
 }
