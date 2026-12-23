@@ -41,6 +41,7 @@ nav:
   - Web GUI: web.md
   - Setup wizard: setup.md
   - System updates: updates.md
+  - Sandbox: sandbox.md
   - Console: console.md
   - Directory users (LDAP): ldap.md
   - Metrics (Prometheus): metrics.md

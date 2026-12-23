@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // hookTimeout is the longest time that a role command can run.
@@ -28,6 +30,7 @@ func (n *Node) hook(active bool) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), "DPBX_NODE="+n.cfg.Node, "DPBX_ROLE="+role)
+	defer sandbox.Apply(cmd, sandbox.Script)()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		n.log.Error("cluster: role command failed", "role", role, "err", err, "output", string(out))
 	}

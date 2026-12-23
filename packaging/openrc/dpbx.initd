@@ -1,0 +1,31 @@
+#!/sbin/openrc-run
+# The D-PBX service for OpenRC (Alpine Linux and the D-PBX distribution).
+# The settings are in /etc/conf.d/dpbx.
+
+name="D-PBX"
+description="D-PBX phone system"
+supervisor=supervise-daemon
+command="/usr/bin/dpbx"
+command_args="-config ${DPBX_CONFIG:-/etc/dpbx/dpbx.json} ${DPBX_ARGS}"
+output_log="${DPBX_LOG:-/var/log/dpbx.log}"
+error_log="${DPBX_LOG:-/var/log/dpbx.log}"
+respawn_delay=2
+respawn_max=0
+extra_started_commands="reload"
+
+depend() {
+	need net
+	after firewall chronyd ntpd dahdi
+	use dns logger
+}
+
+start_pre() {
+	checkpath --directory --mode 0750 /var/lib/dpbx
+	checkpath --file --mode 0640 "${DPBX_LOG:-/var/log/dpbx.log}"
+}
+
+reload() {
+	ebegin "Reloading $name"
+	supervise-daemon "$RC_SVCNAME" --signal HUP
+	eend $?
+}

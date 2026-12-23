@@ -101,7 +101,8 @@ A new installation starts with a setup wizard in the web GUI: the
 administrator, the telephony cards, the database or directory, and the
 first user ([setup guide](docs/setup.md)). D-PBX looks for system
 updates every day and can install them from the web GUI or the console
-([updates guide](docs/updates.md)).
+([updates guide](docs/updates.md)). Helper programs such as ffmpeg and whisper
+run in a sandbox with their own limits ([sandbox guide](docs/sandbox.md)).
 
 ## Console
 
