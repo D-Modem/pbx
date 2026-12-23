@@ -25,6 +25,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module/moduletest"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/screen"
 	"github.com/D-Modem/pbx/store"
 )
 
@@ -160,6 +161,32 @@ func TestApply(t *testing.T) {
 	}
 	if err := dp.Route(context.Background(), new(moduletest.Call), "600"); !errors.Is(err, core.ErrNoRoute) {
 		t.Errorf("600 after the reload: %v, want no route", err)
+	}
+
+	// The screen comes with a reload, stays the same object on the next
+	// reload, and goes when the object goes.
+	next.Screen = &screen.Config{Block: []string{"+1900*"}}
+	reload := func(c *fileConfig) error {
+		return apply(context.Background(), &fc, dp, core.NewSwitch(log), func() (*fileConfig, error) { return c, nil }, log)
+	}
+	if err := reload(next); err != nil {
+		t.Fatal(err)
+	}
+	first := dp.Screener()
+	if first == nil {
+		t.Fatal("no screen after the reload")
+	}
+	next.Screen.MinAttest = "B"
+	if err := reload(next); err != nil || dp.Screener() != first {
+		t.Fatalf("the screen changed: %v", err)
+	}
+	next.Screen.MinAttest = "Z"
+	if err := reload(next); err == nil {
+		t.Error("a bad screen is accepted")
+	}
+	next.Screen = nil
+	if err := reload(next); err != nil || dp.Screener() != nil {
+		t.Fatalf("the screen stays: %v", err)
 	}
 
 	bad := &fileConfig{SIP: []byte(`{"user": {}}`)}

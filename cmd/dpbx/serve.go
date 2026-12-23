@@ -30,6 +30,7 @@ import (
 	"github.com/D-Modem/pbx/otp"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
+	"github.com/D-Modem/pbx/screen"
 	"github.com/D-Modem/pbx/ss7"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
@@ -51,6 +52,9 @@ type fileConfig struct {
 	ISUP *isupch.Config `json:"isup"`
 	// ISDN are the ISDN lines of DAHDI cards; nil for none.
 	ISDN *isdnch.Config `json:"isdn"`
+	// Screen checks the calls from trunks: block lists, caller names and
+	// STIR/SHAKEN; nil for none.
+	Screen *screen.Config `json:"screen"`
 	// GSM are the USB cellular modems; nil for none.
 	GSM *gsmch.Config `json:"gsm"`
 	// Routes maps a dialled number to an app, for calls from users.
@@ -147,6 +151,11 @@ type reconfigurer interface {
 func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	if err := cfg.Networks.Validate(); err != nil {
 		return err
+	}
+	if cfg.Screen != nil { // check it before a reload changes anything
+		if _, err := screen.New(*cfg.Screen, log); err != nil {
+			return err
+		}
 	}
 	if cfg.Store != nil {
 		n, err := loadStore(ctx, cfg)
@@ -382,6 +391,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	if err := setScreen(dp, cfg.Screen, log); err != nil {
+		return err
+	}
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
 	var recorders []module.CallRecorder
@@ -524,7 +536,28 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, sw *core.Swi
 		return err
 	}
 	sw.SetDirectory(directory(cfg.Logins))
+	if err := setScreen(dp, cfg.Screen, log); err != nil {
+		return err
+	}
 	log.Info("dpbx: reloaded", "users", len(sc.Users), "trunks", len(sc.Trunks), "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))
+	return nil
+}
+
+// setScreen applies the "screen" object: nil turns the screen off. A
+// reload keeps the screen, and so its cache of caller names.
+func setScreen(dp *core.Dialplan, cfg *screen.Config, log *slog.Logger) error {
+	if cfg == nil {
+		dp.SetScreener(nil)
+		return nil
+	}
+	if s, ok := dp.Screener().(*screen.Screen); ok {
+		return s.SetConfig(*cfg)
+	}
+	s, err := screen.New(*cfg, log)
+	if err != nil {
+		return err
+	}
+	dp.SetScreener(s)
 	return nil
 }
 
