@@ -4,9 +4,8 @@ D-PBX makes the configuration files of phones, ATAs and gateways from
 its database. A device gets its file from D-PBX when it starts. Then
 it registers its lines with no manual setup.
 
-This page gives the configuration, the profile format and the security
-rules. The plan for the next parts (TFTP, the Cisco VG204, the Devices
-page of the web GUI, and resync) is in the project plan.
+This page gives the configuration, the Devices page, the profile format
+and the security rules.
 
 ## How a device gets its file
 
@@ -43,6 +42,8 @@ Add a `"provision"` object to the configuration file. It needs a
 | `network` | the first `voice` network; all addresses if there are no networks | The network that the file servers listen on. The devices get the SIP address of this network. |
 | `http_port` | `8088` | The HTTP port. |
 | `https_port` | `8443` | The HTTPS port. |
+| `tftp_port` | `0` (no TFTP) | The TFTP port. Devices use `69`. On Linux, port 69 needs `CAP_NET_BIND_SERVICE`. |
+| `ssh` | none | The SSH client of the `ssh-push` method (Cisco IOS). Refer to [Cisco IOS gateways](#cisco-ios-gateways). |
 | `cert`, `key` | a self-signed certificate | PEM files of the HTTPS certificate. |
 | `min_tls` | `1.2` | The lowest TLS version: `1.2` or `1.3`. A device that has only TLS 1.0 or 1.1 must use HTTP. |
 | `allow` | the private address ranges | The source addresses or prefixes that can get files. |
@@ -76,9 +77,96 @@ name. Each network has a role:
 The operating system makes the VLAN interfaces, for example with
 systemd-networkd or netplan. D-PBX only binds to their addresses.
 
+## Devices page
+
+![The devices page](images/gui-devices.png)
+
+The Devices page of the web GUI is there when the configuration has a
+`"provision"` object.
+
+1. Start the device. If D-PBX does not know it, it shows the device in
+   "Unknown devices", with the file that it asked for.
+2. Select the profile and click **Adopt**. You can also click
+   **Add a device** and type the MAC address.
+3. Click **Add**. D-PBX makes a random token and a random admin
+   password. Click **Show the password** to see it.
+4. Set an extension for each line, or type a first number and click
+   **Make extensions for the empty lines**. Each new extension gets a
+   random SIP password.
+5. Set the settings of the profile. An empty setting uses the default
+   (the grey text). Put other settings in **Other settings**, one
+   `KEY=VALUE` on each line.
+6. Put the provisioning URL in DHCP option 66, or in the device.
+
+A line setting that is part of a file name (for example the IPEI of a
+DECT handset) must be set. Without it, the line gets no file.
+
+| Button | Function |
+| --- | --- |
+| A file name | Shows the file with the passwords masked |
+| **With passwords**, **Download** | Shows or saves the file as the device gets it |
+| **Resync now** | Starts the resync method of the profile. The page shows the result. `sip-notify` (for example the Grandstream DP75x) sends a SIP NOTIFY with the event of the profile (default `check-sync`) to the SIP user of each line, until one line answers. Thus, at least one line must be registered. `ssh-push` (Cisco gateways) sends the configuration over SSH. |
+| **Change the token** | Gives the device a new token. The old URL stops at once: set the new URL in the device. |
+
+## Cisco IOS gateways
+
+A Cisco IOS gateway (for example the VG204) gets its configuration in
+two stages, so that no SIP password goes over TFTP:
+
+1. IOS autoinstall asks for `network-confg` and `router-confg` over
+   TFTP. D-PBX finds the device by its source address. This file sets
+   only the host name, SSH, and a local user with the hash of its
+   password (`secret 5`).
+2. One minute later, D-PBX connects over SSH from the management
+   network and sends the voice configuration in configuration mode.
+   Then it saves the configuration (`write memory`). If the gateway is
+   not ready, D-PBX tries again each minute, 5 times.
+
+IOS autoinstall does not send the MAC address. Thus, set the address of
+the gateway in the device row (a DHCP reservation), or set the
+`mgmt_ip` setting for the SSH connection.
+
+    "provision": {
+      "network": "voice",
+      "tftp_port": 69,
+      "ssh": {"network": "mgmt", "timeout": 120}
+    }
+
+| `ssh` key | Default | Description |
+| --- | --- | --- |
+| `network` | the first `management` network | The network of the SSH connections |
+| `timeout` | `120` | The time for one push, in seconds |
+
+### The first SSH password
+
+The local user of stage 1 gets the admin password of the device. When
+you add a device with no admin password, D-PBX makes a random password
+of 26 characters. The device setting `first_secret` selects how stage 1
+sends the password:
+
+| `first_secret` | Stage 1 sends | Risk |
+| --- | --- | --- |
+| `hash` (default) | The MD5 hash of the admin password (`secret 5`) | A person on the network can read the hash. With a random password of 26 characters, it is not possible to find the password from the hash. |
+| `once` | A one-time password as plain text (`secret 0`). Stage 2 replaces it with the admin password. | A person on the network can read the one-time password and log in before stage 2 replaces it (about one minute). |
+
+The VG20x gateways have IOS 15.1. Stronger hashes (`secret 8` and
+`secret 9`) start at IOS 15.3(3). Thus, use `hash` unless your
+network has a person that you do not trust. Set a long admin password
+if you set it yourself.
+
+D-PBX keeps the SSH host key fingerprint of the first connection in the
+device setting `ssh.hostkey`. After that, a different key stops the
+push. If you replace the gateway, clear that setting.
+
+The voice configuration gives each FXS port its extension number with
+`credentials number`, G.711 with no VAD, and fax and modem
+pass-through in G.711. A port with `modem_safe` also gets no echo
+canceller and a fixed playout delay of 60 ms.
+
 ## URLs and the token
 
 Each device has a token, a random secret in `pbx_devices.prov_token`.
+When you add a device with no token, D-PBX makes a random token.
 A device can send it in two ways:
 
 - In the path: `https://10.20.0.1:8443/p/<token>/cfg000b82123456.xml`
@@ -87,6 +175,13 @@ A device can send it in two ways:
 
 TFTP has no token. Thus, a file with SIP passwords does not go over
 TFTP, unless `pbx_devices.tftp_secrets` is true for the device.
+
+## TFTP
+
+The TFTP server is read-only (RFC 1350). It has the options `blksize`
+(RFC 2348, up to 1428 bytes), `timeout` and `tsize` (RFC 2349). It
+sends each block again after the timeout (default 1 second), 5 times.
+A write request gets an error.
 
 ## Security rules
 
@@ -121,7 +216,7 @@ profile has `"abstract": true`; no device can use it.
 | `status` | `tested` or `untested` |
 | `class` | `voice` (default) or `network` |
 | `lines` | `kind` (`fxs`, `handset`, `account` or `key`), `count`, and `settings`: the setting keys of each line |
-| `identify` | How D-PBX finds the device of a request: `path-mac`, `source-ip` |
+| `identify` | How D-PBX finds the device of a request: `path-mac`, `source-ip` (the address of the last fetch, or the address that the sysop set) |
 | `transports` | `https`, `http`, `tftp` |
 | `files` | The files (refer to the next table) |
 | `resync` | `method` (`sip-notify`, `ssh-push`, `http-get` or `none`) and `event` |
@@ -136,7 +231,8 @@ Each entry of `files`:
 | `each` | `line` for one file for each line |
 | `secrets` | `true` if the file has SIP passwords |
 | `identify` | Replaces the `identify` of the profile for this file |
-| `deliver` | `ssh-push` if D-PBX sends the file to the device |
+| `deliver` | `ssh-push` if D-PBX sends the file to the device. Such a file is never served. |
+| `then` | `resync` to start the resync method after D-PBX sends the file |
 
 ### Template data
 
@@ -166,7 +262,10 @@ Template functions:
 | `add` | `{{add 4060 .Port -1}}` | `4060` for port 1 |
 | `mac` | `{{mac "colon" .MAC}}` | `00:0b:82:12:34:56`; also `dash`, `dot`, `upper`, `plain` |
 | `xml` | `{{xml .Name}}` | The text with XML escapes |
-| `ios` | `{{ios .Name}}` | The text for a Cisco IOS command; a line break stops the template |
+| `ios` | `{{ios .Name}}` | One word of a Cisco IOS command, in quotes if it has a space; a line break or `?` stops the template |
+| `iosText` | `{{iosText .Name}}` | The text at the end of an IOS command, such as `description` |
+| `type5` | `{{type5 .Device.AdminSecret .Device.Token}}` | The Cisco `secret 5` hash of a password |
+| `once` | `{{once .Device.Token}}` | The one-time password of the `once` mode; masked in a preview |
 | `upper`, `lower` | `{{upper .MAC}}` | The text in upper or lower case |
 | `default` | `{{default "UTC" .Settings.tz}}` | The value, or the default if it is empty |
 
@@ -176,6 +275,8 @@ Template functions:
 | --- | --- | --- | --- |
 | `grandstream-base` | (family) | | The `gs_provision` XML frame, the provisioning server, and the `raw.` settings |
 | `grandstream-dp75x` | DP752, DP750 | untested | Account N on handset N, all accounts on SIP profile 1. One file for each handset, `ipei_<IPEI>.xml`. |
+| `cisco-ios` | (family) | | Stage 1 over TFTP, stage 2 over SSH. The setting `port_slot` gives the slot of the voice ports. |
+| `cisco-vg204` | VG204 | untested | 4 FXS ports, `0/0` to `0/3` |
 
 The P-values of the DP75x come from the BroadWorks partner
 configuration guide for the Grandstream DP7XX, firmware 1.0.9.1. The

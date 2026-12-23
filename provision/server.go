@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/guard"
@@ -29,6 +30,7 @@ type Store interface {
 	DeviceLines(ctx context.Context, id int64) ([]store.DeviceLine, error)
 	TouchDevice(ctx context.Context, id int64, ip, userAgent string) error
 	NotePending(ctx context.Context, p store.PendingDevice) error
+	UpdateDevice(ctx context.Context, tenant int64, d store.Device) error
 }
 
 // Request is a file request from a device, on any transport.
@@ -45,6 +47,7 @@ type File struct {
 	Name        string
 	ContentType string
 	Body        []byte
+	spec        int // the index of its FileSpec in the profile
 }
 
 // Options are the settings of a Server.
@@ -61,7 +64,15 @@ type Options struct {
 	// Ban bans an address after a number of "not found" answers; nil
 	// for 20 in 10 minutes, then 1 hour.
 	Ban *guard.Banlist
-	Log *slog.Logger
+	// SSH is the client of the "ssh-push" method; nil for none.
+	SSH *SSHPusher
+	// TFTPPort is the port of the TFTP server, for the URLs that the GUI
+	// shows; 0 for no TFTP server.
+	TFTPPort uint16
+	// ResyncDelay is the wait after a file with Then "resync", so that
+	// the device can apply it; default 1 minute.
+	ResyncDelay time.Duration
+	Log         *slog.Logger
 }
 
 // Server finds the device of a request and renders its file.
@@ -69,6 +80,7 @@ type Server struct {
 	store   Store
 	catalog *Catalog
 	opt     Options
+	notify  atomic.Pointer[Notifier] // the SIP channel for "sip-notify"; nil until SetNotifier
 }
 
 // privateRanges are the default Allow prefixes.
@@ -96,6 +108,9 @@ func NewServer(s Store, c *Catalog, opt Options) *Server {
 	if opt.Log == nil {
 		opt.Log = slog.New(slog.DiscardHandler)
 	}
+	if opt.ResyncDelay == 0 {
+		opt.ResyncDelay = time.Minute
+	}
 	return &Server{store: s, catalog: c, opt: opt}
 }
 
@@ -107,7 +122,7 @@ func (s *Server) Fetch(ctx context.Context, r Request) (File, error) {
 	if !slices.ContainsFunc(s.opt.Allow, func(p netip.Prefix) bool { return p.Contains(ip) }) || s.opt.Ban.Banned(key) {
 		return File{}, ErrNotFound
 	}
-	f, dev, err := s.lookup(ctx, r)
+	f, dev, then, err := s.lookup(ctx, r)
 	if errors.Is(err, ErrNotFound) {
 		s.opt.Ban.Fail(key)
 		s.opt.Log.Info("provision: not found", "file", r.File, "from", key, "transport", r.Transport)
@@ -122,12 +137,17 @@ func (s *Server) Fetch(ctx context.Context, r Request) (File, error) {
 		s.opt.Log.Warn("provision: record fetch", "device", dev.MAC, "err", err)
 	}
 	s.opt.Log.Info("provision: sent", "file", r.File, "device", dev.MAC, "from", key, "transport", r.Transport)
+	if then == "resync" {
+		dev.IP = key
+		s.resyncLater(dev)
+	}
 	return f, nil
 }
 
 // lookup finds the profile file and the device of a request, and
-// renders the file. It tries each profile file whose name matches.
-func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, error) {
+// renders the file. It tries each profile file whose name matches. It
+// also returns the Then value of the file.
+func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, string, error) {
 	pendingDone := false
 	for _, name := range s.catalog.Names() {
 		p := s.catalog.Profile(name)
@@ -150,19 +170,19 @@ func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, err
 				continue
 			}
 			if err != nil {
-				return File{}, dev, err
+				return File{}, dev, "", err
 			}
 			if dev.Profile != name || !dev.Enabled {
 				continue
 			}
 			if !s.permitted(f, dev, r) {
-				return File{}, dev, ErrNotFound
+				return File{}, dev, "", ErrNotFound
 			}
 			out, err := s.render(ctx, p, f, dev, r, caps)
-			return out, dev, err
+			return out, dev, f.Then, err
 		}
 	}
-	return File{}, store.Device{}, ErrNotFound
+	return File{}, store.Device{}, "", ErrNotFound
 }
 
 // permitted checks the token and the secrets rule of a request for a
@@ -197,7 +217,9 @@ func (s *Server) render(ctx context.Context, p *Profile, f FileSpec, dev store.D
 }
 
 // Preview renders each file of a device with its secrets masked, for
-// the GUI. A file with Each "line" gives one file for each line.
+// the GUI. A file with Each "line" gives one file for each line; a line
+// with no value for a {line.KEY} placeholder of the path gets no file,
+// because no device can ask for it.
 //
 //   - dev: the device.
 //   - lines: its lines.
@@ -217,12 +239,14 @@ func (s *Server) Preview(dev store.Device, lines []store.DeviceLine, reveal bool
 	}
 	data := newData(p, dev, lines, s.opt.Addresses.forScheme(scheme, token), s.opt.Codecs, !reveal)
 	var out []File
-	for _, f := range p.Files {
+	for i, f := range p.Files {
 		targets := []*Line{nil}
 		if f.Each == "line" {
 			targets = targets[:0]
 			for i := range data.Lines {
-				targets = append(targets, &data.Lines[i])
+				if hasLineKeys(f.Path, data.Lines[i].Settings) {
+					targets = append(targets, &data.Lines[i])
+				}
 			}
 		}
 		for _, l := range targets {
@@ -235,7 +259,7 @@ func (s *Server) Preview(dev store.Device, lines []store.DeviceLine, reveal bool
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, File{Name: expandPath(f.Path, dev.MAC, ls), ContentType: contentType(f), Body: body})
+			out = append(out, File{Name: expandPath(f.Path, dev.MAC, ls), ContentType: contentType(f), Body: body, spec: i})
 		}
 	}
 	return out, nil

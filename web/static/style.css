@@ -1,9 +1,9 @@
-/* The D-PBX GUI: the neutrals of the D-Modem suite. */
+/* The D-PBX GUI: the neutrals of the D-Modem suite, with the purple (DDCD) of pbx. */
 :root {
   --bg: #0a0f1c; --panel: #121a2e; --text: #e8f0ff; --muted: #7f8bab;
-  --accent: #3d8bff; --ok: #3ddc84; --bad: #ff4d5e;
+  --accent: #a66bff; --ok: #3ddc84; --bad: #ff4d5e;
   --mono: "Sauce Code Pro", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  color-scheme: dark;
+  color-scheme: dark; accent-color: var(--accent);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }

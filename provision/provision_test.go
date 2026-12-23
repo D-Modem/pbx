@@ -390,7 +390,13 @@ func TestStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	nets := network.Set{"voice": {Role: network.RoleVoice, Address: "127.0.0.1", VLAN: 20}}
-	cfg := Config{HTTPPort: freePort(t), HTTPSPort: freePort(t)}
+	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tftpPort := uint16(udp.LocalAddr().(*net.UDPAddr).Port)
+	udp.Close()
+	cfg := Config{HTTPPort: freePort(t), HTTPSPort: freePort(t), TFTPPort: tftpPort}
 	svc, err := Start(ctx, cfg, nets, f.s, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -408,5 +414,9 @@ func TestStart(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
 			t.Errorf("%s: %d\n%s", scheme, resp.StatusCode, body)
 		}
+	}
+	// TFTP answers too: this file has passwords, so it is "not found".
+	if _, _, msg := tftpGet(t, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(tftpPort)}, "cfg000b82123456.xml", "octet", nil, false); msg != "file not found" {
+		t.Errorf("TFTP: %q", msg)
 	}
 }

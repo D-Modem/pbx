@@ -19,26 +19,42 @@ type Config struct {
 	// Network is the network (from "networks") that the file servers
 	// listen on and that the devices are on; default: the first voice
 	// network, or all addresses if there are no networks.
-	Network   string   `json:"network"`
-	HTTPPort  uint16   `json:"http_port"`  // default 8088; 0 with HTTPSPort set for no HTTP
-	HTTPSPort uint16   `json:"https_port"` // default 8443
-	Cert      string   `json:"cert"`       // a PEM certificate file; empty for a self-signed one
-	Key       string   `json:"key"`        // its PEM key file
-	Allow     []string `json:"allow"`      // source prefixes; default the private address ranges
-	Profiles  string   `json:"profiles"`   // a folder of more profiles; empty for the built-in ones
-	SIPHost   string   `json:"sip_host"`   // the SIP server for the devices; default the address of Network
-	SIPPort   int      `json:"sip_port"`   // default 5060
-	NTP       string   `json:"ntp"`        // the time server for the devices; empty for none
+	Network   string `json:"network"`
+	HTTPPort  uint16 `json:"http_port"`  // default 8088; 0 with HTTPSPort set for no HTTP
+	HTTPSPort uint16 `json:"https_port"` // default 8443
+	// TFTPPort is the TFTP port; 0 (the default) for no TFTP server.
+	// Devices use port 69, which needs CAP_NET_BIND_SERVICE on Linux.
+	TFTPPort uint16 `json:"tftp_port"`
+	// SSH is the client of the "ssh-push" method, for Cisco IOS
+	// gateways; nil for no SSH push.
+	SSH      *SSHConfig `json:"ssh"`
+	Cert     string     `json:"cert"`     // a PEM certificate file; empty for a self-signed one
+	Key      string     `json:"key"`      // its PEM key file
+	Allow    []string   `json:"allow"`    // source prefixes; default the private address ranges
+	Profiles string     `json:"profiles"` // a folder of more profiles; empty for the built-in ones
+	SIPHost  string     `json:"sip_host"` // the SIP server for the devices; default the address of Network
+	SIPPort  int        `json:"sip_port"` // default 5060
+	NTP      string     `json:"ntp"`      // the time server for the devices; empty for none
 	// MinTLS is the lowest TLS version of the HTTPS server: "1.2"
 	// (the default) or "1.3". Devices with firmware that has only TLS
 	// 1.0 or 1.1 must use HTTP on the voice network.
 	MinTLS string `json:"min_tls"`
 }
 
+// SSHConfig is the "ssh" object of the provisioning configuration.
+type SSHConfig struct {
+	// Network is the network of the SSH connections; default the first
+	// management network.
+	Network string `json:"network"`
+	// Timeout is the time for one push, in seconds; default 120.
+	Timeout int `json:"timeout"`
+}
+
 // Service is a running provisioning server.
 type Service struct {
 	*Server
 	servers []*http.Server
+	tftp    net.PacketConn
 	done    chan error
 }
 
@@ -112,6 +128,17 @@ func Start(ctx context.Context, cfg Config, nets network.Set, s Store, log *slog
 		}()
 		log.Info("provision: listening", "addr", ln.Addr().String(), "tls", l.tls)
 	}
+	if cfg.TFTPPort != 0 {
+		addr, err := nets.Listen(cfg.Network, cfg.TFTPPort)
+		if err != nil {
+			return nil, errors.Join(err, svc.Close())
+		}
+		if svc.tftp, err = net.ListenPacket("udp", addr); err != nil {
+			return nil, errors.Join(err, svc.Close())
+		}
+		go func() { svc.done <- NewTFTP(svc.Server, svc.tftp).Serve(ctx) }()
+		log.Info("provision: TFTP listening", "addr", svc.tftp.LocalAddr().String())
+	}
 	context.AfterFunc(ctx, func() { _ = svc.Close() })
 	return svc, nil
 }
@@ -121,6 +148,11 @@ func (svc *Service) Close() error {
 	var errs []error
 	for _, hs := range svc.servers {
 		errs = append(errs, hs.Close())
+	}
+	if svc.tftp != nil {
+		if err := svc.tftp.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			errs = append(errs, err)
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -136,7 +168,7 @@ func options(cfg *Config, nets network.Set, log *slog.Logger) (Options, error) {
 	if cfg.Network == "" {
 		cfg.Network = nets.First(network.RoleVoice)
 	}
-	opt := Options{Log: log}
+	opt := Options{Log: log, TFTPPort: cfg.TFTPPort}
 	for _, a := range cfg.Allow {
 		p, err := netip.ParsePrefix(a)
 		if err != nil {
@@ -165,6 +197,16 @@ func options(cfg *Config, nets network.Set, log *slog.Logger) (Options, error) {
 	}
 	if host == "" {
 		return opt, errors.New("provision: set sip_host, or a voice network in \"networks\"")
+	}
+	if cfg.SSH != nil {
+		opt.SSH = &SSHPusher{Timeout: time.Duration(cfg.SSH.Timeout) * time.Second}
+		if n := cmpOr(cfg.SSH.Network, nets.First(network.RoleManagement)); n != "" {
+			a, err := nets.Addr(n)
+			if err != nil {
+				return opt, fmt.Errorf("provision: ssh: %w", err)
+			}
+			opt.SSH.Local = a
+		}
 	}
 	opt.Addresses = Addresses{SIPHost: host, SIPPort: cfg.SIPPort, Transport: "udp",
 		VoiceVLAN: vlan, MgmtVLAN: mgmtVLAN, NTP: cfg.NTP, ports: map[string]uint16{}}

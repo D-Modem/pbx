@@ -1,0 +1,11 @@
+! D-PBX stage 1 for VG204 0019.aa11.2233
+hostname dpbx-112233
+ip domain-name dpbx.local
+username dpbx privilege 15 secret 5 $1$RAz6$WeifEEc6csG5EVGSen4Ee0
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line vty 0 4
+ login local
+ transport input ssh
+!
+end

@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$csrf := .CSRF}}{{$v := .Items}}
+<h1>Devices</h1>
+<p class="hint">Phones, ATAs and gateways that get their configuration from D-PBX.</p>
+<div class="actions"><a href="/devices/new">Add a device</a></div>
+<table>
+  <thead><tr><th>Name</th><th>MAC address</th><th>Profile</th><th>Address</th><th>Last fetch</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.Devices}}
+    <tr>
+      <td><a href="/devices/{{.ID}}">{{if .Name}}{{.Name}}{{else}}(no name){{end}}</a></td>
+      <td class="mono">{{.MAC}}</td>
+      <td>{{.Profile}}{{if .Model}} ({{.Model}}){{end}}</td>
+      <td class="mono">{{.IP}}</td>
+      <td>{{if .LastFetch.IsZero}}Never{{else}}{{.LastFetch.Format "2006-01-02 15:04"}}{{end}}</td>
+      <td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td>
+      <td><form class="inline" method="post" action="/devices/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No devices.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+<h2>Unknown devices</h2>
+<p class="hint">Devices that asked for a file but are not in the list above. Adopt a device to add it.</p>
+<table>
+  <thead><tr><th>MAC address</th><th>Address</th><th>File</th><th>User agent</th><th>Last request</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.Pending}}
+    {{$p := .}}
+    <tr>
+      <td class="mono">{{.MAC}}</td>
+      <td class="mono">{{.IP}}</td>
+      <td class="mono">{{.File}}</td>
+      <td class="small">{{.UserAgent}}</td>
+      <td>{{.LastSeen.Format "2006-01-02 15:04"}}</td>
+      <td>
+        <form class="inline" method="get" action="/devices/new">
+          <input type="hidden" name="mac" value="{{.MAC}}">
+          <select name="profile" aria-label="Profile for {{.MAC}}">
+            {{range $v.Profiles}}<option value="{{.Name}}" {{if eq .Name $p.Profile}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <button>Adopt</button>
+        </form>
+        <form class="inline" method="post" action="/devices/pending/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="mac" value="{{.MAC}}"><button class="danger">Remove</button></form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No unknown devices.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
