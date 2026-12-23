@@ -49,6 +49,14 @@ type App struct {
 	exchange module.Exchange // nil: no attended transfer and no parking
 	router   module.Router   // nil: no blind transfer of a leg
 	log      *slog.Logger
+	cfg      Config
+}
+
+// Config is the configuration of app.dial and app.hunt.
+type Config struct {
+	// RecordDir is the folder of the call recordings (option
+	// "record"); default /var/spool/dpbx/recordings.
+	RecordDir string `json:"record_dir"`
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -62,6 +70,12 @@ func (a *App) Provision(host module.Host) error {
 		return fmt.Errorf("%s: the host cannot make calls", a.info.ID)
 	}
 	a.sw, a.log = sw, host.Logger()
+	if err := host.Decode(&a.cfg); err != nil {
+		return fmt.Errorf("%s: %w", a.info.ID, err)
+	}
+	if a.cfg.RecordDir == "" {
+		a.cfg.RecordDir = "/var/spool/dpbx/recordings"
+	}
 	a.music, _ = host.(module.Music)
 	a.features, _ = host.(module.Features)
 	a.pickup, _ = host.(module.Pickup)
@@ -79,6 +93,7 @@ type options struct {
 	class string // the class of the music on hold; "" is the default
 	vm    bool   // send a busy or unanswered call to voicemail
 	vmBox string // the voicemail box; "" is the box of the user
+	rec   bool   // record the bridge to a WAV file
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -88,8 +103,8 @@ const ContextVoicemail = "voicemail"
 
 // parseOptions reads the options from the arguments.
 //
-//   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm"
-//     and "vm=box".
+//   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
+//     "vm=box" and "record".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -105,6 +120,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.moh = false
 		case a == "vm":
 			o.vm = true
+		case a == "record":
+			o.rec = true
 		case strings.HasPrefix(a, "vm="):
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "moh="):
@@ -138,7 +155,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // "nomoh" turns off the music; "ring=seconds" sets the ring time;
 // "vm" sends a busy or unanswered call to the voicemail box of the one
 // phone that rang, and "vm=box" to that box (route "box" of the
-// context "voicemail"). The forwards of the user come first.
+// context "voicemail"). The forwards of the user come first. "record"
+// records the bridge to a stereo WAV file in RecordDir.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is

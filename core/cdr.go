@@ -1,0 +1,121 @@
+package core
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
+)
+
+// SetRecorder sets what gets a record of each call that the dialplan
+// routes (the CDR). nil stops the records.
+func (d *Dialplan) SetRecorder(r module.CallRecorder) {
+	if r == nil {
+		d.recorder.Store(nil)
+		return
+	}
+	d.recorder.Store(&r)
+}
+
+// recordedCall is a call that keeps the data of its record: when it
+// was answered, its mode, and the cause of its hangup.
+type recordedCall struct {
+	module.Call
+	notes *module.Notes
+
+	mu       sync.Mutex
+	rec      module.CallRecord
+	hungUp   bool
+	modeData bool
+}
+
+// newRecordedCall starts the record of a call.
+//
+//   - dest: the number that the caller dialled.
+func newRecordedCall(call module.Call, dest string) *recordedCall {
+	c := call.Caller()
+	return &recordedCall{Call: call, notes: &module.Notes{}, rec: module.CallRecord{
+		ID: call.ID(), Src: c.User, Trunk: c.Trunk, Authenticated: c.Authenticated,
+		Dst: dest, Started: time.Now(),
+	}}
+}
+
+// Unwrap returns the call of the channel.
+func (c *recordedCall) Unwrap() module.Call { return c.Call }
+
+// route records the context and the app of the route that runs now.
+func (c *recordedCall) route(context, app string) {
+	c.mu.Lock()
+	c.rec.Context, c.rec.App = context, app
+	c.mu.Unlock()
+}
+
+// Answer answers the call and records the time of the first answer.
+func (c *recordedCall) Answer(ctx context.Context) error {
+	err := c.Call.Answer(ctx)
+	if err == nil {
+		c.mu.Lock()
+		if c.rec.Answered.IsZero() {
+			c.rec.Answered = time.Now()
+		}
+		c.mu.Unlock()
+	}
+	return err
+}
+
+// SetMode sets the media mode and records it.
+func (c *recordedCall) SetMode(mode media.Mode) error {
+	err := c.Call.SetMode(mode)
+	if err == nil {
+		c.mu.Lock()
+		c.modeData = mode == media.ModeData
+		c.mu.Unlock()
+	}
+	return err
+}
+
+// Hangup ends the call and records the cause of the first hangup.
+func (c *recordedCall) Hangup(ctx context.Context, cause int) error {
+	c.mu.Lock()
+	if !c.hungUp {
+		c.hungUp, c.rec.Cause = true, cause
+	}
+	c.mu.Unlock()
+	return c.Call.Hangup(ctx, cause)
+}
+
+// record completes the record at the end of the route.
+//
+//   - ctx: the context of the route. If it ended, the caller hung up.
+func (c *recordedCall) record(ctx context.Context) module.CallRecord {
+	c.mu.Lock()
+	r := c.rec
+	data, hungUp := c.modeData, c.hungUp
+	c.mu.Unlock()
+	r.Ended = time.Now()
+	r.Peer, r.Recording = c.notes.Get()
+	r.Mode = "voice"
+	if data {
+		r.Mode = "data"
+	}
+	if !hungUp {
+		r.Cause = CauseNormal // the caller hung up, or the channel ends the call
+	}
+	r.Disposition = disposition(r)
+	return r
+}
+
+// disposition returns the disposition of a completed record.
+func disposition(r module.CallRecord) string {
+	switch {
+	case !r.Answered.IsZero():
+		return module.DispAnswered
+	case r.Cause == 17:
+		return module.DispBusy
+	case r.Cause == CauseNormal, r.Cause == 18, r.Cause == 19, r.Cause == 20:
+		return module.DispNoAnswer
+	}
+	return module.DispFailed
+}

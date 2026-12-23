@@ -85,7 +85,8 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 
 | Format | What D-PBX does | Code |
 | --- | --- | --- |
-| WAV (RIFF, 16-bit PCM) | Reads prompts and music on hold, at any rate, mono or stereo | `media/wav` |
+| WAV (RIFF, 16-bit PCM) | Reads prompts and music on hold, at any rate, mono or stereo. Writes voicemail (mono) and call recordings (stereo) at 8000 Hz. | `media/wav`, `media/record` |
+| RFC 4180 | CSV | The call record file: a header line, then one line for each call | `cdr/csv.go` |
 | pcap (libpcap) | Writes a capture of the RTP of a call, for Wireshark and tcpdump | `pcap` |
 
 ## Not implemented

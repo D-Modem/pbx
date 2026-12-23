@@ -173,23 +173,73 @@ func blackman(x float64) float64 {
 //   - samples: the audio.
 //   - rate: the sample rate in Hz.
 func Encode(w io.Writer, samples []int16, rate int) error {
-	data := 2 * len(samples)
-	b := make([]byte, 44, 44+data)
-	copy(b[0:], "RIFF")
-	binary.LittleEndian.PutUint32(b[4:], uint32(36+data))
-	copy(b[8:], "WAVEfmt ")
-	binary.LittleEndian.PutUint32(b[16:], 16)
-	binary.LittleEndian.PutUint16(b[20:], 1)
-	binary.LittleEndian.PutUint16(b[22:], 1)
-	binary.LittleEndian.PutUint32(b[24:], uint32(rate))
-	binary.LittleEndian.PutUint32(b[28:], uint32(2*rate))
-	binary.LittleEndian.PutUint16(b[32:], 2)
-	binary.LittleEndian.PutUint16(b[34:], 16)
-	copy(b[36:], "data")
-	binary.LittleEndian.PutUint32(b[40:], uint32(data))
+	b := header(make([]byte, 0, 44+2*len(samples)), rate, 1, 2*len(samples))
 	for _, s := range samples {
 		b = binary.LittleEndian.AppendUint16(b, uint16(s))
 	}
 	_, err := w.Write(b)
+	return err
+}
+
+// header appends the 44-byte header of a 16-bit PCM WAV file.
+//
+//   - rate: the sample rate in Hz.
+//   - channels: 1 (mono) or 2 (stereo).
+//   - data: the size of the samples in bytes.
+func header(b []byte, rate, channels, data int) []byte {
+	block := 2 * channels
+	b = append(b, "RIFF"...)
+	b = binary.LittleEndian.AppendUint32(b, uint32(36+data))
+	b = append(b, "WAVEfmt "...)
+	b = binary.LittleEndian.AppendUint32(b, 16)
+	b = binary.LittleEndian.AppendUint16(b, 1) // PCM
+	b = binary.LittleEndian.AppendUint16(b, uint16(channels))
+	b = binary.LittleEndian.AppendUint32(b, uint32(rate))
+	b = binary.LittleEndian.AppendUint32(b, uint32(rate*block))
+	b = binary.LittleEndian.AppendUint16(b, uint16(block))
+	b = binary.LittleEndian.AppendUint16(b, 16)
+	b = append(b, "data"...)
+	return binary.LittleEndian.AppendUint32(b, uint32(data))
+}
+
+// Writer writes a WAV file of 16-bit PCM as the samples come. Close
+// writes the sizes in the header.
+type Writer struct {
+	w        io.WriteSeeker
+	rate     int
+	channels int
+	data     int    // bytes of samples written
+	buf      []byte // reused for each Write
+}
+
+// NewWriter writes the header and returns a writer.
+//
+//   - w: the file. It must be at its start.
+//   - rate: the sample rate in Hz.
+//   - channels: 1 (mono) or 2 (stereo, with the samples interleaved).
+func NewWriter(w io.WriteSeeker, rate, channels int) (*Writer, error) {
+	if _, err := w.Write(header(nil, rate, channels, 0)); err != nil {
+		return nil, err
+	}
+	return &Writer{w: w, rate: rate, channels: channels}, nil
+}
+
+// Write appends samples. In stereo, they alternate left and right.
+func (w *Writer) Write(samples []int16) error {
+	w.buf = w.buf[:0]
+	for _, s := range samples {
+		w.buf = binary.LittleEndian.AppendUint16(w.buf, uint16(s))
+	}
+	n, err := w.w.Write(w.buf)
+	w.data += n
+	return err
+}
+
+// Close writes the sizes in the header. It does not close the file.
+func (w *Writer) Close() error {
+	if _, err := w.w.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	_, err := w.w.Write(header(nil, w.rate, w.channels, w.data))
 	return err
 }
