@@ -79,3 +79,21 @@ func DeliverText(ctx context.Context, tx Texter, targets []string, t Text) []err
 	}
 	return errs
 }
+
+// Inboxes is an optional capability of the host: an app takes the
+// text messages to an address of its own while it runs, for example
+// the TTY relay (app.tty). A channel gives a message to an inbox when
+// its receiver is not a user.
+type Inboxes interface {
+	// OpenInbox makes an inbox. take gets each message to addr, in
+	// its own goroutine. close removes the inbox.
+	//
+	//   - addr: the user part of the address, for example "tty-3f9a1c2e".
+	OpenInbox(addr string, take func(Text)) (close func(), err error)
+	// TakeText gives a message to the inbox of addr, and tells if the
+	// inbox exists.
+	TakeText(addr string, t Text) bool
+}
+
+// ErrInboxTaken tells that another app has an inbox with the address.
+var ErrInboxTaken = errors.New("module: the inbox address is taken")

@@ -128,6 +128,22 @@ func TestMessageTrunk(t *testing.T) {
 	if g := <-ft.got; g != "gsm:+15551234@sim1 201 sip:201 hello" {
 		t.Fatalf("trunk got %q", g)
 	}
+	// A message to the inbox of an app goes to the app.
+	inbox := make(chan module.Text, 1)
+	closeInbox, err := ch.inboxes.OpenInbox("tty-abc", func(t module.Text) { inbox <- t })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := send("tty-abc", "text/plain"); code != 200 {
+		t.Fatalf("to an inbox: %d", code)
+	}
+	if m := <-inbox; m.From != "201" || m.Body != "hello" || m.To != "tty-abc" {
+		t.Errorf("inbox got %+v", m)
+	}
+	closeInbox()
+	if code := send("tty-abc", "text/plain"); code != 404 {
+		t.Errorf("to a closed inbox: %d, want 404", code)
+	}
 	if code := send("*100%23", "text/plain"); code != 200 {
 		t.Fatalf("to a USSD code: %d", code)
 	}
