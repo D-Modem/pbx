@@ -154,3 +154,46 @@ func (c *Canvas) Render(w io.Writer) error {
 	_, err := w.Write(b.Bytes())
 	return err
 }
+
+// HTML writes the canvas as an HTML page that looks as the Linux
+// console does with a palette, for the screenshots of the docs. A bold
+// cell uses the bright form of its color, as the Linux console does.
+//
+//   - w: the output.
+//   - palette: the 16 colors as 0xRRGGBB, in the order of the ANSI
+//     colors, then their bright forms (installer.Palette).
+func (c *Canvas) HTML(w io.Writer, palette [16]uint32) error {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "<!DOCTYPE html><meta charset=utf-8><style>body{margin:0;background:#%06x}"+
+		"pre{display:inline-block;margin:0;font:22px/24px 'Terminus','DejaVu Sans Mono',monospace;white-space:pre}"+
+		"span{display:inline}</style><pre>", palette[Black])
+	for y := 0; y < c.H; y++ {
+		x := 0
+		for x < c.W {
+			s := c.cells[y*c.W+x].s
+			fg := int(s.FG)
+			if s.Bold {
+				fg += 8
+			}
+			fmt.Fprintf(&b, "<span style=\"color:#%06x;background:#%06x;font-weight:%s\">",
+				palette[fg], palette[s.BG], map[bool]string{true: "bold", false: "normal"}[s.Bold])
+			for ; x < c.W && c.cells[y*c.W+x].s == s; x++ {
+				switch r := c.cells[y*c.W+x].r; r {
+				case '<':
+					b.WriteString("&lt;")
+				case '>':
+					b.WriteString("&gt;")
+				case '&':
+					b.WriteString("&amp;")
+				default:
+					b.WriteRune(r)
+				}
+			}
+			b.WriteString("</span>")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("</pre>")
+	_, err := w.Write(b.Bytes())
+	return err
+}
