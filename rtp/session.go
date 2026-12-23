@@ -33,6 +33,8 @@ type Session struct {
 	held    atomic.Bool // the far end put the call on hold
 
 	// Reader state.
+	inject  chan *media.Frame // event frames from SIP INFO, read before the socket
+	eventTS uint32            // the timestamp of the last injected event
 	rbuf    [1500]byte
 	pkt     Packet
 	statsMu sync.Mutex
@@ -76,9 +78,10 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	}
 	s := &Session{
 		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, cnPT: cfg.CNPT, latch: cfg.Latch,
-		stats: NewStats(cfg.Format.Clock()),
-		wbuf:  make([]byte, 0, HeaderSize+media.MaxPayload),
-		ssrc:  rand.Uint32(),
+		stats:  NewStats(cfg.Format.Clock()),
+		wbuf:   make([]byte, 0, HeaderSize+media.MaxPayload),
+		ssrc:   rand.Uint32(),
+		inject: make(chan *media.Frame, 16),
 	}
 	s.SetRemote(cfg.Remote)
 	return s, nil
@@ -141,6 +144,33 @@ func (s *Session) Held() bool { return s.held.Load() }
 //     mode.
 func (s *Session) SetComfortNoise(on bool) { s.noCN.Store(!on) }
 
+// InjectEvent gives a key to the reader of the session as a telephone
+// event frame (RFC 4733), as if it came in RTP: for example a key from
+// a SIP INFO request. The reader gets it before the next packet, at
+// most one poll interval (100 ms) later. It returns false if the key
+// is not a DTMF key, or if 16 keys wait already.
+//
+//   - key: '0'-'9', '*', '#' or 'A'-'D'.
+func (s *Session) InjectEvent(key byte) bool {
+	code, ok := media.EventCode(key)
+	if !ok {
+		return false
+	}
+	f := media.NewFrame(s.format, 0)
+	// Each key has its own timestamp, so that a reader that drops the
+	// repeated end packets of one event keeps each key.
+	ts := atomic.AddUint32(&s.eventTS, 1) + uint32(time.Now().UnixNano())
+	f.Event, f.Timestamp, f.Marker = true, ts, true
+	f.Payload = media.Event{Code: code, End: true, Volume: 10, Duration: 800}.Append(f.Payload)
+	select {
+	case s.inject <- f:
+		return true
+	default:
+		f.Release()
+		return false
+	}
+}
+
 // Format returns the format of the session.
 func (s *Session) Format() media.Format { return s.format }
 
@@ -162,6 +192,11 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		select {
+		case f := <-s.inject:
+			return f, nil
+		default:
 		}
 		s.conn.SetReadDeadline(time.Now().Add(pollInterval))
 		n, from, err := s.conn.ReadFromUDPAddrPort(s.rbuf[:])
