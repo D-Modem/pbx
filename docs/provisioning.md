@@ -107,6 +107,23 @@ the gateway in the device row (a DHCP reservation), or set the
 | `network` | the first `management` network | The network of the SSH connections |
 | `timeout` | `120` | The time for one push, in seconds |
 
+### The first SSH password
+
+The local user of stage 1 gets the admin password of the device. When
+you add a device with no admin password, D-PBX makes a random password
+of 26 characters. The device setting `first_secret` selects how stage 1
+sends the password:
+
+| `first_secret` | Stage 1 sends | Risk |
+| --- | --- | --- |
+| `hash` (default) | The MD5 hash of the admin password (`secret 5`) | A person on the network can read the hash. With a random password of 26 characters, it is not possible to find the password from the hash. |
+| `once` | A one-time password as plain text (`secret 0`). Stage 2 replaces it with the admin password. | A person on the network can read the one-time password and log in before stage 2 replaces it (about one minute). |
+
+The VG20x gateways have IOS 15.1. Stronger hashes (`secret 8` and
+`secret 9`) start at IOS 15.3(3). Thus, use `hash` unless your
+network has a person that you do not trust. Set a long admin password
+if you set it yourself.
+
 D-PBX keeps the SSH host key fingerprint of the first connection in the
 device setting `ssh.hostkey`. After that, a different key stops the
 push. If you replace the gateway, clear that setting.
@@ -119,6 +136,7 @@ canceller and a fixed playout delay of 60 ms.
 ## URLs and the token
 
 Each device has a token, a random secret in `pbx_devices.prov_token`.
+When you add a device with no token, D-PBX makes a random token.
 A device can send it in two ways:
 
 - In the path: `https://10.20.0.1:8443/p/<token>/cfg000b82123456.xml`
@@ -217,6 +235,7 @@ Template functions:
 | `ios` | `{{ios .Name}}` | One word of a Cisco IOS command, in quotes if it has a space; a line break or `?` stops the template |
 | `iosText` | `{{iosText .Name}}` | The text at the end of an IOS command, such as `description` |
 | `type5` | `{{type5 .Device.AdminSecret .Device.Token}}` | The Cisco `secret 5` hash of a password |
+| `once` | `{{once .Device.Token}}` | The one-time password of the `once` mode; masked in a preview |
 | `upper`, `lower` | `{{upper .MAC}}` | The text in upper or lower case |
 | `default` | `{{default "UTC" .Settings.tz}}` | The value, or the default if it is empty |
 

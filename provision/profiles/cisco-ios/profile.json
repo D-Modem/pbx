@@ -15,6 +15,7 @@
     {"key": "domain", "label": "Domain name (for the SSH key)", "default": "dpbx.local"},
     {"key": "realm", "label": "SIP digest realm of D-PBX", "default": "dpbx"},
     {"key": "port_slot", "label": "Slot of the voice ports", "default": "0"},
+    {"key": "first_secret", "label": "First SSH password: hash (an MD5 hash over TFTP) or once (a one-time password as plain text over TFTP)", "default": "hash"},
     {"key": "mgmt_ip", "label": "Management address for SSH (default: the address of the last fetch)", "default": ""}
   ]
 }

@@ -209,3 +209,39 @@ func TestVG204Autoinstall(t *testing.T) {
 		t.Error("stage 2 went over TFTP")
 	}
 }
+
+// TestVG204Once checks the "once" first_secret mode: stage 1 has the
+// one-time password as plain text and no hash, and the SSH push logs in
+// with it while the device does not know the admin password.
+func TestVG204Once(t *testing.T) {
+	f := newFixture(t)
+	ios := startFakeIOS(t, "dpbx", ciscoOnce("VGTOKEN"))
+	host, port, _ := net.SplitHostPort(ios.addr)
+	dev := addVG204(t, f, host)
+	dev.Settings = map[string]string{"first_secret": "once"}
+	ctx := context.Background()
+	if err := f.s.UpdateDevice(ctx, f.tenant, dev); err != nil {
+		t.Fatal(err)
+	}
+	lines, _ := f.s.DeviceLines(ctx, dev.ID)
+	files, err := f.srv.Preview(dev, lines, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage1, stage2 := string(files[0].Body), string(files[2].Body)
+	if !strings.Contains(stage1, "secret 0 "+ciscoOnce("VGTOKEN")) || strings.Contains(stage1, "$1$") || strings.Contains(stage1, "Adm1nPass") {
+		t.Errorf("stage 1:\n%s", stage1)
+	}
+	if !strings.Contains(stage2, "username dpbx privilege 15 secret 0 Adm1nPass") {
+		t.Errorf("stage 2 does not set the admin password:\n%s", stage2)
+	}
+	f.srv.opt.SSH = &SSHPusher{Port: port, Timeout: 10 * time.Second}
+	if err := f.srv.Resync(ctx, dev); err != nil {
+		t.Fatal(err)
+	}
+	// In a preview, the one-time password is masked with the token.
+	masked, _ := f.srv.Preview(dev, lines, false)
+	if strings.Contains(string(masked[0].Body), ciscoOnce("VGTOKEN")) {
+		t.Error("the preview shows the one-time password")
+	}
+}

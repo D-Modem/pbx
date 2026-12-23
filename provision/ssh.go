@@ -109,56 +109,25 @@ func (p *SSHPusher) run(ctx context.Context, s *Server, dev store.Device, addr s
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	var newKey string
-	cfg := &ssh.ClientConfig{
-		User: cmpOr(dev.AdminUser, "dpbx"),
-		Auth: []ssh.AuthMethod{
-			ssh.Password(dev.AdminSecret),
-			// IOS often asks for the password with keyboard-interactive.
-			ssh.KeyboardInteractive(func(_, _ string, q []string, _ []bool) ([]string, error) {
-				a := make([]string, len(q))
-				for i := range a {
-					a[i] = dev.AdminSecret
-				}
-				return a, nil
-			}),
-		},
-		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			fp := ssh.FingerprintSHA256(key)
-			known := dev.Settings[hostKeySetting]
-			if known == "" {
-				newKey = fp
-				return nil
-			}
-			if subtle.ConstantTimeCompare([]byte(fp), []byte(known)) != 1 {
-				return fmt.Errorf("host key %s is not the known key %s: clear the %s setting if the device was replaced", fp, known, hostKeySetting)
-			}
-			return nil
-		},
-		Timeout: 15 * time.Second,
+	// The admin password works after stage 2. Before that, in the
+	// "once" mode, the device knows only the one-time password.
+	passwords := []string{dev.AdminSecret}
+	if dev.Settings["first_secret"] == "once" {
+		passwords = append(passwords, ciscoOnce(dev.Token))
 	}
-	// Older IOS releases have only these algorithms. The connection is
-	// on the management network.
-	cfg.KeyExchanges = append(ssh.SupportedAlgorithms().KeyExchanges, "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1")
-	cfg.Ciphers = append(ssh.SupportedAlgorithms().Ciphers, "aes128-cbc", "3des-cbc")
-	cfg.HostKeyAlgorithms = append(ssh.SupportedAlgorithms().HostKeys, ssh.KeyAlgoRSA)
-
-	d := net.Dialer{}
-	if p.Local.IsValid() {
-		d.LocalAddr = &net.TCPAddr{IP: p.Local.AsSlice()}
+	var (
+		newKey string
+		client *ssh.Client
+		err    error
+	)
+	for _, pw := range passwords {
+		if client, newKey, err = p.dial(ctx, dev, addr, pw); err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
+			break
+		}
 	}
-	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		conn.Close()
-		return err
-	}
-	client := ssh.NewClient(c, chans, reqs)
 	defer client.Close()
 
 	if newKey != "" {
@@ -207,6 +176,68 @@ func (p *SSHPusher) run(ctx context.Context, s *Server, dev store.Device, addr s
 		return waitErr
 	}
 	return nil
+}
+
+// dial connects and logs in to a device with one password.
+//
+//   - dev: the device; its host key setting is checked.
+//   - addr: the host and port.
+//   - password: the password to try.
+//
+// It returns the client, and the fingerprint of the host key if the
+// device had no known key (trust on first use).
+func (p *SSHPusher) dial(ctx context.Context, dev store.Device, addr, password string) (*ssh.Client, string, error) {
+	var newKey string
+	cfg := &ssh.ClientConfig{
+		User: cmpOr(dev.AdminUser, "dpbx"),
+		Auth: []ssh.AuthMethod{
+			ssh.Password(password),
+			// IOS often asks for the password with keyboard-interactive.
+			ssh.KeyboardInteractive(func(_, _ string, q []string, _ []bool) ([]string, error) {
+				a := make([]string, len(q))
+				for i := range a {
+					a[i] = password
+				}
+				return a, nil
+			}),
+		},
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			fp := ssh.FingerprintSHA256(key)
+			known := dev.Settings[hostKeySetting]
+			if known == "" {
+				newKey = fp
+				return nil
+			}
+			if subtle.ConstantTimeCompare([]byte(fp), []byte(known)) != 1 {
+				return fmt.Errorf("host key %s is not the known key %s: clear the %s setting if the device was replaced", fp, known, hostKeySetting)
+			}
+			return nil
+		},
+		Timeout: 15 * time.Second,
+	}
+	// Older IOS releases have only these algorithms. The connection is
+	// on the management network.
+	cfg.KeyExchanges = append(ssh.SupportedAlgorithms().KeyExchanges, "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1")
+	cfg.Ciphers = append(ssh.SupportedAlgorithms().Ciphers, "aes128-cbc", "3des-cbc")
+	cfg.HostKeyAlgorithms = append(ssh.SupportedAlgorithms().HostKeys, ssh.KeyAlgoRSA)
+
+	d := net.Dialer{}
+	if p.Local.IsValid() {
+		d.LocalAddr = &net.TCPAddr{IP: p.Local.AsSlice()}
+	}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, "", err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		stop()
+		conn.Close()
+		return nil, "", err
+	}
+	// The connection closes with the client; ctx still closes it early.
+	return ssh.NewClient(c, chans, reqs), newKey, nil
 }
 
 // iosError returns the first IOS error line of an output and the line

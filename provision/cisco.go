@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha256"
+	"encoding/base64"
 	"strings"
 )
 
@@ -26,6 +27,22 @@ func ciscoType5(password, seed string) string {
 		salt[i] = itoa64[sum[i]&0x3f]
 	}
 	return md5Crypt(password, string(salt))
+}
+
+// ciscoOnce returns the one-time password of the "once" first_secret
+// mode. Stage 1 sends it as plain text over TFTP; stage 2 replaces it
+// with the admin password over SSH. It comes from the token, so that the
+// same device gets the same file each time. In a preview the token is
+// masked, and so is the result.
+//
+//   - token: the provisioning token of the device.
+func ciscoOnce(token string) string {
+	if token == mask {
+		return mask
+	}
+	mac := hmac.New(sha256.New, []byte(token))
+	mac.Write([]byte("dpbx-once"))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))[:20]
 }
 
 // md5Crypt is the MD5-crypt algorithm of FreeBSD ("$1$"), which Cisco

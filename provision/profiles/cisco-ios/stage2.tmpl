@@ -9,6 +9,9 @@ playout delay.
 */ -}}
 {{- $slot := .Settings.port_slot}}{{$realm := .Settings.realm -}}
 ! D-PBX configuration for {{.Model}} {{mac "dot" .MAC}}
+{{- if eq .Settings.first_secret "once"}}
+username {{ios (default "dpbx" .Device.AdminUser)}} privilege 15 secret 0 {{ios .Device.AdminSecret}}
+{{- end}}
 voice service voip
  fax protocol pass-through g711ulaw
  sip

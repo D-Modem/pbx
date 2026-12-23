@@ -94,3 +94,34 @@ func TestDevices(t *testing.T) {
 		t.Error("the extension went with the device")
 	}
 }
+
+// TestDeviceRandomSecrets checks that a new device with no token and no
+// admin password gets random ones.
+func TestDeviceRandomSecrets(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, "sqlite", "file:devrand?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx, store.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	tenant, _ := s.Tenant(ctx, "a", true)
+	var got [2]store.Device
+	for i, mac := range []string{"000b82000001", "000b82000002"} {
+		id, err := s.AddDevice(ctx, tenant, store.Device{MAC: mac, Profile: "p", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[i], err = s.GetDevice(ctx, tenant, id); err != nil {
+			t.Fatal(err)
+		}
+		if len(got[i].Token) < 26 || len(got[i].AdminSecret) < 26 {
+			t.Fatalf("device %d: token %q, admin %q", i, got[i].Token, got[i].AdminSecret)
+		}
+	}
+	if got[0].Token == got[1].Token || got[0].AdminSecret == got[1].AdminSecret {
+		t.Error("the random values are the same")
+	}
+}

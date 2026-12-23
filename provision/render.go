@@ -142,6 +142,7 @@ var funcs = template.FuncMap{
 	"lower":   strings.ToLower,
 	"default": func(def, v string) string { return cmpOr(v, def) },
 	"type5":   ciscoType5,
+	"once":    ciscoOnce,
 }
 
 // add returns the sum of integers, for parameter numbers such as

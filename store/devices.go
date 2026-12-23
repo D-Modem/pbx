@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -128,8 +129,17 @@ func (s *Store) DeviceByIP(ctx context.Context, ip string) (Device, error) {
 // AddDevice adds a device and returns its id.
 //
 //   - tenant: the tenant id.
-//   - d: the device; its ID and fetch fields are not used.
+//   - d: the device; its ID and fetch fields are not used. An empty
+//     Token or AdminSecret gets a random value.
 func (s *Store) AddDevice(ctx context.Context, tenant int64, d Device) (int64, error) {
+	// A device gets a random token and admin password if it has none:
+	// 26 base32 characters, 130 bits each.
+	if d.Token == "" {
+		d.Token = rand.Text()
+	}
+	if d.AdminSecret == "" {
+		d.AdminSecret = rand.Text()
+	}
 	args, err := deviceArgs(d)
 	if err != nil {
 		return 0, err
