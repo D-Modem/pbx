@@ -57,7 +57,7 @@ fields are optional.
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
 | `tenants` | none | The tenants by name: each has its own SIP domain, users, context and trunks ([tenants.md](tenants.md)) |
 | `tls_ca` | none | A PEM file of more CA certificates for `tls` trunks |
-| `text_trunk` | none | Where a text message to a number goes: `gsm` or `gsm@<modem>` sends it as an SMS with a USB modem ([gsm.md](gsm.md)) |
+| `text_trunk` | none | Where a text message to a number goes: `gsm` or `gsm@<modem>` sends it as an SMS with a USB modem ([gsm.md](gsm.md)); `sms` or `sms@<account>` sends it with the API of a trunk provider ([sms.md](sms.md)) |
 | `rate_per_minute`, `burst` | 120, 30 | The request limit for one IP address |
 | `ban_failures`, `ban_window`, `ban_time` | 5, 600, 3600 | Ban an IP address for `ban_time` seconds after `ban_failures` failed passwords in `ban_window` seconds |
 
@@ -218,9 +218,10 @@ the sender.
 
 With `text_trunk`, a message to a number that is not a user goes out
 as an SMS, and a message to a USSD code such as `*100#` goes out as a
-USSD request ([gsm.md](gsm.md)). The answer is 200 when the modem sent
-it, 403 when the user cannot use the modem, 415 when the body is not
-`text/plain`, and 503 when the modem failed. An incoming SMS comes to
+USSD request ([gsm.md](gsm.md), [sms.md](sms.md)). The answer is 200 when the modem or the provider took
+it, 403 when the user cannot use the modem or the account, 415 when
+the body is not `text/plain`, and 503 when the modem or the provider
+failed. An incoming SMS comes to
 the phone as a MESSAGE from the number of the sender.
 
 ## Authentication

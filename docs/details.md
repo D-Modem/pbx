@@ -59,6 +59,7 @@ The packages in each folder:
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
 | `service/screen/` | Call screening of trunk calls: block and allow lists, STIR/SHAKEN results and CNAM ([screen.md](screen.md)) |
+| `modules/sms/` | SMS through the HTTP APIs of Telnyx and Twilio, and their signed webhooks ([sms.md](sms.md)). Each provider is one type behind a small interface (`send`, `receive`); a new provider adds one file. |
 | `protocol/mobile/at/`, `protocol/mobile/pdu/`, `protocol/mobile/serial/`, `modules/gsm/` | USB cellular modems: the AT commands, SMS in PDU format and USSD text, the serial ports, and the `gsm` channel ([gsm.md](gsm.md)) |
 | `protocol/ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
 | `protocol/ss7/`, `protocol/ss7/sctp/`, `protocol/ss7/m3ua/`, `protocol/ss7/m2pa/`, `protocol/ss7/mtp2/`, `protocol/ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
@@ -249,6 +250,7 @@ Other benchmarks:
 | Control API token check of one request (`./api`) | 382 ns | 3 |
 | Webhook signature (HMAC-SHA256) of a 400-byte event (`./webhook`) | 1.3 µs | 10 |
 | MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |
+| Incoming SMS webhook, check and read: Telnyx (Ed25519) / Twilio (HMAC-SHA1) (`./modules/sms`) | 65 µs / 3.5 µs | 6 / 29 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 The time of a G.722 or Opus conversion is almost all in the codec

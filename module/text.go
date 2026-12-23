@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"errors"
+	"unicode/utf8"
 )
 
 // Text is a short text message: a SIP MESSAGE, an SMS or a USSD
@@ -36,3 +37,45 @@ var ErrNoText = errors.New("module: the channel cannot send text messages")
 // ErrTextForbidden tells that the sender cannot send a message on
 // that channel.
 var ErrTextForbidden = errors.New("module: the sender cannot send messages on this channel")
+
+// MaxPhoneText is the largest text that D-PBX gives to a phone in one
+// message. A SIP MESSAGE over UDP must stay below the path MTU.
+const MaxPhoneText = 900
+
+// SplitText cuts s into parts of at most n bytes, at character
+// boundaries.
+func SplitText(s string, n int) []string {
+	var out []string
+	for len(s) > n {
+		cut := n
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		out = append(out, s[:cut])
+		s = s[cut:]
+	}
+	return append(out, s)
+}
+
+// DeliverText gives an incoming message to each target, in parts of
+// MaxPhoneText bytes. It stops at the first part that a target refuses.
+//
+//   - tx: sends the parts; usually the switch.
+//   - targets: for example ["sip:201"].
+//   - t: the message.
+//
+// It returns one error for each target, in the order of targets; nil
+// for a target that took all parts.
+func DeliverText(ctx context.Context, tx Texter, targets []string, t Text) []error {
+	errs := make([]error, len(targets))
+	for i, target := range targets {
+		for _, part := range SplitText(t.Body, MaxPhoneText) {
+			p := t
+			p.Body = part
+			if errs[i] = tx.SendText(ctx, target, p); errs[i] != nil {
+				break
+			}
+		}
+	}
+	return errs
+}
