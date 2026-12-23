@@ -18,6 +18,8 @@ D-PBX has the usual features of an office phone system:
   phone, both ways.
 - **Wake-up and reminder calls:** see [wakeup.md](wakeup.md).
 - **Door phones:** see [door.md](door.md).
+- **TTY relay:** a deaf caller with a TTY types with a user that has a
+  SIP phone. See [tty.md](tty.md).
 - **Dial by name and phonebook:** see [phonebook.md](phonebook.md).
 - **Call monitoring:** a supervisor listens to the call of a user, and
   can whisper to the user or join the call (barge).

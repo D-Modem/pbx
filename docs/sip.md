@@ -216,6 +216,9 @@ the sender.
 | The user has no registered phone | 480. D-PBX does not keep the message. |
 | The text is more than 900 bytes | 413 |
 
+A message to the inbox of an app goes to the app, for example the
+reply of a user to a TTY call ([tty.md](tty.md)).
+
 With `text_trunk`, a message to a number that is not a user goes out
 as an SMS, and a message to a USSD code such as `*100#` goes out as a
 USSD request ([gsm.md](gsm.md), [sms.md](sms.md)). The answer is 200 when the modem or the provider took

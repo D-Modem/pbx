@@ -29,6 +29,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Busy lamps, text messages, a company phonebook, call records and
   call recording.
 - Door phones: a feature code or the API opens the door.
+- A TTY relay: a deaf caller types on a TTY, and a user answers with
+  the text messages of a usual phone.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
   the callback number.
 

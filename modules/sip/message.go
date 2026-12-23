@@ -55,6 +55,13 @@ func (c *Channel) onMessage(ep *endpoint, req *sip.Request, tx sip.ServerTransac
 	ctx, cancel := context.WithTimeout(context.Background(), textTimeout)
 	defer cancel()
 	if _, known := (*c.users.Load())[to]; !known {
+		if c.inboxes != nil && c.inboxes.TakeText(req.Recipient.User, module.Text{
+			From: user, Name: name, To: req.Recipient.User, Body: string(req.Body()), ReplyTo: "sip:" + user,
+		}) {
+			c.respond(req, tx, 200, "OK") // an app, for example the TTY relay, takes it
+			c.log.Info("sip: message to an app", "from", user, "to", req.Recipient.User)
+			return
+		}
 		c.toTrunk(ctx, req, tx, user, name, ctype)
 		return
 	}

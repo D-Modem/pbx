@@ -60,6 +60,8 @@ standards that D-PBX does not implement.
 | RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | STUN, DTLS and RTP on one socket: the first byte of the packet. | `rtp` |
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
 | ITU-T T.38 | Procedures for real-time Group 3 facsimile communication over IP networks | Part. Pass-through: D-PBX changes two SIP legs to T.38 with re-INVITEs (Annex D) and relays the UDPTL packets with no change. No T.38 gateway to audio. | `modules/sip/t38.go`, `media/packets.go` |
+| TIA-825-A | A 45.45 Baud FSK Modem (US TTY) | The Baudot encoder and decoder of the TTY relay: 1400/1800 Hz FSK, the US character set, letters and figures shifts ([tty.md](tty.md)) | `media/baudot`, `modules/tty` |
+| ITU-T V.18 | Operational and interworking requirements for DCEs operating in the text telephone mode | Part. Annex A (45.45 baud Baudot) only. No automatic mode detection, and no other text telephone modes. | `media/baudot` |
 | RFC 3501 | Internet Message Access Protocol (IMAP4rev1) | Part. A client: LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH BODY.PEEK[], UID STORE \Seen. TLS from the start. | `imap` |
 | ITU-T E.161 | Arrangement of digits, letters and symbols on telephones | The letters of the keypad for dial by name (2 is A, B, C) | `phonebook` |
 | RFC 8601 | Message Header Field for Indicating Message Authentication Status | Email to fax ignores email with a failed DMARC, DKIM or SPF result | `modules/worker/faxout.go` |
