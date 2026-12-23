@@ -732,7 +732,31 @@ func (e *Engine) shellFiles() error {
 	if err := e.appendText("/etc/screenrc", "source /usr/share/dpbx/screenrc\n"); err != nil {
 		return err
 	}
+	if err := e.rootBash(); err != nil {
+		return err
+	}
 	return e.write("/root/.config/btop/btop.conf", "color_theme = \"/usr/share/btop/themes/dpbx.theme\"\ntheme_background = True\n", 0o644)
+}
+
+// rootBash makes bash the log-in shell of root, so that SSH and the
+// consoles get the prompt and the colors of /etc/bash/dpbx.sh. A system
+// with no bash keeps the shell of Alpine (/bin/sh).
+func (e *Engine) rootBash() error {
+	if _, err := os.Stat(e.path("/bin/bash")); err != nil {
+		return nil
+	}
+	b, err := os.ReadFile(e.path("/etc/passwd"))
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(string(b), "\n")
+	for i, l := range lines {
+		if f := strings.Split(l, ":"); len(f) == 7 && f[0] == "root" {
+			f[6] = "/bin/bash"
+			lines[i] = strings.Join(f, ":")
+		}
+	}
+	return e.write("/etc/passwd", strings.Join(lines, "\n"), 0o644)
 }
 
 // appendText adds a text to the end of a file of the new system, once:

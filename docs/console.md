@@ -140,6 +140,7 @@ the installer writes it.
 
 ### Prompt and colors
 
+The installer makes bash the log-in shell of root.
 `/etc/bash/dpbx.sh` sets the prompt for each interactive bash. It has
 the layout of Debian and Ubuntu: `user@host:folder#` for root and
 `user@host:folder$` for the other users. The user name is red for root
@@ -193,7 +194,7 @@ The installer sets the boot of a new system to show D-Modem, not Linux:
 | Console font | Terminus 8x16 (`font-terminus`, the `consolefont` service) |
 | `/etc/issue` | The log-in banner of Alt+F2 to Alt+F6: D-PBX, the host and its addresses. `dpbx-ready.start` writes it at each boot. |
 | nano | The syntax colors of `nano-syntax`, line numbers and purple bars (`/usr/share/dpbx/nanorc`, added to `/etc/nanorc`) |
-| screen | A purple status bar across the screen: the windows (the current one in brackets), the host, the date and the time. Ctrl+A f hides it and Ctrl+A F shows it. The windows use `xterm-256color` and keep 30000 lines. (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
+| screen | A purple status bar across the screen: the windows (the current one in brackets), the host, the date and the time. Ctrl+A f hides it and Ctrl+A F shows it. The windows use `xterm-256color` and keep 30000 lines. Over SSH, a terminal with 256 colors gets the brand purple (color 141); the Linux console gets magenta of its palette. (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
 | btop | The `dpbx` theme for root (`/root/.config/btop/btop.conf`). On the Linux console, btop uses its 16-color mode. |
 
 The uptime record is in `/var/lib/dpbx/uptime-record`. Remove the file

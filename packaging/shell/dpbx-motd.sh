@@ -10,3 +10,12 @@ case $- in
 	fi
 	;;
 esac
+
+# The colors of the status bar of screen (/usr/share/dpbx/screenrc), for
+# each log-in shell (bash or sh): the brand purple and yellow of the 256
+# colors when the terminal has them (SSH), else the 16 colors of the
+# console palette.
+case $TERM:$COLORTERM in
+*256color*:* | *:truecolor | *:24bit) export DPBX_SCREEN_PURPLE=141 DPBX_SCREEN_YELLOW=221 ;;
+*) export DPBX_SCREEN_PURPLE=5 DPBX_SCREEN_YELLOW=11 ;;
+esac
