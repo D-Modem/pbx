@@ -85,7 +85,7 @@ func (c *Channel) notifyWatchers(user string) {
 		if s.event == evDialog && s.watched == user {
 			s.cseq++
 			body := c.dialogInfo(user, s.cseq-1)
-			go c.sendNotify(s.ep, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
+			c.queueNotify(s, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
 		}
 	}
 }

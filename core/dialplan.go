@@ -73,6 +73,7 @@ type Dialplan struct {
 	calls    callTable                           // the calls that run now
 	recorder atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
 	observer atomic.Pointer[Observer]            // gets the start of each route; nil: none
+	screener atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
 }
 
 // table is one set of routes.
@@ -285,6 +286,10 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 		defer func() { (*r).RecordCall(rc.record(ctx)) }()
 	}
 	name := contextOf(call.Caller())
+	call, name, err := d.screen(ctx, call, name)
+	if err != nil {
+		return err
+	}
 	fallback := "" // the number to try if dest has no route (module.Goto)
 	for jump := 0; ; jump++ {
 		t, ok := d.lookup(name, dest)

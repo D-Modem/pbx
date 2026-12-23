@@ -645,6 +645,7 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		if from != nil {
 			caller.Trunk, caller.Context = from.name, from.cfg.Context
 		}
+		caller.Attest = attestation(req)
 	} else if c.anonymous(req) {
 		caller = guard.Caller{User: req.From().Address.User, Context: c.cfg.Anonymous}
 	} else {

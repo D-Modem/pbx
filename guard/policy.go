@@ -58,6 +58,10 @@ type Caller struct {
 	Trunk         string // the trunk that the call came in on; empty if none
 	Context       string // the dialplan context of the call; empty for the default (core.Dialplan)
 	Tenant        string // the tenant of the user; empty for none
+	// Attest is the STIR/SHAKEN result that the trunk gives for the
+	// caller ID: "A", "B" or "C" (passed, at that level), "failed",
+	// "none" (not signed), or "" (the trunk tells nothing).
+	Attest string
 }
 
 // Check tells if a caller can call a number.
