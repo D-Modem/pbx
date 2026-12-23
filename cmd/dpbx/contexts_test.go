@@ -63,7 +63,7 @@ func TestLogins(t *testing.T) {
 // TestJailExample loads the examples of contexts and builds their
 // dialplans.
 func TestJailExample(t *testing.T) {
-	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json", "dpbx-time.json", "dpbx-scripts.json", "dpbx-features.json"} {
+	for _, f := range []string{"dpbx-jail.json", "dpbx-testlines.json", "dpbx-time.json", "dpbx-scripts.json", "dpbx-features.json", "dpbx-voicemail.json"} {
 		t.Run(f, func(t *testing.T) { checkExample(t, "../../examples/"+f) })
 	}
 }

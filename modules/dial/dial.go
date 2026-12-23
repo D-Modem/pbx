@@ -77,11 +77,19 @@ type options struct {
 	cn    bool   // comfort noise on a voice bridge
 	moh   bool   // music on hold on a voice bridge
 	class string // the class of the music on hold; "" is the default
+	vm    bool   // send a busy or unanswered call to voicemail
+	vmBox string // the voicemail box; "" is the box of the user
 }
+
+// ContextVoicemail is the context that gets the calls that app.dial
+// sends to voicemail. Its routes usually run app.voicemail with the
+// dialled number as the box.
+const ContextVoicemail = "voicemail"
 
 // parseOptions reads the options from the arguments.
 //
-//   - args: "data", "nocn", "nomoh", "moh=class" and "ring=seconds".
+//   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm"
+//     and "vm=box".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -95,6 +103,10 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.cn = false
 		case a == "nomoh":
 			o.moh = false
+		case a == "vm":
+			o.vm = true
+		case strings.HasPrefix(a, "vm="):
+			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "moh="):
 			o.class = strings.TrimPrefix(a, "moh=")
 		case strings.HasPrefix(a, "ring="):
@@ -123,7 +135,10 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // Options of both apps, in any position after the targets: "data" sets
 // data mode on both legs; "nocn" turns off the comfort noise of a
 // voice bridge; "moh=class" selects the class of the music on hold;
-// "nomoh" turns off the music; "ring=seconds" sets the ring time.
+// "nomoh" turns off the music; "ring=seconds" sets the ring time;
+// "vm" sends a busy or unanswered call to the voicemail box of the one
+// phone that rang, and "vm=box" to that box (route "box" of the
+// context "voicemail"). The forwards of the user come first.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is
@@ -169,6 +184,14 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return forward(call, user, f.ForwardBusy)
 	case noAnswer(cause) && f.ForwardNoAnswer != "":
 		return forward(call, user, f.ForwardNoAnswer)
+	}
+	if box := opts.vmBox; opts.vm && (cause == causeBusy || noAnswer(cause)) {
+		if box == "" {
+			box = user
+		}
+		if box != "" {
+			return &module.Goto{Context: ContextVoicemail, Exten: box}
+		}
 	}
 	return call.Hangup(ctx, cause)
 }

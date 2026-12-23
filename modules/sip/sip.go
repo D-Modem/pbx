@@ -127,6 +127,8 @@ type Channel struct {
 
 	ctx    context.Context // the context of Receive, the parent of all calls
 	router module.Router
+	counts atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
+	mwi    mwiSubs                 // the message-summary subscriptions
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -139,6 +141,9 @@ func (c *Channel) Provision(host module.Host) error {
 	c.log = slog.Default()
 	if host != nil {
 		c.log = host.Logger()
+		if cn, ok := host.(counter); ok {
+			c.counts.Store(&cn)
+		}
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
 		}
@@ -193,6 +198,7 @@ func (c *Channel) Provision(host module.Host) error {
 	c.srv.OnRegister(c.onRegister)
 	c.srv.OnOptions(c.onOptions)
 	c.srv.OnRefer(c.onRefer)
+	c.srv.OnSubscribe(c.onSubscribe)
 	return nil
 }
 
@@ -560,12 +566,15 @@ func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 		c.log.Debug("sip: respond to REGISTER", "err", err)
 	}
 	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
+	if expires > 0 {
+		go c.notifyRegistered(user)
+	}
 }
 
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
 func (c *Channel) onOptions(req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
-		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER"))
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE"))
 	}
 }
 

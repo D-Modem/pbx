@@ -11,6 +11,7 @@
 - It registers with SIP trunks that need registration.
 - It answers OPTIONS keepalives.
 - It accepts REFER from phones that logged in, for call transfer ([features.md](features.md#call-transfer)).
+- It sends NOTIFY for the message waiting lamp, and accepts SUBSCRIBE for `message-summary` ([voicemail.md](voicemail.md#message-waiting-lamp)).
 
 ## Run it
 

@@ -1,0 +1,35 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202"
+    }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20", "vm"] },
+    "*97": { "app": "app.vmmain" },
+    "_*2XX": { "app": "app.voicemail", "args": ["${EXTEN:1}"] }
+  },
+  "contexts": {
+    "voicemail": {
+      "routes": {
+        "_X.": { "app": "app.voicemail", "args": ["${EXTEN}"] }
+      }
+    }
+  },
+  "voicemail": {
+    "dir": "/var/spool/dpbx/voicemail",
+    "maxSeconds": 180,
+    "boxes": {
+      "201": { "email": "ann@example.com" },
+      "202": {}
+    },
+    "smtp": {
+      "addr": "smtp.example.com:587",
+      "user": "pbx@example.com",
+      "password": "change-me",
+      "from": "D-PBX <pbx@example.com>"
+    }
+  }
+}
