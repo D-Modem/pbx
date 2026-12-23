@@ -189,7 +189,7 @@ func (a *App) MOTD(ctx context.Context, w io.Writer, depth Depth, width int) {
 
 	// The machine.
 	s := a.sample
-	p.row("Uptime", cText, duration(a.sys.Uptime()))
+	p.row("Uptime", cText, a.uptime())
 	load := fmt.Sprintf("%.2f %.2f %.2f", s.Load[0], s.Load[1], s.Load[2])
 	p.row("Load", level(s.Load[0]/float64(max(s.CPUs, 1))), load)
 	if s.MemTotal > 0 {

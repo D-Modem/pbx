@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ var BasePackages = []string{
 	"bash", "busybox", "nano", "nano-syntax", "shadow", "shadow-login", "linux-pam",
 	"openssh", "openssh-server-pam", "chrony", "ca-certificates", "tzdata",
 	"iproute2", "ethtool", "pciutils", "usbutils", "nftables", "tcpdump", "sngrep",
-	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip", "dmesg",
+	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip", "dmesg", "bash-completion", "kbd", "font-terminus",
 	"coreutils", "findutils", "grep", "sed", "diffutils", "procps-ng", "psmisc",
 	"ffmpeg", "ghostscript", "flite", "espeak-ng", "ppp-daemon", "sox",
 	"dpbx",
@@ -35,9 +36,9 @@ var BasePackages = []string{
 
 // Services are the OpenRC services of a new system, by run level.
 var Services = map[string][]string{
-	"sysinit":  {"devfs", "dmesg", "mdev", "hwdrivers"},
-	"boot":     {"modules", "sysctl", "hostname", "bootmisc", "syslog", "hwclock", "swap", "networking", "seedrng"},
-	"default":  {"chronyd", "crond", "acpid", "dpbx"},
+	"sysinit":  {"devfs", "dmesg", "mdev", "hwdrivers", "dpbx-splash"},
+	"boot":     {"consolefont", "modules", "sysctl", "hostname", "bootmisc", "syslog", "hwclock", "swap", "networking", "seedrng"},
+	"default":  {"chronyd", "crond", "acpid", "dpbx", "local"},
 	"shutdown": {"mount-ro", "killprocs", "savecache"},
 }
 
@@ -620,6 +621,9 @@ func (e *Engine) configure(ctx context.Context) error {
 	if err := e.inittab(); err != nil {
 		return err
 	}
+	if err := e.shellFiles(); err != nil {
+		return err
+	}
 	for _, lvl := range []string{"sysinit", "boot", "default", "shutdown"} {
 		for _, s := range Services[lvl] {
 			// A service of a package that the CD replaced is not there:
@@ -677,8 +681,79 @@ func (e *Engine) timezone() error {
 // dmesg of util-linux follows the new messages, with times and colors.
 const DmesgTTY = "tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager"
 
-// inittab puts the D-PBX console on tty1 in place of its getty, and the
-// kernel log on tty12. A system with no dpbx (a test, or a base list with
+// OpenRCColors are the colors of the boot messages of OpenRC in the
+// D-PBX palette: the 8 terminal colors, with ";1" for bold. Magenta is
+// the purple of D-PBX.
+const OpenRCColors = "good=5;1:hilite=5;1:bracket=7:warn=3;1:bad=1;1"
+
+// Palette is the 16 colors of the Linux console in the D-PBX palette (the
+// brand repository, docs/palette.md), in the order of the ANSI colors:
+// black, red, green, yellow, blue, magenta, cyan and white, then their
+// bright forms. Black is the navy of the brand; magenta is its purple.
+var Palette = [16]uint32{
+	0x0a0f1c, 0xc8102e, 0x2fae6a, 0xff8a3d, 0x3d8bff, 0xa66bff, 0x2fb8c8, 0xc8d2ea,
+	0x7f8bab, 0xff4d5e, 0x3ddc84, 0xffd23d, 0x6ea8ff, 0xc49bff, 0x5ee0ef, 0xf2f4fa,
+}
+
+// VTPalette returns the kernel options that set the colors of the Linux
+// console to Palette: vt.default_red, vt.default_grn and vt.default_blu.
+func VTPalette() string {
+	var r, g, b []string
+	for _, c := range Palette {
+		r = append(r, strconv.Itoa(int(c>>16)))
+		g = append(g, strconv.Itoa(int(c>>8&0xff)))
+		b = append(b, strconv.Itoa(int(c&0xff)))
+	}
+	return "vt.default_red=" + strings.Join(r, ",") + " vt.default_grn=" + strings.Join(g, ",") +
+		" vt.default_blu=" + strings.Join(b, ",")
+}
+
+// shellFiles turns on the shell settings of the dpbx package: the
+// console font, the colors of nano and screen, and the btop theme of
+// root. A system with no dpbx keeps the settings of Alpine.
+func (e *Engine) shellFiles() error {
+	if _, err := os.Stat(e.path("/usr/share/dpbx/nanorc")); err != nil {
+		return nil
+	}
+	if err := e.write("/etc/conf.d/consolefont", "# The console font of D-PBX: Terminus, 8x16.\nconsolefont=\"ter-v16n.psf.gz\"\n", 0o644); err != nil {
+		return err
+	}
+	// nano allows no "set" in an included file: add the whole file.
+	nano, err := os.ReadFile(e.path("/usr/share/dpbx/nanorc"))
+	if err != nil {
+		return err
+	}
+	if err := e.appendText("/etc/nanorc", string(nano)); err != nil {
+		return err
+	}
+	if err := e.appendText("/etc/screenrc", "source /usr/share/dpbx/screenrc\n"); err != nil {
+		return err
+	}
+	return e.write("/root/.config/btop/btop.conf", "color_theme = \"/usr/share/btop/themes/dpbx.theme\"\ntheme_background = True\n", 0o644)
+}
+
+// appendText adds a text to the end of a file of the new system, once:
+// a file that has the text already does not change.
+//
+//   - p: the absolute path in the new system.
+//   - text: the text, with its last newline.
+func (e *Engine) appendText(p, text string) error {
+	b, err := os.ReadFile(e.path(p))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	old := string(b)
+	if strings.Contains(old, text) {
+		return nil
+	}
+	if old != "" && !strings.HasSuffix(old, "\n") {
+		old += "\n"
+	}
+	return e.write(p, old+text, 0o644)
+}
+
+// inittab puts the D-PBX console on tty1 in place of its getty, the
+// kernel log on tty12, and the D-PBX colors on the OpenRC lines. A system with no dpbx (a test, or a base list with
 // no D-PBX) keeps the getty. A system with only the dmesg of BusyBox (a
 // link, which cannot follow) gets no kernel log.
 func (e *Engine) inittab() error {
@@ -702,6 +777,9 @@ func (e *Engine) inittab() error {
 			l = "tty1::respawn:/usr/bin/dpbx -console -config /etc/dpbx/dpbx.json"
 		case dmesg && strings.HasPrefix(l, "tty12::"):
 			continue // the new line follows the other terminals
+		case strings.HasPrefix(l, "::") && strings.Contains(l, ":/sbin/openrc"):
+			// BusyBox init runs a line with quotes through sh.
+			l = strings.Replace(l, ":/sbin/openrc", ":/usr/bin/env 'EINFO_COLOR="+OpenRCColors+"' /sbin/openrc", 1)
 		}
 		lines = append(lines, l)
 		if strings.HasPrefix(l, "tty") {
@@ -787,7 +865,10 @@ func (e *Engine) bootLoader(ctx context.Context) error {
 		}
 		cmdline += " cryptroot=UUID=" + luks + " cryptdm=" + cryptName
 	}
-	cmdline += " quiet"
+	// The boot messages go to tty12, so that tty1 shows only the logo
+	// of dpbx-splash and then the status screen. No Tux. The consoles
+	// use the D-PBX palette.
+	cmdline += " quiet logo.nologo console=tty12 " + VTPalette()
 	if e.Plan.Boot == BootBIOS {
 		return e.extlinux(ctx, cmdline)
 	}

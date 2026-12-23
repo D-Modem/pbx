@@ -1,0 +1,14 @@
+## The nano setting of D-PBX. The installer adds this file to the end
+## of /etc/nanorc (nano allows no "set" in an included file). It loads the syntax colors of nano-syntax and puts
+## the bars of nano in the D-PBX purple (magenta on the console).
+include "/usr/share/nano/*.nanorc"
+set titlecolor bold,white,magenta
+set statuscolor bold,white,magenta
+set promptcolor bold,white,magenta
+set keycolor bold,magenta
+set functioncolor white
+set numbercolor magenta
+set selectedcolor black,lightmagenta
+set errorcolor bold,white,red
+set linenumbers
+set minibar

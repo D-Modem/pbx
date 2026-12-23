@@ -16,6 +16,10 @@ install -Dm600 "$src/doas-installer.conf" "$root/etc/doas.d/dpbx-installer.conf"
 # log-in.
 sed -i 's|^tty1::.*|tty1::respawn:/usr/sbin/dpbx-setup -attach|' "$root/etc/inittab"
 
+# The boot messages of OpenRC in the D-PBX colors, as on an installed
+# system (OpenRCColors of system/installer).
+sed -i "s|^\(::[a-z]*:\)/sbin/openrc|\1/usr/bin/env 'EINFO_COLOR=good=5;1:hilite=5;1:bracket=7:warn=3;1:bad=1;1' /sbin/openrc|" "$root/etc/inittab"
+
 # The kernel log is on tty12 (Alt+F12), as on an installed system.
 sed -i '/^tty12::/d' "$root/etc/inittab"
 sed -i '/^tty6::/a tty12::respawn:/bin/dmesg --follow --ctime --color=always --nopager' "$root/etc/inittab"

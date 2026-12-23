@@ -29,6 +29,9 @@ fail() {
 [ -f /etc/apk/keys/d-modem-alpine.pub ] || fail "no signing key"
 dpbx -modules | grep -q . || fail "dpbx -modules wrote nothing"
 [ -x /usr/bin/dpbx-console ] || fail "no /usr/bin/dpbx-console"
+[ -x /etc/init.d/dpbx-splash ] || fail "no /etc/init.d/dpbx-splash"
+[ -s /usr/share/dpbx/logo.ppm ] || fail "no boot logo"
+/etc/local.d/dpbx-ready.start | grep -q Uptime || fail "no status at the end of the boot"
 # A log-in shell must show the MOTD once and get the D-PBX prompt.
 out=$(TERM=xterm-256color bash -l -i -c 'echo "PS1=$PS1"' 2>&1) || fail "bash -l failed"
 echo "$out" | grep -q "Uptime" || fail "no MOTD at log-in"

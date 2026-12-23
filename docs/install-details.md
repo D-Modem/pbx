@@ -69,7 +69,7 @@ steps. Each step and each command goes to the log.
 | Mount the file systems | The root on `/mnt`, then the others; then `/proc`, `/sys` and `/dev` |
 | Copy the system | `apk add --root /mnt --initdb` with the repositories and keys of the CD. `/etc/mkinitfs/mkinitfs.conf` comes first, with the features of the disks, the file systems, `lvm` and `cryptsetup`. |
 | (wait) | The install waits for the profile, SSH and package screens. |
-| Configure the system | `fstab` (by UUID), host name, `hosts`, network, `resolv.conf`, time zone, apk repositories of the channel, proxy, keyboard, the D-PBX console on tty1, the kernel log on tty12, the OpenRC services, the root password (`chpasswd -e`), SSH, cloud-init, and a copy of the plan |
+| Configure the system | `fstab` (by UUID), host name, `hosts`, network, `resolv.conf`, time zone, apk repositories of the channel, proxy, keyboard, the D-PBX console on tty1, the kernel log on tty12, the boot logo, the console colors and font, the colors of nano, screen and btop, the OpenRC services, the root password (`chpasswd -e`), SSH, cloud-init, and a copy of the plan |
 | Install the boot loader | UEFI: a unified kernel image. BIOS: extlinux. |
 | Install the selected packages | The packages of the optional packages screen |
 | Restore the backup | Only for a restore: `dpbx -config /etc/dpbx/dpbx.json -restore FILE -replace -overwrite` in the new system. The configuration of the backup replaces the default one. |

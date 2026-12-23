@@ -60,7 +60,9 @@ src=$WORK/packaging
 cp "$src"/alpine/APKBUILD "$home"/pkg/
 cp "$bin" "$home"/pkg/dpbx
 cp "$src"/openrc/dpbx.initd "$src"/openrc/dpbx.confd "$home"/pkg/
-cp "$src"/shell/dpbx-console "$src"/shell/dpbx-bashrc.sh "$src"/shell/dpbx-motd.sh "$home"/pkg/
+cp "$src"/shell/dpbx-console "$src"/shell/dpbx-bashrc.sh "$src"/shell/dpbx-motd.sh "$src"/shell/dpbx-completion.bash \
+	"$src"/shell/dpbx.nanorc "$src"/shell/dpbx.screenrc "$src"/shell/dpbx.theme "$home"/pkg/
+cp "$src"/boot/dpbx-splash.initd "$src"/boot/dpbx-logo.ppm "$src"/boot/dpbx-ready.start "$home"/pkg/
 cp "$src"/alpine/keys/"$keyname".pub "$home"/pkg/
 chown -R builder "$home"
 

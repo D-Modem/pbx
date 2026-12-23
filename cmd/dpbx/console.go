@@ -27,7 +27,8 @@ var version string
 //
 //   - cfg: the configuration file.
 func consoleConfig(cfg *fileConfig) console.Config {
-	c := console.Config{AssetTag: cfg.AssetTag, Version: version}
+	c := console.Config{AssetTag: cfg.AssetTag, Version: version,
+		Uptime: &console.UptimeRecord{Path: "/var/lib/dpbx/uptime-record"}}
 	if bi, ok := debug.ReadBuildInfo(); ok && c.Version == "" {
 		c.Version = bi.Main.Version
 	}

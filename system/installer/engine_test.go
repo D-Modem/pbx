@@ -40,7 +40,10 @@ func (f *fakeRunner) Run(ctx context.Context, log func(string), stdin, name stri
 		os.WriteFile(filepath.Join(f.target, "usr/bin/dpbx"), nil, 0o755)
 		os.MkdirAll(filepath.Join(f.target, "bin"), 0o755)
 		os.WriteFile(filepath.Join(f.target, "bin/dmesg"), nil, 0o755)
-		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("tty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
+		os.MkdirAll(filepath.Join(f.target, "usr/share/dpbx"), 0o755)
+		os.WriteFile(filepath.Join(f.target, "usr/share/dpbx/nanorc"), []byte("set minibar\n"), 0o644)
+		os.WriteFile(filepath.Join(f.target, "etc/nanorc"), []byte("set autoindent"), 0o644)
+		os.WriteFile(filepath.Join(f.target, "etc/inittab"), []byte("::sysinit:/sbin/openrc sysinit\ntty1::respawn:/sbin/getty 38400 tty1\ntty2::respawn:/sbin/getty 38400 tty2\n"), 0o644)
 	}
 	return nil
 }
@@ -128,6 +131,22 @@ func TestInstallUEFI(t *testing.T) {
 			t.Errorf("%s: no %q in:\n%s", f, w, got)
 		}
 	}
+	// The shell settings of the dpbx package.
+	for f, w := range map[string]string{
+		"/etc/nanorc":                  "set autoindent\nset minibar\n",
+		"/etc/screenrc":                "source /usr/share/dpbx/screenrc\n",
+		"/etc/conf.d/consolefont":      `consolefont="ter-v16n.psf.gz"`,
+		"/root/.config/btop/btop.conf": "dpbx.theme",
+		"/etc/kernel/cmdline":          "console=tty12 vt.default_red=10,200,",
+	} {
+		if got := read(f); !strings.Contains(got, w) {
+			t.Errorf("%s: no %q in:\n%s", f, w, got)
+		}
+	}
+	// The OpenRC lines get the colors.
+	if got := read("/etc/inittab"); !strings.Contains(got, "::sysinit:/usr/bin/env 'EINFO_COLOR="+OpenRCColors+"' /sbin/openrc sysinit\n") {
+		t.Errorf("no OpenRC colors in:\n%s", got)
+	}
 	// The kernel log follows the other terminals.
 	if got := read("/etc/inittab"); !strings.Contains(got, "tty2::respawn:/sbin/getty 38400 tty2\n"+DmesgTTY+"\n") {
 		t.Errorf("no kernel log on tty12 in:\n%s", got)
@@ -189,5 +208,19 @@ func TestInstallError(t *testing.T) {
 	}
 	if last := r.cmds[len(r.cmds)-1]; !strings.HasPrefix(last, "umount -l") {
 		t.Errorf("the last command is %q, not an unmount", last)
+	}
+}
+
+// TestVTPalette checks the kernel options of the console colors.
+func TestVTPalette(t *testing.T) {
+	got := VTPalette()
+	for _, w := range []string{
+		"vt.default_red=10,200,47,255,61,166,",
+		"vt.default_grn=15,16,174,138,139,107,",
+		"vt.default_blu=28,46,106,61,255,255,",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %q in %q", w, got)
+		}
 	}
 }

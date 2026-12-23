@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+# dpbx-splash draws the D-Modem logo in the middle of tty1 while the
+# system starts. The kernel command line of D-PBX has "console=tty12",
+# so the boot messages go to tty12 and tty1 stays clear until the
+# status screen starts. With no framebuffer (/dev/fb0), it does nothing.
+
+description="Show the D-Modem logo while the system starts"
+logo=/usr/share/dpbx/logo.ppm
+
+depend() {
+	need dev
+	after hwdrivers
+	keyword -docker -lxc -openvz -prefix -systemd-nspawn -vserver
+}
+
+start() {
+	# The banner of the boot log on tty12.
+	einfo "D-PBX by D-Modem is starting on $(hostname)"
+	[ -c /dev/fb0 ] && [ -r "$logo" ] || return 0
+	ebegin "Showing the D-Modem logo"
+	# The logo is 240 x 240 pixels on the navy of the console palette
+	# (vt.default_red and the others): put it in the middle of the screen.
+	size=$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null) || size=640,480
+	w=${size%,*} h=${size#*,}
+	printf 'IMG_LEFT=%d\nIMG_TOP=%d\n' $(((w - 240) / 2)) $(((h - 240) / 2)) >/run/dpbx-splash.cfg
+	# Clear tty1 and hide its cursor, so that only the logo shows.
+	printf '\033[2J\033[H\033[?25l' >/dev/tty1 2>/dev/null
+	fbsplash -d /dev/fb0 -s "$logo" -i /run/dpbx-splash.cfg
+	eend $?
+}

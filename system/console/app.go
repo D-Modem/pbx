@@ -42,6 +42,9 @@ type Config struct {
 	// Directory reads, tests and saves the "ldap" setting. nil: the
 	// menu cannot change it.
 	Directory DirectorySetting
+	// Uptime keeps the longest uptime over the boots, for the "(!)" of
+	// a new record. nil: no record.
+	Uptime *UptimeRecord
 	// Shell gives the terminal to a shell and returns when the shell
 	// ends. Nil: the menu has no shell.
 	Shell func() error
@@ -324,7 +327,7 @@ func (home) draw(a *App, c *Canvas) {
 	}
 	c.Center(5, name, stTopB)
 	c.Center(7, a.hardware(), stTop)
-	c.Center(8, "Up "+duration(a.sys.Uptime()), stTop)
+	c.Center(8, "Up "+a.uptime(), stTop)
 
 	y := top + 1
 	st := "D-PBX is not running"
@@ -376,6 +379,21 @@ func (home) key(a *App, e Event) {
 	case KeyF12:
 		a.login(power{})
 	}
+}
+
+// longUptime is the uptime that gets "(!)" with no record, as in htop.
+const longUptime = 100 * 24 * time.Hour
+
+// uptime returns the uptime of the machine, with "(!)" when it is longer
+// than the uptime of each previous boot, or longer than 100 days, as
+// htop marks a long uptime.
+func (a *App) uptime() string {
+	up := a.sys.Uptime()
+	// Check first: it also stores a new record.
+	if a.cfg.Uptime.Check(up) || up > longUptime {
+		return duration(up) + " (!)"
+	}
+	return duration(up)
 }
 
 // duration writes a time as days, hours and minutes, with no leading
