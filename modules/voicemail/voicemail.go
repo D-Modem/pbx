@@ -1,0 +1,221 @@
+// Package voicemail has the voicemail apps:
+//
+//   - app.voicemail: the caller leaves a message in a box
+//   - app.vmmain: the owner of a box listens to the messages and
+//     records the greeting
+//
+// The boxes are in the voicemail store of the core (module.Voicemail).
+// The prompts come from the text-to-speech engine of the core.
+package voicemail
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/dtmf"
+	"github.com/D-Modem/pbx/media/g711"
+	"github.com/D-Modem/pbx/media/tone"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/prompt"
+)
+
+func init() {
+	module.RegisterApp("app.voicemail", provision(leave))
+	module.RegisterApp("app.vmmain", provision(listen))
+}
+
+// The Q.850 causes of the apps.
+const (
+	causeNormal       = 16
+	causeUnallocated  = 1  // no such box
+	causeRejected     = 21 // not the owner of the box
+	minMessage        = 700 * time.Millisecond
+	maxGreeting       = 60 * time.Second
+	defaultMaxMessage = 3 * time.Minute
+)
+
+// app is what the voicemail apps take from the host.
+type app struct {
+	vm      module.Voicemail
+	speaker module.Speaker
+	log     *slog.Logger
+	// maxMessage is the longest message.
+	maxMessage time.Duration
+}
+
+// maxer is the optional interface of a store that limits the length of
+// a message.
+type maxer interface{ MaxDuration() time.Duration }
+
+// provision makes the run function of an app.
+func provision(run func(a *app, s *session, args []string) error) func(module.Host) (module.RunFunc, error) {
+	return func(host module.Host) (module.RunFunc, error) {
+		vm, ok := host.(module.Voicemail)
+		if !ok {
+			return nil, errors.New("voicemail: the host has no voicemail store")
+		}
+		sp, _ := host.(module.Speaker)
+		a := &app{vm: vm, speaker: sp, log: host.Logger(), maxMessage: defaultMaxMessage}
+		return func(ctx context.Context, call module.Call, args []string) error {
+			if m, ok := a.vm.(maxer); ok {
+				a.maxMessage = m.MaxDuration()
+			}
+			return run(a, &session{a: a, ctx: ctx, call: call}, args)
+		}, nil
+	}
+}
+
+// session is one call of an app.
+type session struct {
+	a    *app
+	ctx  context.Context
+	call module.Call
+	p    *tone.Player
+	keys *dtmf.Reader
+}
+
+// start answers the call and starts the player and the key reader.
+// Call stop when the app returns.
+func (s *session) start() error {
+	if err := s.call.Answer(s.ctx); err != nil {
+		return err
+	}
+	s.p = tone.NewPlayer(s.call.Media())
+	s.keys = dtmf.NewReader(s.ctx, s.call.Media())
+	return nil
+}
+
+// stop stops the key reader.
+func (s *session) stop() {
+	if s.keys != nil {
+		s.keys.Stop()
+	}
+}
+
+// speech returns the speech of a text, or a beep with no speech engine.
+func (s *session) speech(text string) (tone.Source, error) {
+	return prompt.SpeakOrBeep(s.ctx, s.a.speaker, text, s.a.log)
+}
+
+// say says a text. A key stops the speech; say returns the key, or 0.
+func (s *session) say(text string) (byte, error) {
+	src, err := s.speech(text)
+	if err != nil {
+		return 0, err
+	}
+	return prompt.PlayUntilKey(s.ctx, s.p, s.keys, src)
+}
+
+// ask says a text and waits for one key. It returns 0 after wait with
+// no key.
+func (s *session) ask(text string, wait time.Duration) (byte, error) {
+	k, err := s.say(text)
+	if err != nil || k != 0 {
+		return k, err
+	}
+	k, err = s.keys.Next(s.ctx, wait)
+	if errors.Is(err, dtmf.ErrTimeout) {
+		return 0, nil
+	}
+	return k, err
+}
+
+// play plays samples. A key stops them; play returns the key, or 0.
+func (s *session) play(samples []int16) (byte, error) {
+	return prompt.PlayUntilKey(s.ctx, s.p, s.keys, tone.Samples(samples))
+}
+
+// beep plays the tone before a recording.
+func (s *session) beep() error {
+	return s.p.Play(s.ctx, tone.Concat(tone.Beep.Source(), tone.Silence(100*time.Millisecond)), 0)
+}
+
+// record records the caller until a key, the end of the call, or max.
+// It returns the samples, and the key that ended the recording, or 0.
+// A caller that hangs up keeps the recording: hungUp is then true.
+func (s *session) record(max time.Duration) (samples []int16, key byte, hungUp bool) {
+	var mu sync.Mutex
+	limit := int(max / time.Second * 8000)
+	decode := g711.DecodeULaw
+	if s.call.Media().Format().Codec == media.CodecPCMA {
+		decode = g711.DecodeALaw
+	}
+	full := make(chan struct{})
+	var once sync.Once
+	s.keys.Flush()
+	s.keys.Tap(func(f *media.Frame) {
+		if f.CN {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, b := range f.Payload {
+			if len(samples) >= limit {
+				once.Do(func() { close(full) })
+				return
+			}
+			samples = append(samples, decode(b))
+		}
+	})
+	defer s.keys.Tap(nil)
+
+	// Wait for a key on a context that a full recording cancels.
+	nctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	type result struct {
+		k   byte
+		err error
+	}
+	res := make(chan result, 1)
+	go func() {
+		k, err := s.keys.Next(nctx, max+time.Second)
+		res <- result{k, err}
+	}()
+	var r result
+	select {
+	case r = <-res:
+	case <-full:
+		cancel()
+		<-res // the key reader is free again
+	}
+	key = r.k
+	hungUp = r.err != nil && !errors.Is(r.err, dtmf.ErrTimeout) && (s.ctx.Err() != nil || nctx.Err() == nil)
+	s.keys.Tap(nil)
+	mu.Lock()
+	defer mu.Unlock()
+	return samples, key, hungUp
+}
+
+// spokenNumber returns a number for the speech engine, one digit at a
+// time.
+func spokenNumber(n string) string { return prompt.Digits(n) }
+
+// plural returns "1 new message" or "2 new messages".
+func plural(n int, what string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s message", what)
+	}
+	return fmt.Sprintf("%d %s messages", n, what)
+}
+
+// trimEnd removes the last 250 ms of a recording, which often holds the
+// key press or the hang-up click.
+func trimEnd(samples []int16) []int16 {
+	return samples[:max(0, len(samples)-2000)]
+}
+
+// clean removes the characters that are not safe to speak.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 {
+			return -1
+		}
+		return r
+	}, s)
+}

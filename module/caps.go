@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"time"
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
@@ -385,4 +386,54 @@ type Exchange interface {
 	//
 	//   - by: the user that takes; the offer can check it.
 	Take(id, by string) (Lent, bool)
+}
+
+// VoicemailMessage is one message in a voicemail box.
+type VoicemailMessage struct {
+	ID       string        // unique in the box
+	From     string        // the caller's number or user; empty if unknown
+	FromName string        // the caller ID name; empty if none
+	Time     time.Time     // when the message was left
+	Duration time.Duration // the length of the audio
+	New      bool          // nobody listened to it yet
+}
+
+// Voicemail keeps the voicemail boxes. The core gives a host that
+// implements it to all apps; with no voicemail configured, each method
+// returns ErrNoVoicemail or reports no box.
+type Voicemail interface {
+	// HasMailbox tells if a box exists.
+	HasMailbox(box string) bool
+	// Save adds a message to a box.
+	//
+	//   - m: the message; Save sets ID and New.
+	//   - audio: 16-bit samples at 8000 Hz.
+	Save(ctx context.Context, box string, m VoicemailMessage, audio []int16) error
+	// Messages returns the messages of a box: the new ones first, each
+	// group from the oldest to the newest.
+	Messages(box string) ([]VoicemailMessage, error)
+	// Audio returns the samples of a message.
+	Audio(box, id string) ([]int16, error)
+	// MarkOld marks a message as heard.
+	MarkOld(box, id string) error
+	// Delete removes a message.
+	Delete(box, id string) error
+	// Greeting returns the recorded greeting of a box; nil if none.
+	Greeting(box string) []int16
+	// SetGreeting records the greeting of a box; nil removes it.
+	SetGreeting(box string, audio []int16) error
+	// Counts returns the number of new and old messages of a box.
+	Counts(box string) (newMsgs, oldMsgs int)
+}
+
+// ErrNoVoicemail tells that D-PBX has no voicemail, or that the box
+// does not exist.
+var ErrNoVoicemail = errors.New("module: no such voicemail box")
+
+// MessageWaiting is an optional interface of a channel driver that can
+// light the message waiting lamp of a phone (RFC 3842 in SIP).
+type MessageWaiting interface {
+	// SetMessageWaiting tells the phone of a user the number of its
+	// voicemail messages.
+	SetMessageWaiting(user string, newMsgs, oldMsgs int)
 }

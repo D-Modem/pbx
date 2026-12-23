@@ -69,6 +69,13 @@ func playUntilKey(ctx context.Context, p *tone.Player, keys *dtmf.Reader, src to
 	}
 }
 
+// PlayUntilKey plays a sound until it ends or the caller presses a
+// key. It returns the key, or 0 if the sound ended. The key is not
+// given to the key reader again.
+func PlayUntilKey(ctx context.Context, p *tone.Player, keys *dtmf.Reader, src tone.Source) (byte, error) {
+	return playUntilKey(ctx, p, keys, src)
+}
+
 // rest reads the keys after a first key that stopped the sound.
 func rest(ctx context.Context, keys *dtmf.Reader, first byte, e Entry) (string, error) {
 	if first == e.End && e.End != 0 {

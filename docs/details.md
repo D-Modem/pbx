@@ -47,6 +47,8 @@ same dependency versions as the host.
 | `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
+| `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
+| `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
 | `features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
 | `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
@@ -153,6 +155,7 @@ Other benchmarks:
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 | Mu-law to A-law conversion in a bridge, two 20 ms frames (`./media/g711`) | 266 ns | 0 |
 | Refer-To parse of an attended transfer (`./modules/sip`) | 335 ns | 2 |
+| Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 Most of the time of a Lua script is the new interpreter state and its
 libraries. Each call gets a new state, so that no global of one call

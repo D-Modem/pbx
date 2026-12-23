@@ -10,6 +10,7 @@ D-PBX has the usual features of an office phone system:
 - **Call pickup:** a phone answers a call that rings another phone.
 - **Call transfer:** a phone sends its call to another number (blind),
   or joins its two calls (attended).
+- **Voicemail:** see [voicemail.md](voicemail.md).
 - **Call parking:** a phone puts a call in a parking space. Another
   phone dials the space to get the call.
 

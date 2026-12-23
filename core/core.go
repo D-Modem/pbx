@@ -15,17 +15,18 @@ import (
 // makes module hosts that implement module.Switch, so that apps such
 // as app.dial can make calls.
 type Switch struct {
-	log      *slog.Logger
-	channels map[string]module.Channel // by scheme
-	dir      atomic.Pointer[module.Directory]
-	speaker  atomic.Pointer[module.Speaker]
-	prompts  atomic.Pointer[module.Prompts]
-	clients  atomic.Pointer[module.Clients]
-	music    atomic.Pointer[module.Music]
-	features atomic.Pointer[module.Features]
-	pickups  pickups // the calls that ring now, for call pickup
-	exchange exchange
-	router   atomic.Pointer[module.Router]
+	log       *slog.Logger
+	channels  map[string]module.Channel // by scheme
+	dir       atomic.Pointer[module.Directory]
+	speaker   atomic.Pointer[module.Speaker]
+	prompts   atomic.Pointer[module.Prompts]
+	clients   atomic.Pointer[module.Clients]
+	music     atomic.Pointer[module.Music]
+	features  atomic.Pointer[module.Features]
+	pickups   pickups // the calls that ring now, for call pickup
+	exchange  exchange
+	router    atomic.Pointer[module.Router]
+	voicemail atomic.Pointer[module.Voicemail]
 }
 
 // NewSwitch makes a switch with no channels.

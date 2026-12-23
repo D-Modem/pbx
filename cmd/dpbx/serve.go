@@ -25,6 +25,7 @@ import (
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
+	"github.com/D-Modem/pbx/voicemail"
 	"github.com/D-Modem/pbx/web"
 )
 
@@ -66,6 +67,8 @@ type fileConfig struct {
 	// MOH are the classes of music on hold, by name; "default" plays
 	// when a route gives no class.
 	MOH map[string]moh.ClassConfig `json:"moh"`
+	// Voicemail are the voicemail boxes; nil for no voicemail.
+	Voicemail *voicemail.Config `json:"voicemail"`
 	// Networks are the named networks (usually VLANs) that the servers
 	// bind to: management, voice and internet. nil for none.
 	Networks network.Set `json:"networks"`
@@ -230,6 +233,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, closeFeatures()) }()
 	sw.SetFeatures(userFeatures)
+	if cfg.Voicemail != nil {
+		// The voicemail boxes. A change of the counts lights the lamps.
+		spool, err := voicemail.New(*cfg.Voicemail, log, sw.MessageWaiting)
+		if err != nil {
+			return err
+		}
+		sw.SetVoicemail(spool)
+	}
 	var dir *clients.Directory
 	if cfg.Store != nil {
 		// The apps find the client of a caller ID (module.Clients).
