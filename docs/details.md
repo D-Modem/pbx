@@ -192,6 +192,7 @@ Other benchmarks:
 | Online list update of one `dpbx -ppp` process, SQLite, 100 sessions online (`./clients`) | 27 µs | 21 |
 | RADIUS Access-Request with no password check: parse, Message-Authenticator, password, response (`./radius`) | 3.5 µs | 31 |
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
+| Modem and fax tone detector, one 20 ms G.711 frame, 4 Goertzel filters (`./media/tone`) | 1.05 µs | 0 |
 | Ring group of 10 phones that answer at once: settings, pickup entry, dials, hang-up of 9 legs (`./modules/dial`, no SIP) | 31 µs | 101 |
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 | Mu-law to A-law conversion in a bridge, two 20 ms frames (`./media/g711`) | 266 ns | 0 |

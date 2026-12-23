@@ -4,9 +4,11 @@ import (
 	"context"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/tone"
 )
 
 // Filter is a media.Endpoint that adds comfort noise to the frames that
@@ -34,6 +36,12 @@ type Filter struct {
 	music Source        // nil for no music on hold
 	held  func() bool   // the hold state of src; nil if src has none
 	start time.Duration // the time with no frame before the first noise frame
+
+	// Modem detection (WatchModem): when a modem or fax tone comes, the
+	// filter stops all noise and music.
+	modem *tone.ModemDetector
+	data  *atomic.Bool // true after a modem tone; shared by the filters of one bridge
+	found func()       // called once, by the filter that heard the tone
 
 	once sync.Once
 	in   chan result
@@ -97,8 +105,27 @@ func NewFilter(src media.Endpoint, level byte) *Filter {
 //   - m: the music; nil for none. The filter does not close it.
 func (f *Filter) SetMusic(m Source) { f.music = m }
 
+// WatchModem makes the filter listen for the answer or calling tone of
+// a modem or a fax machine (tone.ModemDetector). After the tone, this
+// filter and each filter with the same flag pass the frames of their
+// source only: no noise, no music, and no noise for comfort noise
+// packets. Noise and music stop a modem. Call it before the first
+// ReadFrame.
+//
+//   - data: the flag of the bridge; WatchModem sets it.
+//   - found: called once when this filter hears the tone first; nil
+//     for none.
+func (f *Filter) WatchModem(data *atomic.Bool, found func()) {
+	f.modem, f.data, f.found = tone.NewModemDetector(), data, found
+}
+
+// isData tells if a modem tone came: the filter only passes frames.
+func (f *Filter) isData() bool { return f.data != nil && f.data.Load() }
+
 // onHold tells if the filter plays music now.
-func (f *Filter) onHold() bool { return f.music != nil && f.held != nil && f.held() }
+func (f *Filter) onHold() bool {
+	return f.music != nil && f.held != nil && f.held() && !f.isData()
+}
 
 // Format returns the format of the source.
 func (f *Filter) Format() media.Format { return f.src.Format() }
@@ -121,7 +148,7 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 		ptime = 20 * time.Millisecond
 	}
 	var timer <-chan time.Time
-	if f.started {
+	if f.started && !f.isData() {
 		wait := f.start
 		if f.filling || f.onHold() {
 			wait = ptime
@@ -143,6 +170,10 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 				r.f.Release()
 				continue
 			}
+			if r.f.CN && f.isData() {
+				r.f.Release() // a modem gets no noise
+				continue
+			}
 			if r.f.CN {
 				// RFC 3389: the first payload byte is the level. Send
 				// noise at that level in place of the packet.
@@ -157,6 +188,11 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 					return n, nil
 				}
 				continue
+			}
+			if f.modem != nil && !r.f.Event && !f.isData() && f.modem.Feed(r.f.Format.Codec, r.f.Payload) {
+				if f.data.CompareAndSwap(false, true) && f.found != nil {
+					f.found()
+				}
 			}
 			return f.pass(r.f), nil
 		case <-timer:

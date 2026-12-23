@@ -120,6 +120,16 @@ func (c *call) SetMode(m media.Mode) error {
 	return nil
 }
 
+// StopComfortNoise stops the comfort noise packets of the call
+// (module.NoiseStopper), for a modem on a voice call.
+func (c *call) StopComfortNoise() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rtp != nil {
+		c.rtp.SetComfortNoise(false)
+	}
+}
+
 // Media returns the audio of the call as G.711. It is nil before
 // Answer.
 func (c *call) Media() media.Endpoint {

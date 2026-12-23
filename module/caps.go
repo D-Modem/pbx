@@ -392,6 +392,13 @@ type T38Params struct {
 	Attrs []string
 }
 
+// NoiseStopper is a leg that can stop comfort noise (RFC 3389) on a
+// voice call: it drops the comfort noise packets of the far end and
+// sends none. A bridge calls it when it hears a modem or a fax machine.
+type NoiseStopper interface {
+	StopComfortNoise()
+}
+
 // T38Switch is a request of the far end of a leg to change the media of
 // the call from audio to T.38 fax (a re-INVITE with m=image).
 type T38Switch struct {

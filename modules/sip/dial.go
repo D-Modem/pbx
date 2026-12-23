@@ -355,6 +355,10 @@ func (l *leg) ID() string { return l.dlg.InviteRequest.CallID().Value() }
 // Media returns the audio of the leg as G.711.
 func (l *leg) Media() media.Endpoint { return l.narrow }
 
+// StopComfortNoise stops the comfort noise packets of the leg
+// (module.NoiseStopper), for a modem on a voice call.
+func (l *leg) StopComfortNoise() { l.rtp.SetComfortNoise(false) }
+
 // NativeMedia returns the RTP session in the codec of the leg
 // (module.NativeMedia).
 func (l *leg) NativeMedia() media.Endpoint { return l.rtp }
