@@ -76,10 +76,72 @@ func TestConfigErrors(t *testing.T) {
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Transport: "udp"}}},
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Role: "sgp"}}},
 		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Routes: []string{"1-2"}}}},
+		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:2905", Protocol: "m2ua"}}},
+		{PointCode: "1-1-1", Links: []LinkConfig{{Name: "x", Remote: "127.0.0.1:3565", Protocol: "m2pa", Role: "server"}}},
 	} {
 		if s, err := Start(c, nil); err == nil {
 			s.Close()
 			t.Errorf("%+v accepted", c)
 		}
+	}
+}
+
+// TestSTP sends ISUP messages between two exchanges A and C through an
+// STP B: A to B on M2PA, B to C on M3UA.
+func TestSTP(t *testing.T) {
+	uab, uba, ubc, ucb := freeUDP(t), freeUDP(t), freeUDP(t), freeUDP(t)
+	start := func(cfg Config) *Service {
+		s, err := Start(cfg, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	c := start(Config{PointCode: "3-3-3", Links: []LinkConfig{{Name: "to-b", Remote: ubc, Local: ucb, Transport: "udp", Role: "server"}}})
+	start(Config{PointCode: "2-2-2", STP: true, Links: []LinkConfig{
+		{Name: "to-a", Remote: uab, Local: uba, Transport: "udp", Protocol: "m2pa", Role: "server", Routes: []string{"1-1-1"}},
+		{Name: "to-c", Remote: ucb, Local: ubc, Transport: "udp", Routes: []string{"3-3-3"}},
+	}})
+	a := start(Config{PointCode: "1-1-1", Links: []LinkConfig{{Name: "to-b", Remote: uba, Local: uab, Transport: "udp", Protocol: "m2pa"}}})
+
+	atC, atA := make(chan m3ua.ProtocolData, 1), make(chan m3ua.ProtocolData, 1)
+	c.Router.Register(m3ua.SIISUP, func(_ string, d m3ua.ProtocolData) {
+		d.Data = append([]byte(nil), d.Data...)
+		atC <- d
+		// The answer goes back on the default route, through B.
+		c.Router.Send(m3ua.ProtocolData{DPC: d.OPC, SI: m3ua.SIISUP, SLS: d.SLS, Data: []byte{0x10}})
+	})
+	a.Router.Register(m3ua.SIISUP, func(_ string, d m3ua.ProtocolData) {
+		d.Data = append([]byte(nil), d.Data...)
+		atA <- d
+	})
+	pcC, _ := a.Format.ParsePC("3-3-3")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		err := a.Router.Send(m3ua.ProtocolData{DPC: pcC, SI: m3ua.SIISUP, SLS: 3, Data: []byte{0x01}})
+		if err == nil {
+			select {
+			case d := <-atC:
+				if d.OPC != a.Router.Local() || d.Data[0] != 0x01 {
+					t.Errorf("at C: %+v", d)
+				}
+			case <-time.After(time.Second):
+				continue // B is not up to C yet
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	select {
+	case d := <-atA:
+		if d.OPC != pcC || d.Data[0] != 0x10 {
+			t.Errorf("at A: %+v", d)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer at A")
 	}
 }

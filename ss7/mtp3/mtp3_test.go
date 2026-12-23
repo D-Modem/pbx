@@ -106,3 +106,13 @@ type nopLink struct{}
 
 func (nopLink) Send(m3ua.ProtocolData) error { return nil }
 func (nopLink) State() m3ua.State            { return m3ua.StateActive }
+
+func BenchmarkMSU(b *testing.B) {
+	d := m3ua.ProtocolData{OPC: 100, DPC: 200, SI: m3ua.SIISUP, NI: 2, SLS: 5, Data: make([]byte, 40)}
+	buf := make([]byte, 0, 64)
+	b.ReportAllocs()
+	for b.Loop() {
+		buf = ITU.AppendMSU(buf[:0], d)
+		ITU.ParseMSU(buf)
+	}
+}

@@ -1,6 +1,6 @@
 //go:build linux
 
-package m3ua
+package sctp
 
 import (
 	"encoding/binary"
@@ -27,6 +27,7 @@ const (
 type kernelConn struct {
 	f       *os.File // the socket; its methods use the Go poller
 	streams uint16
+	ppid    uint32
 	wmu     sync.Mutex
 }
 
@@ -49,7 +50,7 @@ func socket(addr netip.AddrPort) (int, error) {
 	}
 	fd, err := unix.Socket(family, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, ipprotoSCTP)
 	if err != nil {
-		return -1, fmt.Errorf("m3ua: sctp socket: %w", err)
+		return -1, fmt.Errorf("sctp: sctp socket: %w", err)
 	}
 	// struct sctp_initmsg: out streams, max in streams, attempts, timeout.
 	var init [8]byte
@@ -75,7 +76,7 @@ func setsockopt(fd, name int, val []byte) error {
 	_, _, e := unix.Syscall6(unix.SYS_SETSOCKOPT, uintptr(fd), ipprotoSCTP, uintptr(name),
 		uintptr(unsafe.Pointer(&val[0])), uintptr(len(val)), 0)
 	if e != 0 {
-		return fmt.Errorf("m3ua: sctp option %d: %w", name, e)
+		return fmt.Errorf("sctp: sctp option %d: %w", name, e)
 	}
 	return nil
 }
@@ -92,7 +93,8 @@ func sockaddr(a netip.AddrPort) unix.Sockaddr {
 //
 //   - local: the local address; a zero value lets the kernel choose.
 //   - remote: the far end.
-func DialSCTP(local, remote netip.AddrPort) (Conn, error) {
+//   - ppid: the payload protocol identifier of the messages.
+func DialSCTP(local, remote netip.AddrPort, ppid uint32) (Conn, error) {
 	fd, err := socket(remote)
 	if err != nil {
 		return nil, err
@@ -100,21 +102,26 @@ func DialSCTP(local, remote netip.AddrPort) (Conn, error) {
 	if local.IsValid() {
 		if err := unix.Bind(fd, sockaddr(local)); err != nil {
 			unix.Close(fd)
-			return nil, fmt.Errorf("m3ua: bind %s: %w", local, err)
+			return nil, fmt.Errorf("sctp: bind %s: %w", local, err)
 		}
 	}
 	if err := unix.Connect(fd, sockaddr(remote)); err != nil {
 		unix.Close(fd)
-		return nil, fmt.Errorf("m3ua: connect %s: %w", remote, err)
+		return nil, fmt.Errorf("sctp: connect %s: %w", remote, err)
 	}
-	return newKernelConn(fd)
+	return newKernelConn(fd, ppid)
 }
 
 // Listener accepts SCTP associations of the kernel.
-type Listener struct{ f *os.File }
+type Listener struct {
+	f    *os.File
+	ppid uint32
+}
 
 // ListenSCTP listens for SCTP associations on an address.
-func ListenSCTP(addr netip.AddrPort) (*Listener, error) {
+//
+//   - ppid: the payload protocol identifier of the messages.
+func ListenSCTP(addr netip.AddrPort, ppid uint32) (*Listener, error) {
 	fd, err := socket(addr)
 	if err != nil {
 		return nil, err
@@ -122,7 +129,7 @@ func ListenSCTP(addr netip.AddrPort) (*Listener, error) {
 	unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_REUSEADDR, 1)
 	if err := unix.Bind(fd, sockaddr(addr)); err != nil {
 		unix.Close(fd)
-		return nil, fmt.Errorf("m3ua: bind %s: %w", addr, err)
+		return nil, fmt.Errorf("sctp: bind %s: %w", addr, err)
 	}
 	if err := unix.Listen(fd, 16); err != nil {
 		unix.Close(fd)
@@ -132,7 +139,7 @@ func ListenSCTP(addr netip.AddrPort) (*Listener, error) {
 		unix.Close(fd)
 		return nil, err
 	}
-	return &Listener{f: os.NewFile(uintptr(fd), "sctp-listen")}, nil
+	return &Listener{f: os.NewFile(uintptr(fd), "sctp-listen"), ppid: ppid}, nil
 }
 
 // Accept waits for the next association and returns it with the
@@ -162,7 +169,7 @@ func (l *Listener) Accept() (Conn, netip.AddrPort, error) {
 	case *unix.SockaddrInet6:
 		from = netip.AddrPortFrom(netip.AddrFrom16(a.Addr), uint16(a.Port))
 	}
-	c, err := newKernelConn(nfd)
+	c, err := newKernelConn(nfd, l.ppid)
 	return c, from, err
 }
 
@@ -170,12 +177,12 @@ func (l *Listener) Accept() (Conn, netip.AddrPort, error) {
 func (l *Listener) Close() error { return l.f.Close() }
 
 // newKernelConn wraps a connected socket for the Go poller.
-func newKernelConn(fd int) (Conn, error) {
+func newKernelConn(fd int, ppid uint32) (Conn, error) {
 	if err := unix.SetNonblock(fd, true); err != nil {
 		unix.Close(fd)
 		return nil, err
 	}
-	return &kernelConn{f: os.NewFile(uintptr(fd), "sctp"), streams: streamCount}, nil
+	return &kernelConn{f: os.NewFile(uintptr(fd), "sctp"), streams: streamCount, ppid: ppid}, nil
 }
 
 // Recv reads one message and the stream of its receive information.
@@ -211,14 +218,14 @@ func (c *kernelConn) Recv(buf []byte) (int, uint16, error) {
 	return n, stream, nil
 }
 
-// Send sends one message on a stream with the M3UA payload protocol
-// identifier.
+// Send sends one message on a stream with the payload protocol
+// identifier of the association.
 func (c *kernelConn) Send(stream uint16, b []byte) error {
 	// struct sctp_sndrcvinfo: stream, ssn, flags, pad, ppid (network
 	// order), context, timetolive, tsn, cumtsn, assoc_id.
 	info := make([]byte, sndRcvInfoLen)
 	binary.NativeEndian.PutUint16(info[0:], stream)
-	binary.BigEndian.PutUint32(info[8:], PPID)
+	binary.BigEndian.PutUint32(info[8:], c.ppid)
 	oob := make([]byte, unix.CmsgSpace(sndRcvInfoLen))
 	h := (*unix.Cmsghdr)(unsafe.Pointer(&oob[0]))
 	h.Level, h.Type = ipprotoSCTP, sctpSndRcv

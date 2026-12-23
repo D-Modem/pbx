@@ -9,8 +9,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/ss7/m2pa"
 	"github.com/D-Modem/pbx/ss7/m3ua"
 	"github.com/D-Modem/pbx/ss7/mtp3"
+	"github.com/D-Modem/pbx/ss7/sctp"
 )
 
 // Config is the "ss7" object of the configuration file.
@@ -44,8 +46,10 @@ type LinkConfig struct {
 	// Transport is "sctp" (the default; Linux only) or "udp" (SCTP
 	// over UDP, RFC 6951).
 	Transport string `json:"transport,omitempty"`
-	// Role is "asp" (the default: D-PBX starts ASPUP and ASPAC) or
-	// "server" (the far end starts them).
+	// Protocol is "m3ua" (the default) or "m2pa" (RFC 4165).
+	Protocol string `json:"protocol,omitempty"`
+	// Role is "asp" (the default: D-PBX connects, and with M3UA starts
+	// ASPUP and ASPAC) or "server" (the far end does).
 	Role string `json:"role,omitempty"`
 	// RoutingContext is the routing context; 0 for none.
 	RoutingContext uint32 `json:"routingContext,omitempty"`
@@ -63,6 +67,8 @@ type LinkConfig struct {
 type link struct {
 	LinkConfig
 	cfg    m3ua.Config
+	m2pa   bool   // the link is M2PA, not M3UA
+	ppid   uint32 // the SCTP payload protocol identifier
 	remote netip.AddrPort
 	local  netip.AddrPort
 	dpcs   []uint32
@@ -75,14 +81,21 @@ type Service struct {
 
 	log   *slog.Logger
 	links []*link
-	lis   *m3ua.Listener
+	lis   *sctp.Listener
 
 	mu    sync.Mutex
 	state map[string]m3ua.State
-	conns map[string]*m3ua.Association
+	conns map[string]assoc
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+}
+
+// assoc is a running link: an M3UA association or an M2PA link.
+type assoc interface {
+	mtp3.Link
+	Done() <-chan struct{}
+	Close() error
 }
 
 // retry is the wait before a new attempt of a client link.
@@ -107,7 +120,7 @@ func Start(cfg Config, log *slog.Logger) (*Service, error) {
 		ni = 2
 	}
 	s := &Service{Router: mtp3.NewRouter(pc, ni, log), Format: f, log: log,
-		state: make(map[string]m3ua.State), conns: make(map[string]*m3ua.Association)}
+		state: make(map[string]m3ua.State), conns: make(map[string]assoc)}
 	s.Router.SetSTP(cfg.STP)
 	seen := map[string]bool{}
 	for _, lc := range cfg.Links {
@@ -129,7 +142,7 @@ func Start(cfg Config, log *slog.Logger) (*Service, error) {
 			cancel()
 			return nil, fmt.Errorf("ss7: listen: %w", err)
 		}
-		if s.lis, err = m3ua.ListenSCTP(addr); err != nil {
+		if s.lis, err = sctp.ListenSCTP(addr, m3ua.PPID); err != nil {
 			cancel()
 			return nil, err
 		}
@@ -141,6 +154,15 @@ func Start(cfg Config, log *slog.Logger) (*Service, error) {
 			s.wg.Go(func() { s.runUDP(ctx, l) })
 		case l.cfg.Role == m3ua.RoleASP:
 			s.wg.Go(func() { s.runClient(ctx, l) })
+		case l.m2pa:
+			// An M2PA server link listens on its own local address.
+			lis, err := sctp.ListenSCTP(l.local, l.ppid)
+			if err != nil {
+				cancel()
+				s.wg.Wait()
+				return nil, fmt.Errorf("ss7: link %q: %w", l.Name, err)
+			}
+			s.wg.Go(func() { s.acceptLink(ctx, l, lis) })
 		}
 	}
 	return s, nil
@@ -173,6 +195,17 @@ func resolve(lc LinkConfig, f mtp3.Format, log *slog.Logger) (*link, error) {
 		}
 	default:
 		return bad("transport %q is not sctp or udp", lc.Transport)
+	}
+	switch lc.Protocol {
+	case "", "m3ua":
+		l.ppid = m3ua.PPID
+	case "m2pa":
+		l.m2pa, l.ppid = true, m2pa.PPID
+		if lc.Role == "server" && l.Transport == "sctp" && (!l.local.IsValid() || l.local.Port() == 0) {
+			return bad("an m2pa server link needs a local address with a port")
+		}
+	default:
+		return bad("protocol %q is not m3ua or m2pa", lc.Protocol)
 	}
 	l.cfg = m3ua.Config{RoutingContext: lc.RoutingContext, Heartbeat: time.Duration(lc.Heartbeat) * time.Second,
 		Log: log.With("link", lc.Name)}
@@ -207,7 +240,7 @@ func resolve(lc LinkConfig, f mtp3.Format, log *slog.Logger) (*link, error) {
 // runClient connects a kernel SCTP client link again after each end.
 func (s *Service) runClient(ctx context.Context, l *link) {
 	for ctx.Err() == nil {
-		conn, err := m3ua.DialSCTP(l.local, l.remote)
+		conn, err := sctp.DialSCTP(l.local, l.remote, l.ppid)
 		if err == nil {
 			s.run(ctx, l, conn)
 		} else {
@@ -227,13 +260,13 @@ func (s *Service) runUDP(ctx context.Context, l *link) {
 			sleep(ctx, retry)
 			continue
 		}
-		pc := m3ua.PeerConn(uc, net.UDPAddrFromAddrPort(l.remote))
+		pc := sctp.PeerConn(uc, net.UDPAddrFromAddrPort(l.remote))
 		stop := context.AfterFunc(ctx, func() { uc.Close() })
-		var conn m3ua.Conn
+		var conn sctp.Conn
 		if l.cfg.Role == m3ua.RoleServer {
-			conn, err = m3ua.AcceptUDP(pc)
+			conn, err = sctp.AcceptUDP(pc, l.ppid)
 		} else {
-			conn, err = m3ua.DialUDP(pc)
+			conn, err = sctp.DialUDP(pc, l.ppid)
 		}
 		if err == nil {
 			s.run(ctx, l, conn)
@@ -268,10 +301,32 @@ func (s *Service) acceptSCTP(ctx context.Context) {
 	}
 }
 
+// acceptLink accepts the kernel SCTP associations of an M2PA server
+// link, one at a time.
+func (s *Service) acceptLink(ctx context.Context, l *link, lis *sctp.Listener) {
+	stop := context.AfterFunc(ctx, func() { lis.Close() })
+	defer stop()
+	for {
+		conn, from, err := lis.Accept()
+		if err != nil {
+			if ctx.Err() == nil {
+				s.log.Warn("ss7: accept", "link", l.Name, "err", err)
+			}
+			return
+		}
+		if from.Addr().Unmap() != l.remote.Addr() {
+			s.log.Warn("ss7: association from an unknown address refused", "link", l.Name, "from", from)
+			conn.Close()
+			continue
+		}
+		s.run(ctx, l, conn)
+	}
+}
+
 // serverLink returns the server link whose remote address is from.
 func (s *Service) serverLink(from netip.AddrPort) *link {
 	for _, l := range s.links {
-		if l.cfg.Role == m3ua.RoleServer && l.Transport == "sctp" && l.remote.Addr() == from.Addr().Unmap() {
+		if l.cfg.Role == m3ua.RoleServer && !l.m2pa && l.Transport == "sctp" && l.remote.Addr() == from.Addr().Unmap() {
 			return l
 		}
 	}
@@ -279,7 +334,7 @@ func (s *Service) serverLink(from netip.AddrPort) *link {
 }
 
 // run runs one association of a link until it ends.
-func (s *Service) run(ctx context.Context, l *link, conn m3ua.Conn) {
+func (s *Service) run(ctx context.Context, l *link, conn sctp.Conn) {
 	h := m3ua.Handler{
 		Data:        func(_ uint32, d m3ua.ProtocolData) { s.Router.Deliver(l.Name, d) },
 		Destination: func(pc uint32, ok bool) { s.Router.SetAvailable(l.Name, pc, ok) },
@@ -291,7 +346,20 @@ func (s *Service) run(ctx context.Context, l *link, conn m3ua.Conn) {
 		},
 	}
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	a, err := m3ua.Start(sctx, conn, l.cfg, h)
+	var a assoc
+	var err error
+	if l.m2pa {
+		var ml *m2pa.Link
+		ml, err = m2pa.Start(sctx, conn, m2pa.Config{Format: s.Format, Log: l.cfg.Log},
+			func(d m3ua.ProtocolData) { s.Router.Deliver(l.Name, d) })
+		if err == nil {
+			a = ml
+			h.State(m3ua.StateActive)
+			defer h.State(m3ua.StateDown)
+		}
+	} else {
+		a, err = m3ua.Start(sctx, conn, l.cfg, h)
+	}
 	cancel()
 	if err != nil {
 		s.log.Warn("ss7: start", "link", l.Name, "err", err)
