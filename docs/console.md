@@ -190,11 +190,12 @@ The installer sets the boot of a new system to show D-Modem, not Linux:
 | Kernel options | `quiet logo.nologo console=tty12` and the console palette (`vt.default_red`, `vt.default_grn`, `vt.default_blu`) |
 | tty1 | `dpbx-splash` (sysinit) clears tty1 and draws the D-Modem logo with `fbsplash` until the status screen starts. With no framebuffer, it does nothing. |
 | tty12 | The boot messages of OpenRC, in the D-PBX colors (`EINFO_COLOR` in `/etc/inittab`), then the message of the day (`/etc/local.d/dpbx-ready.start`), then the kernel log |
+| SSH palette | At log-in, `/etc/profile.d/dpbx-motd.sh` sends OSC 4 to an xterm-like terminal: its 16 colors become the console palette, so that magenta is the brand purple. OSC 104 restores the colors of the terminal when the log-in shell ends. |
 | Console palette | The 16 colors of the Linux console come from the brand palette: black is navy `#0a0f1c` and magenta is purple `#a66bff`. Each program that uses the 16 colors (htop, the status screen, the prompt) gets them. |
 | Console font | Terminus 8x16 (`font-terminus`, the `consolefont` service) |
 | `/etc/issue` | The log-in banner of Alt+F2 to Alt+F6: D-PBX, the host and its addresses. `dpbx-ready.start` writes it at each boot. |
 | nano | The syntax colors of `nano-syntax`, line numbers and purple bars (`/usr/share/dpbx/nanorc`, added to `/etc/nanorc`) |
-| screen | A purple status bar across the screen: the windows (the current one in brackets), the host, the date and the time. Ctrl+A f hides it and Ctrl+A F shows it. The windows use `xterm-256color` and keep 30000 lines. Over SSH, a terminal with 256 colors gets the brand purple (color 141); the Linux console gets magenta of its palette. (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
+| screen | A purple status bar across the screen: the windows (the current one in brackets), the host, the date and the time. Ctrl+A f hides it and Ctrl+A F shows it. The windows use `xterm-256color` and keep 30000 lines. (`/usr/share/dpbx/screenrc`, sourced by `/etc/screenrc`) |
 | btop | The `dpbx` theme for root (`/root/.config/btop/btop.conf`). On the Linux console, btop uses its 16-color mode. |
 
 The uptime record is in `/var/lib/dpbx/uptime-record`. Remove the file

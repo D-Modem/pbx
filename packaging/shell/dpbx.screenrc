@@ -25,12 +25,11 @@ term xterm-256color
 defscrollback 30000
 
 # The status bar. Screen 5 reads the colors as numbers (foreground;
-# background), not as letters. /etc/profile.d/dpbx-motd.sh sets
-# DPBX_SCREEN_PURPLE and DPBX_SCREEN_YELLOW: the brand colors 141 and 221
-# of the 256 colors on a terminal that has them (SSH), else 5 and 11 of
-# the 16 colors (the Linux console, whose palette is the brand palette).
+# background), not as letters: 5 is magenta, the purple of D-PBX in the
+# console palette and in SSH terminals (OSC 4 of dpbx-motd.sh), 11 is
+# yellow and 15 is white.
 hardstatus alwayslastline
-hardstatus string "%{= 15;${DPBX_SCREEN_PURPLE}} %-w%{= ${DPBX_SCREEN_YELLOW};${DPBX_SCREEN_PURPLE}}[%{=b 15;${DPBX_SCREEN_PURPLE}}%n %t%{= ${DPBX_SCREEN_YELLOW};${DPBX_SCREEN_PURPLE}}]%{= 15;${DPBX_SCREEN_PURPLE}}%+w %-= %{=b 15;${DPBX_SCREEN_PURPLE}}%H%{= 15;${DPBX_SCREEN_PURPLE}} | %D %M %d %Y%{= ${DPBX_SCREEN_YELLOW};${DPBX_SCREEN_PURPLE}} %C%A %{-}"
+hardstatus string '%{= 15;5} %-w%{= 11;5}[%{=b 15;5}%n %t%{= 11;5}]%{= 15;5}%+w %-= %{=b 15;5}%H%{= 15;5} | %D %M %d %Y%{= 11;5} %C%A %{-}'
 
 # Use Ctrl+B in place of Ctrl+A (for emacs users).
 #escape ^Bb
