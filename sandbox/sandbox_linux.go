@@ -173,7 +173,7 @@ func moveAll(from, to string) error {
 	}
 	procs := filepath.Join(to, "cgroup.procs")
 	for i, pid := range pids {
-		if err := os.WriteFile(procs, []byte(pid), 0); err != nil && i == 0 {
+		if err := os.WriteFile(procs, []byte(pid), 0o644); err != nil && i == 0 {
 			return fmt.Errorf("move D-PBX to %s: %w", to, err)
 		}
 		// Another process can have ended; that is not an error.
@@ -205,7 +205,7 @@ func enable(dir string) error {
 	if len(want) == 0 {
 		return errors.New(dir + ": no cpu, memory or pids controller")
 	}
-	return os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte(strings.Join(want, " ")), 0)
+	return os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte(strings.Join(want, " ")), 0o644)
 }
 
 // writeLimits writes the limits of a profile to its cgroup. A limit of
@@ -216,7 +216,7 @@ func writeLimits(dir string, l Limits) error {
 		if _, err := os.Stat(p); err != nil {
 			return nil // no such controller
 		}
-		return os.WriteFile(p, []byte(v), 0)
+		return os.WriteFile(p, []byte(v), 0o644)
 	}
 	mem, cpu, pids := "max", "max 100000", "max"
 	if l.MemoryMB > 0 {
