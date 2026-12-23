@@ -74,6 +74,9 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	defer cancel()
 	caller := call.Caller()
 	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom}
+	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
+		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
+	}
 	results := make(chan dialResult, len(dial))
 	for _, t := range dial {
 		go func() {

@@ -125,6 +125,33 @@ type Session struct {
 
 	// Image is the T.38 fax stream (m=image udptl t38), or nil.
 	Image *Image
+
+	// Video is the first video stream on RTP/AVP or RTP/AVPF, or nil.
+	// Parse also puts it in Other, so that an answer refuses it. An
+	// answer that accepts it sets Video: Marshal then writes Video in
+	// place of its entry in Other.
+	Video *Video
+}
+
+// Video is a video stream. D-PBX does not decode video: it gives the
+// codecs of one leg to the other, and relays the packets.
+type Video struct {
+	Index    int            // the position in the m= lines
+	Addr     netip.AddrPort // the address and port of the video RTP
+	Proto    string         // "RTP/AVP" or "RTP/AVPF"
+	Codecs   []VideoCodec   // in order of preference
+	SendRecv string         // the direction; empty is "sendrecv"
+	RTCPMux  bool           // RTCP goes on the RTP port (RFC 5761)
+	MID      string         // the a=mid, or empty
+}
+
+// VideoCodec is one video payload type with its parameters.
+type VideoCodec struct {
+	PT   uint8
+	Name string   // for example "H264" or "VP8"
+	Rate int      // the clock rate, usually 90000
+	Fmtp string   // the a=fmtp parameters, or empty
+	FB   []string // the a=rtcp-fb values, for example "nack pli"
 }
 
 // Image is a T.38 fax stream over UDPTL (ITU-T T.38 annex D, RFC 3362).
@@ -265,6 +292,8 @@ func Parse(b []byte) (*Session, error) {
 	var other *Other // the current m= line if it is not the audio stream
 	var image *Image // the current m= line if it is the T.38 stream
 	var imageAddr netip.Addr
+	var video *Video // the current m= line if it is the video stream
+	var videoAddr netip.Addr
 	index := 0              // the number of m= lines before this one
 	byPT := map[uint8]int{} // payload type to index in Codecs
 
@@ -289,6 +318,8 @@ func Parse(b []byte) (*Session, error) {
 			}
 			if inAudio {
 				mediaAddr = a
+			} else if video != nil {
+				videoAddr = a
 			} else if image != nil {
 				imageAddr = a
 			} else if index == 0 {
@@ -297,7 +328,7 @@ func Parse(b []byte) (*Session, error) {
 		case 'm':
 			f := strings.Fields(val)
 			index++
-			image = nil
+			image, video = nil, nil
 			if s.Image == nil && len(f) >= 4 && f[0] == "image" && f[1] != "0" && strings.EqualFold(f[2], "udptl") && strings.EqualFold(f[3], "t38") {
 				port, err := strconv.ParseUint(f[1], 10, 16)
 				if err != nil {
@@ -317,6 +348,9 @@ func Parse(b []byte) (*Session, error) {
 				}
 				s.Other = append(s.Other, o)
 				other = &s.Other[len(s.Other)-1]
+				if v := parseVideoLine(f, index-1); v != nil && s.Video == nil {
+					s.Video, video = v, v
+				}
 				continue
 			}
 			other = nil
@@ -347,6 +381,9 @@ func Parse(b []byte) (*Session, error) {
 			if other != nil {
 				if name == "mid" {
 					other.MID = arg
+				}
+				if video != nil {
+					video.attr(name, arg)
 				}
 				continue
 			}
@@ -397,6 +434,17 @@ func Parse(b []byte) (*Session, error) {
 					}
 				}
 			}
+		}
+	}
+	if s.Video != nil {
+		a := videoAddr
+		if !a.IsValid() {
+			a = sessAddr
+		}
+		if !a.IsValid() || len(s.Video.Codecs) == 0 {
+			s.Video = nil // a video stream that D-PBX cannot use
+		} else {
+			s.Video.Addr = netip.AddrPortFrom(a, s.Video.Addr.Port())
 		}
 	}
 	if s.Image != nil {
@@ -538,7 +586,13 @@ func (s *Session) Marshal() []byte {
 	if s.Image != nil {
 		secs = append(secs, section{s.Image.Index, func() { s.Image.marshal(&b) }})
 	}
+	if s.Video != nil {
+		secs = append(secs, section{s.Video.Index, func() { s.Video.marshal(&b) }})
+	}
 	for _, o := range s.Other {
+		if s.Video != nil && o.Index == s.Video.Index {
+			continue // the video stream is accepted
+		}
 		secs = append(secs, section{o.Index, func() { o.marshal(&b) }})
 	}
 	slices.SortStableFunc(secs, func(x, y section) int { return x.index - y.index })
@@ -611,5 +665,106 @@ func (s *Session) marshalAudio(b *strings.Builder) {
 	}
 	for _, c := range s.Crypto {
 		fmt.Fprintf(b, "a=crypto:%d %s inline:%s\r\n", c.Tag, c.Suite, base64.StdEncoding.EncodeToString(c.Key))
+	}
+}
+
+// parseVideoLine returns the video stream of an m= line, or nil if the
+// line is not a video stream on RTP/AVP or RTP/AVPF with a port.
+//
+//   - f: the fields of the m= line.
+//   - index: the position of the line.
+func parseVideoLine(f []string, index int) *Video {
+	if len(f) < 4 || f[0] != "video" || f[1] == "0" || (f[2] != AVP && f[2] != "RTP/AVPF") {
+		return nil
+	}
+	port, err := strconv.ParseUint(f[1], 10, 16)
+	if err != nil {
+		return nil
+	}
+	v := &Video{Index: index, Proto: f[2], Addr: netip.AddrPortFrom(netip.Addr{}, uint16(port))}
+	for _, p := range f[3:] {
+		if pt, err := strconv.ParseUint(p, 10, 7); err == nil {
+			v.Codecs = append(v.Codecs, VideoCodec{PT: uint8(pt)})
+		}
+	}
+	return v
+}
+
+// attr reads one attribute of the video stream.
+func (v *Video) attr(name, arg string) {
+	codec := func(arg string) (*VideoCodec, string) {
+		pt, rest, _ := strings.Cut(arg, " ")
+		n, err := strconv.ParseUint(pt, 10, 7)
+		if err != nil {
+			return nil, ""
+		}
+		for i := range v.Codecs {
+			if v.Codecs[i].PT == uint8(n) {
+				return &v.Codecs[i], rest
+			}
+		}
+		return nil, ""
+	}
+	switch name {
+	case "rtpmap":
+		if c, rest := codec(arg); c != nil {
+			enc, rate, _ := strings.Cut(rest, "/")
+			c.Name = enc
+			c.Rate, _ = strconv.Atoi(rate)
+		}
+	case "fmtp":
+		if c, rest := codec(arg); c != nil {
+			c.Fmtp = rest
+		}
+	case "rtcp-fb":
+		if c, rest := codec(arg); c != nil && rest != "" {
+			c.FB = append(c.FB, rest)
+		}
+	case "sendrecv", "sendonly", "recvonly", "inactive":
+		v.SendRecv = name
+	case "rtcp-mux":
+		v.RTCPMux = true
+	case "mid":
+		v.MID = arg
+	}
+}
+
+// marshal writes the video m= line and its attributes.
+func (v *Video) marshal(b *strings.Builder) {
+	proto := v.Proto
+	if proto == "" {
+		proto = AVP
+	}
+	fmt.Fprintf(b, "m=video %d %s", v.Addr.Port(), proto)
+	for _, c := range v.Codecs {
+		fmt.Fprintf(b, " %d", c.PT)
+	}
+	b.WriteString("\r\n")
+	if a := v.Addr.Addr(); a.IsValid() {
+		ipv := "IP4"
+		if a.Is6() && !a.Is4In6() {
+			ipv = "IP6"
+		}
+		fmt.Fprintf(b, "c=IN %s %s\r\n", ipv, a.Unmap())
+	}
+	for _, c := range v.Codecs {
+		fmt.Fprintf(b, "a=rtpmap:%d %s/%d\r\n", c.PT, c.Name, c.Rate)
+		if c.Fmtp != "" {
+			fmt.Fprintf(b, "a=fmtp:%d %s\r\n", c.PT, c.Fmtp)
+		}
+		for _, fb := range c.FB {
+			fmt.Fprintf(b, "a=rtcp-fb:%d %s\r\n", c.PT, fb)
+		}
+	}
+	sr := v.SendRecv
+	if sr == "" {
+		sr = "sendrecv"
+	}
+	b.WriteString("a=" + sr + "\r\n")
+	if v.RTCPMux {
+		b.WriteString("a=rtcp-mux\r\n")
+	}
+	if v.MID != "" {
+		b.WriteString("a=mid:" + v.MID + "\r\n")
 	}
 }

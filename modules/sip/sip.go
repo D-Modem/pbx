@@ -71,7 +71,10 @@ type Config struct {
 	ICE *bool `json:"ice"`
 	// T38 relays T.38 fax between two legs that change to T.38 (T.38
 	// pass-through); default true. See docs/fax.md.
-	T38    *bool `json:"t38"`
+	T38 *bool `json:"t38"`
+	// Video relays video between two legs that both have video (video
+	// pass-through); default true. See docs/video.md.
+	Video  *bool `json:"video"`
 	RTPMin int   `json:"rtp_min"` // the lowest RTP port; default 10000
 	RTPMax int   `json:"rtp_max"` // the highest RTP port; default 20000
 

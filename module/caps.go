@@ -67,6 +67,9 @@ type DialOptions struct {
 	// AutoAnswer asks the phone to answer at once, on its speaker, for
 	// paging and intercom. A trunk ignores it.
 	AutoAnswer bool
+	// Video are the video codecs to offer, usually the video of the
+	// incoming call; nil offers no video.
+	Video []VideoCodec
 }
 
 // Channel is the capability of a channel driver (KindChannel).
@@ -397,6 +400,41 @@ type FaxRelay interface {
 	// FaxMedia returns the UDPTL packets of the leg after a change to
 	// T.38.
 	FaxMedia() media.PacketEndpoint
+}
+
+// VideoCodec is one video payload type of a call, as the SDP gives
+// it. D-PBX does not decode video: it gives the codecs of one leg to
+// the other, and relays the packets.
+type VideoCodec struct {
+	PT   uint8    // the RTP payload type
+	Name string   // for example "H264" or "VP8"
+	Rate int      // the clock rate, usually 90000
+	Fmtp string   // the a=fmtp parameters, or empty
+	FB   []string // the a=rtcp-fb values, for example "nack pli"
+}
+
+// Video is a leg with a video stream. A bridge of two such legs relays
+// the video packets (video pass-through). A channel driver implements
+// it on legs that can carry video.
+type Video interface {
+	Leg
+	// VideoCodecs returns the video codecs: the offer of an incoming
+	// call before Answer, else the codecs of the answer. nil if the
+	// leg has no video.
+	VideoCodecs() []VideoCodec
+	// VideoMedia returns the video RTP and RTCP packets after the
+	// answer, or nil if the leg has no video.
+	VideoMedia() media.PacketEndpoint
+}
+
+// VideoCall is an incoming call that can answer with video.
+type VideoCall interface {
+	Call
+	Video
+	// AcceptVideo makes Answer accept the video stream with these
+	// codecs, which must be in the offer. Without it, Answer refuses
+	// the video stream.
+	AcceptVideo(codecs []VideoCodec) error
 }
 
 // Lent is a leg that one app lends to another: the far side of a

@@ -211,3 +211,42 @@ func TestT38(t *testing.T) {
 		t.Error("an SDP with no audio and no T.38 was accepted")
 	}
 }
+
+// TestVideo parses a video stream, writes it in an answer, and checks
+// that an answer with no Video refuses it.
+func TestVideo(t *testing.T) {
+	in := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=-\r\nc=IN IP4 192.0.2.1\r\nt=0 0\r\n" +
+		"m=audio 4000 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n" +
+		"m=video 4002 RTP/AVPF 96 97\r\nc=IN IP4 192.0.2.9\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 profile-level-id=42e01f;packetization-mode=1\r\n" +
+		"a=rtcp-fb:96 nack pli\r\na=rtcp-fb:96 ccm fir\r\na=rtpmap:97 VP8/90000\r\na=sendrecv\r\na=rtcp-mux\r\n"
+	s, err := Parse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := s.Video
+	if v == nil || v.Index != 1 || v.Addr.String() != "192.0.2.9:4002" || len(v.Codecs) != 2 || !v.RTCPMux {
+		t.Fatalf("video %+v", v)
+	}
+	if c := v.Codecs[0]; c.Name != "H264" || c.Rate != 90000 || c.Fmtp != "profile-level-id=42e01f;packetization-mode=1" || len(c.FB) != 2 {
+		t.Fatalf("codec %+v", c)
+	}
+	if len(s.Other) != 1 || s.Other[0].Media != "video" {
+		t.Fatalf("other %+v", s.Other)
+	}
+
+	// An answer that refuses the video.
+	ans := &Session{ID: 2, Addr: netip.MustParseAddrPort("198.51.100.1:5000"), Codecs: []Codec{PCMU}, Other: s.Other}
+	if out := string(ans.Marshal()); !strings.Contains(out, "m=video 0 RTP/AVPF 96 97\r\n") {
+		t.Fatalf("refusal missing:\n%s", out)
+	}
+	// An answer that accepts it.
+	ans.Video = &Video{Index: 1, Addr: netip.MustParseAddrPort("198.51.100.1:5002"), Proto: v.Proto, Codecs: v.Codecs[:1], RTCPMux: true}
+	out := string(ans.Marshal())
+	if strings.Contains(out, "m=video 0") || !strings.Contains(out, "m=video 5002 RTP/AVPF 96\r\n") {
+		t.Fatalf("accepted video missing:\n%s", out)
+	}
+	back, err := Parse([]byte(out))
+	if err != nil || back.Video == nil || back.Video.Codecs[0].Fmtp != v.Codecs[0].Fmtp || len(back.Video.Codecs[0].FB) != 2 {
+		t.Fatalf("round trip %+v %v", back.Video, err)
+	}
+}
