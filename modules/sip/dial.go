@@ -90,9 +90,21 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		by.Tenant, by.Context = tn, c.tenants.byName[tn].Context
 	}
 	ref := newReferable(by, t == nil)
+	var id string
+	if t == nil {
+		// The lamp of the user blinks while the phone rings.
+		id = callID(req)
+		c.setDialog(user, id, dirRecipient, dlgEarly)
+	}
 	leg, err := c.invite(ctx, ep, req, t, opts, latch, trusted, ref)
-	if err != nil && t != nil {
+	switch {
+	case err != nil && t != nil:
 		t.limits.Finish(0)
+	case err != nil:
+		c.setDialog(user, id, dirRecipient, dlgTerminated)
+	case t == nil:
+		leg.blfUser, leg.blfID = user, id
+		c.setDialog(user, id, dirRecipient, dlgConfirmed)
 	}
 	return leg, err
 }
@@ -124,6 +136,10 @@ func fromOrAnonymous(from string) string {
 //   - from: the From address.
 func (c *Channel) newInvite(to sip.Uri, from sip.Uri) *sip.Request {
 	req := sip.NewRequest(sip.INVITE, to)
+	// A Call-ID now, not when the client sends: the busy lamp of the
+	// user names the call by it.
+	id := sip.CallIDHeader(sip.GenerateTagN(32))
+	req.AppendHeader(&id)
 	fh := &sip.FromHeader{Address: from}
 	fh.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(fh)
@@ -265,6 +281,9 @@ type leg struct {
 	stop   func() bool
 	once   sync.Once
 	ref    *referable
+	// The user and Call-ID of a call to a local user, for the busy
+	// lamps; empty for a trunk.
+	blfUser, blfID string
 }
 
 // Transfers returns the transfer requests of the phone
@@ -308,6 +327,9 @@ func (l *leg) end() {
 		l.dlg.Close()
 		if l.trunk != nil {
 			l.trunk.limits.Finish(0)
+		}
+		if l.blfUser != "" {
+			l.ch.setDialog(l.blfUser, l.blfID, dirRecipient, dlgTerminated)
 		}
 	})
 }

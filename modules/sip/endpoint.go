@@ -138,6 +138,7 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 	ep.srv.OnOptions(on(c.onOptions))
 	ep.srv.OnRefer(on(c.onRefer))
 	ep.srv.OnSubscribe(on(c.onSubscribe))
+	ep.srv.OnMessage(on(c.onMessage))
 	return ep, nil
 }
 

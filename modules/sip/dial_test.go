@@ -29,6 +29,7 @@ type answerOpts struct {
 	gotDlg    chan<- *sipgo.DialogServerSession // receives the dialog of each answered call
 	gotNotify chan<- *sip.Request               // receives each NOTIFY (the result of a transfer)
 	codecs    []sdp.Codec                       // the codecs to answer with; nil is PCMU and PCMA
+	gotMsg    chan<- *sip.Request               // receives each MESSAGE, answered with 200
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -50,6 +51,12 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		p.srv.OnNotify(func(req *sip.Request, tx sip.ServerTransaction) {
 			tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
 			o.gotNotify <- req
+		})
+	}
+	if o.gotMsg != nil {
+		p.srv.OnMessage(func(req *sip.Request, tx sip.ServerTransaction) {
+			tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+			o.gotMsg <- req
 		})
 	}
 	if o.regAuth != nil {

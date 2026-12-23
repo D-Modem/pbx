@@ -12,6 +12,7 @@
 - It answers OPTIONS keepalives.
 - It accepts REFER from phones that logged in, for call transfer ([features.md](features.md#call-transfer)).
 - It sends NOTIFY for the message waiting lamp, and accepts SUBSCRIBE for `message-summary` ([voicemail.md](voicemail.md#message-waiting-lamp)).
+- It shows the state of other phones on busy lamp keys (BLF), and relays text messages between phones ([Busy lamps and text messages](#busy-lamps-and-text-messages)).
 
 ## Run it
 
@@ -170,6 +171,41 @@ A trunk with IP authentication only:
   "from_user": "+15550001111"
 }
 ```
+
+## Busy lamps and text messages
+
+### Busy lamp keys (BLF)
+
+A phone can show the state of other phones on its line keys. Set a key
+of the phone to "BLF" with the user number, for example 202. The phone
+sends SUBSCRIBE with `Event: dialog` (RFC 4235), and D-PBX sends a
+NOTIFY at each change:
+
+| State of user 202 | Usual lamp |
+| --- | --- |
+| No calls | Off or green |
+| The phone rings | Blinks |
+| In a call | On or red |
+
+- The watching phone must log in with its own user and password.
+- A phone can watch only the users of its own tenant
+  ([tenants.md](tenants.md)). An unknown user gets 404.
+- D-PBX shows the calls that go through D-PBX: calls from the phone,
+  and calls that D-PBX makes to the phone.
+
+### Text messages
+
+A phone can send a text message (SIP MESSAGE, RFC 3428) to another
+user. D-PBX checks the sender's password, and sends the message to the
+registered phone of the user. The answer of that phone goes back to
+the sender.
+
+| Result | Answer to the sender |
+| --- | --- |
+| The phone took the message | The answer of the phone, usually 200 |
+| No such user in the tenant of the sender | 404 |
+| The user has no registered phone | 480. D-PBX does not keep the message. |
+| The text is more than 900 bytes | 413 |
 
 ## Authentication
 
