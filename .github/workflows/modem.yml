@@ -2,7 +2,9 @@
 # (dmodemd from the D-Modem nightly release) register with dpbx, and one
 # calls the other through app.dial in V.90, V.34, V.32bis and V.22bis.
 # Each call must connect and move random data in the two directions
-# with no errors, and D-PBX must lose no RTP packets.
+# with no errors, and D-PBX must lose no RTP packets. Then the caller
+# calls the echo line: app.worker gives the call to dmodem-dpbx (also
+# from the nightly), and its profile sends the data back.
 #
 # On a pull request it runs only when the call path changes. On main it
 # runs on each push and each night, so a change in D-Modem shows too.
@@ -20,6 +22,7 @@ on:
       - 'modules/**'
       - 'protocol/rtp/**'
       - 'protocol/sdp/**'
+      - 'protocol/bus/**'
       - 'service/guard/**'
       - 'go.mod'
       - 'go.sum'
@@ -80,7 +83,8 @@ jobs:
             echo '### Modem calls through D-PBX'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          sudo scripts/modem-ci.sh "$RUNNER_TEMP/dpbx" "$RUNNER_TEMP/dmodem/dmodemd" "$RUNNER_TEMP/logs" \
+          sudo DMODEM_DPBX="$RUNNER_TEMP/dmodem/dmodem-dpbx" ECHO_CALLS="auto:8192 V34:8192" \
+            scripts/modem-ci.sh "$RUNNER_TEMP/dpbx" "$RUNNER_TEMP/dmodem/dmodemd" "$RUNNER_TEMP/logs" \
             auto:16384 V34:16384 V32B:8192 V22B:2048 | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 

@@ -8,6 +8,10 @@ it byte for byte.
 
 Usage: modem-call.py CALLER_TTY ANSWER_TTY NUMBER [MODULATION [BYTES]]
 
+ANSWER_TTY "-" calls an echo line: a modem of D-PBX answers (app.worker
+and dmodem-dpbx with a profile that sends the data back). Then the data
+goes from the caller to the echo line and back to the caller.
+
 MODULATION is the argument of AT+MS, for example V34 or V90. An empty
 string or "auto" lets the modems select. BYTES is the size of the data
 in each direction (default 8192).
@@ -97,17 +101,21 @@ def main():
     """Run the call and print the result."""
     if len(sys.argv) < 4:
         sys.exit(__doc__)
-    caller, answer = open_tty(sys.argv[1]), open_tty(sys.argv[2])
+    caller = open_tty(sys.argv[1])
+    answer = None if sys.argv[2] == "-" else open_tty(sys.argv[2])
     number = sys.argv[3]
     modulation = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != "auto" else ""
     size = int(sys.argv[5]) if len(sys.argv) > 5 else 8192
 
     for fd in (caller, answer):
+        if fd is None:
+            continue
         command(fd, "ATZ")
         command(fd, "ATE0")
         if modulation:
             command(fd, f"AT+MS={modulation}")
-    command(answer, "ATS0=1")   # answer on the first ring
+    if answer is not None:
+        command(answer, "ATS0=1")   # answer on the first ring
     command(caller, "ATX3")     # SIP has no dial tone
 
     os.write(caller, f"ATDT{number}\r".encode())
@@ -115,14 +123,19 @@ def main():
     m, buf = read_until(caller, patterns, 90)
     if not m or not m.group(0).startswith(b"CONNECT"):
         sys.exit(f"caller: no connection: {buf!r}")
-    m2, buf2 = read_until(answer, [rb"CONNECT[^\r]*\r\n"], 10)
-    if not m2:
-        sys.exit(f"answerer: no CONNECT: {buf2!r}")
-    print("caller:", m.group(0).decode().strip(), "| answerer:", m2.group(0).decode().strip())
-
-    up = transfer(caller, answer, size, 120)
-    down = transfer(answer, caller, size, 120)
-    print(f"data correct: caller to answerer {up:.0f} bit/s, answerer to caller {down:.0f} bit/s")
+    if answer is None:
+        # The echo line sends each byte back: the round trip.
+        print("caller:", m.group(0).decode().strip(), "| echo line")
+        rate = transfer(caller, caller, size, 240)
+        print(f"data correct: caller to echo line and back {rate:.0f} bit/s")
+    else:
+        m2, buf2 = read_until(answer, [rb"CONNECT[^\r]*\r\n"], 10)
+        if not m2:
+            sys.exit(f"answerer: no CONNECT: {buf2!r}")
+        print("caller:", m.group(0).decode().strip(), "| answerer:", m2.group(0).decode().strip())
+        up = transfer(caller, answer, size, 120)
+        down = transfer(answer, caller, size, 120)
+        print(f"data correct: caller to answerer {up:.0f} bit/s, answerer to caller {down:.0f} bit/s")
 
     time.sleep(1)
     os.write(caller, b"+++")
