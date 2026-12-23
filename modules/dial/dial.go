@@ -50,6 +50,7 @@ type App struct {
 	router   module.Router   // nil: no blind transfer of a leg
 	log      *slog.Logger
 	cfg      Config
+	queues   map[string]*queue // app.queue: the queues of cfg.Queues
 }
 
 // Config is the configuration of app.dial and app.hunt.
@@ -57,6 +58,8 @@ type Config struct {
 	// RecordDir is the folder of the call recordings (option
 	// "record"); default /var/spool/dpbx/recordings.
 	RecordDir string `json:"record_dir"`
+	// Queues are the call queues of app.queue, by name.
+	Queues map[string]QueueConfig `json:"queues"`
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -81,6 +84,9 @@ func (a *App) Provision(host module.Host) error {
 	a.pickup, _ = host.(module.Pickup)
 	a.exchange, _ = host.(module.Exchange)
 	a.router, _ = host.(module.Router)
+	if a.info.ID == queueInfo.ID {
+		return a.provisionQueues()
+	}
 	return nil
 }
 
@@ -162,8 +168,11 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 //     answers, with the same codec, so that no transcoding is
 //     necessary.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
-	if a.info.ID == parkInfo.ID {
+	switch a.info.ID {
+	case parkInfo.ID:
 		return a.park(ctx, call, args)
+	case queueInfo.ID:
+		return a.queue(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {

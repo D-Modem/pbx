@@ -58,6 +58,23 @@ type Conference struct {
 	Members int    `json:"members"`
 }
 
+// Queue is the state of a call queue. The fields are those of
+// dial.QueueStatus.
+type Queue struct {
+	Name    string        `json:"name"`
+	Waiting int           `json:"waiting"`
+	Longest int           `json:"longest"`
+	Members []QueueMember `json:"members"`
+}
+
+// QueueMember is one member of a call queue.
+type QueueMember struct {
+	Target  string `json:"target"`
+	Dynamic bool   `json:"dynamic"`
+	Busy    bool   `json:"busy"`
+	Calls   int    `json:"calls"`
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -75,6 +92,8 @@ type Deps struct {
 	Voicemail module.Voicemail
 	// Conferences lists the conference rooms that have members.
 	Conferences func() []Conference
+	// Queues lists the call queues.
+	Queues func() []Queue
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -130,6 +149,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/registrations", s.registrations)
 	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)
 	s.handle("GET /api/v1/conferences", s.conferences)
+	s.handle("GET /api/v1/queues", s.queues)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }
