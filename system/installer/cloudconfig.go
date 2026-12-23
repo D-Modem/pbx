@@ -12,9 +12,8 @@ import (
 )
 
 // The cloud-init file of an install. It is a "#cloud-config" document
-// with an "autoinstall" key, as the installer of Ubuntu Server uses. The
-// keys of "autoinstall" are a subset of the Ubuntu keys, plus "restore"
-// and some keys of "storage". "network" uses the version 2 form of
+// with an "autoinstall" key. The keys of "autoinstall" use the common
+// autoinstall format, plus "restore" and some keys of "storage". "network" uses the version 2 form of
 // cloud-init (and netplan). "user-data" goes to cloud-init on the first
 // boot of the new system. docs/install-details.md has all the keys.
 
@@ -42,14 +41,13 @@ type autoinstall struct {
 	Shutdown    string         `yaml:"shutdown,omitempty"`
 }
 
-// keyboard is the keyboard layout, as in the Ubuntu key.
+// keyboard is the keyboard layout.
 type keyboard struct {
 	Layout  string `yaml:"layout"`
 	Variant string `yaml:"variant,omitempty"`
 }
 
-// apkMirror is the D-PBX form of the Ubuntu "apt" key: the Alpine
-// mirror.
+// apkMirror is the Alpine mirror of the install.
 type apkMirror struct {
 	Mirror string `yaml:"mirror"`
 }

@@ -51,8 +51,7 @@ type view interface {
 }
 
 // The steps of the wizard, in order. The names are those of
-// "interactive-sections" in the cloud-init file, as in the Ubuntu
-// installer where the step is the same.
+// "interactive-sections" in the cloud-init file.
 var stepNames = []string{
 	"keyboard", "source", "network", "proxy", "apk", "timezone", "restore",
 	"storage", "storage-layout", "identity", "ssh", "packages",
@@ -78,8 +77,7 @@ type Wizard struct {
 	// Shell gives the terminal of the last key to a shell. Nil: no
 	// shell.
 	Shell func()
-	// LogFile, if set, gets a copy of the install log, as
-	// /var/log/installer of the Ubuntu installer.
+	// LogFile, if set, gets a copy of the install log.
 	LogFile string
 
 	disk      Disk // the disk of the storage screen
@@ -115,8 +113,8 @@ type install struct {
 //   - live: the CD.
 //   - env: the CD actions.
 //   - auto: p came from a cloud-init file.
-//   - ask: with auto, ask first, as the Ubuntu installer does for a
-//     file that the kernel command line did not ask for. No gives the
+//   - ask: with auto, ask first, for a file that the kernel command
+//     line did not ask for. No gives the
 //     full wizard with the answers of the file.
 func NewWizard(p *Plan, live Live, env Env, auto, ask bool) *Wizard {
 	w := &Wizard{Plan: p, Live: live, Env: env, Auto: auto && !ask, terminals: 1}
@@ -256,8 +254,8 @@ func (w *Wizard) back() {
 	w.show()
 }
 
-// confirmErase asks to confirm the erase of the disk, as the Ubuntu
-// installer does after the storage screens.
+// confirmErase asks to confirm the erase of the disk, after the storage
+// screens.
 //
 //   - yes: what to do on Continue.
 func (w *Wizard) confirmErase(yes func()) {
@@ -406,8 +404,8 @@ type menu struct {
 	sel   int
 }
 
-// newHelp returns the help menu, as the Help menu of the Ubuntu
-// installer.
+// newHelp returns the help menu: about the installer, the keys, SSH
+// access, a shell and the full log.
 func newHelp(w *Wizard) *menu {
 	m := &menu{title: "Help"}
 	add := func(name string, f func()) { m.items, m.acts = append(m.items, name), append(m.acts, f) }

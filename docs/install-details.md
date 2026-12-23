@@ -24,7 +24,6 @@ package. It uses the same colors as the D-PBX console.
 
 ## The steps
 
-The steps have the order of the Ubuntu Server installer (subiquity).
 The name of each step is its name in `interactive-sections`.
 
 | Step | Screen | Notes |
@@ -34,30 +33,27 @@ The name of each step is its name in `interactive-sections`.
 | `network` | Network configuration | One interface: DHCP, a static IPv4 address, or no network. Done applies the setting to the CD too, so that SSH and the mirror test work. |
 | `proxy` | Proxy configuration | An http(s) proxy. apk on the CD and the new system use it. |
 | `apk` | Alpine archive mirror configuration | Done gets `APKINDEX.tar.gz` of the main repository from the mirror. If the test fails, a second Done keeps the mirror. |
-| `timezone` | Time zone | Ubuntu Server has no time zone screen (it uses GeoIP). D-PBX asks, because the time of the call records and the time conditions use it. |
+| `timezone` | Time zone | The call records and the time conditions use the time zone. |
 | `restore` | Restore a D-PBX backup | Only for a restore. The backups on the drives, or a path or URL. |
 | `storage` | Guided storage configuration | The disk, LVM, LUKS and its passphrase. |
 | `storage-layout` | Storage configuration | The partitions: size, file system, add and remove. |
 | (box) | Confirm destructive action | Continue starts the install. The steps before it do not open again. |
 | `identity` | Profile configuration | The host name and the root password. |
 | `ssh` | SSH configuration | The OpenSSH server, password log-in, and keys from GitHub or Launchpad. |
-| `packages` | Optional packages | Only if the CD has the file `/usr/share/dpbx-setup/optional`. This is the "featured snaps" screen of Ubuntu. |
+| `packages` | Optional packages | Only if the CD has the file `/usr/share/dpbx-setup/optional`. |
 | (page) | Installing system | The steps, the end of the log, "View full log", then "Reboot Now". |
 
 F1 opens the help menu on all screens: About this installer, Keyboard
 shortcuts, Help on SSH access, Enter shell, and View the full log.
 
-### Differences from the Ubuntu installer
+### What the installer does not ask
 
-| Ubuntu | D-PBX | Reason |
-| --- | --- | --- |
-| Language | No screen | The wizard and Alpine have English only. |
-| Installer update | No screen | The CD has one version of the wizard. |
-| A user with sudo | The root password | D-PBX runs as root on its own machine. |
-| Ubuntu Pro | No screen | Not applicable. |
-| Bonds, VLANs, IPv6 | One interface, IPv4 | The D-PBX console sets the same items. |
-| `apt` key | `apk: {mirror: URL}` | Alpine uses apk. |
-| No time zone screen | Time zone screen | See the `timezone` step. |
+| Item | Reason |
+| --- | --- |
+| Language | The wizard and Alpine have English only. |
+| An update of the installer | The CD has one version of the wizard. |
+| A user account | The profile sets the root password. D-PBX runs as root on its own machine. |
+| Bonds, VLANs, IPv6 | The installer sets one interface with IPv4. The D-PBX console sets the other items after the install. |
 
 ## The install
 
@@ -105,7 +101,7 @@ the initramfs asks for the passphrase at boot.
 ## The cloud-init file
 
 The file is a `#cloud-config` document with an `autoinstall` key. The
-keys are a subset of the Ubuntu autoinstall keys, with some D-PBX keys.
+keys use the common `autoinstall` format, with some D-PBX keys.
 
 ```yaml
 #cloud-config
@@ -152,15 +148,15 @@ autoinstall:
   shutdown: reboot                   # or poweroff
 ```
 
-| Key | Ubuntu | Notes |
+| Key | Origin | Notes |
 | --- | --- | --- |
-| `version`, `interactive-sections`, `keyboard`, `proxy`, `network`, `timezone`, `early-commands`, `late-commands`, `error-commands`, `user-data`, `shutdown` | Same | `network` has one ethernet. |
-| `storage.layout` | Same names (`direct`, `lvm`, `password`, `match`) | `match.size` is `largest` (default) or `smallest`. A removable disk matches only by `path`. |
+| `version`, `interactive-sections`, `keyboard`, `proxy`, `network`, `timezone`, `early-commands`, `late-commands`, `error-commands`, `user-data`, `shutdown` | Common | `network` has one ethernet. |
+| `storage.layout` | Common (`direct`, `lvm`, `password`, `match`) | `match.size` is `largest` (default) or `smallest`. A removable disk matches only by `path`. |
 | `storage.boot`, `storage.partitions` | D-PBX | A size is `K`, `M`, `G` or `T`, or `-1` for the remaining space. |
-| `identity` | `hostname` and `password` | The password is that of root. There is no user. |
-| `ssh` | Same | |
-| `apk.mirror` | In place of `apt` | |
-| `packages` | Same | apk packages |
+| `identity` | Common: `hostname` and `password` | The password is that of root. There is no user. |
+| `ssh` | Common | |
+| `apk.mirror` | D-PBX | |
+| `packages` | Common | apk packages |
 | `mode`, `restore.source` | D-PBX | `restore.source` sets `mode: restore`. |
 | `channel`, `repositories` | D-PBX | The apk repositories of the new system. Default: `main` and `community` of the mirror, for the Alpine branch of the CD, or `edge` for the edge channel. |
 
@@ -170,7 +166,7 @@ hash of the root password, but not the LUKS passphrase.
 
 ### Where the CD finds the file
 
-The CD looks in this order, as the Ubuntu installer does:
+The CD looks in this order:
 
 1. `ds=nocloud;s=URL/` on the kernel command line: the file
    `URL/user-data`.
@@ -208,7 +204,7 @@ data.
 | The user | `installer`, group `installer`. The service makes the user at the first start. |
 | The password | New and random at each boot (16 letters and digits). F1, "Help on SSH access" shows it, with the addresses and the fingerprints of the host keys. |
 | The socket | Mode 0660, group `installer`, in a folder with mode 0750 |
-| Enter shell | A root shell on that terminal. Over SSH, `doas /bin/sh -l` (`/etc/doas.d/dpbx-installer.conf`), as the installer user of Ubuntu has sudo. The other terminals wait. |
+| Enter shell | A root shell on that terminal. Over SSH, `doas /bin/sh -l` (`/etc/doas.d/dpbx-installer.conf`). The other terminals wait. |
 
 The other consoles of the CD (Alt+F2 to Alt+F6) keep a root log-in.
 

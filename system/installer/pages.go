@@ -660,9 +660,8 @@ func keyLines(keys []string) []string {
 	return out
 }
 
-// packagesPage is the list of optional packages of the CD, as the
-// featured snaps of the Ubuntu installer: prompt sets, speech models and
-// other large packages.
+// packagesPage is the list of optional packages of the CD: prompt sets,
+// speech models and other large packages.
 func packagesPage(w *Wizard) *page {
 	opts := w.Env.Optional()
 	lst := &list{label: "Optional packages:", marks: make([]bool, len(opts))}

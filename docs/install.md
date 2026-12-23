@@ -1,8 +1,8 @@
 # Install D-PBX from the install CD
 
-The D-PBX install CD puts Alpine Linux and D-PBX on a disk. Its setup
-wizard asks the same questions as the installer of Ubuntu Server, in
-the same order. The wizard can also put a D-PBX backup on the new
+The D-PBX install CD puts Alpine Linux and D-PBX on a disk. The D-PBX
+installer is a setup wizard that asks one question at a time. The
+wizard can also put a D-PBX backup on the new
 system. [install-details.md](install-details.md) has the technical
 data.
 
@@ -10,7 +10,7 @@ data.
 
 ## What the wizard does
 
-- **The steps of the Ubuntu installer.** Keyboard, type of install,
+- **The steps.** Keyboard, type of install,
   network, proxy, mirror, time zone, disk, partitions, profile, SSH and
   optional packages. Then the wizard installs the system and asks you
   to restart.
