@@ -22,6 +22,14 @@ type Sources struct {
 	HotDesks      func() int             // the users at shared phones
 	Queues        func() []Queue         // the call queues
 	Conferences   func() []Conference    // the conference rooms that have members
+	Cluster       func() []Node          // the nodes of the cluster; nil for no cluster
+}
+
+// Node is one node of a cluster.
+type Node struct {
+	Name   string
+	Up     bool // the node sends heartbeats
+	Active bool // the node has the active role
 }
 
 // Queue is the state of a call queue.
@@ -60,6 +68,7 @@ type Snapshot struct {
 	HotDesks      int
 	Queues        []Queue
 	Conferences   []Conference
+	Cluster       []Node // nil for no cluster
 	Today         Today
 }
 
@@ -187,6 +196,9 @@ func (c *Collector) Snapshot() Snapshot {
 	}
 	if f := c.src.HotDesks; f != nil {
 		s.HotDesks = f()
+	}
+	if f := c.src.Cluster; f != nil {
+		s.Cluster = f()
 	}
 	if f := c.src.Queues; f != nil {
 		s.Queues = slices.SortedFunc(slices.Values(f()), func(a, b Queue) int { return strings.Compare(a.Name, b.Name) })

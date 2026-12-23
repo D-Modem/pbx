@@ -7,10 +7,10 @@ import (
 
 // Binding is the current address of a registered user.
 type Binding struct {
-	Contact string    // the Contact URI from the REGISTER
-	Source  string    // the address that the REGISTER came from, for NAT
-	Expires time.Time // when the binding ends
-	Network string    // the network that the REGISTER came on; "" with no networks
+	Contact string    `json:"contact"`           // the Contact URI from the REGISTER
+	Source  string    `json:"source"`            // the address that the REGISTER came from, for NAT
+	Expires time.Time `json:"expires"`           // when the binding ends
+	Network string    `json:"network,omitempty"` // the network that the REGISTER came on; "" with no networks
 }
 
 // registrar keeps one binding for each user. A new REGISTER replaces
@@ -28,18 +28,33 @@ func newRegistrar() *registrar {
 }
 
 // set adds or replaces the binding of a user. An expiry of 0 removes it.
+// It returns the binding with its Expires, or a zero Expires for a
+// removal.
 //
 //   - user: the SIP user.
 //   - b: the binding; Expires is not used.
 //   - expires: how long the binding lasts.
-func (r *registrar) set(user string, b Binding, expires time.Duration) {
+func (r *registrar) set(user string, b Binding, expires time.Duration) Binding {
+	b.Expires = time.Time{}
+	if expires > 0 {
+		b.Expires = r.now().Add(expires)
+	}
+	r.put(user, b)
+	return b
+}
+
+// put adds or replaces the binding of a user with its Expires. A zero
+// or past Expires removes it.
+//
+//   - user: the SIP user.
+//   - b: the binding.
+func (r *registrar) put(user string, b Binding) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if expires <= 0 {
+	if !b.Expires.After(r.now()) {
 		delete(r.bindings, user)
 		return
 	}
-	b.Expires = r.now().Add(expires)
 	r.bindings[user] = b
 }
 

@@ -101,6 +101,16 @@ type HotDesk struct {
 	Until time.Time `json:"until,omitzero"` // when the log-in ends; absent for no end
 }
 
+// ClusterNode is one node of a cluster of D-PBX servers.
+type ClusterNode struct {
+	Name     string    `json:"name"`
+	Self     bool      `json:"self"`     // the node that answers
+	Up       bool      `json:"up"`       // the node sends heartbeats
+	Active   bool      `json:"active"`   // the node has the active role
+	Priority int       `json:"priority"` // the priority of the node
+	LastSeen time.Time `json:"last_seen,omitzero"`
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -137,6 +147,8 @@ type Deps struct {
 	// HotLogout logs out the user of a desk, and tells if a user was
 	// logged in.
 	HotLogout func(desk string) bool
+	// Cluster lists the nodes of the cluster, this node first.
+	Cluster func() []ClusterNode
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -200,6 +212,7 @@ func (s *Server) routes() {
 	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
+	s.handle("GET /api/v1/cluster", s.cluster)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }

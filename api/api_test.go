@@ -65,6 +65,7 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 		DeleteReminder: func(id string) bool { return id == "r1" },
 		HotDesks:       func() []HotDesk { return []HotDesk{{Desk: "desk1", User: "201"}} },
 		HotLogout:      func(desk string) bool { return desk == "desk1" },
+		Cluster:        func() []ClusterNode { return []ClusterNode{{Name: "pbx1", Self: true, Up: true, Active: true}} },
 		Reload:         func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
 		Events:         hub,
 	})
@@ -242,5 +243,13 @@ func TestHotDesks(t *testing.T) {
 	}
 	if code, _ := do(t, ts, "DELETE", "/api/v1/hotdesks/desk9", ""); code != 404 {
 		t.Errorf("logout of a free desk: %d", code)
+	}
+}
+
+// TestCluster checks the list of the nodes of the cluster.
+func TestCluster(t *testing.T) {
+	ts, _, _ := newTest(t)
+	if code, body := do(t, ts, "GET", "/api/v1/cluster", ""); code != 200 || !strings.Contains(body, `"name":"pbx1","self":true,"up":true,"active":true`) {
+		t.Errorf("GET /cluster: %d %s", code, body)
 	}
 }

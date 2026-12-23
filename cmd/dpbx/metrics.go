@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
@@ -15,8 +16,9 @@ import (
 
 // newCollector makes the call counter of the wallboard and /metrics.
 // It reads the calls, the queues and the rooms of dp, the hot desks of
-// sw, and the registrations of the SIP channel ch.
-func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module) *metrics.Collector {
+// sw, the registrations of the SIP channel ch, and the nodes of the
+// cluster node (nil for no cluster).
+func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node) *metrics.Collector {
 	src := metrics.Sources{
 		Calls:    dp.Calls,
 		HotDesks: func() int { return len(sw.HotDesks()) },
@@ -50,6 +52,9 @@ func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module) *metrics
 			}
 			return out
 		},
+	}
+	if node != nil {
+		src.Cluster = clusterMetrics(node)
 	}
 	if s, ok := ch.(*sip.Channel); ok {
 		src.Registrations = func() int { return len(s.Registrations()) }
