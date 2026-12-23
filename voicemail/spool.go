@@ -98,7 +98,7 @@ func New(cfg Config, log *slog.Logger, changed func(box string, newMsgs, oldMsgs
 	}
 	for b := range cfg.Boxes {
 		if !validName(b) {
-			return nil, fmt.Errorf("voicemail: box %q: use only letters, digits, '-' and '_'", b)
+			return nil, fmt.Errorf("voicemail: box %q: use only letters, digits, '-', '_' and '@'", b)
 		}
 	}
 	if err := os.MkdirAll(cfg.Dir, 0o750); err != nil {
@@ -124,7 +124,7 @@ func validName(n string) bool {
 		return false
 	}
 	for _, r := range n {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_') {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_' || r == '@') {
 			return false
 		}
 	}

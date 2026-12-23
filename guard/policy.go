@@ -57,6 +57,7 @@ type Caller struct {
 	Name          string // the caller ID name (the SIP display name); empty if none
 	Trunk         string // the trunk that the call came in on; empty if none
 	Context       string // the dialplan context of the call; empty for the default (core.Dialplan)
+	Tenant        string // the tenant of the user; empty for none
 }
 
 // Check tells if a caller can call a number.

@@ -64,7 +64,11 @@ type Config struct {
 	RTPMax       int   `json:"rtp_max"` // the highest RTP port; default 20000
 
 	Trunks map[string]TrunkConfig `json:"trunks"` // SIP trunks by name, for "sip:number@name"
-	TLSCA  string                 `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// Tenants are the tenants by name. A tenant has its own SIP
+	// domain, users and context; "sip:201@acme" calls user 201 of
+	// tenant acme. Empty: one company.
+	Tenants map[string]TenantConfig `json:"tenants"`
+	TLSCA   string                  `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -115,7 +119,8 @@ type Channel struct {
 
 	auth    *auth
 	reg     *registrar
-	users   atomic.Pointer[map[string]string] // SIP user name to password
+	users   atomic.Pointer[map[string]string] // SIP user name to password; "user@tenant" for a tenant
+	tenants tenants                           // from cfg.Tenants; set at Provision
 	trunks  atomic.Pointer[map[string]*trunk]
 	loopsMu sync.Mutex                         // for loops
 	loops   map[*trunk]context.CancelCauseFunc // the running registration loops
@@ -170,6 +175,10 @@ func (c *Channel) Provision(host module.Host) error {
 			return err
 		}
 		c.eps = append(c.eps, ep)
+	}
+	if c.tenants, err = parseTenants(c.cfg.Tenants, c.cfg.Trunks); err != nil {
+		c.Close()
+		return err
 	}
 	if err := c.Reconfigure(c.cfg.Users, c.cfg.Trunks); err != nil {
 		c.Close()
@@ -290,10 +299,16 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 		}
 		next[name] = t
 	}
+	for name := range trunks {
+		if _, ok := c.tenants.byName[name]; ok {
+			return fmt.Errorf("trunk %s: a tenant has the same name", name)
+		}
+	}
 	u := maps.Clone(users)
 	if u == nil {
 		u = map[string]string{}
 	}
+	c.tenants.users(u)
 	c.users.Store(&u)
 	c.trunks.Store(&next)
 	// Stop the loops of the trunks that went away or changed. A loop
@@ -465,7 +480,7 @@ func (c *Channel) anonymous(req *sip.Request) bool {
 	if from == nil {
 		return true
 	}
-	_, known := (*c.users.Load())[from.Address.User]
+	_, known := (*c.users.Load())[qualify(from.Address.User, c.requestTenant(req))]
 	return !known
 }
 
@@ -484,7 +499,7 @@ func (c *Channel) authorize(req *sip.Request, tx sip.ServerTransaction, ip strin
 		c.respond(req, tx, code, reason, sip.NewHeader(chalHdr, c.auth.challenge(ip, false)))
 		return "", false
 	}
-	user, res := c.auth.check(h.Value(), string(req.Method), ip)
+	user, res := c.auth.check(h.Value(), string(req.Method), ip, c.requestTenant(req))
 	switch res {
 	case authOK:
 		c.ban.Success(ip)
@@ -515,7 +530,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if !ok {
 		return
 	}
-	if to := req.To(); to == nil || to.Address.User != user {
+	if to := req.To(); to == nil || qualify(to.Address.User, c.requestTenant(req)) != user {
 		c.respond(req, tx, 403, "Forbidden")
 		return
 	}
@@ -611,6 +626,9 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 			return
 		}
 		caller = guard.Caller{Authenticated: true, User: user}
+		if t := tenantOfUser(user); t != "" {
+			caller.Tenant, caller.Context = t, c.tenants.byName[t].Context
+		}
 	}
 	caller.Name = req.From().DisplayName
 	offer, err := sdp.Parse(req.Body())

@@ -48,7 +48,7 @@ type dialResult struct {
 func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts options) (peer, int) {
 	var dial, users []string
 	for _, t := range targets {
-		u := localUser(t)
+		u := a.localUser(t)
 		if u != "" && a.userFeatures(ctx, u).DND {
 			continue // busy
 		}

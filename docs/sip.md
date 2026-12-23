@@ -47,6 +47,7 @@ fields are optional.
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
+| `tenants` | none | The tenants by name: each has its own SIP domain, users, context and trunks ([tenants.md](tenants.md)) |
 | `tls_ca` | none | A PEM file of more CA certificates for `tls` trunks |
 | `rate_per_minute`, `burst` | 120, 30 | The request limit for one IP address |
 | `ban_failures`, `ban_window`, `ban_time` | 5, 600, 3600 | Ban an IP address for `ban_time` seconds after `ban_failures` failed passwords in `ban_window` seconds |
@@ -62,6 +63,7 @@ The database replaces this file in a later phase.
 | --- | --- |
 | `sip:202` | The registered user 202. D-PBX sends the INVITE to the address that the REGISTER came from. Thus, a phone behind NAT works. |
 | `sip:+15551234567@pstn` | The number `+15551234567` through the trunk `pstn` |
+| `sip:201@acme` | The registered user 201 of the tenant `acme` ([tenants.md](tenants.md)) |
 
 ## Trunks
 

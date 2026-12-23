@@ -10,9 +10,15 @@ import (
 )
 
 // localUser returns the user of a target that rings a registered
-// phone, for example "201" for "sip:201", or "" for a trunk target or
-// another channel.
-func localUser(target string) string {
+// phone, for example "201" for "sip:201" or "201@acme" for a user of a
+// tenant, or "" for a trunk target or another channel. The channel
+// decides through the core; with no such core, "sip:user" with no "@"
+// is a local user.
+func (a *App) localUser(target string) string {
+	if lu, ok := a.sw.(module.LocalUsers); ok {
+		u, _ := lu.LocalUser(target)
+		return u
+	}
 	u, ok := strings.CutPrefix(target, "sip:")
 	if !ok || strings.Contains(u, "@") {
 		return ""

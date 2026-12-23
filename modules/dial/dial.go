@@ -193,7 +193,7 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	// One local user is a phone of a person: apply its settings.
 	user, single := "", len(steps) == 1 && len(steps[0]) == 1
 	if single {
-		user = localUser(steps[0][0])
+		user = a.localUser(steps[0][0])
 	}
 	f := a.userFeatures(ctx, user)
 	if f.ForwardAll != "" {

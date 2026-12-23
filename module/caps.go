@@ -442,6 +442,17 @@ type MessageWaiting interface {
 	SetMessageWaiting(user string, newMsgs, oldMsgs int)
 }
 
+// LocalUsers is an optional interface of a channel, and of the host
+// of the core: it tells if a target rings a phone of a local user,
+// and gives the user name. The apps use the name for the user
+// settings, call pickup and voicemail.
+type LocalUsers interface {
+	// LocalUser returns the user of a target, for example "201" for
+	// "sip:201" or "201@acme" for "sip:201@acme" of tenant acme. ok is
+	// false for a trunk target.
+	LocalUser(target string) (user string, ok bool)
+}
+
 // Networks gives the named networks of the configuration (usually
 // VLANs). The core gives a host that implements it to all modules; with
 // no networks configured, the set is empty.

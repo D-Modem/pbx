@@ -39,10 +39,16 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		trusted = false
 		ep      *endpoint
 	)
+	if _, ok := c.tenants.byName[trunkName]; ok {
+		user, trunkName = user+"@"+trunkName, "" // a user of a tenant
+	}
 	if trunkName != "" {
 		var ok bool
 		if t, ok = c.trunk(trunkName); !ok {
 			return nil, &module.DialError{Cause: 3, Text: "no trunk " + trunkName}
+		}
+		if err := c.checkTenant(opts.Caller, "", trunkName); err != nil {
+			return nil, &module.DialError{Cause: 21, Text: err.Error()}
 		}
 		if err := t.policy.Check(opts.Caller, user); err != nil {
 			return nil, &module.DialError{Cause: 21, Text: err.Error()}
@@ -59,6 +65,9 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		ep = c.endpointNamed(t.cfg.Network)
 		latch, trusted = false, true
 	} else {
+		if err := c.checkTenant(opts.Caller, user, ""); err != nil {
+			return nil, &module.DialError{Cause: 21, Text: err.Error()}
+		}
 		b, ok := c.reg.get(user)
 		if !ok {
 			return nil, &module.DialError{Cause: 20, Text: user + " is not registered"}
@@ -76,7 +85,11 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	}
 
 	// A phone of a local user can transfer; a trunk cannot.
-	ref := newReferable(guard.Caller{Authenticated: true, User: user}, t == nil)
+	by := guard.Caller{Authenticated: true, User: user}
+	if tn := tenantOfUser(user); t == nil && tn != "" {
+		by.Tenant, by.Context = tn, c.tenants.byName[tn].Context
+	}
+	ref := newReferable(by, t == nil)
 	leg, err := c.invite(ctx, ep, req, t, opts, latch, trusted, ref)
 	if err != nil && t != nil {
 		t.limits.Finish(0)
