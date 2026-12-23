@@ -143,10 +143,15 @@ jobs:
           merge-multiple: true
       - name: Get the published repository
         run: |
+          # "site" must be a worktree of its own: in a plain folder of the
+          # checkout, "git add -A" adds the files of main.
           if git fetch --depth=1 origin gh-pages; then
             git worktree add --detach site FETCH_HEAD
+            # Keep only the apk repository: the branch folders and keys/.
+            find site -mindepth 1 -maxdepth 1 ! -name .git ! -name edge \
+              ! -name 'v[0-9]*' ! -name keys -exec rm -rf {} +
           else
-            mkdir site
+            git worktree add --orphan -b gh-pages-init site
           fi
       - name: Add the packages and sign the indexes
         env:
