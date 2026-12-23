@@ -28,6 +28,7 @@ type Switch struct {
 	pickups   pickups // the calls that ring now, for call pickup
 	exchange  exchange
 	monitors  monitors // the calls that supervisors can monitor
+	phonebook atomic.Pointer[module.Phonebook]
 	router    atomic.Pointer[module.Router]
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]
@@ -154,6 +155,46 @@ func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
 //   - p: the prompts; nil for none.
 func (s *Switch) SetPrompts(p module.Prompts) { s.prompts.Store(&p) }
 
+// SetPhonebook sets the company phonebook (module.Phonebook). The
+// calls that run keep the old one until they ask again.
+//
+//   - p: the phonebook; nil for none.
+func (s *Switch) SetPhonebook(p module.Phonebook) { s.phonebook.Store(&p) }
+
+// Phonebook returns the phonebook of SetPhonebook, or nil.
+func (s *Switch) Phonebook() module.Phonebook {
+	if p := s.phonebook.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+// Contacts returns the contacts of the phonebook (module.Phonebook),
+// or nil if there is none.
+func (s *Switch) Contacts() []module.Contact {
+	if b := s.Phonebook(); b != nil {
+		return b.Contacts()
+	}
+	return nil
+}
+
+// Match finds contacts by keypad digits (module.Phonebook).
+func (s *Switch) Match(keys string, last bool) []module.Contact {
+	if b := s.Phonebook(); b != nil {
+		return b.Match(keys, last)
+	}
+	return nil
+}
+
+// Name returns the name of a number in the phonebook
+// (module.Phonebook).
+func (s *Switch) Name(number string) (string, bool) {
+	if b := s.Phonebook(); b != nil {
+		return b.Name(number)
+	}
+	return "", false
+}
+
 // Prompt returns named voice prompts (module.Prompts). With no
 // prompts, it returns module.ErrNoPrompt.
 //
@@ -169,7 +210,7 @@ func (s *Switch) Prompt(ctx context.Context, lang string, names ...string) ([]in
 // Host returns the host of one module instance. The host implements
 // module.Switch, module.Directory, module.Clients, module.Speaker,
 // module.Recognizer, module.Prompts, module.Music, module.Features, module.Pickup,
-// module.Exchange, module.Monitor and module.Router.
+// module.Exchange, module.Monitor, module.Phonebook and module.Router.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -240,6 +281,16 @@ func (h *host) Offer(id string, take func(by string) (module.Lent, bool)) func()
 
 // Take takes an offered leg (module.Exchange).
 func (h *host) Take(id, by string) (module.Lent, bool) { return h.sw.Take(id, by) }
+
+// Contacts returns the company phonebook (module.Phonebook).
+func (h *host) Contacts() []module.Contact { return h.sw.Contacts() }
+
+// Match finds contacts by keypad digits (module.Phonebook).
+func (h *host) Match(keys string, last bool) []module.Contact { return h.sw.Match(keys, last) }
+
+// Name returns the name of a number in the phonebook
+// (module.Phonebook).
+func (h *host) Name(number string) (string, bool) { return h.sw.Name(number) }
 
 // Watch makes a call available to supervisors (module.Monitor).
 func (h *host) Watch(user string, join func(ctx context.Context, s module.Spy) error) func() {

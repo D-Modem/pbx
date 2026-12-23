@@ -622,3 +622,26 @@ type Monitor interface {
 	// returns ErrNotMonitored if the user has no call.
 	Spy(ctx context.Context, user string, s Spy) error
 }
+
+// Contact is one entry of the company phonebook.
+type Contact struct {
+	Name   string `json:"name"`   // the name, for example "Ada Lovelace"
+	Number string `json:"number"` // the number to dial
+	Group  string `json:"group"`  // a group, for example "Sales"; empty for none
+}
+
+// Phonebook gives the company phonebook. The core gives a host that
+// implements it to all apps; with no phonebook, it has no contacts.
+type Phonebook interface {
+	// Contacts returns the contacts, sorted by name. The caller must not
+	// change the slice.
+	Contacts() []Contact
+	// Match returns the contacts with a word of the name that starts
+	// with the letters of the keypad digits keys (dial by name).
+	//
+	//   - last: only the last word of the name.
+	Match(keys string, last bool) []Contact
+	// Name returns the name of a number, and false if the number is
+	// not in the phonebook.
+	Name(number string) (string, bool)
+}

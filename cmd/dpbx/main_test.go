@@ -23,8 +23,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/phonebook"
 	"github.com/D-Modem/pbx/screen"
 	"github.com/D-Modem/pbx/store"
 )
@@ -333,5 +335,48 @@ func TestGUIExample(t *testing.T) {
 	}
 	if cfg.Web == nil || cfg.Store == nil {
 		t.Fatal("the example has no web or no store")
+	}
+}
+
+// TestPhonebook checks the merge of the file contacts and the store
+// extensions, and that a reload gives the phonebook to the switch.
+func TestPhonebook(t *testing.T) {
+	cfg := &fileConfig{
+		Phonebook:     &phonebook.Config{Contacts: []module.Contact{{Name: "Front Desk", Number: "200"}, {Name: "Desk 201", Number: "201"}}},
+		storeContacts: []module.Contact{{Name: "Ada Lovelace", Number: "201"}, {Name: "Jasper Kay", Number: "202"}},
+	}
+	if err := buildPhonebook(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := cfg.book.Name("201"); n != "Desk 201" || len(cfg.book.Contacts()) != 3 {
+		t.Errorf("merge: %v", cfg.book.Contacts())
+	}
+	cfg.Phonebook.NoUsers = true
+	if err := buildPhonebook(cfg); err != nil || len(cfg.book.Contacts()) != 2 {
+		t.Errorf("no users: %v %v", err, cfg.book.Contacts())
+	}
+	if err := buildPhonebook(&fileConfig{Phonebook: &phonebook.Config{Contacts: []module.Contact{{Name: "x"}}}}); err == nil {
+		t.Error("a contact with no number passed")
+	}
+
+	dp, err := core.NewDialplan(map[string]core.Target{"600": {App: "app.echo"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dp.Close()
+	log := slog.New(slog.DiscardHandler)
+	sw := core.NewSwitch(log)
+	next := &fileConfig{Phonebook: &phonebook.Config{Contacts: []module.Contact{{Name: "Front Desk", Number: "200"}}}}
+	if err := apply(context.Background(), &fakeChannel{}, dp, sw, func() (*fileConfig, error) { return next, nil }, log); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := sw.Name("200"); !ok || n != "Front Desk" {
+		t.Errorf("after reload: %q %v", n, ok)
+	}
+	if err := apply(context.Background(), &fakeChannel{}, dp, sw, func() (*fileConfig, error) { return &fileConfig{}, nil }, log); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sw.Name("200"); ok {
+		t.Error("the phonebook stays after it was removed")
 	}
 }

@@ -7,6 +7,7 @@
 //   - app.say: says text and digits, then hangs up
 //   - app.menu: a voice menu; the keys select a route in a context
 //   - app.readback: says the digits that the caller keys (a test line)
+//   - app.directory: dial by name from the company phonebook
 package ivr
 
 import (
@@ -28,12 +29,14 @@ func init() {
 	module.RegisterApp("app.say", provision(runSay))
 	module.RegisterApp("app.menu", provision(runMenu))
 	module.RegisterApp("app.readback", provision(runReadback))
+	module.RegisterApp("app.directory", provision(runDirectory))
 }
 
 // voice is what the apps of the package take from the host.
 type voice struct {
 	speaker module.Speaker
-	prompts module.Prompts // nil if the host has no recorded prompts
+	prompts module.Prompts   // nil if the host has no recorded prompts
+	book    module.Phonebook // nil if the host has no phonebook
 	log     *slog.Logger
 }
 
@@ -46,6 +49,7 @@ func provision(run func(v *voice, ctx context.Context, call module.Call, args []
 		}
 		v := &voice{speaker: sp, log: host.Logger()}
 		v.prompts, _ = host.(module.Prompts)
+		v.book, _ = host.(module.Phonebook)
 		return func(ctx context.Context, call module.Call, args []string) error { return run(v, ctx, call, args) }, nil
 	}
 }

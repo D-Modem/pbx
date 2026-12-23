@@ -75,6 +75,7 @@ same dependency versions as the host.
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |
 | `imap/` | A small IMAP client for email to fax: log in, the unseen messages, fetch, mark as read |
+| `phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV ([phonebook.md](phonebook.md)) |
 | `mailer/` | The SMTP client of voicemail to email and fax to email |
 | `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
@@ -209,6 +210,7 @@ Other benchmarks:
 | GSM 06.10 encode, one 20 ms frame (`./media/gsm`) | 25 µs | 0 |
 | GSM 06.10 decode, one 20 ms frame (`./media/gsm`) | 5.2 µs | 0 |
 | Conference mix, one 20 ms tick for each member that talks: decode, sum, encode and send (`./modules/conference`; 57 µs for 50 members) | 1.2 µs | 0 |
+| Dial by name, 3 keys, last names, in a phonebook of 10000 contacts (`./phonebook`) | 266 µs | 14 |
 | Call monitoring, one 20 ms frame through the two taps of a bridge, with no supervisor and with one in barge mode, pipes included (`./modules/dial`) | 0.29 µs / 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
