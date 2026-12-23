@@ -1,0 +1,188 @@
+# Device provisioning
+
+D-PBX makes the configuration files of phones, ATAs and gateways from
+its database. A device gets its file from D-PBX when it starts. Then
+it registers its lines with no manual setup.
+
+This page gives the configuration, the profile format and the security
+rules. The plan for the next parts (TFTP, the Cisco VG204, the Devices
+page of the web GUI, and resync) is in the project plan.
+
+## How a device gets its file
+
+1. The device starts and gets a DHCP lease. The DHCP server gives the
+   address of D-PBX in option 66 (most phones) or option 150 (Cisco).
+2. The device asks D-PBX for its file. The file name has its MAC
+   address, for example `cfg000b82123456.xml`.
+3. D-PBX finds the device in the `pbx_devices` table, makes the file
+   from the profile templates and sends it.
+4. The device applies the file and registers each line.
+
+D-PBX does not run a DHCP server. Set the option on your DHCP server.
+Use the URL with the token of the device:
+
+    option 66: https://10.20.0.1:8443/p/<token>
+
+## Configuration
+
+Add a `"provision"` object to the configuration file. It needs a
+`"store"`.
+
+    "networks": {
+      "mgmt":  {"role": "management", "interface": "eth0.10", "vlan": 10},
+      "voice": {"role": "voice", "interface": "eth0.20", "vlan": 20},
+      "wan":   {"role": "internet", "interface": "eth1", "public": "203.0.113.7"}
+    },
+    "provision": {
+      "network": "voice",
+      "allow": ["10.20.0.0/24"]
+    }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `network` | the first `voice` network; all addresses if there are no networks | The network that the file servers listen on. The devices get the SIP address of this network. |
+| `http_port` | `8088` | The HTTP port. |
+| `https_port` | `8443` | The HTTPS port. |
+| `cert`, `key` | a self-signed certificate | PEM files of the HTTPS certificate. |
+| `allow` | the private address ranges | The source addresses or prefixes that can get files. |
+| `profiles` | none | A folder with more profiles. A profile there replaces a built-in profile with the same name. |
+| `sip_host` | the address of `network` | The SIP server address for the devices. |
+| `sip_port` | `5060` | The SIP port for the devices. |
+| `ntp` | none | The time server for the devices. |
+
+If you set `http_port` or `https_port`, set the two keys. A port of `0`
+stops that server.
+
+### Networks
+
+The `"networks"` object gives the networks (usually VLANs) of D-PBX by
+name. Each network has a role:
+
+| Role | Use |
+| --- | --- |
+| `management` | The web GUI, SSH to devices, the web pages of the devices |
+| `voice` | SIP and RTP of phones and ATAs, the provisioning servers |
+| `internet` | SIP trunks |
+
+| Key | Description |
+| --- | --- |
+| `role` | `management`, `voice` or `internet` |
+| `interface` | The interface, for example `eth0.20`. D-PBX uses its first IPv4 address. |
+| `address` | The local IP address. Set `interface` or `address`, not the two. |
+| `vlan` | The 802.1Q tag that the device templates use. `0` is untagged. D-PBX does not tag frames. |
+| `public` | The address for Contact and SDP behind NAT. |
+
+The operating system makes the VLAN interfaces, for example with
+systemd-networkd or netplan. D-PBX only binds to their addresses.
+
+## URLs and the token
+
+Each device has a token, a random secret in `pbx_devices.prov_token`.
+A device can send it in two ways:
+
+- In the path: `https://10.20.0.1:8443/p/<token>/cfg000b82123456.xml`
+- As the password of HTTP basic authentication, for devices that cannot
+  put a token in the path: `https://10.20.0.1:8443/cfg000b82123456.xml`
+
+TFTP has no token. Thus, a file with SIP passwords does not go over
+TFTP, unless `pbx_devices.tftp_secrets` is true for the device.
+
+## Security rules
+
+1. Only addresses in `allow` get files.
+2. Only a known, enabled device gets a file. The token must be correct.
+3. Each failure gets the same answer, `404 Not Found`. A scan thus
+   cannot find which MAC addresses are known.
+4. After 20 failures in 10 minutes, D-PBX bans the address for 1 hour.
+5. An unknown MAC address goes into `pbx_device_pending`, so that the
+   sysop can adopt the device.
+6. A file with SIP passwords does not go over TFTP (refer to the token
+   section).
+
+## Profiles
+
+Each device model is a profile: a folder with a `profile.json` file and
+Go `text/template` files (`*.tmpl`). To add a device, add a folder. You
+do not write Go code.
+
+A profile can extend a parent profile with `"extends"`. It then gets the
+manifest values and the templates of the parent. It replaces only the
+values that it sets and the template blocks that it defines. A family
+profile has `"abstract": true`; no device can use it.
+
+### profile.json
+
+| Key | Description |
+| --- | --- |
+| `extends` | The parent profile |
+| `abstract` | `true` for a family profile |
+| `vendor`, `models` | The vendor and the model names |
+| `status` | `tested` or `untested` |
+| `class` | `voice` (default) or `network` |
+| `lines` | `kind` (`fxs`, `handset`, `account` or `key`), `count`, and `settings`: the setting keys of each line |
+| `identify` | How D-PBX finds the device of a request: `path-mac`, `source-ip` |
+| `transports` | `https`, `http`, `tftp` |
+| `files` | The files (refer to the next table) |
+| `resync` | `method` (`sip-notify`, `ssh-push`, `http-get` or `none`) and `event` |
+| `settings` | The settings of the device: `key`, `label` and `default` |
+
+Each entry of `files`:
+
+| Key | Description |
+| --- | --- |
+| `path` | The file name that the device asks for. Placeholders: `{mac}` (12 lower-case hex digits), `{MAC}` (upper case), `{line.KEY}` (a line setting) |
+| `template` | The template file |
+| `each` | `line` for one file for each line |
+| `secrets` | `true` if the file has SIP passwords |
+| `identify` | Replaces the `identify` of the profile for this file |
+| `deliver` | `ssh-push` if D-PBX sends the file to the device |
+
+### Template data
+
+| Field | Content |
+| --- | --- |
+| `.MAC` | The MAC address, 12 lower-case hex digits |
+| `.Device` | The device row: `Name`, `AdminUser`, `AdminSecret` and the other fields |
+| `.Model` | The model |
+| `.Lines` | Each line: `Port`, `Number`, `Name`, `User`, `Secret`, `ModemSafe`, `Codecs`, `Settings` |
+| `.Line` | The line of a file with `"each": "line"` |
+| `.Server` | `SIPHost`, `SIPPort`, `Transport`, `ProvScheme`, `ProvHost`, `ProvPath`, `VoiceVLAN`, `MgmtVLAN`, `NTP` |
+| `.Settings` | The profile defaults, with the device settings on top |
+| `.Raw` | The device settings whose key starts with `raw.`, with no prefix |
+
+A line with `ModemSafe` gets only the codecs `PCMU` and `PCMA`. Its
+template must also turn off silence suppression and the echo canceller,
+and set a fixed jitter buffer, if the device has these settings.
+
+Use `.Raw` to let the sysop set a vendor parameter that the template
+does not know. For example, the device setting `raw.P30` writes
+`<P30>` in a Grandstream file.
+
+Template functions:
+
+| Function | Example | Result |
+| --- | --- | --- |
+| `add` | `{{add 4060 .Port -1}}` | `4060` for port 1 |
+| `mac` | `{{mac "colon" .MAC}}` | `00:0b:82:12:34:56`; also `dash`, `dot`, `upper`, `plain` |
+| `xml` | `{{xml .Name}}` | The text with XML escapes |
+| `ios` | `{{ios .Name}}` | The text for a Cisco IOS command; a line break stops the template |
+| `upper`, `lower` | `{{upper .MAC}}` | The text in upper or lower case |
+| `default` | `{{default "UTC" .Settings.tz}}` | The value, or the default if it is empty |
+
+## Built-in profiles
+
+| Profile | Models | Status | Notes |
+| --- | --- | --- | --- |
+| `grandstream-base` | (family) | | The `gs_provision` XML frame, the provisioning server, and the `raw.` settings |
+| `grandstream-dp75x` | DP752, DP750 | untested | Account N on handset N, all accounts on SIP profile 1. One file for each handset, `ipei_<IPEI>.xml`. |
+
+The P-values of the DP75x come from the BroadWorks partner
+configuration guide for the Grandstream DP7XX, firmware 1.0.9.1. The
+handset file format comes from the DP7xx release notes, firmware
+1.0.15.6.
+
+## Tests
+
+The tests of `provision` render each profile and compare the result
+with a file in `provision/testdata`. After a change to a template, run
+`go test ./provision -update` and examine the difference.

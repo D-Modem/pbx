@@ -19,7 +19,9 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/moh"
+	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/otp"
+	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
 	"github.com/D-Modem/pbx/web"
@@ -59,6 +61,12 @@ type fileConfig struct {
 	// MOH are the classes of music on hold, by name; "default" plays
 	// when a route gives no class.
 	MOH map[string]moh.ClassConfig `json:"moh"`
+	// Networks are the named networks (usually VLANs) that the servers
+	// bind to: management, voice and internet. nil for none.
+	Networks network.Set `json:"networks"`
+	// Provision is the device provisioning server; nil for none. It
+	// needs Store.
+	Provision *provision.Config `json:"provision"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -104,6 +112,9 @@ type reconfigurer interface {
 //   - cfg: the configuration from the file. prepare changes it.
 //   - log: the root logger.
 func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
+	if err := cfg.Networks.Validate(); err != nil {
+		return err
+	}
 	if cfg.Store != nil {
 		n, err := loadStore(ctx, cfg)
 		if err != nil {
@@ -292,6 +303,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 		// Stop the GUI also when Receive fails before ctx ends.
 		defer func() { guiCancel(); err = errors.Join(err, stop()) }()
+	}
+
+	if cfg.Provision != nil {
+		stop, err := startProvision(ctx, cfg, log)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, stop()) }()
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))

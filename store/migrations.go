@@ -181,6 +181,59 @@ var Migrations = []Migration{
 			Indexes: []Index{{Name: "pbx_features_number", Columns: []string{"tenant_id", "number"}, Unique: true}},
 		},
 	}},
+	{Version: 8, Name: "device provisioning", Tables: []Table{
+		{
+			// The phones, ATAs and gateways that fetch their
+			// configuration from D-PBX (package provision).
+			Name: "pbx_devices",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "mac", Type: TypeString, Unique: true},      // 12 lower-case hex digits
+				{Name: "profile", Type: TypeString},                // the profile name, for example "grandstream-dp75x"
+				{Name: "model", Type: TypeString, Null: true},      // the model, for example "DP752"
+				{Name: "name", Type: TypeString},                   // the name for the GUI
+				{Name: "admin_user", Type: TypeString, Null: true}, // the device web and SSH user
+				{Name: "admin_secret", Type: TypeString, Null: true},
+				{Name: "prov_token", Type: TypeString},             // the secret in the provisioning URL
+				{Name: "settings", Type: TypeText, Null: true},     // JSON object of the profile settings
+				{Name: "tftp_secrets", Type: TypeBool},             // the sysop permits SIP passwords over TFTP
+				{Name: "ip", Type: TypeString, Null: true},         // the address of the last fetch
+				{Name: "last_fetch", Type: TypeTime, Null: true},   // the time of the last fetch
+				{Name: "user_agent", Type: TypeString, Null: true}, // the HTTP user agent of the last fetch
+				{Name: "enabled", Type: TypeBool},
+				{Name: "created", Type: TypeTime},
+			},
+			Indexes: []Index{{Name: "pbx_devices_ip", Columns: []string{"ip"}}},
+		},
+		{
+			// The lines of a device: a port, a handset or an account.
+			Name: "pbx_device_lines",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "device_id", Type: TypeRef, References: "pbx_devices"},
+				{Name: "port", Type: TypeInt}, // 1 to the line count of the profile
+				{Name: "extension_id", Type: TypeRef, References: "pbx_extensions", Unique: true},
+				{Name: "settings", Type: TypeText, Null: true}, // JSON object of the line settings
+			},
+			Indexes: []Index{{Name: "pbx_device_lines_port", Columns: []string{"device_id", "port"}, Unique: true}},
+		},
+		{
+			// Unknown devices that asked for a file, for the GUI to
+			// adopt.
+			Name: "pbx_device_pending",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "mac", Type: TypeString, Unique: true},
+				{Name: "profile", Type: TypeString, Null: true}, // the profile whose file name matched
+				{Name: "ip", Type: TypeString},
+				{Name: "user_agent", Type: TypeString, Null: true},
+				{Name: "file", Type: TypeString},
+				{Name: "first_seen", Type: TypeTime},
+				{Name: "last_seen", Type: TypeTime},
+			},
+		},
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column

@@ -23,6 +23,7 @@ nav:
   - Dialplan scripts: scripting.md
   - Time services: time.md
   - Web GUI: web.md
+  - Device provisioning: provisioning.md
   - PPP: ppp.md
   - Clients: clients.md
   - RADIUS: radius.md
