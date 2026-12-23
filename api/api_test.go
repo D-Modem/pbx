@@ -46,8 +46,11 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 		},
 		Voicemail:   fakeVM{},
 		Conferences: func() []Conference { return []Conference{{Name: "staff", Members: 3}} },
-		Reload:      func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
-		Events:      hub,
+		Queues: func() []Queue {
+			return []Queue{{Name: "sales", Waiting: 2, Members: []QueueMember{{Target: "sip:201", Calls: 4}}}}
+		},
+		Reload: func(context.Context) error { log = append(log, "reload"); return errors.New("bad file") },
+		Events: hub,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +94,7 @@ func TestEndpoints(t *testing.T) {
 		{"GET", "/api/v1/voicemail/201", "", 200, `"new":2,"old":5`},
 		{"GET", "/api/v1/voicemail/999", "", 404, "no such box"},
 		{"GET", "/api/v1/conferences", "", 200, `[{"name":"staff","members":3}]`},
+		{"GET", "/api/v1/queues", "", 200, `"waiting":2`},
 		{"POST", "/api/v1/reload", "", 500, "bad file"},
 	} {
 		status, body := do(t, ts, c.method, c.path, c.body)

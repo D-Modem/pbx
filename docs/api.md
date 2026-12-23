@@ -57,6 +57,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/registrations` | The SIP registrations: `user`, `contact`, `source`, `network`, `expires` |
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
 | `GET /api/v1/conferences` | The conference rooms that have members: `name`, `members`. See [conference.md](conference.md). |
+| `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), and `members` with `target`, `dynamic`, `busy`, `calls`. See [queues.md](queues.md). |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
 | `GET /api/v1/events` | The call events. See [Events](#events). |
 

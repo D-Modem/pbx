@@ -15,7 +15,10 @@ type peer interface {
 }
 
 // legPeer is an outgoing leg that answered. The bridge hangs it up.
-type legPeer struct{ module.Leg }
+type legPeer struct {
+	module.Leg
+	target string // the target that answered, for example "sip:201"
+}
 
 func (p legPeer) side() *side { return newSide(p.Leg, nil) }
 
@@ -91,7 +94,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 			pending--
 			switch {
 			case r.err == nil && won == nil:
-				won = legPeer{r.leg}
+				won = legPeer{r.leg, r.target}
 				module.NotesFrom(ctx).SetPeer(r.target)
 				cancel()
 			case r.err == nil:

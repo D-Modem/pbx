@@ -141,6 +141,20 @@ func (s *Server) conferences(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// queues answers GET /api/v1/queues: the state of the call queues,
+// sorted by name.
+func (s *Server) queues(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Queues == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Queues()
+	if out == nil {
+		out = []Queue{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // reload answers POST /api/v1/reload: apply the configuration again.
 func (s *Server) reload(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Reload == nil {

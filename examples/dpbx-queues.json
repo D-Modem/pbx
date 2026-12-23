@@ -1,0 +1,37 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202",
+      "203": "change-me-203",
+      "204": "change-me-204"
+    }
+  },
+  "apps": {
+    "app.queue": {
+      "queues": {
+        "support": {
+          "members": ["sip:201", "sip:202"],
+          "strategy": "leastrecent",
+          "ring": 15,
+          "wrapup": 10,
+          "wait": 300,
+          "exit": "699"
+        },
+        "sales": {
+          "members": ["sip:203"],
+          "strategy": "ringall",
+          "maxlen": 10
+        }
+      }
+    }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] },
+    "600": { "app": "app.queue", "args": ["support"] },
+    "601": { "app": "app.queue", "args": ["sales", "record"] },
+    "*45": { "app": "app.queue", "args": ["support", "agent"] },
+    "699": { "app": "app.dial", "args": ["sip:204", "30"] }
+  }
+}

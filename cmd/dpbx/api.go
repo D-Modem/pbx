@@ -11,6 +11,7 @@ import (
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/conference"
+	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/modules/sip"
 )
 
@@ -43,6 +44,22 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		var out []api.Conference
 		for _, r := range c.Rooms() {
 			out = append(out, api.Conference{Name: r.Name, Members: r.Members})
+		}
+		return out
+	}
+	deps.Queues = func() []api.Queue {
+		a, _ := dp.App("app.queue")
+		q, ok := a.(*dial.App)
+		if !ok {
+			return nil // no route uses queues
+		}
+		var out []api.Queue
+		for _, s := range q.Queues() {
+			aq := api.Queue{Name: s.Name, Waiting: s.Waiting, Longest: s.Longest}
+			for _, m := range s.Members {
+				aq.Members = append(aq.Members, api.QueueMember(m))
+			}
+			out = append(out, aq)
 		}
 		return out
 	}
