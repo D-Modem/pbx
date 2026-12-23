@@ -70,7 +70,8 @@ type Dialplan struct {
 	apps map[string]module.App // one loaded instance for each app ID; it only grows
 	host func(id string) module.Host
 
-	calls callTable // the calls that run now
+	calls    callTable                           // the calls that run now
+	recorder atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
 }
 
 // table is one set of routes.
@@ -266,6 +267,11 @@ func (d *Dialplan) loadApp(id string) error {
 func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if r := d.recorder.Load(); r != nil {
+		rc := newRecordedCall(call, dest)
+		ctx, call = module.WithNotes(ctx, rc.notes), rc
+		defer func() { (*r).RecordCall(rc.record(ctx)) }()
+	}
 	name := contextOf(call.Caller())
 	fallback := "" // the number to try if dest has no route (module.Goto)
 	for jump := 0; ; jump++ {
@@ -316,6 +322,9 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	app := d.apps[t.App]
 	d.mu.Unlock()
 
+	if rc, ok := module.As[*recordedCall](call); ok {
+		rc.route(context, t.App)
+	}
 	remove := d.calls.add(CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
 		Context: context, Dest: dest, App: t.App, Start: time.Now(),
@@ -387,6 +396,9 @@ type asCaller struct {
 
 // Caller returns the new caller.
 func (c *asCaller) Caller() guard.Caller { return c.caller }
+
+// Unwrap returns the call with the old caller.
+func (c *asCaller) Unwrap() module.Call { return c.Call }
 
 // Close closes the app instances.
 func (d *Dialplan) Close() error {

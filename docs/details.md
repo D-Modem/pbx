@@ -48,6 +48,8 @@ same dependency versions as the host.
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
+| `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
+| `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
 | `features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
@@ -155,6 +157,9 @@ Other benchmarks:
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 | Mu-law to A-law conversion in a bridge, two 20 ms frames (`./media/g711`) | 266 ns | 0 |
 | Refer-To parse of an attended transfer (`./modules/sip`) | 335 ns | 2 |
+| Call record, put in the queue of the writer, for each call (`./cdr`) | 2.2 µs | 0 |
+| Call records into SQLite, in a batch of 100, for each record (`./cdr`) | 9 µs | 24 |
+| Call recording, one 20 ms G.711 frame of each side: decode, place and write (`./media/record`) | 2.3 µs | 0 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 Most of the time of a Lua script is the new interpreter state and its

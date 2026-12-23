@@ -18,7 +18,8 @@ gives modem and fax calls the same care as voice calls.
   text-to-speech, or with recorded voice prompts from open-source
   projects in eight languages.
 - **The usual phone features.** Ring groups, call forwarding, do not
-  disturb, pickup, transfer, parking, and voicemail with email.
+  disturb, pickup, transfer, parking, voicemail with email, call
+  records and call recording.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
@@ -48,8 +49,8 @@ More screenshots are in [the web GUI guide](docs/web.md).
 
 ## Status
 
-D-PBX is new, and it runs real calls now. Call recording and call
-records come next.
+D-PBX is new, and it runs real calls now. Better codecs and a control
+API come next.
 
 ## More information
 

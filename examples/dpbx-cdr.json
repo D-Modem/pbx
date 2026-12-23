@@ -1,0 +1,27 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202"
+    },
+    "trunks": {
+      "pstn": { "host": "sip.example.net", "user": "15551234567", "password": "change-me", "register": true }
+    }
+  },
+  "store": {
+    "database": "sqlite",
+    "dsn": "/var/lib/dpbx/dpbx.db"
+  },
+  "cdr": {
+    "csv": "/var/log/dpbx/cdr.csv",
+    "database": true
+  },
+  "apps": {
+    "app.dial": { "record_dir": "/var/spool/dpbx/recordings" }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] },
+    "_1NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN}@pstn", "record"] }
+  }
+}

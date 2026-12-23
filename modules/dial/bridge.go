@@ -10,6 +10,7 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/cn"
 	"github.com/D-Modem/pbx/media/g711"
+	"github.com/D-Modem/pbx/media/record"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -32,7 +33,7 @@ type side struct {
 //     nil hangs the leg up at the end.
 func newSide(leg module.Leg, release func()) *side {
 	s := &side{leg: leg, release: release}
-	if t, ok := leg.(module.Transferable); ok {
+	if t, ok := module.As[module.Transferable](leg); ok {
 		s.xfers, s.by, s.ended = t.Transfers(), t.Transferrer(), t.Ended()
 	}
 	return s
@@ -81,7 +82,8 @@ type session struct {
 	sides [2]*side // sides[0] is the incoming call until a transfer replaces it
 	near  bool     // sides[0] is still the incoming call of the app
 	takes chan takeReq
-	done  chan struct{} // closed when the session ends
+	done  chan struct{}    // closed when the session ends
+	rec   *record.Recorder // records the bridge; nil if not
 }
 
 // connect bridges two sides until the call ends. A phone can transfer
@@ -97,6 +99,15 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 	s := &session{a: a, opts: opts, sides: [2]*side{near, far}, near: true,
 		takes: make(chan takeReq), done: make(chan struct{})}
 	defer close(s.done)
+	if opts.rec {
+		if s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate); s.rec != nil {
+			defer func() {
+				if err := s.rec.Close(); err != nil {
+					a.log.Error("dial: recording", "file", s.rec.Name(), "err", err)
+				}
+			}()
+		}
+	}
 	// The legs can outlive the incoming call after a transfer, so the
 	// media runs on a context that the end of the call does not stop.
 	base := context.WithoutCancel(ctx)
@@ -151,6 +162,9 @@ func mediaEnd(ctx context.Context, err error) error {
 // A-law side are converted.
 func (s *session) run(bctx context.Context) error {
 	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
+	if s.rec != nil {
+		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)
+	}
 	if s.opts.mode == media.ModeData {
 		return media.Bridge(bctx, s.opts.mode, near, far)
 	}

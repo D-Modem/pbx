@@ -234,6 +234,14 @@ var Migrations = []Migration{
 			},
 		},
 	}},
+	{Version: 9, Name: "call records", SQL: func(d *Dialect) []string {
+		return addColumns(d, "pbx_cdr", []Column{
+			{Name: "context", Type: TypeString, Null: true},   // the dialplan context of the last route
+			{Name: "app", Type: TypeString, Null: true},       // the app of the last route
+			{Name: "peer", Type: TypeString, Null: true},      // the target that answered, for example "sip:202"
+			{Name: "recording", Type: TypeString, Null: true}, // the file of the call recording
+		})
+	}},
 }
 
 // trunkColumns2 are the trunk settings of migration 2. A list column

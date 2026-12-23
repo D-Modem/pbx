@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
@@ -76,6 +77,8 @@ type fileConfig struct {
 	// Provision is the device provisioning server; nil for none. It
 	// needs Store.
 	Provision *provision.Config `json:"provision"`
+	// CDR are the call records; nil for none.
+	CDR *cdr.Config `json:"cdr"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -273,6 +276,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 		defer func() { rcancel(); err = errors.Join(err, stop()) }()
 	}
+	// The call records. The writer closes last, after the calls.
+	records, err := openCDR(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	if records != nil {
+		defer func() { err = errors.Join(err, records.Close()) }()
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err
@@ -292,6 +303,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	if records != nil {
+		dp.SetRecorder(records)
+	}
 
 	if reread == nil {
 		reread = func() (*fileConfig, error) { return nil, errors.New("this server cannot reload") }

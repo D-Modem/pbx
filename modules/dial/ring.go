@@ -27,8 +27,9 @@ func (p handoffPeer) side() *side { return newSide(p.h.Call, func() { p.h.Releas
 
 // dialResult is the end of one Dial of a ring step.
 type dialResult struct {
-	leg module.Leg
-	err error
+	leg    module.Leg
+	err    error
+	target string // the target of the Dial
 }
 
 // ring rings the targets of one step at the same time, for the ring
@@ -74,7 +75,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	for _, t := range dial {
 		go func() {
 			leg, err := a.sw.Dial(rctx, t, dopts)
-			results <- dialResult{leg, err}
+			results <- dialResult{leg, err, t}
 		}()
 	}
 
@@ -91,6 +92,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 			switch {
 			case r.err == nil && won == nil:
 				won = legPeer{r.leg}
+				module.NotesFrom(ctx).SetPeer(r.target)
 				cancel()
 			case r.err == nil:
 				r.leg.Hangup(context.WithoutCancel(ctx), 16) // another target was first
