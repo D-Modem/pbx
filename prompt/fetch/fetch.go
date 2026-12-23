@@ -191,7 +191,7 @@ func (f *Fetcher) extract(ctx context.Context, archive, langDir string, set Set)
 		if err != nil {
 			return 0, fmt.Errorf("fetch: %s: %w", set.ID, err)
 		}
-		if hdr.Typeflag != tar.TypeReg || slices.Contains(strings.Split(hdr.Name, "/"), "..") {
+		if hdr.Typeflag != tar.TypeReg || strings.Contains(hdr.Name, "..") {
 			continue // folders, links, other entries and unsafe paths are not used
 		}
 		if hdr.Size > maxFile {
