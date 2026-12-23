@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/ldapdir"
+	"github.com/D-Modem/pbx/updates"
 )
 
 // fakeSys is a System that records the actions.
@@ -439,5 +440,58 @@ func TestDirectoryForm(t *testing.T) {
 	}
 	if !strings.Contains(screen(a), "The directory setting is saved.") {
 		t.Fatal("no done box")
+	}
+}
+
+// TestSetupCode checks that the status screen shows the setup code
+// while the setup wizard waits.
+func TestSetupCode(t *testing.T) {
+	a, _ := newTest(t)
+	code := "ABCD-EF23"
+	a.cfg.SetupCode = func() string { return code }
+	if !strings.Contains(screen(a), "with the setup code ABCD-EF23") {
+		t.Fatalf("no code:\n%s", screen(a))
+	}
+	code = ""
+	if !strings.Contains(screen(a), "Manage this system") {
+		t.Fatal("the code stays")
+	}
+}
+
+// fakeUpdates is an Updater with one update until an install.
+type fakeUpdates struct{ st updates.State }
+
+func (f *fakeUpdates) State() updates.State { return f.st }
+func (f *fakeUpdates) Check(context.Context) error {
+	f.st.Checked = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	if f.st.Installed.IsZero() {
+		f.st.Packages = []updates.Package{{Name: "linux-lts", Installed: "6.12.11-r0", Available: "6.12.13-r0"}}
+	}
+	return nil
+}
+func (f *fakeUpdates) Install(context.Context) error {
+	f.st.Installed, f.st.Packages, f.st.Reboot = time.Now(), nil, true
+	return nil
+}
+
+// TestUpdates checks, installs and shows the restart note.
+func TestUpdates(t *testing.T) {
+	a, _ := newTest(t)
+	a.cfg.Updates = &fakeUpdates{}
+	typeKeys(a, "\x1bOQsecret\r\x1b[A\x1b[A") // System Updates
+	if !strings.Contains(screen(a), "Never checked.") {
+		t.Fatalf("info:\n%s", screen(a))
+	}
+	typeKeys(a, "\r")
+	if !strings.Contains(screen(a), "1 updates are available") {
+		t.Fatalf("check:\n%s", screen(a))
+	}
+	typeKeys(a, "\r")
+	if !strings.Contains(screen(a), "linux-lts 6.12.13-r0") {
+		t.Fatalf("list:\n%s", screen(a))
+	}
+	typeKeys(a, "\ry")
+	if s := screen(a); !strings.Contains(s, "The updates are installed.") || !strings.Contains(s, "Restart the machine") {
+		t.Fatalf("install:\n%s", s)
 	}
 }

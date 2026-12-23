@@ -23,6 +23,7 @@ import (
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // ClassConfig is one class in the "moh" object. Set one of Files, URL
@@ -186,7 +187,8 @@ func (f *files) Close() error { return nil }
 // command is the output of a program.
 type command struct {
 	tone.Source
-	cmd *exec.Cmd
+	cmd  *exec.Cmd
+	done func() // the end of the sandbox of the program
 }
 
 // openCommand starts a program and reads its standard output.
@@ -195,21 +197,25 @@ type command struct {
 func openCommand(ctx context.Context, args []string, log *slog.Logger) (source, error) {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Stderr = os.Stderr
+	done := sandbox.Apply(cmd, sandbox.Media)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
+		done()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		done()
 		return nil, err
 	}
 	log.Info("moh: program started", "program", args[0], "pid", cmd.Process.Pid)
-	return &command{Source: tone.Stream(out), cmd: cmd}, nil
+	return &command{Source: tone.Stream(out), cmd: cmd, done: done}, nil
 }
 
 // Close stops the program.
 func (c *command) Close() error {
 	c.cmd.Process.Kill()
 	c.cmd.Wait()
+	c.done()
 	return nil
 }
 

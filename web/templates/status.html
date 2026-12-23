@@ -1,5 +1,6 @@
 {{define "content"}}
 <h1>Status</h1>
+{{if gt .Updates 0}}<p class="notice" role="status">{{.Updates}} system updates are available. <a href="/updates">Show the updates</a>.</p>{{end}}
 <div class="actions">
   <form class="inline" method="post" action="/reload"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Apply the database now</button></form>
 </div>

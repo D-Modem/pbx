@@ -49,6 +49,9 @@ nothing. It stays on the screen until you press Esc.
 
 A bar or a temperature shows in red at 90 % in use or at 80 °C.
 
+While the setup wizard of the web GUI waits ([setup.md](setup.md)),
+the status screen shows the setup code.
+
 ## The menu
 
 F2 asks for the password of the web GUI (`web.password_hash`). With a
@@ -68,6 +71,7 @@ key, the console goes back to the status screen.
 | Restart D-PBX | `rc-service dpbx restart`. Calls in progress end. |
 | Troubleshooting: SSH | Starts or stops the SSH server, now and at boot (`rc-update`). |
 | View System Logs | The last 1,000 lines of `/var/log/dpbx.log` |
+| System Updates | The last check and the updates. Enter checks again, or installs the updates ([updates.md](updates.md)). |
 | Open a Shell | A root shell (bash, else sh) on the console. Type `exit` to come back to the menu. Ctrl+C stops a program in the shell, not the console. |
 
 Each change asks Yes or No first.

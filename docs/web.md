@@ -6,6 +6,9 @@ stop.
 
 ## Turn on the GUI
 
+On a new installation, the setup wizard does these steps for you
+([setup.md](setup.md)). To set the GUI by hand:
+
 1. Make the hash of the administrator password:
 
         echo 'a long password' | dpbx -hash-password
@@ -47,6 +50,7 @@ stop.
 | Fax | Sends PDF or TIFF files as one fax, and shows the last 50 faxes with their state ([fax.md](fax.md#fax-from-the-web-gui)). The page is there only when `app.worker` can send faxes. |
 | Devices | The phones, ATAs and gateways that get their configuration from D-PBX ([provisioning.md](provisioning.md#devices-page)): add a device or adopt an unknown device, set its lines and settings, make extensions for the empty lines, see and download its files, resync it, and change its token. The page is there only with a `"provision"` object. |
 | Clients | The users of the BBS: unlock sign-ups, lock accounts, add phone numbers ([clients.md](clients.md)). The page is there only if the database has the `users` table of the BBS. |
+| Updates | The system updates: check now, and install them ([updates.md](updates.md)). The page is there when the system has a package manager that D-PBX knows. |
 | Online | The dial-up sessions in progress: disconnect a client, or disconnect and lock the account ([clients.md](clients.md#sessions-in-progress)). The page loads again every 5 seconds. It is there only with the Clients page. |
 
 | Calls | Trunk | Clients |

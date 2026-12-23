@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media/wav"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // Rate is the sample rate of the audio that Recognize takes.
@@ -154,6 +155,7 @@ func (e *Engine) run(ctx context.Context, wavBytes []byte, lang string) (string,
 		args[i] = r.Replace(a)
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	defer sandbox.Apply(cmd, sandbox.ASR)()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &limited{&stdout, MaxText}, &limited{&stderr, 4096}
 	if err := cmd.Run(); err != nil {

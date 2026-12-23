@@ -48,3 +48,18 @@ td.small { font-size: 0.8rem; color: var(--muted); }
 .tile .label { color: var(--muted); }
 .tile.warn { border-color: var(--accent); } .tile.bad { border-color: var(--bad); }
 .tile.bad .value, td.bad { color: var(--bad); }
+/* The setup wizard */
+ol.steps { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; padding: 0; margin: 0 0 1rem; color: var(--muted); }
+ol.steps li[aria-current="step"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
+ol.steps li.done { color: var(--ok); }
+form.grid .wide { grid-column: 1 / -1; margin: 0; }
+form.grid h2.wide { margin-top: 0.8rem; }
+form.grid .buttons.nav { grid-column: 1 / -1; justify-content: flex-end; border-top: 1px solid var(--bg); padding-top: 0.8rem; }
+pre.output { background: var(--bg); padding: 0.6rem; max-height: 16rem; overflow: auto; font-family: var(--mono); font-size: 0.85rem; }
+dl.summary { display: grid; grid-template-columns: 12rem 1fr; gap: 0.4rem 1rem; }
+dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; }
+form.grid.setup { max-width: none; }
+form.grid table.wide { margin-bottom: 0.4rem; background: var(--bg); }
+form.grid table.wide td.mono { white-space: nowrap; }
+.badge { display: inline-block; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700; text-align: center; }
+pre.output { white-space: pre-wrap; }

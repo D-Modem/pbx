@@ -11,6 +11,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,6 +29,7 @@ import (
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	_ "github.com/D-Modem/pbx/store/sqlite"
+	"github.com/D-Modem/pbx/updates"
 )
 
 // testGUI starts the GUI on a new SQLite store. It returns the server,
@@ -95,8 +97,9 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 			faxes = append([]module.FaxStatus{{ID: "f1", Number: u.Number, Source: "web", By: u.By, Files: len(u.Files), State: module.FaxQueued, Created: time.Now()}}, faxes...)
 			return "f1", nil
 		},
-		Faxes: func() []module.FaxStatus { mu.Lock(); defer mu.Unlock(); return slices.Clone(faxes) },
-		Login: func(_ context.Context, user, pw string) bool { return user == "ann" && pw == "annpw" },
+		Faxes:   func() []module.FaxStatus { mu.Lock(); defer mu.Unlock(); return slices.Clone(faxes) },
+		Login:   func(_ context.Context, user, pw string) bool { return user == "ann" && pw == "annpw" },
+		Updates: fakeUpdates(t),
 		EndCall: func(id string) bool {
 			mu.Lock()
 			defer mu.Unlock()
@@ -741,5 +744,73 @@ func TestDirectoryLogin(t *testing.T) {
 		if body(t, res); res.StatusCode != c.code {
 			t.Errorf("%s/%s: %s, want %d", c.user, c.pw, res.Status, c.code)
 		}
+	}
+}
+
+// fakeUpdates returns an update checker with a fake apk: one update of
+// musl until an upgrade.
+func fakeUpdates(t *testing.T) *updates.Checker {
+	var mu sync.Mutex
+	done := false
+	run := func(_ context.Context, name string, args ...string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch args[0] {
+		case "list":
+			if done {
+				return "", nil
+			}
+			return "musl-1.2.5-r9 x86_64 {musl} (MIT) [upgradable from: musl-1.2.5-r8]\n", nil
+		case "upgrade":
+			done = true
+			return "(1/1) Upgrading musl\nOK\n", nil
+		}
+		return "", nil
+	}
+	apk, _ := updates.Lookup("apk")
+	return updates.New(updates.Config{State: filepath.Join(t.TempDir(), "u.json")}, apk, run, slog.New(slog.DiscardHandler))
+}
+
+// TestUpdates checks for updates, shows them and installs them.
+func TestUpdates(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+	get := func(path string) string {
+		res, err := c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body(t, res)
+	}
+	post := func(path string) {
+		res, err := c.PostForm(srv.URL+path, url.Values{"csrf": {csrf}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body(t, res); res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("%s: %s", path, res.Status)
+		}
+	}
+	if p := get("/updates"); !strings.Contains(p, "has not checked") {
+		t.Fatalf("no first state:\n%s", p)
+	}
+	post("/updates/check")
+	if p := get("/"); !strings.Contains(p, "1 system updates are available") || !strings.Contains(p, `class="badge">1<`) {
+		t.Fatal("no banner")
+	}
+	if p := get("/updates"); !strings.Contains(p, "1.2.5-r8") || !strings.Contains(p, "Install 1 updates") {
+		t.Fatal("no update list")
+	}
+	post("/updates/install")
+	for i := 0; ; i++ {
+		p := get("/updates")
+		if strings.Contains(p, "up to date") && strings.Contains(p, "Upgrading musl") {
+			break
+		}
+		if i == 200 {
+			t.Fatalf("not installed:\n%s", p)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

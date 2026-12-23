@@ -38,10 +38,12 @@ import (
 	"github.com/D-Modem/pbx/phonebook"
 	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
+	"github.com/D-Modem/pbx/sandbox"
 	"github.com/D-Modem/pbx/screen"
 	"github.com/D-Modem/pbx/ss7"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
+	"github.com/D-Modem/pbx/updates"
 	"github.com/D-Modem/pbx/voicemail"
 	"github.com/D-Modem/pbx/web"
 )
@@ -126,6 +128,12 @@ type fileConfig struct {
 	Backup *backup.Config `json:"backup"`
 	// Cluster joins this server to other D-PBX servers, for failover.
 	Cluster *cluster.Config `json:"cluster"`
+	// Sandbox sets the limits of the helper programs. nil: on, with
+	// the default limits.
+	Sandbox *sandbox.Config `json:"sandbox"`
+	// Updates looks for system updates. nil: the defaults, with the
+	// package manager of the system.
+	Updates *updates.Config `json:"updates"`
 	// LDAP reads the users from a directory server ([ldapdir]); nil for
 	// none.
 	LDAP *ldapdir.Config `json:"ldap"`
@@ -133,8 +141,10 @@ type fileConfig struct {
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
 	storeContacts []module.Contact
-	book          *phonebook.Book
-	path          string // the file of the configuration (set by readConfig), for the backups
+	// updater looks for system updates; nil for none.
+	updater *updates.Checker
+	book    *phonebook.Book
+	path    string // the file of the configuration (set by readConfig), for the backups
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -329,6 +339,12 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := prepare(ctx, cfg, log); err != nil {
 		return err
 	}
+	// The helper programs run in the sandbox, with its limits.
+	var sb sandbox.Config
+	if cfg.Sandbox != nil {
+		sb = *cfg.Sandbox
+	}
+	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	sw.SetDirectory(directory(cfg.Logins))
@@ -573,6 +589,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 	}
 
+	if cfg.updater = newUpdater(cfg, log); cfg.updater != nil {
+		go cfg.updater.Run(ctx)
+	}
+
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
 		stop, err := startGUI(guiCtx, cfg, m, dp, prov, collector, doApply, log)
@@ -754,6 +774,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 	}
 	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: collector.Snapshot,
 		Login: ldapLogin(cfg, log)}
+	if cfg.updater != nil {
+		deps.Updates = cfg.updater // not a nil pointer in the interface
+	}
 	if prov != nil {
 		deps.Provision = prov // not a nil pointer in the interface
 	}

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime/debug"
+	"strings"
 	"syscall"
 	"time"
 
@@ -100,6 +101,13 @@ func runConsole(path string) error {
 		}
 	}
 	cc.Directory = directorySetting{path: path}
+	if u := newUpdater(cfg, slog.New(slog.DiscardHandler)); u != nil {
+		cc.Updates = u // the state file is the one of D-PBX
+	}
+	cc.SetupCode = func() string {
+		b, _ := os.ReadFile(setupCodeFile)
+		return strings.TrimSpace(string(b))
+	}
 	cc.Shell = func() error {
 		term.Restore(fd, old)
 		defer term.MakeRaw(fd)

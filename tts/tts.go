@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media/wav"
+	"github.com/D-Modem/pbx/sandbox"
 )
 
 // Rate is the sample rate of the speech that Speak returns.
@@ -165,6 +166,7 @@ func (e *Engine) render(ctx context.Context, text string) ([]int16, error) {
 		args[i] = strings.NewReplacer("{text}", text, "{out}", out).Replace(a)
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	defer sandbox.Apply(cmd, sandbox.Speech)()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

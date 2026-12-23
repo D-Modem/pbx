@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/D-Modem/pbx/updates"
 )
 
 // Config is the setting of the console.
@@ -25,6 +27,12 @@ type Config struct {
 	Login   func(user, password string) bool
 	Metrics Metrics       // where the status comes from
 	Idle    time.Duration // the time after which the menu logs out; default 5 minutes
+	// Updates looks for system updates and installs them. nil: no
+	// updates item.
+	Updates Updater
+	// SetupCode returns the code of the setup wizard of the web GUI
+	// while the wizard waits, else "". nil: no wizard.
+	SetupCode func() string
 	// Directory reads, tests and saves the "ldap" setting. nil: the
 	// menu cannot change it.
 	Directory DirectorySetting
@@ -299,7 +307,11 @@ func (home) draw(a *App, c *Canvas) {
 	case len(urls) == 0:
 		c.Center(y, "No network address. Press F2 to set up the network.", stBody)
 	default:
-		c.Center(y, "Manage this system from a web browser:", stBody)
+		msg := "Manage this system from a web browser:"
+		if code := a.setupCode(); code != "" {
+			msg = "Set up this system from a web browser, with the setup code " + code + ":"
+		}
+		c.Center(y, msg, stBody)
 		for i, u := range urls {
 			if y+2+i >= c.H-2 {
 				break
@@ -478,6 +490,33 @@ var items = []item{
 	{"View System Logs", func(a *App) []string {
 		return []string{"Shows the last lines of the D-PBX log."}
 	}, func(a *App, m *menu) { a.view = &logs{lines: a.sys.Logs(1000), back: m} }},
+	{"System Updates", updatesInfo, func(a *App, m *menu) {
+		if a.cfg.Updates == nil {
+			return
+		}
+		ctx := context.Background()
+		n := len(a.cfg.Updates.State().Packages)
+		if n == 0 {
+			a.do("Checking for updates", "", m, func() error { return a.cfg.Updates.Check(ctx) })
+			if msg, ok := a.view.(message); ok && !msg.err {
+				st := a.cfg.Updates.State()
+				msg.text = "The system is up to date."
+				if len(st.Packages) > 0 {
+					msg.text = fmt.Sprintf("%d updates are available. Push Enter on System Updates to install them.", len(st.Packages))
+				}
+				a.view = msg
+			}
+			return
+		}
+		a.view = confirm{title: "System Updates", text: fmt.Sprintf("Install %d updates? An update of D-PBX restarts it.", n), back: m,
+			yes: func() {
+				a.do("Installing the updates", "The updates are installed.", m, func() error { return a.cfg.Updates.Install(ctx) })
+				if msg, ok := a.view.(message); ok && !msg.err && a.cfg.Updates.State().Reboot {
+					msg.text += " Restart the machine (F12) to use the new kernel."
+					a.view = msg
+				}
+			}}
+	}},
 	{"Open a Shell", func(a *App) []string {
 		if a.cfg.Shell == nil {
 			return []string{"The shell is off."}
@@ -493,6 +532,60 @@ var items = []item{
 			a.view = message{title: "Error", text: err.Error(), back: m, err: true}
 		}
 	}},
+}
+
+// Updater looks for system updates and installs them
+// (updates.Checker).
+type Updater interface {
+	State() updates.State
+	Check(ctx context.Context) error
+	Install(ctx context.Context) error
+}
+
+// updatesInfo shows the number of updates and the time of the last
+// check.
+//
+//   - a: the console.
+func updatesInfo(a *App) []string {
+	if a.cfg.Updates == nil {
+		return []string{"The update check is off."}
+	}
+	st := a.cfg.Updates.State()
+	out := []string{"Never checked."}
+	if !st.Checked.IsZero() {
+		out = []string{"Last check: " + st.Checked.Format("2006-01-02 15:04")}
+	}
+	switch n := len(st.Packages); {
+	case st.Running:
+		out = append(out, "", "An install runs now.")
+	case n > 0:
+		out = append(out, "", fmt.Sprintf("%d updates are available.", n), "Enter installs them.")
+		for i, p := range st.Packages {
+			if i == 12 {
+				out = append(out, fmt.Sprintf("  and %d more", n-i))
+				break
+			}
+			out = append(out, "  "+p.Name+" "+p.Available)
+		}
+	default:
+		out = append(out, "", "The system is up to date.", "Enter checks again.")
+	}
+	if st.Reboot {
+		out = append(out, "", "Restart the machine to use the new kernel.")
+	}
+	if st.Err != "" {
+		out = append(out, "", st.Err)
+	}
+	return out
+}
+
+// setupCode returns the code of the setup wizard, or "" when no wizard
+// waits.
+func (a *App) setupCode() string {
+	if a.cfg.SetupCode == nil {
+		return ""
+	}
+	return a.cfg.SetupCode()
 }
 
 // netInfo shows the addresses of the interfaces.

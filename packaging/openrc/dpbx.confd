@@ -1,0 +1,26 @@
+# Settings of the D-PBX service.
+
+# The configuration file and more arguments of dpbx.
+#DPBX_CONFIG=/etc/dpbx/dpbx.json
+#DPBX_ARGS=
+#DPBX_LOG=/var/log/dpbx.log
+
+# The cgroup of the service. D-PBX puts its helper programs (ffmpeg,
+# ghostscript, the speech programs, whisper) in child cgroups with their
+# own limits ("sandbox" in the configuration file).
+rc_cgroup_mode="unified"
+
+# cpu.weight 1000: the calls get the CPU before other programs (the
+# default weight is 100). The console and SSH still get their share.
+# memory.low: the kernel takes memory from D-PBX last.
+# memory.high: above this, the kernel slows D-PBX and takes memory back,
+# so that the console and SSH stay usable. Set it to about 3/4 of the
+# memory of the machine. "max" is no limit.
+rc_cgroup_settings="
+cpu.weight 1000
+memory.low 256M
+memory.high max
+"
+
+# Stop all the processes of the service, the helpers included.
+rc_cgroup_cleanup="YES"
