@@ -395,10 +395,6 @@ func (m *modem) deleteSMS(ctx context.Context, index int) {
 	}
 }
 
-// maxText is the largest text that D-PBX gives to a phone in one
-// message. A longer SMS goes in more than one message.
-const maxText = 900
-
 // deliver gives an incoming SMS to the targets of SMSTo. It tells if
 // the message can be deleted: one target took it, or there are no
 // targets.
@@ -409,39 +405,16 @@ func (m *modem) deliver(ctx context.Context, from, body string) bool {
 		return true
 	}
 	took := false
-	for _, target := range m.cfg.SMSTo {
-		ok := true
-		for _, chunk := range chunks(body, maxText) {
-			err := m.c.texts.SendText(ctx, target, module.Text{From: from, To: m.cfg.Name, Body: chunk})
-			if err != nil {
-				m.log.Warn("gsm: SMS not delivered", "from", from, "target", target, "err", err)
-				ok = false
-				break
-			}
+	errs := module.DeliverText(ctx, m.c.texts, m.cfg.SMSTo, module.Text{From: from, To: m.cfg.Name, Body: body})
+	for i, err := range errs {
+		if err != nil {
+			m.log.Warn("gsm: SMS not delivered", "from", from, "target", m.cfg.SMSTo[i], "err", err)
 		}
-		took = took || ok
+		took = took || err == nil
 	}
 	m.log.Info("gsm: SMS", "from", from, "delivered", took)
 	return took
 }
-
-// chunks cuts s into parts of at most n bytes, at character
-// boundaries.
-func chunks(s string, n int) []string {
-	var out []string
-	for len(s) > n {
-		cut := n
-		for cut > 0 && !utf8RuneStart(s[cut]) {
-			cut--
-		}
-		out = append(out, s[:cut])
-		s = s[cut:]
-	}
-	return append(out, s)
-}
-
-// utf8RuneStart tells if b is the first byte of a UTF-8 character.
-func utf8RuneStart(b byte) bool { return b&0xc0 != 0x80 }
 
 // sendSMS sends a message, in more than one part if it is long.
 func (m *modem) sendSMS(ctx context.Context, num, body string) error {

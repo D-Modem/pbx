@@ -35,6 +35,8 @@ exactly as it arrives. Fax can also go as T.38.
   their configuration from D-PBX.
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
+- SMS on the numbers of your Telnyx or Twilio trunk, to and from the
+  phones.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. SQLite, MariaDB, MySQL,
   PostgreSQL or SQL Server for the database.

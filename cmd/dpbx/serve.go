@@ -28,6 +28,7 @@ import (
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/sip"
+	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/protocol/ss7"
 	"github.com/D-Modem/pbx/service/cdr"
@@ -75,6 +76,9 @@ type fileConfig struct {
 	Emergency *core.Emergency `json:"emergency"`
 	// GSM are the USB cellular modems; nil for none.
 	GSM *gsmch.Config `json:"gsm"`
+	// SMS are the SMS accounts at SIP trunk providers (Telnyx, Twilio);
+	// nil for none.
+	SMS *smsch.Config `json:"sms"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -472,6 +476,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.GSM != nil {
 		ch, err := gsmch.New(*cfg.GSM, sw, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.SMS != nil {
+		ch, err := smsch.New(*cfg.SMS, sw, log)
 		if err != nil {
 			return err
 		}

@@ -95,8 +95,9 @@ type Config struct {
 	Tenants map[string]TenantConfig `json:"tenants"`
 	// TextTrunk sends a MESSAGE to a number that is not a local user
 	// out as an SMS: "gsm" sends it with the first USB modem that the
-	// user can use, "gsm@sim1" with modem sim1. Empty: such a MESSAGE
-	// gets 404. See docs/gsm.md.
+	// user can use, "gsm@sim1" with modem sim1. "sms" and "sms@main"
+	// send it with the API of a trunk provider (docs/sms.md). Empty:
+	// such a MESSAGE gets 404. See docs/gsm.md.
 	TextTrunk string `json:"text_trunk"`
 	TLSCA     string `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
 

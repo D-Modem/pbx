@@ -608,14 +608,6 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-// TestChunks checks the cut of long texts at character boundaries.
-func TestChunks(t *testing.T) {
-	got := chunks("aéé", 2)
-	if len(got) != 3 || got[0] != "a" || got[1] != "é" || got[2] != "é" {
-		t.Fatalf("%q", got)
-	}
-}
-
 func BenchmarkAudio(b *testing.B) {
 	a := newAudio(media.G711u20, make(chan struct{}), func(byte) {})
 	r, w := io.Pipe()
