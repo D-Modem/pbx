@@ -1,0 +1,63 @@
+{{- /*
+stage2.tmpl is the voice configuration of a Cisco IOS gateway with FXS
+ports. D-PBX sends each line in configuration mode over SSH, then saves.
+
+Each port registers its extension number with "credentials number".
+All calls use G.711 with no VAD, and fax and modem calls stay in G.711
+pass-through. A data-safe port also gets no echo canceller and a fixed
+playout delay.
+*/ -}}
+{{- $slot := .Settings.port_slot}}{{$realm := .Settings.realm -}}
+! D-PBX configuration for {{.Model}} {{mac "dot" .MAC}}
+voice service voip
+ fax protocol pass-through g711ulaw
+ sip
+!
+voice class codec 1
+ codec preference 1 g711ulaw
+ codec preference 2 g711alaw
+!
+sip-ua
+ registrar ipv4:{{.Server.SIPHost}}:{{.Server.SIPPort}} expires 3600
+ sip-server ipv4:{{.Server.SIPHost}}:{{.Server.SIPPort}}
+{{- range .Lines}}
+ credentials number {{ios .Number}} username {{ios .User}} password 0 {{ios .Secret}} realm {{ios $realm}}
+ authentication username {{ios .User}} password 0 {{ios .Secret}} realm {{ios $realm}}
+{{- end}}
+!
+{{- range .Lines}}
+voice-port {{$slot}}/{{add .Port -1}}
+ description {{iosText .Name}}
+ caller-id enable
+{{- if .ModemSafe}}
+ no echo-cancel enable
+ playout-delay mode fixed
+ playout-delay nominal 60
+{{- end}}
+!
+dial-peer voice {{add 100 .Port}} pots
+ description {{iosText .Name}}
+ destination-pattern {{ios .Number}}
+ port {{$slot}}/{{add .Port -1}}
+!
+{{- end}}
+dial-peer voice 1 voip
+ description calls from D-PBX
+ incoming called-number .
+ session protocol sipv2
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ fax protocol pass-through g711ulaw
+ no vad
+!
+dial-peer voice 2 voip
+ description calls to D-PBX
+ destination-pattern .T
+ session protocol sipv2
+ session target sip-server
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ fax protocol pass-through g711ulaw
+ no vad
+!
+end

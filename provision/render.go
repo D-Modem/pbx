@@ -137,9 +137,11 @@ var funcs = template.FuncMap{
 	"mac":     macFormat,
 	"xml":     xmlEscape,
 	"ios":     iosEscape,
+	"iosText": iosText,
 	"upper":   strings.ToUpper,
 	"lower":   strings.ToLower,
 	"default": func(def, v string) string { return cmpOr(v, def) },
+	"type5":   ciscoType5,
 }
 
 // add returns the sum of integers, for parameter numbers such as
@@ -197,6 +199,15 @@ func iosEscape(s string) (string, error) {
 	}
 	if strings.ContainsAny(s, " \t") {
 		return `"` + s + `"`, nil
+	}
+	return s, nil
+}
+
+// iosText checks the text at the end of an IOS command (for example
+// "description"), which takes the rest of the line with no quotes.
+func iosText(s string) (string, error) {
+	if strings.ContainsAny(s, "\r\n\x00?") {
+		return "", fmt.Errorf("value %q has a character that IOS does not accept", s)
 	}
 	return s, nil
 }

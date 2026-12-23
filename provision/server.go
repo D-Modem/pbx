@@ -29,6 +29,7 @@ type Store interface {
 	DeviceLines(ctx context.Context, id int64) ([]store.DeviceLine, error)
 	TouchDevice(ctx context.Context, id int64, ip, userAgent string) error
 	NotePending(ctx context.Context, p store.PendingDevice) error
+	UpdateDevice(ctx context.Context, tenant int64, d store.Device) error
 }
 
 // Request is a file request from a device, on any transport.
@@ -61,7 +62,12 @@ type Options struct {
 	// Ban bans an address after a number of "not found" answers; nil
 	// for 20 in 10 minutes, then 1 hour.
 	Ban *guard.Banlist
-	Log *slog.Logger
+	// SSH is the client of the "ssh-push" method; nil for none.
+	SSH *SSHPusher
+	// ResyncDelay is the wait after a file with Then "resync", so that
+	// the device can apply it; default 1 minute.
+	ResyncDelay time.Duration
+	Log         *slog.Logger
 }
 
 // Server finds the device of a request and renders its file.
@@ -96,6 +102,9 @@ func NewServer(s Store, c *Catalog, opt Options) *Server {
 	if opt.Log == nil {
 		opt.Log = slog.New(slog.DiscardHandler)
 	}
+	if opt.ResyncDelay == 0 {
+		opt.ResyncDelay = time.Minute
+	}
 	return &Server{store: s, catalog: c, opt: opt}
 }
 
@@ -107,7 +116,7 @@ func (s *Server) Fetch(ctx context.Context, r Request) (File, error) {
 	if !slices.ContainsFunc(s.opt.Allow, func(p netip.Prefix) bool { return p.Contains(ip) }) || s.opt.Ban.Banned(key) {
 		return File{}, ErrNotFound
 	}
-	f, dev, err := s.lookup(ctx, r)
+	f, dev, then, err := s.lookup(ctx, r)
 	if errors.Is(err, ErrNotFound) {
 		s.opt.Ban.Fail(key)
 		s.opt.Log.Info("provision: not found", "file", r.File, "from", key, "transport", r.Transport)
@@ -122,12 +131,17 @@ func (s *Server) Fetch(ctx context.Context, r Request) (File, error) {
 		s.opt.Log.Warn("provision: record fetch", "device", dev.MAC, "err", err)
 	}
 	s.opt.Log.Info("provision: sent", "file", r.File, "device", dev.MAC, "from", key, "transport", r.Transport)
+	if then == "resync" {
+		dev.IP = key
+		s.resyncLater(dev)
+	}
 	return f, nil
 }
 
 // lookup finds the profile file and the device of a request, and
-// renders the file. It tries each profile file whose name matches.
-func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, error) {
+// renders the file. It tries each profile file whose name matches. It
+// also returns the Then value of the file.
+func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, string, error) {
 	pendingDone := false
 	for _, name := range s.catalog.Names() {
 		p := s.catalog.Profile(name)
@@ -150,19 +164,19 @@ func (s *Server) lookup(ctx context.Context, r Request) (File, store.Device, err
 				continue
 			}
 			if err != nil {
-				return File{}, dev, err
+				return File{}, dev, "", err
 			}
 			if dev.Profile != name || !dev.Enabled {
 				continue
 			}
 			if !s.permitted(f, dev, r) {
-				return File{}, dev, ErrNotFound
+				return File{}, dev, "", ErrNotFound
 			}
 			out, err := s.render(ctx, p, f, dev, r, caps)
-			return out, dev, err
+			return out, dev, f.Then, err
 		}
 	}
-	return File{}, store.Device{}, ErrNotFound
+	return File{}, store.Device{}, "", ErrNotFound
 }
 
 // permitted checks the token and the secrets rule of a request for a

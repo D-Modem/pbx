@@ -55,7 +55,11 @@ type FileSpec struct {
 	Identify []string `json:"identify"` // overrides Manifest.Identify
 	// Deliver is how the file gets to the device: "" (the device
 	// fetches it) or "ssh-push".
-	Deliver     string `json:"deliver"`
+	Deliver string `json:"deliver"`
+	// Then is what D-PBX does after it sends the file: "" for nothing,
+	// or "resync" to start the resync method of the profile (for
+	// example a first stage over TFTP, then an SSH push).
+	Then        string `json:"then"`
 	ContentType string `json:"content_type"` // the HTTP content type; default by the extension
 }
 
@@ -123,8 +127,8 @@ func setSlice[T any](dst *[]T, v []T) {
 var (
 	knownTransports = []string{"tftp", "http", "https"}
 	knownDeliver    = []string{"", "ssh-push"}
-	knownResync     = []string{"", "none", "sip-notify", "ssh-push", "http-get"}
 	knownEach       = []string{"", "line"}
+	knownThen       = []string{"", "resync"}
 )
 
 // validate checks a resolved manifest.
@@ -148,7 +152,7 @@ func (m Manifest) validate() error {
 			bad("transport %q is not tftp, http or https", t)
 		}
 	}
-	if !slices.Contains(knownResync, m.Resync.Method) {
+	if _, ok := resyncers[m.Resync.Method]; !ok && m.Resync.Method != "" && m.Resync.Method != "none" {
 		bad("resync method %q is not known", m.Resync.Method)
 	}
 	for _, f := range m.Files {
@@ -157,6 +161,9 @@ func (m Manifest) validate() error {
 		}
 		if !slices.Contains(knownDeliver, f.Deliver) {
 			bad("file %s: deliver %q is not known", f.Path, f.Deliver)
+		}
+		if !slices.Contains(knownThen, f.Then) {
+			bad("file %s: then %q is not known", f.Path, f.Then)
 		}
 		if !slices.Contains(knownEach, f.Each) {
 			bad("file %s: each %q is not known", f.Path, f.Each)

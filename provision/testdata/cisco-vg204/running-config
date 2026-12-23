@@ -1,0 +1,58 @@
+! D-PBX configuration for VG204 0019.aa11.2233
+voice service voip
+ fax protocol pass-through g711ulaw
+ sip
+!
+voice class codec 1
+ codec preference 1 g711ulaw
+ codec preference 2 g711alaw
+!
+sip-ua
+ registrar ipv4:10.20.0.1:5060 expires 3600
+ sip-server ipv4:10.20.0.1:5060
+ credentials number 301 username 301 password 0 vg-301 realm dpbx
+ authentication username 301 password 0 vg-301 realm dpbx
+ credentials number 302 username 302 password 0 vg-302 realm dpbx
+ authentication username 302 password 0 vg-302 realm dpbx
+!
+voice-port 0/0
+ description Modem 301
+ caller-id enable
+!
+dial-peer voice 101 pots
+ description Modem 301
+ destination-pattern 301
+ port 0/0
+!
+voice-port 0/1
+ description Modem 302
+ caller-id enable
+ no echo-cancel enable
+ playout-delay mode fixed
+ playout-delay nominal 60
+!
+dial-peer voice 102 pots
+ description Modem 302
+ destination-pattern 302
+ port 0/1
+!
+dial-peer voice 1 voip
+ description calls from D-PBX
+ incoming called-number .
+ session protocol sipv2
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ fax protocol pass-through g711ulaw
+ no vad
+!
+dial-peer voice 2 voip
+ description calls to D-PBX
+ destination-pattern .T
+ session protocol sipv2
+ session target sip-server
+ voice-class codec 1
+ dtmf-relay rtp-nte
+ fax protocol pass-through g711ulaw
+ no vad
+!
+end
