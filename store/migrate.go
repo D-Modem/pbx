@@ -13,7 +13,16 @@ type Migration struct {
 	Version int
 	Name    string
 	Tables  []Table                   // tables to make
+	Add     []Addition                // columns to add to tables that exist
 	SQL     func(d *Dialect) []string // more statements after the tables; nil for none
+}
+
+// Addition is columns that a migration adds to a table. Each column
+// must permit NULL, so that the rows that the table has already need no
+// value.
+type Addition struct {
+	Table   string
+	Columns []Column
 }
 
 // statements returns all the statements of a migration for a dialect.
@@ -23,6 +32,11 @@ func (m Migration) statements(d *Dialect) []string {
 	var out []string
 	for _, t := range m.Tables {
 		out = append(out, d.CreateTable(t)...)
+	}
+	for _, a := range m.Add {
+		for _, c := range a.Columns {
+			out = append(out, d.AddColumn(a.Table, c))
+		}
 	}
 	if m.SQL != nil {
 		out = append(out, m.SQL(d)...)

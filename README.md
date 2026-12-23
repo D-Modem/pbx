@@ -29,6 +29,10 @@ gives modem and fax calls the same care as voice calls.
   and barge), dial by name and a company phonebook for the phones,
   office hours and holidays, call
   records and call recording.
+- **Safe from a lost server.** One command or a daily automatic backup
+  keeps the configuration, the database and the voicemail in one file.
+  The same file restores onto a new server, also with a different
+  database.
 - **See what happens now.** A wallboard for a screen in the office
   shows calls, queues and missed calls. Prometheus and Grafana can
   graph the same values and send alerts.

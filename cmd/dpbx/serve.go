@@ -19,6 +19,7 @@ import (
 
 	"github.com/D-Modem/pbx/api"
 	"github.com/D-Modem/pbx/asr"
+	"github.com/D-Modem/pbx/backup"
 	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
@@ -117,11 +118,15 @@ type fileConfig struct {
 	// Metrics serves the call counts and the state of the switch for
 	// Prometheus at /metrics.
 	Metrics *metrics.Config `json:"metrics"`
+	// Backup sets the files of a backup (-backup) and the automatic
+	// backups.
+	Backup *backup.Config `json:"backup"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
 	storeContacts []module.Contact
 	book          *phonebook.Book
+	path          string // the file of the configuration (set by readConfig), for the backups
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -146,7 +151,7 @@ func readConfig(path string) (*fileConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	var cfg fileConfig
+	cfg := fileConfig{path: path}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
@@ -482,6 +487,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := startMetrics(ctx, cfg, collector, log); err != nil {
 		return err
 	}
+	startBackups(ctx, cfg, log)
 	if records != nil {
 		recorders = append(recorders, records)
 	}

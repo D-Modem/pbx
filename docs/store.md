@@ -81,6 +81,13 @@ access to these tables.
   separate version for each database.
 - `store/migrations.go` is the list of schema changes, in order. Add a
   new migration at the end. Do not change a migration after a release.
+  A migration makes tables (`Tables`) or adds columns (`Add`). Use
+  `SQL` only for other changes: `Schema` reads the tables and columns
+  from `Tables` and `Add`, and the backup dumps only those columns.
+- `Store.Dump` and `Store.Load` copy all rows in a form that is the same
+  for all databases ([backup.md](backup.md)). Load keeps the IDs, then
+  sets the next ID of each table on PostgreSQL. SQL Server needs
+  `SET IDENTITY_INSERT`, which Load sets for each table.
 - Each migration is one transaction. On MariaDB and MySQL, a DDL
   statement commits immediately. Thus, if a migration fails there, a
   part of it can stay in the database. The error message gives the
