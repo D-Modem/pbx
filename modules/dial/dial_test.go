@@ -67,7 +67,8 @@ type fakeChannel struct {
 	mu      sync.Mutex
 	targets map[string]behaviour
 	dialled []string
-	auto    []bool // DialOptions.AutoAnswer of each Dial
+	auto    []bool           // DialOptions.AutoAnswer of each Dial
+	tariffs []*module.Tariff // DialOptions.Tariff of each Dial
 }
 
 var fakeInfo = module.Info{ID: "channel.fake", New: func() module.Module { return new(fakeChannel) }}
@@ -78,6 +79,7 @@ func (c *fakeChannel) Dial(ctx context.Context, target string, o module.DialOpti
 	c.mu.Lock()
 	c.dialled = append(c.dialled, target)
 	c.auto = append(c.auto, o.AutoAnswer)
+	c.tariffs = append(c.tariffs, o.Tariff)
 	b := c.targets[target]
 	c.mu.Unlock()
 	if b == nil {

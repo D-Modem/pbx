@@ -70,6 +70,40 @@ type DialOptions struct {
 	// Video are the video codecs to offer, usually the video of the
 	// incoming call; nil offers no video.
 	Video []VideoCodec
+	// Tariff is the price of a call on a trunk. The trunk adds the cost
+	// of the call to its spend for today (guard.TrunkLimits). nil: the
+	// cost is not known.
+	Tariff *Tariff
+}
+
+// Tariff is the price of a call. The trunk bills the first Minimum
+// seconds, then each Increment seconds or part of it, at Rate.
+type Tariff struct {
+	Rate      int64 // the price of one minute, in 1/1000000 of the currency
+	Minimum   int   // the seconds that each answered call costs at least; 0 for none
+	Increment int   // the billing step in seconds after Minimum; 0 is 1
+}
+
+// Cost returns the cost of an answered call, in 1/1000 of the currency
+// (the unit of guard.TrunkLimits.MaxSpendDay), rounded up.
+//
+//   - talk: the time from the answer to the end.
+func (t Tariff) Cost(talk time.Duration) int64 {
+	if talk <= 0 {
+		return 0
+	}
+	sec := int64((talk + time.Second - 1) / time.Second) // part of a second counts
+	min, inc := int64(t.Minimum), int64(max(t.Increment, 1))
+	if sec <= min {
+		sec = min
+	} else {
+		sec = min + (sec-min+inc-1)/inc*inc
+	}
+	micro := sec * t.Rate / 60
+	if sec*t.Rate%60 != 0 {
+		micro++
+	}
+	return (micro + 999) / 1000
 }
 
 // Channel is the capability of a channel driver (KindChannel).

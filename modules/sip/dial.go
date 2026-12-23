@@ -241,7 +241,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), remoteAddr(answer))
 
-	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref}
+	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref, tariff: opts.Tariff, answer: time.Now()}
 	if cont := dlg.InviteResponse.Contact(); cont != nil {
 		ref.contact, ref.dest, ref.send = cont.Address, dlg.InviteResponse.Source(), dlg.Do
 	}
@@ -327,6 +327,8 @@ type leg struct {
 	rtp    *rtp.Session
 	narrow media.Endpoint // the G.711 view of rtp
 	trunk  *trunk         // nil for a call to a registered user
+	tariff *module.Tariff // the price of a trunk call; nil if not known
+	answer time.Time      // when the far end answered
 	stream *stream        // for a re-INVITE from the far end
 	stop   func() bool
 	once   sync.Once
@@ -384,7 +386,11 @@ func (l *leg) end() {
 		closeRTP(l.video)
 		l.dlg.Close()
 		if l.trunk != nil {
-			l.trunk.limits.Finish(0)
+			var cost int64
+			if l.tariff != nil {
+				cost = l.tariff.Cost(time.Since(l.answer))
+			}
+			l.trunk.limits.Finish(cost)
 		}
 		if l.blfUser != "" {
 			l.ch.setDialog(l.blfUser, l.blfID, dirRecipient, dlgTerminated)

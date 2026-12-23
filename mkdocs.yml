@@ -41,6 +41,7 @@ nav:
   - Web GUI: web.md
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
+  - Least-cost routing: lcr.md
   - Control API: api.md
   - Device provisioning: provisioning.md
   - PPP: ppp.md

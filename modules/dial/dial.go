@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/D-Modem/pbx/lcr"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 )
@@ -53,6 +54,7 @@ type App struct {
 	log      *slog.Logger
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
+	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
 }
 
 // Config is the configuration of app.dial and app.hunt.
@@ -62,6 +64,9 @@ type Config struct {
 	RecordDir string `json:"record_dir"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
+	// Config has the trunks and rates of app.lcr: "trunks" and
+	// "max_rate".
+	lcr.Config
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -88,8 +93,11 @@ func (a *App) Provision(host module.Host) error {
 	a.router, _ = host.(module.Router)
 	a.monitor, _ = host.(module.Monitor)
 	a.speaker, _ = host.(module.Speaker)
-	if a.info.ID == queueInfo.ID {
+	switch a.info.ID {
+	case queueInfo.ID:
 		return a.provisionQueues()
+	case lcrInfo.ID:
+		return a.provisionLCR()
 	}
 	return nil
 }
@@ -106,6 +114,9 @@ type options struct {
 	rec   bool   // record the bridge to a WAV file
 	// intercom asks the phones to answer at once, on the speaker
 	intercom bool
+	// tariff is the price of the call on a trunk (app.lcr); nil if not
+	// known.
+	tariff *module.Tariff
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -186,6 +197,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.page(ctx, call, args)
 	case spyInfo.ID:
 		return a.spy(ctx, call, args)
+	case lcrInfo.ID:
+		return a.leastCost(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {
