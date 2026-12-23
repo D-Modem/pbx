@@ -54,7 +54,8 @@ func (d *duplex) WriteFrame(ctx context.Context, f *media.Frame) error {
 }
 
 // fakeWorker connects to the socket and echoes the audio of each call.
-// After closeAfter frames it sends Close with cause 16.
+// After closeAfter frames (0: at the Open) it sends Close with cause
+// 16.
 //
 //   - apps: the applications in the Hello; "" lists none.
 func fakeWorker(t *testing.T, socket, apps string, closeAfter int, opened chan<- *bus.Open) {
@@ -84,6 +85,12 @@ func fakeFaxWorker(t *testing.T, socket, apps string, closeAfter int, opened cha
 				o := *m
 				opened <- &o
 				w.Write(h.Call, &bus.Event{Kind: bus.EventConnect, Text: "CONNECT 33600"})
+				if closeAfter == 0 { // the end at once
+					if stats != "" {
+						w.Write(h.Call, &bus.Event{Kind: bus.EventStats, Text: stats})
+					}
+					w.Write(h.Call, &bus.Close{Cause: 16, Reason: "FAX"})
+				}
 			case *bus.Audio:
 				w.Write(h.Call, m)
 				if n++; n == closeAfter {

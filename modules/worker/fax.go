@@ -30,6 +30,8 @@ type FaxConfig struct {
 	// Keep keeps the TIFF file after the email. Without it, app.worker
 	// deletes the file when the email is sent.
 	Keep bool `json:"keep"`
+	// Send is email to fax; nil for none. See faxout.go.
+	Send *FaxSendConfig `json:"send"`
 }
 
 // maxFaxFile is the largest TIFF file that app.worker reads.
@@ -40,8 +42,11 @@ func (c *FaxConfig) validate() error {
 	if err := c.SMTP.Validate(); err != nil {
 		return err
 	}
-	if len(c.To) == 0 && c.Default == "" {
-		return errors.New("no address: set to or default")
+	if len(c.To) == 0 && c.Default == "" && c.Send == nil {
+		return errors.New("no address: set to, default or send")
+	}
+	if c.Send != nil {
+		return c.Send.validate()
 	}
 	return nil
 }
@@ -58,6 +63,7 @@ func (c *FaxConfig) address(dialled string) string {
 type faxResult struct {
 	result, file, remote string
 	pages, rate          int
+	send                 bool // the worker sent the fax (faxsend)
 }
 
 // parseFax parses "fax=1 result=NO_ERROR pages=2 rate=14400 ... file=x".
@@ -80,6 +86,8 @@ func parseFax(s string) faxResult {
 			r.pages, _ = strconv.Atoi(v)
 		case "rate":
 			r.rate, _ = strconv.Atoi(v)
+		case "send":
+			r.send = v == "1"
 		}
 	}
 	return r
@@ -96,7 +104,7 @@ func (a *App) faxReceived(caller guard.Caller, dialled, stats string) {
 	r := parseFax(stats)
 	a.log.Info("app.worker: fax received", "from", caller.User, "to", dialled, "result", r.result, "pages", r.pages, "file", r.file)
 	cfg := a.cfg.Fax
-	if cfg == nil || r.result != "NO_ERROR" || r.file == "" {
+	if cfg == nil || r.send || r.result != "NO_ERROR" || r.file == "" {
 		return
 	}
 	to := cfg.address(dialled)

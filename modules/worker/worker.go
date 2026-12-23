@@ -48,6 +48,7 @@ type App struct {
 	nextID  atomic.Uint32
 	wg      sync.WaitGroup
 	mails   sync.WaitGroup // the faxes that go by email
+	faxOut  *faxSender     // email to fax; nil for none
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -69,12 +70,20 @@ func (a *App) Provision(host module.Host) error {
 			return fmt.Errorf("app.worker: fax: %w", err)
 		}
 	}
+
 	os.Remove(a.cfg.Socket) // a socket file from an earlier run
 	ln, err := net.Listen("unix", a.cfg.Socket)
 	if err != nil {
 		return err
 	}
 	a.ln, a.workers = ln, make(map[*conn]struct{})
+	if a.cfg.Fax != nil && a.cfg.Fax.Send != nil {
+		sw, _ := host.(module.Switch)
+		if err := a.startFaxSender(a.cfg.Fax, sw); err != nil {
+			ln.Close()
+			return err
+		}
+	}
 	a.wg.Add(1)
 	go a.accept()
 	return nil
@@ -156,27 +165,40 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}
-	ep := call.Media()
-	id := a.nextID.Add(1)
-	wc := c.open(id, ep.Format())
-	defer c.release(id)
 	caller := call.Caller()
-	err = c.w.Write(id, &bus.Open{
-		Format: ep.Format(), Mode: media.ModeData,
+	stats, err := a.connect(ctx, c, call.Media(), bus.Open{
 		App: args[0], Args: strings.Join(args[1:], " "),
 		Caller: caller.User, CallerName: caller.Name, Dialled: module.Dialled(ctx),
 	})
-	if err != nil {
-		return err
+	if stats != "" {
+		a.faxReceived(caller, module.Dialled(ctx), stats)
 	}
-	err = wc.run(ctx, ep, c.w)
-	if s := wc.fax.Load(); s != nil {
-		a.faxReceived(caller, module.Dialled(ctx), *s)
+	return err
+}
+
+// connect runs one call on a worker: Open, then the audio in the two
+// directions until one side ends the call. It returns the fax
+// Statistics event of the call, or "".
+//
+//   - c: the worker.
+//   - ep: the audio of the call, answered already.
+//   - open: the Open message; connect sets the format and the mode.
+func (a *App) connect(ctx context.Context, c *conn, ep media.Endpoint, open bus.Open) (string, error) {
+	id := a.nextID.Add(1)
+	wc := c.open(id, ep.Format())
+	defer c.release(id)
+	open.Format, open.Mode = ep.Format(), media.ModeData
+	if err := c.w.Write(id, &open); err != nil {
+		return "", err
 	}
+	err := wc.run(ctx, ep, c.w)
 	if n := wc.dropped.Load(); n > 0 {
 		a.log.Warn("app.worker: frames dropped", "call", id, "frames", n)
 	}
-	return err
+	if s := wc.fax.Load(); s != nil {
+		return *s, err
+	}
+	return "", err
 }
 
 // Close stops the listener and closes the worker connections.
@@ -190,6 +212,9 @@ func (a *App) Close() error {
 		c.nc.Close()
 	}
 	a.mu.Unlock()
+	if a.faxOut != nil {
+		a.faxOut.close()
+	}
 	a.wg.Wait()
 	a.mails.Wait() // the faxes that go by email
 	os.Remove(a.cfg.Socket)
