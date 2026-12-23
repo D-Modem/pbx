@@ -1,0 +1,31 @@
+{
+  "networks": {
+    "mgmt": { "role": "management", "interface": "eth0.10", "vlan": 10 },
+    "voice": { "role": "voice", "interface": "eth0.20", "vlan": 20 },
+    "wan": { "role": "internet", "interface": "eth1", "public": "203.0.113.7" }
+  },
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "listen": [
+      { "network": "voice" },
+      { "network": "wan", "no_register": true }
+    ],
+    "users": { "201": "change-me" },
+    "trunks": {
+      "pstn": {
+        "host": "sip.example.net",
+        "user": "15551234567",
+        "password": "change-me",
+        "register": true,
+        "network": "wan"
+      }
+    }
+  },
+  "web": {
+    "network": "mgmt",
+    "addr": ":8080"
+  },
+  "routes": {
+    "600": { "app": "app.echo" }
+  }
+}

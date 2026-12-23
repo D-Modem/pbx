@@ -10,6 +10,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/network"
 )
 
 // Host is what the core gives to a module instance when it loads it.
@@ -436,4 +437,11 @@ type MessageWaiting interface {
 	// SetMessageWaiting tells the phone of a user the number of its
 	// voicemail messages.
 	SetMessageWaiting(user string, newMsgs, oldMsgs int)
+}
+
+// Networks gives the named networks of the configuration (usually
+// VLANs). The core gives a host that implements it to all modules; with
+// no networks configured, the set is empty.
+type Networks interface {
+	Networks() network.Set
 }

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/network"
 )
 
 // Switch finds the channel driver for a dial target. Its Host method
@@ -27,6 +28,7 @@ type Switch struct {
 	exchange  exchange
 	router    atomic.Pointer[module.Router]
 	voicemail atomic.Pointer[module.Voicemail]
+	networks  atomic.Pointer[network.Set]
 }
 
 // NewSwitch makes a switch with no channels.

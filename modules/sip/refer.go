@@ -113,7 +113,7 @@ func parseReferTo(v string) (target, replaces string, err error) {
 // onRefer handles a REFER in an answered dialog: a phone transfers its
 // call (RFC 3515). The bridge of the call does the transfer and tells
 // the result with Transfer.Done.
-func (c *Channel) onRefer(req *sip.Request, tx sip.ServerTransaction) {
+func (c *Channel) onRefer(_ *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	if !c.admit(req, tx, sourceIP(req)) {
 		return
 	}
