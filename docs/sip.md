@@ -37,6 +37,7 @@ fields are optional.
 | --- | --- | --- |
 | `addr` | `0.0.0.0:5060` | The UDP address for SIP. Trunks with `tcp` or `tls` open their own connections. |
 | `host` | the address that the client sends to | The IP address in Contact and in the SDP. Set it when D-PBX is behind NAT. |
+| `listen` | none | SIP sockets on named networks (VLANs), in place of `addr`. See [networks.md](networks.md). |
 | `realm` | `dpbx` | The digest realm |
 | `users` | none | The SIP user name to password |
 | `trusted` | none | IP addresses or prefixes that can call with no password and are not a trunk, for example a different PBX |
@@ -85,6 +86,7 @@ specific provider. Each trunk in `"trunks"` has these fields:
 | `match` | the addresses and ports of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |
 | `max_calls`, `max_calls_hour`, `max_spend_day` | no limit | The limits of the trunk |
+| `network` | the first `listen` entry | The network of the trunk, usually the internet network. See [networks.md](networks.md). |
 
 The `"sip"` object also has `tls_ca`: a PEM file of more CA
 certificates for `tls` trunks. Use it for a provider with a private

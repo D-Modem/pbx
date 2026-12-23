@@ -35,6 +35,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		t       *trunk
 		latch   = true // learn the RTP address of phones; trunks are on public addresses
 		trusted = false
+		ep      *endpoint
 	)
 	if trunkName != "" {
 		var ok bool
@@ -53,6 +54,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		}
 		req = c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(from)))
 		t.route(req)
+		ep = c.endpointNamed(t.cfg.Network)
 		latch, trusted = false, true
 	} else {
 		b, ok := c.reg.get(user)
@@ -63,13 +65,14 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := sip.ParseUri(b.Contact, &contact); err != nil {
 			return nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
 		}
-		req = c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: c.client.Hostname()})
+		ep = c.endpointNamed(b.Network) // the network that the phone registered on
+		req = c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.client.Hostname()})
 		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
 	}
 
 	// A phone of a local user can transfer; a trunk cannot.
 	ref := newReferable(guard.Caller{Authenticated: true, User: user}, t == nil)
-	leg, err := c.invite(ctx, req, t, opts, latch, trusted, ref)
+	leg, err := c.invite(ctx, ep, req, t, opts, latch, trusted, ref)
 	if err != nil && t != nil {
 		t.limits.Finish(0)
 	}
@@ -100,13 +103,13 @@ func (c *Channel) newInvite(to sip.Uri, from sip.Uri) *sip.Request {
 
 // invite sends the INVITE with an SDP offer, waits for the answer and
 // starts the RTP session.
-func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool, ref *referable) (*leg, error) {
+func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t *trunk, opts module.DialOptions, latch, trusted bool, ref *referable) (*leg, error) {
 	prefer := c.prefer
 	if t != nil && t.prefer != nil {
 		prefer = t.prefer
 	}
 	codecs := offerCodecs(opts, prefer, c.comfortNoise())
-	sess, err := c.openRTP(rtp.SessionConfig{Latch: latch})
+	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
 	}
@@ -114,10 +117,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	if len(opts.Formats) > 0 && opts.Formats[0].Ptime > 0 {
 		ptime = opts.Formats[0].Ptime
 	}
-	local := c.host
-	if !local.IsValid() {
-		local, _ = netip.ParseAddr(c.client.Hostname())
-	}
+	local := ep.offerAddr()
 	offer := &sdp.Session{
 		Origin: "dpbx", ID: uint64(time.Now().Unix()), Addr: netip.AddrPortFrom(local, sess.LocalAddr().Port()),
 		Codecs: codecs, Ptime: ptime, SendRecv: "sendrecv",
@@ -125,7 +125,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	req.SetBody(offer.Marshal())
 	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 
-	dlg, err := c.outDlgs.WriteInvite(ctx, req)
+	dlg, err := ep.outDlgs.WriteInvite(ctx, req)
 	if err != nil {
 		sess.Close()
 		return nil, &module.DialError{Cause: 38, Text: err.Error()}
@@ -168,7 +168,7 @@ func (c *Channel) invite(ctx context.Context, req *sip.Request, t *trunk, opts m
 	}
 	sent := *offer
 	sent.Codecs = answer.Codecs // the codecs of the call, for an answer to a re-INVITE
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref}
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep}
 	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.

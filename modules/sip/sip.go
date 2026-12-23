@@ -30,6 +30,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/sdp"
 )
 
@@ -45,6 +46,9 @@ type Config struct {
 	Realm   string            `json:"realm"`   // the digest realm; default "dpbx"
 	Users   map[string]string `json:"users"`   // SIP user name to password
 	Trusted []string          `json:"trusted"` // IP prefixes that can call with no authentication, for example a trunk
+	// Listen are SIP sockets on named networks (VLANs), in place of
+	// Addr: one socket for each network. Empty: one socket on Addr.
+	Listen []ListenConfig `json:"listen"`
 
 	// Anonymous is the dialplan context of a call that does not log
 	// in: no credentials, from an address that is not a trunk or
@@ -103,14 +107,10 @@ var codecsByName = map[string]sdp.Codec{
 type Channel struct {
 	cfg     Config
 	log     *slog.Logger
-	conn    net.PacketConn
 	host    netip.Addr // from Config.Host; not valid if empty
 	trusted []netip.Prefix
 	prefer  []sdp.Codec
-
-	ua      *sipgo.UserAgent
-	srv     *sipgo.Server
-	dialogs *sipgo.DialogServerCache
+	eps     []*endpoint // the SIP sockets; eps[0] is the default
 
 	auth    *auth
 	reg     *registrar
@@ -118,10 +118,7 @@ type Channel struct {
 	trunks  atomic.Pointer[map[string]*trunk]
 	loopsMu sync.Mutex                         // for loops
 	loops   map[*trunk]context.CancelCauseFunc // the running registration loops
-	client  *sipgo.Client
-	outDlgs *sipgo.DialogClientCache
-	contact sip.ContactHeader // the Contact of the responses in a dialog
-	streams sync.Map          // dialog ID to the *stream of an answered call or leg
+	streams sync.Map                           // dialog ID to the *stream of an answered call or leg
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
@@ -153,35 +150,28 @@ func (c *Channel) Provision(host module.Host) error {
 		return err
 	}
 
-	var err error
-	if c.conn, err = net.ListenPacket("udp", c.cfg.Addr); err != nil {
+	var nets network.Set
+	if n, ok := host.(module.Networks); ok {
+		nets = n.Networks()
+	}
+	specs, err := c.specs(nets)
+	if err != nil {
 		return err
 	}
 	tlsConf, err := c.tlsConfig()
 	if err != nil {
 		return err
 	}
-	if c.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX"), sipgo.WithUserAgenTLSConfig(tlsConf)); err != nil {
-		return err
+	for _, sp := range specs {
+		ep, err := c.newEndpoint(sp, tlsConf)
+		if err != nil {
+			c.Close()
+			return err
+		}
+		c.eps = append(c.eps, ep)
 	}
-	if c.srv, err = sipgo.NewServer(c.ua, sipgo.WithServerLogger(c.log)); err != nil {
-		return err
-	}
-	local := c.LocalAddr()
-	contactHost := c.cfg.Host
-	if contactHost == "" {
-		contactHost = local.Addr().String()
-	}
-	// The client sends from the SIP socket, so that replies and
-	// in-dialog requests come back to it.
-	if c.client, err = sipgo.NewClient(c.ua, sipgo.WithClientHostname(contactHost),
-		sipgo.WithClientPort(int(local.Port()))); err != nil {
-		return err
-	}
-	c.contact = sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
-	c.dialogs = sipgo.NewDialogServerCache(c.client, c.contact)
-	c.outDlgs = sipgo.NewDialogClientCache(c.client, c.contact)
 	if err := c.Reconfigure(c.cfg.Users, c.cfg.Trunks); err != nil {
+		c.Close()
 		return err
 	}
 
@@ -190,15 +180,6 @@ func (c *Channel) Provision(host module.Host) error {
 	c.limiter = guard.NewLimiter(c.cfg.RatePerMinute, c.cfg.Burst, nil)
 	c.ban = guard.NewBanlist(c.cfg.BanFailures, time.Duration(c.cfg.BanWindow)*time.Second,
 		time.Duration(c.cfg.BanTime)*time.Second, nil)
-
-	c.srv.OnInvite(c.onInvite)
-	c.srv.OnAck(c.onAck)
-	c.srv.OnBye(c.onBye)
-	c.srv.OnUpdate(c.onReinvite)
-	c.srv.OnRegister(c.onRegister)
-	c.srv.OnOptions(c.onOptions)
-	c.srv.OnRefer(c.onRefer)
-	c.srv.OnSubscribe(c.onSubscribe)
 	return nil
 }
 
@@ -299,6 +280,9 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 			next[name] = t
 			continue
 		}
+		if !c.hasEndpoint(tc.Network) {
+			return fmt.Errorf("trunk %s: network %q has no \"listen\" entry", name, tc.Network)
+		}
 		t, err := newTrunk(name, tc, resolveHost)
 		if err != nil {
 			return err
@@ -352,9 +336,7 @@ func (c *Channel) trunk(name string) (*trunk, bool) {
 }
 
 // LocalAddr returns the address of the SIP socket.
-func (c *Channel) LocalAddr() netip.AddrPort {
-	return c.conn.LocalAddr().(*net.UDPAddr).AddrPort()
-}
+func (c *Channel) LocalAddr() netip.AddrPort { return c.eps[0].localAddr() }
 
 // Receive serves SIP on the socket until ctx ends. It gives each call
 // to r.
@@ -364,11 +346,13 @@ func (c *Channel) Receive(ctx context.Context, r module.Router) error {
 	c.startLoops()
 	c.loopsMu.Unlock()
 	go c.prune(ctx)
-	stop := context.AfterFunc(ctx, func() { c.conn.Close() })
-	defer stop()
-	err := c.srv.ServeUDP(c.conn)
-	if ctx.Err() != nil {
-		return nil
+	errs := make(chan error, len(c.eps))
+	for _, ep := range c.eps {
+		go func() { errs <- ep.serve(ctx) }()
+	}
+	var err error
+	for range c.eps {
+		err = errors.Join(err, <-errs)
 	}
 	return err
 }
@@ -399,13 +383,8 @@ func (c *Channel) Registered(user string) (Binding, bool) { return c.reg.get(use
 // Close closes the socket and the SIP stack.
 func (c *Channel) Close() error {
 	var errs []error
-	if c.conn != nil {
-		if err := c.conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			errs = append(errs, err)
-		}
-	}
-	if c.ua != nil {
-		errs = append(errs, c.ua.Close())
+	for _, ep := range c.eps {
+		errs = append(errs, ep.close())
 	}
 	return errors.Join(errs...)
 }
@@ -519,9 +498,13 @@ func (c *Channel) authorize(req *sip.Request, tx sip.ServerTransaction, ip strin
 
 // onRegister handles REGISTER: it authenticates the user and keeps the
 // binding (RFC 3261 section 10).
-func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
+func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
+		return
+	}
+	if ep.noRegister {
+		c.respond(req, tx, 403, "Forbidden") // no phones on this network
 		return
 	}
 	user, ok := c.authorize(req, tx, ip, false)
@@ -551,7 +534,7 @@ func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 	if contact == nil || contact.Address.Wildcard {
 		expires = 0 // "Contact: *" or no contact removes the binding
 	}
-	b := Binding{Source: req.Source()}
+	b := Binding{Source: req.Source(), Network: ep.name}
 	if contact != nil {
 		b.Contact = contact.Address.String()
 	}
@@ -572,25 +555,25 @@ func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 }
 
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
-func (c *Channel) onOptions(req *sip.Request, tx sip.ServerTransaction) {
+func (c *Channel) onOptions(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
 		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE"))
 	}
 }
 
 // onAck confirms a dialog.
-func (c *Channel) onAck(req *sip.Request, tx sip.ServerTransaction) {
-	if err := c.dialogs.ReadAck(req, tx); err != nil {
+func (c *Channel) onAck(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
+	if err := ep.dialogs.ReadAck(req, tx); err != nil {
 		c.log.Debug("sip: ACK", "err", err)
 	}
 }
 
 // onBye ends a dialog, incoming or outgoing. The call goroutine sees
 // the end of the dialog context and stops.
-func (c *Channel) onBye(req *sip.Request, tx sip.ServerTransaction) {
-	err := c.dialogs.ReadBye(req, tx)
+func (c *Channel) onBye(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
+	err := ep.dialogs.ReadBye(req, tx)
 	if errors.Is(err, sipgo.ErrDialogDoesNotExists) {
-		err = c.outDlgs.ReadBye(req, tx)
+		err = ep.outDlgs.ReadBye(req, tx)
 	}
 	if err != nil {
 		c.respond(req, tx, 481, "Call/Transaction Does Not Exist")
@@ -599,13 +582,13 @@ func (c *Channel) onBye(req *sip.Request, tx sip.ServerTransaction) {
 
 // onInvite handles a new call. sipgo calls it in a new goroutine for
 // each request, so it runs the call to the end.
-func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
+func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
 		return
 	}
 	if inDialog(req) {
-		c.onReinvite(req, tx) // the dialog ID is the authentication
+		c.onReinvite(ep, req, tx) // the dialog ID is the authentication
 		return
 	}
 	from, trusted := c.source(req.Source())
@@ -631,7 +614,7 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 		c.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
-	dlg, err := c.dialogs.ReadInvite(req, tx)
+	dlg, err := ep.dialogs.ReadInvite(req, tx)
 	if err != nil {
 		c.respond(req, tx, 400, "Bad Request")
 		return
@@ -639,7 +622,7 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
-	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req), prefer: c.prefer,
+	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
 		ref: newReferable(caller, caller.Authenticated && caller.Trunk == "")}
 	if from != nil && from.prefer != nil {
 		call.prefer = from.prefer
@@ -655,25 +638,4 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		c.log.Info("sip: call ended", "id", call.ID(), "dest", dest, "err", err)
 	}
-}
-
-// mediaAddr returns the local IP address for the SDP of a call: the
-// configured host, or else the address that the request came to.
-func (c *Channel) mediaAddr(req *sip.Request) netip.Addr {
-	if c.host.IsValid() {
-		return c.host
-	}
-	if ap, err := netip.ParseAddrPort(req.Destination()); err == nil && !ap.Addr().IsUnspecified() {
-		return ap.Addr().Unmap()
-	}
-	if a := c.LocalAddr().Addr(); !a.IsUnspecified() {
-		return a.Unmap()
-	}
-	// Find the local address of the route to the client. A UDP "dial"
-	// sends no packet.
-	if conn, err := net.Dial("udp", req.Source()); err == nil {
-		defer conn.Close()
-		return conn.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
-	}
-	return netip.IPv4Unspecified()
 }

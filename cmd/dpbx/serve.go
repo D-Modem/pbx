@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -212,6 +213,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	sw := core.NewSwitch(log)
+	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	sw.SetDirectory(directory(cfg.Logins))
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
@@ -430,7 +432,11 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 			return web.Registration{Contact: b.Contact, Source: b.Source, Expires: b.Expires}, ok
 		}
 	}
-	gui, err := web.New(*cfg.Web, deps)
+	wcfg := *cfg.Web
+	if wcfg.Addr, err = onNetwork(cfg.Networks, wcfg.Network, wcfg.Addr, "127.0.0.1:8080"); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	gui, err := web.New(wcfg, deps)
 	if err == nil {
 		var l net.Listener
 		if l, err = gui.Listen(); err == nil {
@@ -440,4 +446,28 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		}
 	}
 	return nil, errors.Join(err, s.Close())
+}
+
+// onNetwork moves a listen address to a network and keeps its port.
+//
+//   - nets: the networks of the configuration.
+//   - name: the network name; "" keeps addr.
+//   - addr: the configured "host:port"; "" uses def.
+//   - def: the default "host:port".
+func onNetwork(nets network.Set, name, addr, def string) (string, error) {
+	if addr == "" {
+		addr = def
+	}
+	if name == "" {
+		return addr, nil
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("web: addr %q: %w", addr, err)
+	}
+	p, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return "", fmt.Errorf("web: port %q: %w", port, err)
+	}
+	return nets.Listen(name, uint16(p))
 }

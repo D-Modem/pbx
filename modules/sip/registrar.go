@@ -10,6 +10,7 @@ type Binding struct {
 	Contact string    // the Contact URI from the REGISTER
 	Source  string    // the address that the REGISTER came from, for NAT
 	Expires time.Time // when the binding ends
+	Network string    // the network that the REGISTER came on; "" with no networks
 }
 
 // registrar keeps one binding for each user. A new REGISTER replaces
