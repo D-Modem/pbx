@@ -47,6 +47,7 @@ same dependency versions as the host.
 | `pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
+| `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |

@@ -73,7 +73,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	rctx, cancel := context.WithTimeout(ctx, opts.ring)
 	defer cancel()
 	caller := call.Caller()
-	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode}
+	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom}
 	results := make(chan dialResult, len(dial))
 	for _, t := range dial {
 		go func() {

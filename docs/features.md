@@ -13,6 +13,9 @@ D-PBX has the usual features of an office phone system:
 - **Voicemail:** see [voicemail.md](voicemail.md).
 - **Call parking:** a phone puts a call in a parking space. Another
   phone dials the space to get the call.
+- **Paging and intercom:** phones answer at once on the speaker. A
+  page goes to many phones, one way. An intercom call goes to one
+  phone, both ways.
 
 Each user sets do not disturb and call forwarding from the phone, with
 a feature code. D-PBX keeps the settings in the database. With no
@@ -161,3 +164,40 @@ A call that stays parked longer than the park time ends. Options:
 Each space holds one call. A call to a space that holds a call always
 gets the parked call; it never parks a second call.
 
+
+## Paging and intercom
+
+`app.page` calls a group of phones and asks each phone to answer at
+once on its speaker. The caller hears a beep when the first phone
+answers, and then speaks to all the phones that answered. The phones
+do not speak back.
+
+    "routes": {
+      "*80":  { "app": "app.page", "args": ["sip:201&sip:202&sip:203"] },
+      "_*81XXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}", "intercom"] }
+    }
+
+| Argument | Description |
+| --- | --- |
+| Targets | Each argument with a `:` is a target, or targets joined with `&` |
+| `ring=seconds` | The time that a phone has to answer. The default is 5. |
+
+The page ends when the caller hangs up, or when all phones hang up. If
+no phone answers, the caller gets cause 18 (no answer).
+
+The option `intercom` of `app.dial` and `app.hunt` asks the phone to
+answer at once. The call is two-way, as a usual call. Use it for an
+intercom to one phone, as `*81` above does.
+
+D-PBX sends three headers, because phones read different ones:
+
+| Header | Phones |
+| --- | --- |
+| `Answer-Mode: Auto` (RFC 5373) | Phones that follow the standard |
+| `Call-Info: <sip:host>;answer-after=0` | Grandstream, Yealink, Cisco, Snom |
+| `Alert-Info: <...>;info=alert-autoanswer;delay=0` | Polycom |
+
+Most phones answer automatically only when a setting permits it, for
+example "Allow Auto Answer by Call-Info" on a Grandstream phone or DECT
+base. An analog phone on an ATA rings as for a usual call. A trunk
+ignores the request.
