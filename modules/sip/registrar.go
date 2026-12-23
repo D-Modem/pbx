@@ -65,3 +65,17 @@ func (r *registrar) prune() {
 		}
 	}
 }
+
+// all returns a copy of the bindings that have not expired, by user.
+func (r *registrar) all() map[string]Binding {
+	now := r.now()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string]Binding, len(r.bindings))
+	for u, b := range r.bindings {
+		if b.Expires.After(now) {
+			out[u] = b
+		}
+	}
+	return out
+}

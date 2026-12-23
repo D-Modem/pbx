@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/D-Modem/pbx/api"
 	"github.com/D-Modem/pbx/network"
 )
 
@@ -40,5 +43,34 @@ func TestNetworksExample(t *testing.T) {
 	}
 	if _, ok := cfg.Networks[cfg.Web.Network]; !ok {
 		t.Errorf("web network %q", cfg.Web.Network)
+	}
+}
+
+// TestNewToken checks that -new-token writes a token and its hash.
+func TestNewToken(t *testing.T) {
+	var b strings.Builder
+	if err := newToken(&b); err != nil {
+		t.Fatal(err)
+	}
+	var tok, hash string
+	if _, err := fmt.Sscanf(b.String(), "token: %s\nhash:  %s\n", &tok, &hash); err != nil {
+		t.Fatalf("%q: %v", b.String(), err)
+	}
+	if len(tok) != 43 || hash != api.HashToken(tok) {
+		t.Fatalf("token %q hash %q", tok, hash)
+	}
+}
+
+// TestAPIExample checks the "api" object of the networks example.
+func TestAPIExample(t *testing.T) {
+	cfg, err := readConfig("../../examples/dpbx-networks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.API == nil || cfg.API.Network != "mgmt" {
+		t.Fatalf("api %+v", cfg.API)
+	}
+	if _, err := api.New(*cfg.API, api.Deps{}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -26,6 +26,7 @@ nav:
   - Dialplan scripts: scripting.md
   - Time services: time.md
   - Web GUI: web.md
+  - Control API: api.md
   - Device provisioning: provisioning.md
   - PPP: ppp.md
   - Clients: clients.md

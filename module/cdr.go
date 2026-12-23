@@ -109,20 +109,51 @@ type Wrapper interface {
 	Unwrap() Call
 }
 
+// LegWrapper is a Call made from an outgoing Leg, for example a call
+// that the control API starts.
+type LegWrapper interface {
+	UnwrapLeg() Leg
+}
+
 // As finds the first leg in the chain of wrappers of l that is a T.
 //
-//   - l: a leg, possibly a Wrapper.
+//   - l: a leg, possibly a Wrapper or a LegWrapper.
 func As[T any](l Leg) (T, bool) {
 	for l != nil {
 		if t, ok := l.(T); ok {
 			return t, true
 		}
-		w, ok := l.(Wrapper)
-		if !ok {
-			break
+		switch w := l.(type) {
+		case Wrapper:
+			l = w.Unwrap()
+		case LegWrapper:
+			l = w.UnwrapLeg()
+		default:
+			l = nil
 		}
-		l = w.Unwrap()
 	}
 	var zero T
 	return zero, false
+}
+
+// Recorders returns a CallRecorder that gives each record to all of
+// rs, in order. nil entries are skipped.
+func Recorders(rs ...CallRecorder) CallRecorder {
+	var out recorders
+	for _, r := range rs {
+		if r != nil {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// recorders is a list of call recorders.
+type recorders []CallRecorder
+
+// RecordCall gives the record to each recorder.
+func (rs recorders) RecordCall(r CallRecord) {
+	for _, x := range rs {
+		x.RecordCall(r)
+	}
 }

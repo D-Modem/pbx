@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/D-Modem/pbx/api"
 	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
@@ -79,6 +80,8 @@ type fileConfig struct {
 	Provision *provision.Config `json:"provision"`
 	// CDR are the call records; nil for none.
 	CDR *cdr.Config `json:"cdr"`
+	// API is the control API; nil for none.
+	API *api.Config `json:"api"`
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -238,6 +241,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, closeFeatures()) }()
 	sw.SetFeatures(userFeatures)
+	var vm module.Voicemail // for the control API
 	if cfg.Voicemail != nil {
 		// The voicemail boxes. A change of the counts lights the lamps.
 		spool, err := voicemail.New(*cfg.Voicemail, log, sw.MessageWaiting)
@@ -245,6 +249,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		sw.SetVoicemail(spool)
+		vm = spool
 	}
 	var dir *clients.Directory
 	if cfg.Store != nil {
@@ -303,8 +308,20 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	// The call records go to the CDR writer and to the event stream of
+	// the control API.
+	var recorders []module.CallRecorder
 	if records != nil {
-		dp.SetRecorder(records)
+		recorders = append(recorders, records)
+	}
+	var hub *api.Hub
+	if cfg.API != nil {
+		hub = api.NewHub()
+		recorders = append(recorders, hub)
+		dp.SetObserver(hub)
+	}
+	if len(recorders) > 0 {
+		dp.SetRecorder(module.Recorders(recorders...))
 	}
 
 	if reread == nil {
@@ -353,6 +370,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 		// Stop the GUI also when Receive fails before ctx ends.
 		defer func() { guiCancel(); err = errors.Join(err, stop()) }()
+	}
+
+	if cfg.API != nil {
+		apiCtx, apiCancel := context.WithCancel(ctx)
+		stop, err := startAPI(apiCtx, cfg, sw, dp, m, vm, hub, doApply, log)
+		if err != nil {
+			apiCancel()
+			return err
+		}
+		defer func() { apiCancel(); err = errors.Join(err, stop()) }()
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))

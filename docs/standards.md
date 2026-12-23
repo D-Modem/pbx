@@ -73,6 +73,8 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | RFC 4226 | HOTP: An HMAC-Based One-Time Password Algorithm | The truncation of the code (HMAC-SHA1) | `otp` |
 | RFC 6238 | TOTP: Time-Based One-Time Password Algorithm | Time-based PINs for log-in: 30 s steps, one step of clock skew each way, and no second use of a code | `otp`, `pin` |
 | Key URI format (de facto) | `otpauth://` URIs of authenticator apps | The link that adds a secret to an authenticator app | `otp` |
+| RFC 6750 | OAuth 2.0 Bearer Token Usage | The `Authorization: Bearer` header of the control API (the token only, with no OAuth server) | `api` |
+| WHATWG HTML, Server-sent events | `text/event-stream` | The call events of the control API | `api` |
 | RFC 2104 | HMAC | The signature of the GUI session cookies and the CSRF tokens (HMAC-SHA256) | `web` |
 | RFC 6265 | HTTP State Management (cookies) | `HttpOnly`, `Secure` and `SameSite=Strict` session cookies | `web` |
 | W3C Content Security Policy | CSP | Each page permits only the files of the GUI, and no frames | `web` |
