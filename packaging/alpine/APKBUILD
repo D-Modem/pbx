@@ -11,10 +11,11 @@ url="https://d-modem.github.io/pbx/"
 arch="x86_64 x86 aarch64 armv7"
 license="AGPL-3.0-only"
 depends="d-modem-keys"
-subpackages="$pkgname-openrc d-modem-keys:keys:noarch"
+subpackages="$pkgname-openrc d-modem-keys:keys:noarch dpbx-setup:setup"
 source="dpbx dpbx.initd dpbx.confd dpbx-console dpbx-bashrc.sh dpbx-motd.sh dpbx-completion.bash
 	dpbx.nanorc dpbx.screenrc dpbx.theme
-	dpbx-splash.initd dpbx-logo.ppm dpbx-ready.start d-modem-alpine.pub"
+	dpbx-splash.initd dpbx-logo.ppm dpbx-ready.start d-modem-alpine.pub
+	dpbx-setup dpbx-setup.initd sshd-installer.conf doas-installer.conf splash.bmp"
 builddir="$srcdir"
 # The Go tests run in the Go CI. The program is already stripped.
 options="!check !strip"
@@ -49,4 +50,20 @@ keys() {
 	depends=""
 	install -Dm644 "$srcdir"/d-modem-alpine.pub \
 		"$subpkgdir"/etc/apk/keys/d-modem-alpine.pub
+}
+
+# setup - the setup wizard of the install CD. Only the live system of the
+# CD has it (packaging/iso): the wizard does not run on an installed
+# system, and the installer never installs it.
+setup() {
+	pkgdesc="Setup wizard of the D-PBX install CD"
+	depends=""
+	install -Dm755 "$srcdir"/dpbx-setup "$subpkgdir"/usr/sbin/dpbx-setup
+	install -Dm755 "$srcdir"/dpbx-setup.initd "$subpkgdir"/etc/init.d/dpbx-setup
+	install -Dm644 "$srcdir"/sshd-installer.conf \
+		"$subpkgdir"/etc/ssh/sshd_config.d/50-dpbx-installer.conf
+	install -Dm600 "$srcdir"/doas-installer.conf \
+		"$subpkgdir"/etc/doas.d/dpbx-installer.conf
+	# The splash of the unified kernel image of a new system.
+	install -Dm644 "$srcdir"/splash.bmp "$subpkgdir"/usr/share/dpbx-setup/splash.bmp
 }

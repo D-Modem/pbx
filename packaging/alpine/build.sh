@@ -1,10 +1,11 @@
 #!/bin/sh
 # build.sh - make the dpbx packages for one arch with abuild.
 #
-# Usage: build.sh BINARY
+# Usage: build.sh BINARY SETUP-BINARY
 #
 # Run it in an Alpine container of the target arch, with the repository
-# at /work. BINARY is the dpbx program for that arch, relative to /work.
+# at /work. BINARY is the dpbx program for that arch and SETUP-BINARY is
+# the dpbx-setup program, both relative to /work.
 # The packages go to /work/out/apk/<arch>/.
 #
 # Environment:
@@ -18,7 +19,8 @@
 set -eu
 
 WORK=/work
-bin=$WORK/${1:?usage: build.sh BINARY}
+bin=$WORK/${1:?usage: build.sh BINARY SETUP-BINARY}
+setupbin=$WORK/${2:?usage: build.sh BINARY SETUP-BINARY}
 : "${DPBX_PKGVER:?DPBX_PKGVER is not set}"
 keyname=${ABUILD_KEY_NAME:-d-modem-alpine}
 arch=$(apk --print-arch)
@@ -55,7 +57,8 @@ cp "$priv".pub /etc/apk/keys/
 	echo 'PACKAGER="D-Modem Authors <321592+Neo-Desktop@users.noreply.github.com>"'
 } > "$home"/.abuild/abuild.conf
 
-# The package files: the APKBUILD, the program, the service and the key.
+# The package files: the APKBUILD, the programs, the services, the shell
+# and boot files, the files of the install CD and the key.
 src=$WORK/packaging
 cp "$src"/alpine/APKBUILD "$home"/pkg/
 cp "$bin" "$home"/pkg/dpbx
@@ -63,6 +66,9 @@ cp "$src"/openrc/dpbx.initd "$src"/openrc/dpbx.confd "$home"/pkg/
 cp "$src"/shell/dpbx-console "$src"/shell/dpbx-bashrc.sh "$src"/shell/dpbx-motd.sh "$src"/shell/dpbx-completion.bash \
 	"$src"/shell/dpbx.nanorc "$src"/shell/dpbx.screenrc "$src"/shell/dpbx.theme "$home"/pkg/
 cp "$src"/boot/dpbx-splash.initd "$src"/boot/dpbx-logo.ppm "$src"/boot/dpbx-ready.start "$home"/pkg/
+cp "$setupbin" "$home"/pkg/dpbx-setup
+cp "$src"/image/dpbx-setup.initd "$src"/image/sshd-installer.conf "$src"/image/doas-installer.conf \
+	"$src"/image/splash.bmp "$home"/pkg/
 cp "$src"/alpine/keys/"$keyname".pub "$home"/pkg/
 chown -R builder "$home"
 

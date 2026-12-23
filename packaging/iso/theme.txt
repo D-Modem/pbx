@@ -1,0 +1,46 @@
+# The GRUB theme of the D-PBX install CD (UEFI). The picture has the
+# mark, the name and the tagline at the top: the menu is in the empty
+# middle. The colors are the D-PBX palette.
+desktop-image: "installer-1920x1080.png"
+desktop-image-scale-method: "stretch"
+desktop-color: "#0a0f1c"
+title-text: ""
+message-color: "#e8f0ff"
+terminal-font: "Unifont Regular 16"
+
++ boot_menu {
+	left = 6%
+	top = 28%
+	width = 40%
+	height = 30%
+	item_font = "Unifont Regular 16"
+	item_color = "#e8f0ff"
+	selected_item_font = "Unifont Regular 16"
+	selected_item_color = "#0a0f1c"
+	selected_item_pixmap_style = "select_*.png"
+	item_height = 28
+	item_padding = 8
+	item_spacing = 6
+	scrollbar = false
+}
+
++ label {
+	id = "__timeout__"
+	left = 6%
+	top = 62%
+	width = 50%
+	height = 20
+	text = "The install starts in %d s. Press a key to stop."
+	font = "Unifont Regular 16"
+	color = "#7f8bab"
+}
+
++ label {
+	left = 6%
+	top = 66%
+	width = 50%
+	height = 20
+	text = "Up and Down select. Enter starts. E edits the kernel options."
+	font = "Unifont Regular 16"
+	color = "#7f8bab"
+}

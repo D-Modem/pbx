@@ -1,16 +1,13 @@
 #!/bin/sh
 # setup-live.sh: makes a live system the live system of the D-PBX
-# install CD. genapkovl-dpbx.sh runs it in the overlay folder; the VM
-# test runs it in a chroot. It needs the files of this folder in $1 and
-# the dpbx-setup binary at /usr/sbin/dpbx-setup.
+# install CD. genapkovl-dpbx.sh (packaging/iso) runs it in the overlay
+# folder; the VM test runs it in a chroot. The dpbx-setup package has the
+# wizard, its service and the SSH and doas files. This script changes
+# /etc/inittab of ROOT and turns on the services.
 #
-# Usage: setup-live.sh IMAGE-FOLDER [ROOT]
+# Usage: setup-live.sh [ROOT]
 set -eu
-src=$1 root=${2-}
-
-install -Dm755 "$src/dpbx-setup.initd" "$root/etc/init.d/dpbx-setup"
-install -Dm644 "$src/sshd-installer.conf" "$root/etc/ssh/sshd_config.d/50-dpbx-installer.conf"
-install -Dm600 "$src/doas-installer.conf" "$root/etc/doas.d/dpbx-installer.conf"
+root=${1-}
 
 # The wizard is on tty1 in place of the getty; tty2 to tty6 keep a root
 # log-in.

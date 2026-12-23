@@ -29,6 +29,8 @@ type options struct {
 	attach  bool
 	sshHelp string // the file with the SSH password of the installer user
 	setPW   bool
+	cdList  bool // print the packages of the CD repository, then exit
+	cdBoot  bool // print the kernel options of the CD, then exit
 }
 
 func main() {
@@ -42,7 +44,21 @@ func main() {
 	flag.BoolVar(&o.attach, "attach", false, "show the shared wizard on this terminal")
 	flag.StringVar(&o.sshHelp, "ssh-password", "/run/dpbx-setup/ssh-password", "the `file` with the password of the installer user for SSH")
 	flag.BoolVar(&o.setPW, "set-ssh-password", false, "give the installer user a new random password for SSH, then exit")
+	flag.BoolVar(&o.cdList, "cd-packages", false, "print the packages that the repository of the CD must have, then exit")
+	flag.BoolVar(&o.cdBoot, "cd-cmdline", false, "print the kernel options of the D-PBX look for the CD, then exit")
 	flag.Parse()
+
+	// The ISO build (packaging/iso) gets the package list and the
+	// kernel options here. It does not run on the CD, so this comes
+	// before the check of the CD.
+	switch {
+	case o.cdList:
+		fmt.Println(strings.Join(installer.CDPackages(basePackages()), "\n"))
+		return
+	case o.cdBoot:
+		fmt.Println(installer.BootOptions())
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

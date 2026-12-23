@@ -35,6 +35,7 @@ then on.
 | `dpbx` | The `dpbx` and `dpbx-console` programs in `/usr/bin`, the folders `/etc/dpbx` and `/var/lib/dpbx`, the bash prompt (`/etc/bash/dpbx.sh`) and the message of the day (`/etc/profile.d/dpbx-motd.sh`). See [The shell](console.md#the-shell). |
 | `dpbx-openrc` | The OpenRC service (`/etc/init.d/dpbx`, `/etc/conf.d/dpbx`). apk installs it when OpenRC is installed. |
 | `d-modem-keys` | The public signing key in `/etc/apk/keys`. `dpbx` needs it, so apk keeps the key up to date. |
+| `dpbx-setup` | The setup wizard of the install CD. Only the live system of the CD installs it. It does not run on an installed system ([install-details.md](install-details.md#the-live-system-of-the-cd)). |
 
 The helper programs (for example `ffmpeg`, `sox` and `ghostscript`) are
 in the Alpine repositories. Install the ones that your configuration uses.
@@ -74,13 +75,17 @@ The Packages workflow (`.github/workflows/packages.yml`):
 
 The steps for each architecture:
 
-1. `go build` makes a static `dpbx`. The Go module cache stays between runs.
+1. `go build` makes a static `dpbx` and `dpbx-setup`. The Go module cache
+   stays between runs.
 2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
    the newest stable branch. QEMU runs the containers of `aarch64` and
    `armv7`.
 3. `packaging/alpine/test.sh` installs the packages in a clean container
    of each branch. `apk` checks the signatures. Then the test runs
-   `dpbx -modules`.
+   `dpbx -modules`, and checks that `dpbx-setup` stops on a system that
+   is not the CD.
+4. For x86_64, the workflow builds the install CD from the packages and
+   boots it in QEMU ([install-details.md](install-details.md#build-the-cd)).
 
 `packaging/alpine/publish.sh` adds the packages to the repository of a
 branch, removes old versions, and signs the new index.

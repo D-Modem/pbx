@@ -416,6 +416,46 @@ func (e *Engine) unmount() error {
 	return errors.Join(errs...)
 }
 
+// The packages that a plan adds to the base packages.
+var (
+	UEFIPackages  = []string{"ukify", "systemd-efistub", "efibootmgr", "kernel-hooks"}
+	BIOSPackages  = []string{"syslinux"}
+	XFSPackages   = []string{"xfsprogs"}
+	BtrfsPackages = []string{"btrfs-progs"}
+	LVMPackages   = []string{"lvm2"}
+	CryptPackages = []string{"cryptsetup"}
+	// cloud-init grows the root file system with resize2fs.
+	CloudPackages = []string{"cloud-init", "e2fsprogs-extra"}
+)
+
+// setupPackage is the package of the setup wizard. It is only on the CD.
+const setupPackage = "dpbx-setup"
+
+// sortPackages sorts the list, removes the copies and removes the setup
+// wizard: an installed system never gets it, even from a base list of a
+// CD that names it.
+//
+//   - pk: the package names. The function changes the list.
+func sortPackages(pk []string) []string {
+	pk = slices.DeleteFunc(pk, func(p string) bool { return p == setupPackage })
+	slices.Sort(pk)
+	return slices.Compact(pk)
+}
+
+// CDPackages returns all the packages that an install can need: the
+// base and the packages of all plans. The repository of the install CD
+// must have them (packaging/iso).
+//
+//   - base: the base packages; nil: BasePackages.
+func CDPackages(base []string) []string {
+	if base == nil {
+		base = BasePackages
+	}
+	pk := slices.Concat(base, UEFIPackages, BIOSPackages, XFSPackages, BtrfsPackages,
+		LVMPackages, CryptPackages, CloudPackages)
+	return sortPackages(pk)
+}
+
 // packages returns the packages of the new system: the base, the tools
 // of the boot loader and the file systems, and the packages of the plan.
 func (e *Engine) packages() []string {
@@ -424,33 +464,28 @@ func (e *Engine) packages() []string {
 		pk = slices.Clone(BasePackages)
 	}
 	if e.Plan.Boot == BootUEFI {
-		pk = append(pk, "ukify", "systemd-efistub", "efibootmgr", "kernel-hooks")
+		pk = append(pk, UEFIPackages...)
 	} else {
-		pk = append(pk, "syslinux")
+		pk = append(pk, BIOSPackages...)
 	}
 	for _, pt := range e.Plan.Parts {
 		switch pt.FS {
 		case "xfs":
-			pk = append(pk, "xfsprogs")
+			pk = append(pk, XFSPackages...)
 		case "btrfs":
-			pk = append(pk, "btrfs-progs")
+			pk = append(pk, BtrfsPackages...)
 		}
 	}
 	if e.Plan.LVM {
-		pk = append(pk, "lvm2")
+		pk = append(pk, LVMPackages...)
 	}
 	if e.Plan.Passphrase != "" {
-		pk = append(pk, "cryptsetup")
+		pk = append(pk, CryptPackages...)
 	}
 	if e.Plan.UserData != nil {
-		// cloud-init grows the root file system with resize2fs.
-		pk = append(pk, "cloud-init", "e2fsprogs-extra")
+		pk = append(pk, CloudPackages...)
 	}
-	// The setup wizard stays on the CD: an installed system never gets
-	// it, even from a base list of a CD that names it.
-	pk = slices.DeleteFunc(pk, func(p string) bool { return p == "dpbx-setup" })
-	slices.Sort(pk)
-	return slices.Compact(pk)
+	return sortPackages(pk)
 }
 
 // mkinitfsFeatures are the features of the initramfs of a new system:
@@ -698,6 +733,14 @@ var Palette = [16]uint32{
 	0x7f8bab, 0xff4d5e, 0x3ddc84, 0xffd23d, 0x6ea8ff, 0xc49bff, 0x5ee0ef, 0xf2f4fa,
 }
 
+// BootOptions returns the kernel options of the D-PBX look, for a new
+// system and for the install CD. The boot messages go to tty12, so that
+// tty1 shows only the logo of dpbx-splash and then the status screen.
+// No Tux. The consoles use the D-PBX palette.
+func BootOptions() string {
+	return "quiet logo.nologo console=tty12 " + VTPalette()
+}
+
 // VTPalette returns the kernel options that set the colors of the Linux
 // console to Palette: vt.default_red, vt.default_grn and vt.default_blu.
 func VTPalette() string {
@@ -892,10 +935,7 @@ func (e *Engine) bootLoader(ctx context.Context) error {
 		}
 		cmdline += " cryptroot=UUID=" + luks + " cryptdm=" + cryptName
 	}
-	// The boot messages go to tty12, so that tty1 shows only the logo
-	// of dpbx-splash and then the status screen. No Tux. The consoles
-	// use the D-PBX palette.
-	cmdline += " quiet logo.nologo console=tty12 " + VTPalette()
+	cmdline += " " + BootOptions()
 	if e.Plan.Boot == BootBIOS {
 		return e.extlinux(ctx, cmdline)
 	}
