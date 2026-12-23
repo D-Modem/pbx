@@ -82,7 +82,8 @@ type qmember struct {
 // waiter is one waiting caller.
 type waiter struct {
 	since   time.Time
-	ringing bool // has reserved members
+	ringing bool   // has reserved members
+	member  string // the member that took the call; only the goroutine of the waiter uses it
 }
 
 // queue is the state of one call queue.
@@ -94,6 +95,7 @@ type queue struct {
 	mu      sync.Mutex
 	members []*qmember
 	waiting []*waiter     // first come, first served
+	dialing int           // the campaign calls that ring now
 	changed chan struct{} // closed and replaced at each change
 	last    int           // the index of the member that took the last call; -1 for none
 
@@ -442,8 +444,12 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 	}()
 
 	var deadline <-chan time.Time
-	if q.cfg.Wait > 0 {
-		t := time.NewTimer(time.Duration(q.cfg.Wait) * time.Second)
+	limit := opts.wait
+	if limit == 0 {
+		limit = time.Duration(q.cfg.Wait) * time.Second
+	}
+	if limit > 0 {
+		t := time.NewTimer(limit)
 		defer t.Stop()
 		deadline = t.C
 	}
@@ -478,6 +484,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 				<-held
 				release()
 				if m != nil {
+					w.member = m.target
 					defer q.done(m)
 				}
 				return false, a.connect(ctx, newSide(call, nil), p.side(), opts)

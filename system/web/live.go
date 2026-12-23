@@ -24,12 +24,31 @@ type QueueMember struct {
 	Calls  int    // the queue calls that the member took
 }
 
+// Campaign is the state of one outbound campaign, for the queues page.
+type Campaign struct {
+	Name      string
+	Queue     string // the queue whose members take the calls
+	Running   bool
+	Pending   int // the numbers that wait for a try
+	Calling   int // the numbers that ring, or wait for a member
+	Connected int // the numbers that a member took
+	Abandoned int // the numbers that answered when no member was free
+	Failed    int // the numbers with no more tries
+}
+
 // Queues are the call queues of D-PBX, for the queues page.
 type Queues interface {
 	// Queues returns the state of all queues, sorted by name.
 	Queues() []Queue
 	// SetAgent logs a member in (in true) or out of a queue.
 	SetAgent(queue, target string, in bool) error
+	// Campaigns returns the outbound campaigns, sorted by name.
+	Campaigns() []Campaign
+	// SetCampaign starts (run true) or stops a campaign.
+	SetCampaign(name string, run bool) error
+	// AddNumbers adds numbers to a campaign, and returns the count of
+	// the new numbers.
+	AddNumbers(name string, numbers []string) (int, error)
 }
 
 // Room is one conference room that has members, for the conferences
@@ -67,6 +86,8 @@ var liveNotices = map[string]string{
 	"muted":    "The member is muted.",
 	"unmuted":  "The member can talk.",
 	"kicked":   "The member is removed from the room.",
+	"started":  "The campaign is started.",
+	"stopped":  "The campaign is stopped. The calls that ring now go on.",
 	"notfound": "The member is not in the room now.",
 }
 
@@ -76,6 +97,8 @@ func (s *Server) liveRoutes() {
 	if s.deps.Queues != nil {
 		s.mux.HandleFunc("GET /queues", s.auth(s.queues))
 		s.mux.HandleFunc("POST /queues/{name}/agents", s.auth(s.setAgent))
+		s.mux.HandleFunc("POST /campaigns/{name}", s.auth(s.setCampaign))
+		s.mux.HandleFunc("POST /campaigns/{name}/numbers", s.auth(s.addNumbers))
 	}
 	if s.deps.Conferences != nil {
 		s.mux.HandleFunc("GET /conferences", s.auth(s.conferences))
@@ -94,9 +117,55 @@ func livePage(r *http.Request, title string, items any) page {
 	return page{Title: title, Refresh: 10, Items: items, Notice: liveNotices[q.Get("done")], Error: q.Get("error")}
 }
 
-// queues shows each queue with its callers and members.
+// queues shows each queue with its callers and members, and the
+// outbound campaigns.
 func (s *Server) queues(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "queues", livePage(r, "Queues", s.deps.Queues.Queues()))
+	p := livePage(r, "Queues", s.deps.Queues.Queues())
+	p.Item = s.deps.Queues.Campaigns()
+	if n := r.URL.Query().Get("added"); n != "" {
+		if _, err := strconv.Atoi(n); err == nil {
+			p.Notice = n + " new numbers are in the campaign."
+		}
+	}
+	s.render(w, r, "queues", p)
+}
+
+// setCampaign starts or stops a campaign, as the form "run" ("1" or
+// "0") tells.
+func (s *Server) setCampaign(w http.ResponseWriter, r *http.Request) {
+	name, run := r.PathValue("name"), r.PostFormValue("run") == "1"
+	user, _, _ := s.sess.user(r)
+	if err := s.deps.Queues.SetCampaign(name, run); err != nil {
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("No change: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	done := "stopped"
+	if run {
+		done = "started"
+	}
+	s.deps.Log.Info("web: campaign "+done, "user", user, "campaign", name)
+	http.Redirect(w, r, "/queues?done="+done, http.StatusSeeOther)
+}
+
+// addNumbers adds the numbers of the form "numbers" to a campaign: one
+// or more on each line, with spaces or commas between them.
+func (s *Server) addNumbers(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	numbers := strings.FieldsFunc(r.PostFormValue("numbers"), func(c rune) bool {
+		return c == ',' || c == ';' || c == ' ' || c == '\t' || c == '\r' || c == '\n'
+	})
+	if len(numbers) == 0 {
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("Type one or more numbers."), http.StatusSeeOther)
+		return
+	}
+	user, _, _ := s.sess.user(r)
+	n, err := s.deps.Queues.AddNumbers(name, numbers)
+	if err != nil {
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("No numbers added: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	s.deps.Log.Info("web: campaign numbers", "user", user, "campaign", name, "added", n)
+	http.Redirect(w, r, "/queues?added="+strconv.Itoa(n), http.StatusSeeOther)
 }
 
 // setAgent logs the member of the form "target" in or out of a queue,

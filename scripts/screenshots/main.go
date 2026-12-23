@@ -322,6 +322,14 @@ func (d demoLive) Queues() []web.Queue {
 
 func (demoLive) SetAgent(string, string, bool) error { return nil }
 
+func (demoLive) Campaigns() []web.Campaign {
+	return []web.Campaign{{Name: "renewals", Queue: "sales", Running: true, Pending: 412, Calling: 2, Connected: 57, Abandoned: 1, Failed: 23}}
+}
+
+func (demoLive) SetCampaign(string, bool) error { return nil }
+
+func (demoLive) AddNumbers(_ string, n []string) (int, error) { return len(n), nil }
+
 func (d demoLive) Rooms() []web.Room {
 	return []web.Room{{Name: "sysops", Members: []web.RoomMember{
 		{ID: 1, Who: "Front desk <201>", Joined: d.now.Add(-12 * time.Minute)},

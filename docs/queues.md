@@ -115,12 +115,95 @@ While D-PBX calls a caller back, the callers after it can take the
 free members. Thus a caller that does not answer does not stop the
 queue.
 
+## Outbound campaigns
+
+A campaign calls a list of numbers. When a person answers, D-PBX gives
+the call to the next free member of a queue. Use it for renewals,
+appointment reminders with a person, or calls back to a list.
+
+    "apps": {
+      "app.queue": {
+        "queues": { "sales": { "members": ["sip:201", "sip:202"] } },
+        "campaigns": {
+          "renewals": {
+            "queue": "sales",
+            "caller": "sales",
+            "from": "+15550001000",
+            "target": "sip:{number}@pstn",
+            "hours": "09:00-20:00",
+            "zone": "America/Chicago"
+          }
+        }
+      }
+    }
+
+A campaign does not start with D-PBX. Add the numbers and start it on
+the Queues page of the web GUI, or with the control API.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `queue` | none | The queue whose members take the calls. It is necessary. |
+| `caller` | none | The user that the calls come from, for the toll policy. It is necessary. |
+| `from` | `caller` | The caller ID to send |
+| `target` | `sip:{number}` | The dial target. `{number}` is the number to call. |
+| `ratio` | 1 | The calls for each free member, from 1 to 3. See below. |
+| `lines` | 10 | The most calls of the campaign at one time |
+| `ring` | 30 | The seconds that a number rings |
+| `tries` | 3 | How many times D-PBX calls a number that does not answer or is busy |
+| `retry` | 10 | The minutes between two tries of a number |
+| `wait` | 10 | The longest time in seconds that a person who answered waits for a member. Then D-PBX hangs up. |
+| `hours` | any time | The times of the day for calls, for example `09:00-20:00` |
+| `zone` | the zone of the server | The time zone of `hours` (IANA name) |
+| `greeting` | none | A text that the person hears before the member |
+
+How D-PBX selects the count of calls:
+
+- The callers that wait in the queue come first. D-PBX calls only when
+  the queue has more free members than waiting callers.
+- With `ratio` 1, D-PBX makes one call for each free member. Nobody
+  waits for a member. This is a progressive dialer.
+- With `ratio` more than 1, D-PBX makes more calls than there are free
+  members, because many numbers do not answer. The members wait less,
+  but a person that answers can find no free member. D-PBX then hangs
+  up after `wait` seconds, and the number is "abandoned". This is a
+  predictive dialer.
+
+Each number has a state:
+
+| State | Description |
+| --- | --- |
+| `pending` | Waits for its next try |
+| `calling` | Rings, or the person waits for a member |
+| `connected` | A member took the call |
+| `abandoned` | The person answered, but no member took the call |
+| `failed` | No more tries, or the number does not exist (cause 1, 3, 22 or 28) |
+
+D-PBX keeps the numbers in memory. A restart or a reload of the
+configuration removes them. Read the results with the control API
+before a reload.
+
+Before you start a campaign, obey the law of the country of the numbers
+about automatic calls: the hours, the "do not call" lists, the caller
+ID and the most abandoned calls. In the USA, read the FTC Telemarketing
+Sales Rule and the TCPA. With `ratio` 1, a campaign makes no abandoned
+calls when the members answer.
+
 ## Control API
 
 `GET /api/v1/queues` gives the state of each queue:
 
     [{"name": "support", "waiting": 2, "longest": 45,
       "members": [{"target": "sip:201", "dynamic": false, "busy": true, "calls": 12}]}]
+
+The campaigns have these endpoints:
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/v1/campaigns` | The campaigns, with the count of numbers in each state |
+| `PUT /api/v1/campaigns/{name}` | `{"running": true}` starts the campaign, `{"running": false}` stops it. The calls that ring go on. |
+| `GET /api/v1/campaigns/{name}/numbers` | The numbers with `state`, `tries`, `cause`, `agent`, `next` and `ended` |
+| `POST /api/v1/campaigns/{name}/numbers` | `{"numbers": ["+15551234567", ...]}` adds numbers. A number that the campaign has stays once. |
+| `DELETE /api/v1/campaigns/{name}/numbers` | Removes the numbers that do not ring now |
 
 See [api.md](api.md).
 

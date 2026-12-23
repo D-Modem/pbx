@@ -22,6 +22,8 @@ exactly as it arrives. Fax can also go as T.38.
   web, and a personal fax machine on each extension.
 - Ring groups, call queues, conference rooms, parking, transfer,
   pickup, paging, intercom, and call monitoring.
+- Outbound campaigns: D-PBX calls a list of numbers and gives each
+  person that answers to a free agent.
 - Voice menus with text-to-speech or recorded prompts in eight
   languages, office hours, wake-up calls and a speaking clock.
 - Busy lamps, text messages, a company phonebook, call records and

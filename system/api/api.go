@@ -75,6 +75,31 @@ type QueueMember struct {
 	Calls   int    `json:"calls"`
 }
 
+// Campaign is the state of an outbound campaign of a queue. The fields
+// are those of dial.CampaignStatus.
+type Campaign struct {
+	Name      string `json:"name"`
+	Queue     string `json:"queue"`
+	Running   bool   `json:"running"`
+	Pending   int    `json:"pending"`
+	Calling   int    `json:"calling"`
+	Connected int    `json:"connected"`
+	Abandoned int    `json:"abandoned"`
+	Failed    int    `json:"failed"`
+}
+
+// CampaignNumber is one number of a campaign and its result. The
+// fields are those of dial.Number.
+type CampaignNumber struct {
+	Number string    `json:"number"`
+	State  string    `json:"state"`
+	Tries  int       `json:"tries"`
+	Cause  int       `json:"cause,omitempty"`
+	Agent  string    `json:"agent,omitempty"`
+	Next   time.Time `json:"next,omitzero"`
+	Ended  time.Time `json:"ended,omitzero"`
+}
+
 // Schedule is the state of a time condition schedule.
 type Schedule struct {
 	Name     string `json:"name"`
@@ -142,6 +167,18 @@ type Deps struct {
 	// DeleteReminder removes a wake-up or reminder call, and tells if
 	// it was found.
 	DeleteReminder func(id string) bool
+	// Campaigns lists the outbound campaigns (app.queue), sorted.
+	Campaigns func() []Campaign
+	// CampaignNumbers returns the numbers of a campaign and their
+	// results.
+	CampaignNumbers func(name string) ([]CampaignNumber, error)
+	// AddNumbers adds numbers to a campaign and returns the count of
+	// the new numbers.
+	AddNumbers func(name string, numbers []string) (int, error)
+	// ClearNumbers removes the numbers that do not ring now.
+	ClearNumbers func(name string) error
+	// SetCampaign starts or stops a campaign.
+	SetCampaign func(name string, run bool) error
 	// Doors lists the names of the doors (app.door), sorted.
 	Doors func() []string
 	// OpenDoor opens a door. The name is one of Doors.
@@ -214,6 +251,11 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/reminders", s.reminders)
 	s.handle("POST /api/v1/reminders", s.addReminder)
 	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
+	s.handle("GET /api/v1/campaigns", s.campaigns)
+	s.handle("PUT /api/v1/campaigns/{name}", s.setCampaign)
+	s.handle("GET /api/v1/campaigns/{name}/numbers", s.campaignNumbers)
+	s.handle("POST /api/v1/campaigns/{name}/numbers", s.addNumbers)
+	s.handle("DELETE /api/v1/campaigns/{name}/numbers", s.clearNumbers)
 	s.handle("GET /api/v1/doors", s.doors)
 	s.handle("POST /api/v1/doors/{name}/open", s.openDoor)
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
