@@ -93,7 +93,8 @@ session in the table `pbx_sessions`, when IP was up:
 | Bytes | The IP bytes from the client and to the client |
 
 The modem worker of D-Modem sets the `DMODEM_` variables for the
-program of a modem profile. A value that is not known is empty.
+program of a modem profile, and `app.modem` sets them for its program
+([Go modem](dialplan.md#go-modem)). A value that is not known is empty.
 
 ## Time and data limits
 

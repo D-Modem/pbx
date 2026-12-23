@@ -232,7 +232,7 @@ D-PBX finds the route in this order:
 | --- | --- | --- |
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process that has the application, over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
-| `app.modem` | `tcp=host:port`, `ws=url`, `exec=command`, `modulation=V22B`, `parity=even` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.32bis and slower). When the modems connect, it sends the data to the TCP address, the WebSocket or the command ([Go modem](#go-modem), [videotex](videotex.md)) |
+| `app.modem` | `tcp=host:port`, `unix=path`, `ws=url`, `exec=command`, `header=yes`, `dialed=${EXTEN}`, `modulation=V22B`, `parity=even` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.32bis and slower). When the modems connect, it sends the data to the TCP address, the unix socket, the WebSocket or the command ([Go modem](#go-modem), [videotex](videotex.md)) |
 | `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh`, `ring=seconds`, `vm`, `vm=box`, `record` and `intercom` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). `record` records the call ([cdr.md](cdr.md#call-recording)). `intercom` asks the phone to answer at once ([features.md](features.md#paging-and-intercom)). With the `fax` setting, a fax caller goes to the fax receiver ([fax.md](fax.md#a-personal-fax-machine-for-each-user)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
 | `app.lcr` | number, then the options of `app.dial` | Calls the number on the trunk with the lowest rate, and on the next trunk if it fails ([lcr.md](lcr.md)) |
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
@@ -269,10 +269,38 @@ with cause 65.
 When the two modems connect, the app sends the data of the call to:
 
 - The TCP address in `tcp`, or
+- The unix socket in `unix`, or
 - The WebSocket address in `ws`, or
 - The standard input and output of the command in `exec` (`sh -c`).
 
 When the carrier stops, the app ends the call with cause 16.
+
+The program or the server gets the details of the call, with the
+names of `app_dmodem`. Thus
+[dmodem-login](https://github.com/D-Modem/login) and the
+[D-Modem BBS](https://github.com/D-Modem/bbs) work behind `app.modem`
+with no change:
+
+| Variable | Value |
+| --- | --- |
+| `DMODEM_CHANNEL` | The ID of the call |
+| `DMODEM_PROFILE` | `app.modem` |
+| `DMODEM_RATE` | The rate in bit/s, sent/received, for example `2400/2400` or `1200/75` |
+| `DMODEM_CALLERID` | The caller ID |
+| `DMODEM_DIALED` | The `dialed` setting |
+| `DMODEM_CONNECTED` | The time of the connect, in Unix seconds |
+| `DMODEM_PEER` | Empty: not known |
+| `DMODEM_MODULATION` | For example `V.22bis` |
+| `DMODEM_PROTOCOL`, `DMODEM_COMPRESSION` | The error correction and the compression, or `NONE` |
+
+A program of `exec` gets them all in its environment. A TCP or unix
+socket with `header=yes` gets the first seven, one `NAME=value` on each
+line, then an empty line, then the data of the caller. For example:
+
+    "5551000": {
+      "app": "app.modem",
+      "args": ["unix=/run/dmodem-login/dmodem-login.sock", "header=yes", "dialed=${EXTEN}"]
+    }
 
 The arguments of the route change the settings of the app for that call:
 
@@ -287,8 +315,11 @@ The `"apps"` object sets the default settings:
 | Setting | Function |
 | --- | --- |
 | `tcp` | The TCP address that gets the data of each call |
-| `ws` | The `ws://` or `wss://` address that gets the data of each call. D-PBX uses it when `tcp` is empty |
-| `exec` | The command that gets the data of each call. D-PBX uses it when `tcp` and `ws` are empty |
+| `unix` | The unix socket that gets the data of each call, for example `/run/dmodem-login/dmodem-login.sock`. D-PBX uses it when `tcp` is empty |
+| `ws` | The `ws://` or `wss://` address that gets the data of each call. D-PBX uses it when `tcp` and `unix` are empty |
+| `exec` | The command that gets the data of each call. D-PBX uses it when `tcp`, `unix` and `ws` are empty |
+| `header` | `yes`: on a TCP or unix socket, D-PBX sends the details of the call first, as `app_dmodem` does with `header = yes`. Default `no` |
+| `dialed` | The dialed number, for `DMODEM_DIALED`. Use `dialed=${EXTEN}` in the route |
 | `modulation` | The fastest modulation, as the `AT+MS` name: `V32B`, `V32`, `V22B` (default), `V22`, `B212`, `V23`, `V21` or `B103`. With `V32B` or `V32`, the modem falls back to V.22bis, V.21 or V.23 when the caller does not do V.32. `V23` answers at 1200/75 bit/s |
 | `parity` | `even` or `odd`: the characters have 7 data bits and a parity bit. D-PBX removes the parity bit from the data of the caller and adds it to the data of the server. Empty or `none` (default): 8-bit data with no change |
 
