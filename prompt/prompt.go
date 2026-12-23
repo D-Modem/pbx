@@ -163,3 +163,28 @@ func Digits(s string) string {
 	}
 	return string(out)
 }
+
+// Phrase returns the recorded prompts of a phrase, or the speech of its
+// text if a prompt is missing. Without both, it returns a beep in place
+// of the text and logs a warning (see SpeakOrBeep).
+//
+//   - p: the prompts of the host (module.Prompts); nil for none.
+//   - sp: the speech engine of the host (module.Speaker).
+//   - lang: the language of the prompts; "" is the default language.
+//   - names: the prompt names, for example "vm-youhave" followed by
+//     Number(3); none for speech only.
+//   - text: the same words as text, for the speech engine.
+//   - log: the logger of the app.
+func Phrase(ctx context.Context, p module.Prompts, sp module.Speaker, lang string, names []string, text string, log *slog.Logger) (tone.Source, error) {
+	if p != nil && len(names) > 0 {
+		s, err := p.Prompt(ctx, lang, names...)
+		if err == nil {
+			return tone.Samples(s), nil
+		}
+		if !errors.Is(err, module.ErrNoPrompt) {
+			return nil, err
+		}
+		log.Debug("prompt: a prompt is missing; speech in place of the prompts", "names", names, "err", err)
+	}
+	return SpeakOrBeep(ctx, sp, text, log)
+}

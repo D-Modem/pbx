@@ -159,6 +159,27 @@ type Speaker interface {
 // ErrNoSpeech tells that the core has no speech engine.
 var ErrNoSpeech = errors.New("module: no text-to-speech engine")
 
+// Prompts plays recorded voice prompts by name, for example the
+// prompt sets of Asterisk that "dpbx -fetch-prompts" downloads. The
+// core gives a host that implements it to all apps.
+type Prompts interface {
+	// Prompt returns the named prompts, joined end to end, as 16-bit
+	// samples at 8000 Hz. If one name is missing, it returns
+	// ErrNoPrompt and no samples, so that the app can say the full
+	// sentence with Speaker in place of the prompts. The caller must
+	// not change the result.
+	//
+	//   - lang: the language, for example "en" or "en_GB"; "" is the
+	//     default language. A missing "en_GB" prompt comes from "en".
+	//   - names: the prompt names, for example "vm-youhave" or
+	//     "digits/20".
+	Prompt(ctx context.Context, lang string, names ...string) ([]int16, error)
+}
+
+// ErrNoPrompt tells that a prompt is not installed, or that the core
+// has no prompts.
+var ErrNoPrompt = errors.New("module: no such voice prompt")
+
 // Router sends an incoming call to its destination. The core
 // implements it; a channel driver calls it for each new call. The host
 // of an app implements it too, so that an app can send a leg to a new

@@ -33,6 +33,7 @@ func init() {
 // voice is what the apps of the package take from the host.
 type voice struct {
 	speaker module.Speaker
+	prompts module.Prompts // nil if the host has no recorded prompts
 	log     *slog.Logger
 }
 
@@ -44,6 +45,7 @@ func provision(run func(v *voice, ctx context.Context, call module.Call, args []
 			return nil, errors.New("ivr: the host has no speech engine")
 		}
 		v := &voice{speaker: sp, log: host.Logger()}
+		v.prompts, _ = host.(module.Prompts)
 		return func(ctx context.Context, call module.Call, args []string) error { return run(v, ctx, call, args) }, nil
 	}
 }
@@ -83,13 +85,22 @@ func (o options) num(key string, def, lo, hi int) (int, error) {
 	return n, nil
 }
 
-// sound returns the source of a text, or of the WAV file in the
-// option "sound". Without a speech engine, a text becomes a beep.
+// sound returns the source of a text, of the WAV file in the option
+// "sound", or of the recorded prompts in the option "prompt" (in the
+// language of the option "lang"). If a prompt is missing, the text is
+// said. Without a speech engine, a text becomes a beep.
 func (v *voice) sound(ctx context.Context, text string, opts options) (tone.Source, error) {
 	if path := opts["sound"]; path != "" {
 		return prompt.LoadWAV(path)
 	}
-	return prompt.SpeakOrBeep(ctx, v.speaker, text, v.log)
+	var names []string
+	if spec := opts["prompt"]; spec != "" {
+		var err error
+		if names, err = prompt.Names(spec); err != nil {
+			return nil, err
+		}
+	}
+	return prompt.Phrase(ctx, v.prompts, v.speaker, opts["lang"], names, text, v.log)
 }
 
 // start answers the call and returns its player and key reader. Stop
@@ -104,8 +115,10 @@ func start(ctx context.Context, call module.Call) (*tone.Player, *dtmf.Reader, e
 // runSay is app.say. It answers, says the text, and hangs up.
 //
 //   - args: the words; "digits:N" says each character of N, for example
-//     "digits:${CALLERID}". Options: "repeat=" (default 1) and "sound="
-//     for a WAV file in place of the text.
+//     "digits:${CALLERID}". Options: "repeat=" (default 1), "sound="
+//     for a WAV file in place of the text, "prompt=" for recorded
+//     prompts in place of the text (prompt.Names), and "lang=" for the
+//     language of the prompts.
 func runSay(v *voice, ctx context.Context, call module.Call, args []string) error {
 	text, opts := parseArgs(args)
 	repeat, err := opts.num("repeat", 1, 1, 10)
@@ -142,7 +155,8 @@ func runSay(v *voice, ctx context.Context, call module.Call, args []string) erro
 //	  - args: the words of the prompt. Options: "context=" the menu
 //	    context (required); "digits=" the most keys (default 1; with
 //	    more, "#" ends); "wait=" seconds after the prompt (default 5);
-//	    "tries=" (default 3); "sound=" a WAV file in place of the words.
+//	    "tries=" (default 3); "sound=" a WAV file in place of the words;
+//	    "prompt=" and "lang=" recorded prompts in place of the words.
 func runMenu(v *voice, ctx context.Context, call module.Call, args []string) error {
 	text, opts := parseArgs(args)
 	menu := opts["context"]

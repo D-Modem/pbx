@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -158,4 +159,52 @@ func TestReadback(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// prompter is a speaker host that also has recorded prompts: all names
+// that start with "vm-" or "digits/". It records the names that it
+// gave, and the language.
+type prompter struct {
+	speaker
+	got  [][]string
+	lang string
+}
+
+func (p *prompter) Prompt(_ context.Context, lang string, names ...string) ([]int16, error) {
+	for _, n := range names {
+		if !strings.HasPrefix(n, "vm-") && !strings.HasPrefix(n, "digits/") {
+			return nil, module.ErrNoPrompt
+		}
+	}
+	p.mu.Lock()
+	p.got, p.lang = append(p.got, names), lang
+	p.mu.Unlock()
+	return make([]int16, 160*len(names)), nil
+}
+
+// TestSayPrompt checks that "prompt=" plays the recorded prompts, and
+// that the words are said if a prompt is missing.
+func TestSayPrompt(t *testing.T) {
+	h := new(prompter)
+	app := load(t, "app.say", h)
+	err := app.Run(context.Background(), moduletest.NewMediaCall(), []string{"You have 2 messages", "prompt=vm-youhave+number:2+vm-messages", "lang=en_GB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.got) != 1 || strings.Join(h.got[0], " ") != "vm-youhave digits/2 vm-messages" || h.lang != "en_GB" {
+		t.Errorf("prompts %q, lang %q", h.got, h.lang)
+	}
+	if len(h.said()) != 0 {
+		t.Errorf("said %q, want no speech", h.said())
+	}
+
+	if err := app.Run(context.Background(), moduletest.NewMediaCall(), []string{"Goodbye", "prompt=goodbye"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.said(); len(got) != 1 || got[0] != "Goodbye" {
+		t.Errorf("missing prompt: said %q, want the words", got)
+	}
+	if app.Run(context.Background(), moduletest.NewMediaCall(), []string{"x", "prompt=../etc/passwd"}) == nil {
+		t.Error("no error for a bad prompt name")
+	}
 }
