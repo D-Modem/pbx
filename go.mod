@@ -3,6 +3,7 @@ module github.com/D-Modem/pbx
 go 1.26.0
 
 require (
+	github.com/D-Modem/dmodem-go v0.0.0-20261223010424-c9925f796758
 	github.com/emiago/sipgo v1.7.5
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/icholy/digest v1.2.0

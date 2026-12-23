@@ -11,6 +11,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/features"
 	_ "github.com/D-Modem/pbx/modules/ivr"
 	_ "github.com/D-Modem/pbx/modules/jump"
+	_ "github.com/D-Modem/pbx/modules/modem"
 	_ "github.com/D-Modem/pbx/modules/script"
 	_ "github.com/D-Modem/pbx/modules/sip"
 	_ "github.com/D-Modem/pbx/modules/testline"

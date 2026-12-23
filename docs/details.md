@@ -57,6 +57,7 @@ same dependency versions as the host.
 | `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
+| `modules/modem/` | `app.modem`: the Go modem (`dmodem-go`) in the D-PBX process ([dialplan.md](dialplan.md#go-modem)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
