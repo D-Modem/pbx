@@ -1,0 +1,291 @@
+// Package modem is the app.modem module: it answers a call with the Go
+// modem of D-Modem (github.com/D-Modem/dmodem-go) in the D-PBX process.
+// It needs no worker and no media bus. When the modems connect, it
+// sends the data of the call to a TCP server or to a program, as the
+// profiles of the C++ worker do.
+//
+// The Go modem has V.22bis, V.22, Bell 212A, V.21 and Bell 103. For
+// faster modems, send the call to app.worker and the C++ worker.
+package modem
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	dmodem "github.com/D-Modem/dmodem-go"
+	"github.com/D-Modem/dmodem-go/g711"
+	"github.com/D-Modem/dmodem-go/pump"
+
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
+)
+
+// info is the registry entry of the module.
+var info = module.Info{ID: "app.modem", New: func() module.Module { return new(App) }}
+
+func init() { module.Register(info) }
+
+// Config is the configuration of app.modem. A route can change each
+// setting with a "key=value" argument.
+type Config struct {
+	// TCP is the address that gets the data of each call, for example
+	// "127.0.0.1:2323".
+	TCP string `json:"tcp"`
+	// Exec is a command (sh -c) that gets the data of each call on its
+	// standard input and output. Exec is used when TCP is empty.
+	Exec string `json:"exec"`
+	// Modulation is the fastest modulation, as the +MS name: V22B (the
+	// default), V22, B212, V21 or B103.
+	Modulation string `json:"modulation"`
+}
+
+// modulations maps the +MS names to the pumps of the Go modem.
+var modulations = map[string]pump.ID{
+	"V22B": pump.V22bis, "V22": pump.V22, "B212": pump.Bell212A,
+	"V21": pump.V21, "B103": pump.Bell103,
+}
+
+// The Q.850 causes that the app uses.
+const (
+	causeNormal       = 16
+	causeBearerNotImp = 65 // the codec is not G.711
+)
+
+// App is the modem application.
+type App struct {
+	cfg Config
+	log *slog.Logger
+}
+
+// ModuleInfo returns the registry entry of the module.
+func (*App) ModuleInfo() module.Info { return info }
+
+// Provision reads the configuration.
+func (a *App) Provision(host module.Host) error {
+	a.log = slog.New(slog.DiscardHandler)
+	if host == nil {
+		return nil
+	}
+	a.log = host.Logger()
+	return host.Decode(&a.cfg)
+}
+
+// settings returns the configuration with the key=value arguments of
+// the route applied.
+func (a *App) settings(args []string) (Config, pump.ID, error) {
+	cfg := a.cfg
+	for _, arg := range args {
+		k, v, ok := strings.Cut(arg, "=")
+		if !ok {
+			return cfg, 0, fmt.Errorf("app.modem: argument %q is not key=value", arg)
+		}
+		switch k {
+		case "tcp":
+			cfg.TCP = v
+		case "exec":
+			cfg.Exec = v
+		case "modulation":
+			cfg.Modulation = v
+		default:
+			return cfg, 0, fmt.Errorf("app.modem: unknown argument %q", k)
+		}
+	}
+	id := pump.V22bis
+	if cfg.Modulation != "" {
+		var ok bool
+		if id, ok = modulations[strings.ToUpper(cfg.Modulation)]; !ok {
+			return cfg, 0, fmt.Errorf("app.modem: unknown modulation %q", cfg.Modulation)
+		}
+	}
+	if cfg.TCP == "" && cfg.Exec == "" {
+		return cfg, 0, errors.New("app.modem: set tcp or exec")
+	}
+	return cfg, id, nil
+}
+
+// Run answers the call in data mode and runs the modem on it until the
+// call ends or the modem loses the carrier.
+//
+//   - call: the call.
+//   - args: "key=value" settings: tcp, exec, modulation.
+func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
+	cfg, mod, err := a.settings(args)
+	if err != nil {
+		return err
+	}
+	if err := call.SetMode(media.ModeData); err != nil {
+		return err
+	}
+	if err := call.Answer(ctx); err != nil {
+		return err
+	}
+	ep := call.Media()
+	format := ep.Format()
+	law := g711.ULaw
+	switch format.Codec {
+	case media.CodecPCMU:
+	case media.CodecPCMA:
+		law = g711.ALaw
+	default:
+		// CLEARMODE (an ISDN data call) needs a pump that the Go modem
+		// does not have yet.
+		return errors.Join(fmt.Errorf("app.modem: codec %v is not supported", format.Codec),
+			call.Hangup(ctx, causeBearerNotImp))
+	}
+
+	log := a.log.With("call", call.ID())
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s := &session{log: log, cfg: cfg, connected: make(chan struct{})}
+	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, OnEvent: s.event})
+	defer m.Close()
+	s.m = m
+	m.Answer()
+	go s.dataSide(ctx)
+	defer s.closePeer()
+
+	reason, err := s.media(ctx, ep, format)
+	log.Info("app.modem: call ended", "reason", reason)
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return call.Hangup(context.WithoutCancel(ctx), causeNormal)
+}
+
+// session is the state of one call.
+type session struct {
+	log       *slog.Logger
+	cfg       Config
+	m         *dmodem.Modem
+	once      sync.Once
+	connected chan struct{}
+
+	mu   sync.Mutex
+	peer io.ReadWriteCloser
+}
+
+// event takes an event of the modem. It runs in Process: it must not
+// block.
+func (s *session) event(e dmodem.Event) {
+	switch e.Kind {
+	case dmodem.EvConnect:
+		s.log.Info("app.modem: " + e.Text)
+		s.once.Do(func() { close(s.connected) })
+	case dmodem.EvDisconnect:
+		s.log.Info("app.modem: disconnect", "reason", e.Text)
+	default:
+		s.log.Debug("app.modem: event", "kind", e.Kind, "text", e.Text)
+	}
+}
+
+// media runs the modem on the frames of the call: one frame out for
+// each frame in. It returns the reason of the end.
+func (s *session) media(ctx context.Context, ep media.Endpoint, format media.Format) (string, error) {
+	for {
+		in, err := ep.ReadFrame(ctx)
+		if err != nil {
+			return "hangup", err
+		}
+		// A data-mode call has no comfort noise; telephone events
+		// (DTMF) are not audio.
+		if in.Event || in.CN {
+			in.Release()
+			continue
+		}
+		out := media.NewFrame(format, len(in.Payload))
+		out.Seq, out.Timestamp = in.Seq, in.Timestamp
+		s.m.ProcessG711(in.Payload, out.Payload)
+		in.Release()
+		if err := ep.WriteFrame(ctx, out); err != nil {
+			return "hangup", err
+		}
+		if s.m.State() == dmodem.Idle {
+			return "NO CARRIER", nil
+		}
+	}
+}
+
+// dataSide connects the data of the call to the server or the program
+// when the modems connect.
+func (s *session) dataSide(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-s.connected:
+	}
+	p, err := s.dial(ctx)
+	if err != nil {
+		s.log.Warn("app.modem: data side", "err", err)
+		s.m.Hangup()
+		return
+	}
+	s.mu.Lock()
+	s.peer = p
+	s.mu.Unlock()
+	go io.Copy(p, s.m)
+	io.Copy(s.m, p)
+	// The server or the program ended: hang up.
+	s.m.Hangup()
+}
+
+// closePeer closes the data side at the end of the call.
+func (s *session) closePeer() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.peer != nil {
+		s.peer.Close()
+	}
+}
+
+// dial opens the data side: a TCP connection or a program.
+func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
+	if s.cfg.TCP != "" {
+		d := net.Dialer{Timeout: 10 * time.Second}
+		return d.DialContext(ctx, "tcp", s.cfg.TCP)
+	}
+	cmd := exec.Command("/bin/sh", "-c", s.cfg.Exec)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &program{cmd: cmd, in: stdin, out: stdout}, nil
+}
+
+// program is a running command as a ReadWriteCloser.
+type program struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out io.ReadCloser
+}
+
+// Read reads the output of the program.
+func (p *program) Read(b []byte) (int, error) { return p.out.Read(b) }
+
+// Write writes to the input of the program.
+func (p *program) Write(b []byte) (int, error) { return p.in.Write(b) }
+
+// Close closes the input of the program and stops it.
+func (p *program) Close() error {
+	p.in.Close()
+	p.cmd.Process.Kill()
+	p.cmd.Wait()
+	return nil
+}

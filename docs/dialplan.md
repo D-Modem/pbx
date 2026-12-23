@@ -178,6 +178,7 @@ D-PBX finds the route in this order:
 | --- | --- | --- |
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process that has the application, over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
+| `app.modem` | `tcp=host:port`, `exec=command`, `modulation=V22B` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.22bis and slower). When the modems connect, it sends the data to the TCP address or to the command ([Go modem](#go-modem)) |
 | `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh` and `ring=seconds` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
 | `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
@@ -188,6 +189,39 @@ D-PBX finds the route in this order:
 | `app.starlark`, `app.lua` | script file, its arguments | Runs a dialplan script ([scripting.md](scripting.md)) |
 | `app.clock` | voice, time zone (optional), `time=` | The speaking clock ([time.md](time.md)) |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
+
+## Go modem
+
+`app.modem` is a modem in the D-PBX process. It needs no worker and no
+media bus. It uses the Go port of D-Modem (`github.com/D-Modem/dmodem-go`).
+It has these modulations: V.22bis, V.22, Bell 212A, V.21 and Bell 103.
+For V.32bis, V.34 and V.90, use `app.worker` and the C++ worker.
+
+The call must use G.711 (PCMU or PCMA). If not, the app ends the call
+with cause 65.
+
+When the two modems connect, the app sends the data of the call to:
+
+- The TCP address in `tcp`, or
+- The standard input and output of the command in `exec` (`sh -c`).
+
+When the carrier stops, the app ends the call with cause 16.
+
+The arguments of the route change the settings of the app for that call:
+
+    "15552234570": { "app": "app.modem", "args": ["tcp=127.0.0.1:2323"] }
+
+The `"apps"` object sets the default settings:
+
+    "apps": {
+      "app.modem": { "tcp": "127.0.0.1:2323", "modulation": "V22B" }
+    }
+
+| Setting | Function |
+| --- | --- |
+| `tcp` | The TCP address that gets the data of each call |
+| `exec` | The command that gets the data of each call. D-PBX uses it when `tcp` is empty |
+| `modulation` | The fastest modulation, as the `AT+MS` name: `V22B` (default), `V22`, `B212`, `V21` or `B103` |
 
 ## App configuration
 
