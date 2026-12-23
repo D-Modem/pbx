@@ -28,7 +28,7 @@ var BasePackages = []string{
 	"bash", "busybox", "nano", "nano-syntax", "shadow", "shadow-login", "linux-pam",
 	"openssh", "openssh-server-pam", "chrony", "ca-certificates", "tzdata",
 	"iproute2", "ethtool", "pciutils", "usbutils", "nftables", "tcpdump", "sngrep",
-	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip", "dmesg", "bash-completion", "kbd", "font-terminus",
+	"htop", "screen", "iotop-c", "iftop", "nethogs", "btop", "less", "7zip", "dmesg", "bash-completion", "kbd", "font-terminus", "ncurses-terminfo",
 	"coreutils", "findutils", "grep", "sed", "diffutils", "procps-ng", "psmisc",
 	"ffmpeg", "ghostscript", "flite", "espeak-ng", "ppp-daemon", "sox",
 	"dpbx",
