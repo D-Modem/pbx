@@ -17,6 +17,10 @@ console ([console.md](console.md)) with their directory password.
 
 ## Settings
 
+You can set the directory on the console of the machine
+([console.md](console.md#the-directory-form)), or in the configuration
+file:
+
     "ldap": {
       "url": "ldaps://dc1.example.com",
       "bind_dn": "CN=dpbx,OU=Service Accounts,DC=example,DC=com",
