@@ -16,10 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/iax"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/iax"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // info is the registry entry of the module.

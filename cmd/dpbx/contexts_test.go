@@ -7,7 +7,7 @@ import (
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // TestDialplanContexts checks that the file routes, the file contexts

@@ -15,8 +15,8 @@ import (
 	"sync"
 
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/mobile/serial"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/mobile/serial"
 )
 
 // Config is the "gsm" object of the configuration file.

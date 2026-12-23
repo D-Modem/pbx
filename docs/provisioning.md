@@ -301,5 +301,5 @@ handset file format comes from the DP7xx release notes, firmware
 ## Tests
 
 The tests of `provision` render each profile and compare the result
-with a file in `provision/testdata`. After a change to a template, run
+with a file in `service/provision/testdata`. After a change to a template, run
 `go test ./provision -update` and examine the difference.

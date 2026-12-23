@@ -9,11 +9,11 @@ import (
 
 	"github.com/emiago/sipgo"
 
-	"github.com/D-Modem/pbx/dtlssrtp"
-	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // TestDTLSCall calls the echo test as a WebRTC client does: an

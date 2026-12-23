@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
-	"github.com/D-Modem/pbx/pin"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 // host is a host with a script directory, a fake speech engine that

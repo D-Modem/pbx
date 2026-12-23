@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // hotDesks holds the users that are logged in at shared phones

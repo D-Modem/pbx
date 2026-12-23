@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
-	vm "github.com/D-Modem/pbx/voicemail"
+	"github.com/D-Modem/pbx/service/guard"
+	vm "github.com/D-Modem/pbx/service/voicemail"
 )
 
 // speaker is a speech engine that records the texts and makes 20 ms of

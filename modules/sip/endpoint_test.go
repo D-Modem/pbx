@@ -15,9 +15,9 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/network"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // testNetworks are two networks on loopback addresses: "voice" for

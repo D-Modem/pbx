@@ -9,7 +9,7 @@ import (
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
-	"github.com/D-Modem/pbx/phonebook"
+	"github.com/D-Modem/pbx/service/phonebook"
 )
 
 // bookHost is a host with a fake speech engine and a phonebook.

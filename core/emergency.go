@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // ContextEmergency is the context name of emergency calls in the call

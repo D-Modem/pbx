@@ -8,9 +8,9 @@ name: Store
 on:
   push:
     branches: [main]
-    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+    paths: ['system/store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
   pull_request:
-    paths: ['store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
+    paths: ['system/store/**', 'go.mod', 'go.sum', '.github/workflows/store.yml']
   workflow_dispatch:
 
 permissions:

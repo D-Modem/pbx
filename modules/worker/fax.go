@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/D-Modem/pbx/fax"
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/mailer"
+	"github.com/D-Modem/pbx/media/fax"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/mailer"
 )
 
 // FaxConfig is fax to email: the worker receives a fax into a TIFF file,

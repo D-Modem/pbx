@@ -28,10 +28,10 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/network"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // info is the registry entry of the module.

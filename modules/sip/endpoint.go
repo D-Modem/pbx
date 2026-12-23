@@ -12,7 +12,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/network"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // ListenConfig is one SIP socket on a named network (the "networks"

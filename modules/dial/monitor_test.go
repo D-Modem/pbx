@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // agentLeg is a leg of a phone of a user: duplex audio, and the user

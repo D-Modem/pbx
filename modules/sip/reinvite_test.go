@@ -10,8 +10,8 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // reinvite sends a re-INVITE in a dialog and returns the status and

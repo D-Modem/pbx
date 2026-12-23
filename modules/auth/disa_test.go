@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
-	"github.com/D-Modem/pbx/pin"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 // newDISA makes app.disa with short waits.

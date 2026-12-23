@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media/dtmf"
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
 )
 
 // maxChoices is the most names that app.directory reads in one list.

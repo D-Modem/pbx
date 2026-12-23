@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // The limits of the number that a DISA caller dials.

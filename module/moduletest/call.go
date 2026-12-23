@@ -4,8 +4,8 @@ package moduletest
 import (
 	"context"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // Call is a module.Call that does nothing. A test embeds it and

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/rtp"
+	"github.com/D-Modem/pbx/protocol/rtp"
 )
 
 // echoEvent sends the packets of one DTMF digit on m and checks that

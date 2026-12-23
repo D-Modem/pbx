@@ -15,8 +15,8 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // codecCall calls dest from phone p with an offer of codecs, and

@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/clients"
-	"github.com/D-Modem/pbx/ppp"
-	"github.com/D-Modem/pbx/ppp/pool"
-	"github.com/D-Modem/pbx/ppp/tun"
+	"github.com/D-Modem/pbx/protocol/ppp"
+	"github.com/D-Modem/pbx/protocol/ppp/pool"
+	"github.com/D-Modem/pbx/protocol/ppp/tun"
+	"github.com/D-Modem/pbx/service/clients"
 )
 
 // pppConfig is the "ppp" object of the configuration file: the PPP

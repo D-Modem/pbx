@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/network"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // Switch finds the channel driver for a dial target. Its Host method

@@ -21,12 +21,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/dtmf"
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/prompt"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // info is the registry entry of app.wakeup. init sets it.

@@ -23,95 +23,111 @@ same dependency versions as the host.
 
 ## Layout
 
+The top folders group the packages by their job:
+
+| Folder | Contents |
+| --- | --- |
+| `cmd/` | The programs: `dpbx` and `dpbx-setup` |
+| `core/`, `module/`, `modules/` | The switch and the dialplan, the module system, and the modules (channels and apps) |
+| `protocol/` | Wire protocols: SIP media (SDP, RTP, SRTP, DTLS-SRTP, ICE), IAX2, ISDN, SS7, DAHDI, cellular modems, PPP, the media bus and packet capture |
+| `media/` | Audio and documents: formats, codecs, tones, prompts, music on hold, speech (TTS and ASR) and fax files |
+| `service/` | Telephony services: call records, routing, screening, voicemail, phonebook, users and their log-ins, cluster, fraud protection, metrics and provisioning |
+| `system/` | The management of the machine: the web GUI, the console, the control API, the installer, updates, backups, the sandbox, networks and the database |
+| `internal/` | Small helper packages for this module only |
+| `packaging/` | The OpenRC service, the Alpine packages and the files of the install CD |
+| `docs/`, `examples/`, `scripts/` | The documentation, the example configurations and the CI scripts |
+
+The packages in each folder:
+
 | Path | Contents |
 | --- | --- |
 | `module/` | The module registry, the capability interfaces, the lifecycle (`Load`, `Close`) and the call context (`Dialled`) |
-| `bus/` | The media bus protocol between the core and worker processes |
-| `store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
-| `store/<driver>/` | One package for each database driver |
-| `rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
-| `sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
+| `protocol/bus/` | The media bus protocol between the core and worker processes |
+| `system/store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
+| `system/store/<driver>/` | One package for each database driver |
+| `protocol/rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
+| `protocol/sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
 | `core/` | The dialplan ([dialplan.md](dialplan.md)) and the switch, which sends dial targets to channel drivers. The switch also keeps the hot-desk log-ins (`core/hotdesk.go`), and the dialplan changes the caller of a call from a desk to its user. |
-| `pcap/` | The per-call packet capture writer |
-| `guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
+| `protocol/pcap/` | The per-call packet capture writer |
+| `service/guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
-| `isdn/q921/`, `isdn/q931/`, `dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
+| `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
-| `screen/` | Call screening of trunk calls: block and allow lists, STIR/SHAKEN results and CNAM ([screen.md](screen.md)) |
-| `mobile/at/`, `mobile/pdu/`, `mobile/serial/`, `modules/gsm/` | USB cellular modems: the AT commands, SMS in PDU format and USSD text, the serial ports, and the `gsm` channel ([gsm.md](gsm.md)) |
-| `ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
-| `ss7/`, `ss7/sctp/`, `ss7/m3ua/`, `ss7/m2pa/`, `ss7/mtp2/`, `ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
-| `asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
-| `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
-| `prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
-| `prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |
-| `lru/` | A small cache of the most recently used values |
-| `otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
-| `pin/` | Checks keypad PINs, with the replay check and the lockout |
+| `service/screen/` | Call screening of trunk calls: block and allow lists, STIR/SHAKEN results and CNAM ([screen.md](screen.md)) |
+| `protocol/mobile/at/`, `protocol/mobile/pdu/`, `protocol/mobile/serial/`, `modules/gsm/` | USB cellular modems: the AT commands, SMS in PDU format and USSD text, the serial ports, and the `gsm` channel ([gsm.md](gsm.md)) |
+| `protocol/ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
+| `protocol/ss7/`, `protocol/ss7/sctp/`, `protocol/ss7/m3ua/`, `protocol/ss7/m2pa/`, `protocol/ss7/mtp2/`, `protocol/ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
+| `media/asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
+| `media/tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
+| `media/prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
+| `media/prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |
+| `internal/lru/` | A small cache of the most recently used values |
+| `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
+| `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/echo/` | `app.echo`: sends the audio of a call back to the caller |
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/monitor.go`, `core/monitor.go` | `app.spy`: a supervisor listens to the call of a user, whispers to the user, or speaks to the two sides (barge). The taps of the bridge copy and mix the audio ([features.md](features.md#call-monitoring)) |
-| `modules/dial/lcr.go`, `lcr/` | `app.lcr`: least-cost routing. `lcr` reads the rate tables (longest prefix for each trunk) and sorts the trunks by rate; the app tries them in order and stops on a cause about the number. Each leg has a `module.Tariff`, and the SIP trunk adds the cost to its spend when the call ends ([lcr.md](lcr.md)). A choice with 5 trunks of 50,000 prefixes takes about 0.4 µs. |
+| `modules/dial/lcr.go`, `service/lcr/` | `app.lcr`: least-cost routing. `lcr` reads the rate tables (longest prefix for each trunk) and sorts the trunks by rate; the app tries them in order and stops on a cause about the number. Each leg has a `module.Tariff`, and the SIP trunk adds the cost to its spend when the call ends ([lcr.md](lcr.md)). A choice with 5 trunks of 50,000 prefixes takes about 0.4 µs. |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
-| `ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
-| `srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
+| `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
+| `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |
 | `modules/sip/video.go`, `modules/dial/video.go` | Video pass-through: the video codecs of one leg go to the other, and the bridge relays the video packets ([video.md](video.md)) |
 | `modules/sip/t38.go`, `media/packets.go` | T.38 fax pass-through: the change of two legs to T.38, and the relay of the UDPTL packets ([fax.md](fax.md)) |
 | `modules/dial/fax.go`, `modules/voicemail/voicemail.go`, `media/tone/detect.go` | The personal fax machine: `tone.FaxWatcher` finds the fax calling tone (CNG) in the caller audio. Voicemail and an answered call send a fax caller to the fax context; voicemail also uses silence after the beep ([fax.md](fax.md#a-personal-fax-machine-for-each-user)) |
-| `console/`, `cmd/dpbx/console.go` | The full-screen console on tty1 (`dpbx -console`): a canvas of cells that renders with ANSI sequences, the key decoder (Linux console and xterm), the views, the form of the directory setting (`cmd/dpbx/ldapsetting.go` changes only the `ldap` object of the file), `System` for Alpine (OpenRC, ifupdown), and `Proc`, the load from `/proc` and `/sys` for the monitor. One draw and render of the status screen at 80 x 25 takes about 33 µs; one `Proc` sample takes about 81 µs, every 2 seconds ([console.md](console.md)) |
-| `installer/`, `cmd/dpbx-setup`, `image/` | The setup wizard of the install CD: the plan of an install and its cloud-init form, the install steps (partitions, LVM, LUKS, apk, the boot loader, the restore), the screens, and the shared wizard that tty1 and SSH show ([install-details.md](install-details.md)) |
-| `ldapdir/`, `cmd/dpbx/ldap.go` | Directory users: a paged search (500 entries a page) for the users, a log-in by search, group check and bind, and the merge of the users into the SIP users, the phonebook and the voicemail boxes. The users of the last good read stay when the server is down ([ldap.md](ldap.md)) |
-| `dtlssrtp/` | DTLS-SRTP: the DTLS handshake on the RTP socket makes the SRTP keys ([srtp.md](srtp.md#dtls-srtp)) |
+| `system/console/`, `cmd/dpbx/console.go` | The full-screen console on tty1 (`dpbx -console`): a canvas of cells that renders with ANSI sequences, the key decoder (Linux console and xterm), the views, the form of the directory setting (`cmd/dpbx/ldapsetting.go` changes only the `ldap` object of the file), `System` for Alpine (OpenRC, ifupdown), and `Proc`, the load from `/proc` and `/sys` for the monitor. One draw and render of the status screen at 80 x 25 takes about 33 µs; one `Proc` sample takes about 81 µs, every 2 seconds ([console.md](console.md)) |
+| `system/installer/`, `cmd/dpbx-setup`, `packaging/image/` | The setup wizard of the install CD: the plan of an install and its cloud-init form, the install steps (partitions, LVM, LUKS, apk, the boot loader, the restore), the screens, and the shared wizard that tty1 and SSH show ([install-details.md](install-details.md)) |
+| `service/ldapdir/`, `cmd/dpbx/ldap.go` | Directory users: a paged search (500 entries a page) for the users, a log-in by search, group check and bind, and the merge of the users into the SIP users, the phonebook and the voicemail boxes. The users of the last good read stay when the server is down ([ldap.md](ldap.md)) |
+| `protocol/dtlssrtp/` | DTLS-SRTP: the DTLS handshake on the RTP socket makes the SRTP keys ([srtp.md](srtp.md#dtls-srtp)) |
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/wakeup/` | `app.wakeup`: wake-up and reminder calls with snooze, tries and daily calls, kept in a file ([wakeup.md](wakeup.md)) |
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
-| `api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
-| `cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
+| `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
+| `service/cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
 | `media/codec/` | Converts G.722, Opus and GSM to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
-| `fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |
-| `imap/` | A small IMAP client for email to fax: log in, the unseen messages, fetch, mark as read |
-| `phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV ([phonebook.md](phonebook.md)) |
-| `mailer/` | The SMTP client of voicemail to email and fax to email |
-| `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
+| `media/fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |
+| `service/imap/` | A small IMAP client for email to fax: log in, the unseen messages, fetch, mark as read |
+| `service/phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV ([phonebook.md](phonebook.md)) |
+| `service/mailer/` | The SMTP client of voicemail to email and fax to email |
+| `service/voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
-| `features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
+| `service/features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
 | `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
-| `moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
+| `media/moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
 | `modules/auth/` | `app.auth`: a keypad log-in that lets a call leave a jail context ([dialplan.md](dialplan.md#log-in-from-the-jail)). `app.disa`: the same log-in, then dial tone and a call as the user, with a ban of caller numbers ([dialplan.md](dialplan.md#disa)). `app.hotdesk`: a log-in at a shared phone ([features.md](features.md#hot-desking)) |
 | `modules/testline/` | The test lines: `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` ([testlines.md](testlines.md)) |
 | `modules/clock/` | `app.clock`: the speaking clock, with `sclock-render` of the speaking-clock repository ([time.md](time.md)) |
-| `clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |
+| `service/clients/` | The client directory: the users table of the BBS, password checks, locks, the phone numbers, the usage history, the limits and the sessions in progress of the clients ([clients.md](clients.md)) |
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/modem/` | `app.modem`: the Go modem (`dmodem-go`) in the D-PBX process ([dialplan.md](dialplan.md#go-modem)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
 | `module/moduletest/` | Test helpers for modules |
-| `iax/`, `modules/iax/` | `channel.iax`: IAX2 phones and trunks ([iax.md](iax.md)) |
+| `protocol/iax/`, `modules/iax/` | `channel.iax`: IAX2 phones and trunks ([iax.md](iax.md)) |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |
-| `ppp/` | The PPP server for dial-up IP: framing, LCP, PAP, CHAP and IPCP ([ppp.md](ppp.md)) |
-| `ppp/tun/` | The TUN interface of a PPP link (Linux) |
-| `ppp/pool/` | The address pool, with one lock file for each address |
-| `ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
-| `radius/` | The RADIUS server: packets, PAP, Message-Authenticator, accounting and Disconnect-Request ([radius.md](radius.md)) |
-| `web/` | The web GUI ([web.md](web.md)), with the wallboard. Templates and CSS are embedded. |
-| `sandbox/`, `packaging/openrc/` | The sandbox of the helper programs: a cgroup v2 for each profile (D-PBX moves to a `main` child cgroup), a network namespace, a private `TMPDIR` and a process group. `Apply` sets `SysProcAttr` (`UseCgroupFD`, `CLONE_NEWNET`) before `Start` ([sandbox.md](sandbox.md)). The OpenRC service sets the cgroup of D-PBX. |
-| `updates/`, `web/updates.go`, `cmd/dpbx/updates.go` | System updates: a table of the package managers (the commands, a parser of each list output, and the packages that need a restart), the checker with its schedule and its state file, the Updates page and the console item ([updates.md](updates.md)). The parse of 200 apk updates takes about 23 µs; a regular expression with a lazy match took 8 ms. |
-| `web/setup.go`, `cmd/dpbx/setup.go` | The setup wizard of a new installation ([setup.md](setup.md)): one session after the setup code, a CSRF token, the steps in memory, `dahdi_scan` and `dahdi_genconf` for the cards, and one write of the configuration file at the end |
-| `backup/` | Makes and restores backups: a `.tar.gz` with a manifest, the configuration file, a portable dump of the database (`store.Dump`) and the spool files; automatic backups with a limit on the number of files ([backup.md](backup.md)). A restore writes files only under the paths of the backup and of the configuration. A backup and restore of 10,000 call records takes about 0.5 s on SQLite. |
-| `cluster/` | Joins two or more servers: heartbeats on TCP links with an HMAC-SHA256 tag on each frame, the choice of the active node, the shared state (last change wins) and the role commands ([cluster.md](cluster.md)). `cmd/dpbx/cluster.go` copies the SIP registrations and stops the trunk registrations on a standby node. A change of the shared state costs about 0.4 µs; one frame of 50 registrations (encode, tag, check, decode) takes about 130 µs. |
-| `metrics/` | Counts the calls that end and makes snapshots of the switch, for the wallboard and for Prometheus at `/metrics` ([metrics.md](metrics.md)). The text format is written with the standard library. `RecordCall` costs about 110 ns per call with no allocations; a scrape with 20 trunks and 20 queues takes about 60 µs. |
+| `protocol/ppp/` | The PPP server for dial-up IP: framing, LCP, PAP, CHAP and IPCP ([ppp.md](ppp.md)) |
+| `protocol/ppp/tun/` | The TUN interface of a PPP link (Linux) |
+| `protocol/ppp/pool/` | The address pool, with one lock file for each address |
+| `protocol/ppp/ppptest/` | Test helpers: an ICMP echo request and its reply |
+| `service/radius/` | The RADIUS server: packets, PAP, Message-Authenticator, accounting and Disconnect-Request ([radius.md](radius.md)) |
+| `system/web/` | The web GUI ([web.md](web.md)), with the wallboard. Templates and CSS are embedded. |
+| `system/sandbox/`, `packaging/openrc/` | The sandbox of the helper programs: a cgroup v2 for each profile (D-PBX moves to a `main` child cgroup), a network namespace, a private `TMPDIR` and a process group. `Apply` sets `SysProcAttr` (`UseCgroupFD`, `CLONE_NEWNET`) before `Start` ([sandbox.md](sandbox.md)). The OpenRC service sets the cgroup of D-PBX. |
+| `system/updates/`, `system/web/updates.go`, `cmd/dpbx/updates.go` | System updates: a table of the package managers (the commands, a parser of each list output, and the packages that need a restart), the checker with its schedule and its state file, the Updates page and the console item ([updates.md](updates.md)). The parse of 200 apk updates takes about 23 µs; a regular expression with a lazy match took 8 ms. |
+| `system/web/setup.go`, `cmd/dpbx/setup.go` | The setup wizard of a new installation ([setup.md](setup.md)): one session after the setup code, a CSRF token, the steps in memory, `dahdi_scan` and `dahdi_genconf` for the cards, and one write of the configuration file at the end |
+| `system/backup/` | Makes and restores backups: a `.tar.gz` with a manifest, the configuration file, a portable dump of the database (`store.Dump`) and the spool files; automatic backups with a limit on the number of files ([backup.md](backup.md)). A restore writes files only under the paths of the backup and of the configuration. A backup and restore of 10,000 call records takes about 0.5 s on SQLite. |
+| `service/cluster/` | Joins two or more servers: heartbeats on TCP links with an HMAC-SHA256 tag on each frame, the choice of the active node, the shared state (last change wins) and the role commands ([cluster.md](cluster.md)). `cmd/dpbx/cluster.go` copies the SIP registrations and stops the trunk registrations on a standby node. A change of the shared state costs about 0.4 µs; one frame of 50 registrations (encode, tag, check, decode) takes about 130 µs. |
+| `service/metrics/` | Counts the calls that end and makes snapshots of the switch, for the wallboard and for Prometheus at `/metrics` ([metrics.md](metrics.md)). The text format is written with the standard library. `RecordCall` costs about 110 ns per call with no allocations; a scrape with 20 trunks and 20 queues takes about 60 µs. |
 | `cmd/dpbx/` | The server. `modules.go` is the list of tier 1 modules in the binary |
 | `scripts/test-affected.sh` | The CI test step |
 | `scripts/screenshots/` | A demonstration GUI with example data, and the Playwright script that makes the screenshots in `docs/images` |

@@ -1,0 +1,296 @@
+// Package api is the control API of D-PBX: HTTP with JSON, for other
+// programs. It lists and ends calls, starts calls (originate), shows
+// the registrations and the voicemail counts, applies the
+// configuration again, and sends the call events as a stream
+// (Server-Sent Events).
+//
+// Each request needs a bearer token. The configuration keeps only the
+// SHA-256 of each token.
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
+)
+
+// Config is the "api" object of the configuration file.
+type Config struct {
+	// Addr is the listen address; default "127.0.0.1:8090".
+	Addr string `json:"addr"`
+	// Network is the network (from "networks") to listen on, usually
+	// the management network. dpbx puts its address in Addr and keeps
+	// the port of Addr.
+	Network string `json:"network"`
+	// Tokens are the SHA-256 hashes (hex) of the bearer tokens that
+	// may use the API. Make one with "dpbx -hash-token".
+	Tokens []string `json:"tokens"`
+	// Context is the dialplan context of originated calls; default
+	// "local".
+	Context string `json:"context"`
+}
+
+// Registration is the current address of a registered SIP user.
+type Registration struct {
+	User    string    `json:"user"`
+	Contact string    `json:"contact"`
+	Source  string    `json:"source"`
+	Network string    `json:"network,omitempty"`
+	Expires time.Time `json:"expires"`
+}
+
+// Conference is a conference room that has members.
+type Conference struct {
+	Name    string `json:"name"`
+	Members int    `json:"members"`
+}
+
+// Queue is the state of a call queue. The fields are those of
+// dial.QueueStatus.
+type Queue struct {
+	Name    string        `json:"name"`
+	Waiting int           `json:"waiting"`
+	Longest int           `json:"longest"`
+	Members []QueueMember `json:"members"`
+}
+
+// QueueMember is one member of a call queue.
+type QueueMember struct {
+	Target  string `json:"target"`
+	Dynamic bool   `json:"dynamic"`
+	Busy    bool   `json:"busy"`
+	Calls   int    `json:"calls"`
+}
+
+// Schedule is the state of a time condition schedule.
+type Schedule struct {
+	Name     string `json:"name"`
+	Open     bool   `json:"open"`     // open now, with the override
+	Override string `json:"override"` // "auto", "open" or "closed"
+}
+
+// Reminder is a wake-up or reminder call. The fields are those of
+// wakeup.Call.
+type Reminder struct {
+	ID     string    `json:"id"`
+	User   string    `json:"user"`             // the user or number to call
+	Target string    `json:"target,omitempty"` // a dial target in place of the user, for example "sip:+15551234567@pstn"
+	At     time.Time `json:"at"`               // the time of the call (RFC 3339)
+	Daily  bool      `json:"daily"`
+	Text   string    `json:"text"` // the text of the reminder; empty for a wake-up call
+}
+
+// HotDesk is a user that is logged in at a shared phone (app.hotdesk).
+type HotDesk struct {
+	Desk  string    `json:"desk"`           // the device account of the phone
+	User  string    `json:"user"`           // the user that is logged in
+	Since time.Time `json:"since"`          // when the user logged in
+	Until time.Time `json:"until,omitzero"` // when the log-in ends; absent for no end
+}
+
+// ClusterNode is one node of a cluster of D-PBX servers.
+type ClusterNode struct {
+	Name     string    `json:"name"`
+	Self     bool      `json:"self"`     // the node that answers
+	Up       bool      `json:"up"`       // the node sends heartbeats
+	Active   bool      `json:"active"`   // the node has the active role
+	Priority int       `json:"priority"` // the priority of the node
+	LastSeen time.Time `json:"last_seen,omitzero"`
+}
+
+// Deps are what the API uses from the rest of D-PBX. A nil function
+// turns its endpoint off (501).
+type Deps struct {
+	Log *slog.Logger
+	// Calls lists the calls that run now.
+	Calls func() []core.CallInfo
+	// EndCall ends a call by ID, and tells if it was found.
+	EndCall func(id string) bool
+	// Originate dials a target and routes it to a number when it
+	// answers (core.Switch.Originate).
+	Originate func(target, dest string, caller guard.Caller, ring time.Duration) (string, <-chan error, error)
+	// Registrations lists the SIP registrations.
+	Registrations func() []Registration
+	// Voicemail gives the counts of the boxes; nil for no voicemail.
+	Voicemail module.Voicemail
+	// Conferences lists the conference rooms that have members.
+	Conferences func() []Conference
+	// Queues lists the call queues.
+	Queues func() []Queue
+	// Schedules lists the time condition schedules.
+	Schedules func() []Schedule
+	// SetSchedule sets the override of a schedule: "open", "closed",
+	// "auto" or "toggle".
+	SetSchedule func(name, mode string) error
+	// Reminders lists the wake-up and reminder calls (app.wakeup).
+	Reminders func() []Reminder
+	// AddReminder schedules a reminder call and returns its ID.
+	AddReminder func(r Reminder) (string, error)
+	// DeleteReminder removes a wake-up or reminder call, and tells if
+	// it was found.
+	DeleteReminder func(id string) bool
+	// HotDesks lists the users at shared phones (app.hotdesk).
+	HotDesks func() []HotDesk
+	// HotLogout logs out the user of a desk, and tells if a user was
+	// logged in.
+	HotLogout func(desk string) bool
+	// Cluster lists the nodes of the cluster, this node first.
+	Cluster func() []ClusterNode
+	// Reload applies the configuration again.
+	Reload func(ctx context.Context) error
+	// Events gets the call events for the stream.
+	Events *Hub
+}
+
+// Server is the HTTP server of the API.
+type Server struct {
+	cfg    Config
+	deps   Deps
+	tokens [][sha256.Size]byte
+	ban    *guard.Banlist // failed tokens by IP address
+	mux    *http.ServeMux
+}
+
+// New checks the configuration and makes the server.
+func New(cfg Config, deps Deps) (*Server, error) {
+	if cfg.Addr == "" {
+		cfg.Addr = "127.0.0.1:8090"
+	}
+	if cfg.Context == "" {
+		cfg.Context = core.ContextLocal
+	}
+	if deps.Log == nil {
+		deps.Log = slog.New(slog.DiscardHandler)
+	}
+	s := &Server{cfg: cfg, deps: deps, ban: guard.NewBanlist(5, 10*time.Minute, time.Hour, nil), mux: http.NewServeMux()}
+	if len(cfg.Tokens) == 0 {
+		return nil, errors.New(`api: "tokens" is empty: make one with dpbx -hash-token`)
+	}
+	for i, t := range cfg.Tokens {
+		b, err := hex.DecodeString(strings.TrimPrefix(t, "sha256:"))
+		if err != nil || len(b) != sha256.Size {
+			return nil, fmt.Errorf("api: tokens[%d] is not a SHA-256 in hex", i)
+		}
+		s.tokens = append(s.tokens, [sha256.Size]byte(b))
+	}
+	s.routes()
+	return s, nil
+}
+
+// HashToken returns the value for "tokens" of a token.
+func HashToken(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}
+
+// routes registers the endpoints.
+func (s *Server) routes() {
+	s.handle("GET /api/v1/calls", s.listCalls)
+	s.handle("DELETE /api/v1/calls/{id}", s.endCall)
+	s.handle("POST /api/v1/originate", s.originate)
+	s.handle("GET /api/v1/registrations", s.registrations)
+	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)
+	s.handle("GET /api/v1/conferences", s.conferences)
+	s.handle("GET /api/v1/queues", s.queues)
+	s.handle("GET /api/v1/schedules", s.schedules)
+	s.handle("PUT /api/v1/schedules/{name}", s.setSchedule)
+	s.handle("GET /api/v1/reminders", s.reminders)
+	s.handle("POST /api/v1/reminders", s.addReminder)
+	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
+	s.handle("GET /api/v1/hotdesks", s.hotDesks)
+	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
+	s.handle("GET /api/v1/cluster", s.cluster)
+	s.handle("POST /api/v1/reload", s.reload)
+	s.handle("GET /api/v1/events", s.events)
+}
+
+// handle registers an endpoint behind the token check.
+func (s *Server) handle(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if !s.authorized(w, r) {
+			return
+		}
+		h(w, r)
+	})
+}
+
+// ServeHTTP serves a request.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+
+// authorized checks the bearer token. A source with too many bad
+// tokens is banned for an hour.
+func (s *Server) authorized(w http.ResponseWriter, r *http.Request) bool {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if s.ban.Banned(ip) {
+		writeError(w, http.StatusTooManyRequests, "too many bad tokens")
+		return false
+	}
+	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if ok {
+		h := sha256.Sum256([]byte(tok))
+		match := 0
+		for _, t := range s.tokens {
+			match |= subtle.ConstantTimeCompare(h[:], t[:])
+		}
+		if match == 1 {
+			s.ban.Success(ip)
+			return true
+		}
+	}
+	if s.ban.Fail(ip) {
+		s.deps.Log.Warn("api: source banned after bad tokens", "ip", ip)
+	}
+	w.Header().Set("WWW-Authenticate", `Bearer realm="dpbx"`)
+	writeError(w, http.StatusUnauthorized, "bad or missing token")
+	return false
+}
+
+// Listen opens the listen address.
+func (s *Server) Listen() (net.Listener, error) { return net.Listen("tcp", s.cfg.Addr) }
+
+// Serve serves the API on l until ctx ends.
+func (s *Server) Serve(ctx context.Context, l net.Listener) error {
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	}()
+	s.deps.Log.Info("api: ready", "addr", l.Addr().String())
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// writeJSON writes a value as JSON with a status.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// writeError writes {"error": msg}.
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// notImplemented writes 501 for an endpoint that this server has not.
+func notImplemented(w http.ResponseWriter) {
+	writeError(w, http.StatusNotImplemented, "not available on this server")
+}

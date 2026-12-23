@@ -14,8 +14,8 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // TrunkConfig is the configuration of one SIP trunk. Any provider that

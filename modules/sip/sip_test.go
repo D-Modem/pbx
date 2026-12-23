@@ -15,14 +15,14 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	_ "github.com/D-Modem/pbx/modules/auth"
 	_ "github.com/D-Modem/pbx/modules/dial"
 	_ "github.com/D-Modem/pbx/modules/echo"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // testHost gives a fixed configuration to the module.

@@ -10,11 +10,11 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"github.com/D-Modem/pbx/dtlssrtp"
-	"github.com/D-Modem/pbx/ice"
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // browser is a test WebRTC client: SIP over WebSocket, a Contact host

@@ -22,8 +22,8 @@ import (
 	_ "github.com/D-Modem/pbx/modules/wakeup"
 	_ "github.com/D-Modem/pbx/modules/worker"
 
-	_ "github.com/D-Modem/pbx/store/mysql"     // MariaDB and MySQL
-	_ "github.com/D-Modem/pbx/store/postgres"  // PostgreSQL
-	_ "github.com/D-Modem/pbx/store/sqlite"    // SQLite (pure Go, no cgo)
-	_ "github.com/D-Modem/pbx/store/sqlserver" // Microsoft SQL Server
+	_ "github.com/D-Modem/pbx/system/store/mysql"     // MariaDB and MySQL
+	_ "github.com/D-Modem/pbx/system/store/postgres"  // PostgreSQL
+	_ "github.com/D-Modem/pbx/system/store/sqlite"    // SQLite (pure Go, no cgo)
+	_ "github.com/D-Modem/pbx/system/store/sqlserver" // Microsoft SQL Server
 )

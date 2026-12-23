@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // setupQueue loads app.queue with one queue "q" of a configuration.

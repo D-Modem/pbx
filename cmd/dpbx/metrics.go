@@ -5,13 +5,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/metrics"
 )
 
 // newCollector makes the call counter of the wallboard and /metrics.

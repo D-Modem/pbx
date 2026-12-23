@@ -7,10 +7,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/D-Modem/pbx/api"
-	"github.com/D-Modem/pbx/cluster"
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/auth"
 	"github.com/D-Modem/pbx/modules/conference"
@@ -18,6 +15,9 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/modules/timecond"
 	"github.com/D-Modem/pbx/modules/wakeup"
+	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/system/api"
 )
 
 // startAPI starts the control API of the "api" object.

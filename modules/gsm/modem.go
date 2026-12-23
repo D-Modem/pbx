@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/mobile/at"
-	"github.com/D-Modem/pbx/mobile/pdu"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/mobile/at"
+	"github.com/D-Modem/pbx/protocol/mobile/pdu"
 )
 
 // The times of a modem.

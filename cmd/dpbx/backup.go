@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/D-Modem/pbx/backup"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/system/backup"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // backupConfig returns the "backup" object of cfg with its defaults.

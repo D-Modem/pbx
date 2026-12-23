@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/bus"
-	"github.com/D-Modem/pbx/imap"
-	"github.com/D-Modem/pbx/imap/imaptest"
-	"github.com/D-Modem/pbx/mailer"
-	"github.com/D-Modem/pbx/mailer/mailertest"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
+	"github.com/D-Modem/pbx/protocol/bus"
+	"github.com/D-Modem/pbx/service/imap"
+	"github.com/D-Modem/pbx/service/imap/imaptest"
+	"github.com/D-Modem/pbx/service/mailer"
+	"github.com/D-Modem/pbx/service/mailer/mailertest"
 )
 
 // dialHost is a host that can make calls: each call answers at once
@@ -62,7 +62,7 @@ func faxEmail(from, to, subject string, tif []byte) string {
 // call.
 func TestEmailToFax(t *testing.T) {
 	dir := t.TempDir()
-	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	tif, err := os.ReadFile("../../media/fax/testdata/gopher.tif")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestFaxSendConfig(t *testing.T) {
 // the list of faxes and the bad uploads.
 func TestWebFax(t *testing.T) {
 	dir := t.TempDir()
-	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	tif, err := os.ReadFile("../../media/fax/testdata/gopher.tif")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func (b fakeBoxes) BoxOfEmail(addr string) (string, bool) {
 // voicemail box of the dialled number, and an email to fax from the
 // address of a box, which goes as the user of the box.
 func TestPersonalFax(t *testing.T) {
-	tif, err := os.ReadFile("../../fax/testdata/gopher.tif")
+	tif, err := os.ReadFile("../../media/fax/testdata/gopher.tif")
 	if err != nil {
 		t.Fatal(err)
 	}

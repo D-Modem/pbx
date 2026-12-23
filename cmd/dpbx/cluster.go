@@ -6,11 +6,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/D-Modem/pbx/api"
-	"github.com/D-Modem/pbx/cluster"
-	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
+	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/system/api"
 )
 
 // kindSIPReg is the kind of the shared entries of the SIP

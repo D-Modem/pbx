@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/g711"
-	"github.com/D-Modem/pbx/mobile/pdu"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/mobile/pdu"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 func init() {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/ppp"
-	"github.com/D-Modem/pbx/ppp/ppptest"
+	"github.com/D-Modem/pbx/protocol/ppp"
+	"github.com/D-Modem/pbx/protocol/ppp/ppptest"
 )
 
 // TestPPPConfig checks the defaults and the errors of the "ppp"

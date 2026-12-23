@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/clients"
-	"github.com/D-Modem/pbx/clients/clientstest"
-	"github.com/D-Modem/pbx/radius"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/clients/clientstest"
+	"github.com/D-Modem/pbx/service/radius"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // testDirectory returns a client directory in a new SQLite database

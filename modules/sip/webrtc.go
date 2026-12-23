@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/netip"
 
-	"github.com/D-Modem/pbx/dtlssrtp"
-	"github.com/D-Modem/pbx/ice"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // webRTCProto is the transport of WebRTC media (RFC 8829 section 5.1.2).

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/api"
-	"github.com/D-Modem/pbx/network"
+	"github.com/D-Modem/pbx/system/api"
+	"github.com/D-Modem/pbx/system/network"
 )
 
 // TestOnNetwork checks that a listen address moves to a network and

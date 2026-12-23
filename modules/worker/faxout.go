@@ -20,13 +20,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/D-Modem/pbx/bus"
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/imap"
-	"github.com/D-Modem/pbx/mailer"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/sandbox"
+	"github.com/D-Modem/pbx/protocol/bus"
+	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/imap"
+	"github.com/D-Modem/pbx/service/mailer"
+	"github.com/D-Modem/pbx/system/sandbox"
 )
 
 // FaxSendConfig is the sending of faxes: app.worker reads a mailbox,

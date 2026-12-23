@@ -19,20 +19,20 @@ standards that D-PBX does not implement.
 | RFC 4235 | An INVITE-Initiated Dialog Event Package for SIP | Part. The busy lamps: a `dialog-info` document with `state="full"`, and for each call its `id`, `direction` and `state` (`early` or `confirmed`). No participant details. | `modules/sip/blf.go` |
 | RFC 3428 | SIP Extension for Instant Messaging | Part. D-PBX relays a MESSAGE from a user that logs in to the registered phone of another user of the same tenant. The body is at most 900 bytes. No storage for a phone that is not registered. With `text_trunk`, a MESSAGE to a number goes out as an SMS or a USSD request, and an SMS comes in as a MESSAGE. | `modules/sip/message.go` |
 | RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email and fax to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `mailer` |
-| RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
+| RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `service/voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. The answer refuses other streams with port 0, in the order of the offer (section 6). A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. One T.38 stream (`m=image`). One video stream (`m=video`) with `a=rtpmap`, `a=fmtp` and `a=rtcp-fb`, which D-PBX gives from one leg to the other. Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
 | RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
 | RFC 5456 | IAX: Inter-Asterisk eXchange Version 2 | Part. Full and mini frames, retransmission with sequence numbers, NEW, ACCEPT, AUTHREQ and AUTHREP (MD5), HANGUP, REJECT, REGREQ, REGAUTH, REGACK, REGREJ, REGREL, PING, POKE, LAGRQ, voice (G.711, G.722 and GSM) and DTMF frames. Call tokens as in Asterisk. No encryption, no trunk mode and no native transfer. | `iax`, `modules/iax` |
-| RFC 4165 | Signaling System 7 (SS7) Message Transfer Part 2 (MTP2) - User Peer-to-Peer Adaptation Layer (M2PA) | Part. User Data and Link Status messages, alignment, proving, in service and out of service. No retransmission on BSN (SCTP is reliable), no processor outage and no busy. | `ss7/m2pa` |
-| RFC 4666 | Signaling System 7 (SS7) Message Transfer Part 3 (MTP3) - User Adaptation Layer (M3UA) | Part. ASP and single IPSP server: ASPUP, ASPDN, BEAT, ASPAC, ASPIA and their ACKs, DATA, DUNA, DAVA, DRST, DAUD, NTFY and ERR. No routing key management and no AS groups of more than one ASP. | `ss7/m3ua` |
-| RFC 6951 | UDP Encapsulation of SCTP Packets | Part. SCTP over UDP between two D-PBX servers (user-space SCTP). | `ss7/m3ua` |
-| ITU-T Q.703 | Signalling link (MTP2) | Part. FISU, LSSU and MSU, alignment with SIO, SIN and SIOS, proving, basic error correction with BSN, BIB, FSN and FIB, and T7. No preventive cyclic retransmission and no error rate monitoring. | `ss7/mtp2` |
-| ITU-T Q.704 | Signalling network functions and messages (MTP3) | Part. The message signal unit (service information octet and routing label, ITU and ANSI), routing by point code with load sharing by SLS, and transfer (STP). No network management messages. | `ss7/mtp3` |
-| ITU-T Q.763 | Signalling System No. 7 - ISDN User Part formats and codes | Part. IAM, ACM, CPG, ANM, CON, REL, RLC, RSC, GRS, GRA, BLO, BLA, UBL, UBA, CGB, CGBA, CGU, CGUA, UCIC and CFN. Called and calling party numbers, cause indicators and circuit group ranges. ITU format only. | `ss7/isup` |
-| ITU-T Q.764 | Signalling System No. 7 - ISDN User Part signalling procedures | Part. Basic calls with en-bloc dialling, dual seizure by point code, release with T1 and T5, circuit and group reset, and blocking. No overlap dialling, continuity checks or supplementary services. | `ss7/isup`, `modules/isup` |
+| RFC 4165 | Signaling System 7 (SS7) Message Transfer Part 2 (MTP2) - User Peer-to-Peer Adaptation Layer (M2PA) | Part. User Data and Link Status messages, alignment, proving, in service and out of service. No retransmission on BSN (SCTP is reliable), no processor outage and no busy. | `protocol/ss7/m2pa` |
+| RFC 4666 | Signaling System 7 (SS7) Message Transfer Part 3 (MTP3) - User Adaptation Layer (M3UA) | Part. ASP and single IPSP server: ASPUP, ASPDN, BEAT, ASPAC, ASPIA and their ACKs, DATA, DUNA, DAVA, DRST, DAUD, NTFY and ERR. No routing key management and no AS groups of more than one ASP. | `protocol/ss7/m3ua` |
+| RFC 6951 | UDP Encapsulation of SCTP Packets | Part. SCTP over UDP between two D-PBX servers (user-space SCTP). | `protocol/ss7/m3ua` |
+| ITU-T Q.703 | Signalling link (MTP2) | Part. FISU, LSSU and MSU, alignment with SIO, SIN and SIOS, proving, basic error correction with BSN, BIB, FSN and FIB, and T7. No preventive cyclic retransmission and no error rate monitoring. | `protocol/ss7/mtp2` |
+| ITU-T Q.704 | Signalling network functions and messages (MTP3) | Part. The message signal unit (service information octet and routing label, ITU and ANSI), routing by point code with load sharing by SLS, and transfer (STP). No network management messages. | `protocol/ss7/mtp3` |
+| ITU-T Q.763 | Signalling System No. 7 - ISDN User Part formats and codes | Part. IAM, ACM, CPG, ANM, CON, REL, RLC, RSC, GRS, GRA, BLO, BLA, UBL, UBA, CGB, CGBA, CGU, CGUA, UCIC and CFN. Called and calling party numbers, cause indicators and circuit group ranges. ITU format only. | `protocol/ss7/isup` |
+| ITU-T Q.764 | Signalling System No. 7 - ISDN User Part signalling procedures | Part. Basic calls with en-bloc dialling, dual seizure by point code, release with T1 and T5, circuit and group reset, and blocking. No overlap dialling, continuity checks or supplementary services. | `protocol/ss7/isup`, `modules/isup` |
 | RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
 
 ## RTP and media
@@ -63,9 +63,9 @@ standards that D-PBX does not implement.
 | RFC 3501 | Internet Message Access Protocol (IMAP4rev1) | Part. A client: LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH BODY.PEEK[], UID STORE \Seen. TLS from the start. | `imap` |
 | ITU-T E.161 | Arrangement of digits, letters and symbols on telephones | The letters of the keypad for dial by name (2 is A, B, C) | `phonebook` |
 | RFC 8601 | Message Header Field for Indicating Message Authentication Status | Email to fax ignores email with a failed DMARC, DKIM or SPF result | `modules/worker/faxout.go` |
-| ITU-T T.4 | Standardization of Group 3 facsimile terminals for document transmission | Part. Decode of one-dimensional coding (modified Huffman) with EOLs and fill bits, for fax to email | `fax/mh.go` |
-| TIFF 6.0 and RFC 3949 | TIFF class F (fax) files | Part. Read of the pages that the D-Modem fax worker writes: T.4 1D, and uncompressed grey and RGB | `fax/tiff.go` |
-| ISO 32000-1 | PDF 1.7 (D-PBX writes PDF 1.4) | Write of image pages with Flate compression, for fax to email | `fax/pdf.go` |
+| ITU-T T.4 | Standardization of Group 3 facsimile terminals for document transmission | Part. Decode of one-dimensional coding (modified Huffman) with EOLs and fill bits, for fax to email | `media/fax/mh.go` |
+| TIFF 6.0 and RFC 3949 | TIFF class F (fax) files | Part. Read of the pages that the D-Modem fax worker writes: T.4 1D, and uncompressed grey and RGB | `media/fax/tiff.go` |
+| ISO 32000-1 | PDF 1.7 (D-PBX writes PDF 1.4) | Write of image pages with Flate compression, for fax to email | `media/fax/pdf.go` |
 | RFC 3362 | Real-time Facsimile (T.38) - image/t38 MIME Sub-type Registration | The `m=image <port> udptl t38` stream and its `T38` attributes, which D-PBX gives from one leg to the other | `sdp` |
 | RFC 4585 | Extended RTP Profile for RTCP-Based Feedback (RTP/AVPF) | Part. Video pass-through: the `RTP/AVPF` transport and the `a=rtcp-fb` values go from one leg to the other, and the RTCP feedback packets go through on the RTP port. D-PBX does not make or read feedback packets. | `sdp`, `modules/sip/video.go` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
@@ -74,15 +74,15 @@ standards that D-PBX does not implement.
 | ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
 | RFC 6716 | Definition of the Opus Audio Codec | Decode (all modes) and encode (narrowband SILK), with the `pion/opus` library | `media/codec` |
 | RFC 7587 | RTP Payload Format for the Opus Speech and Audio Codec | `opus/48000/2`, a 48 kHz RTP clock, payload type 111 in an offer | `sdp`, `media/codec` |
-| ITU-T Q.921 | ISDN user-network interface - Data link layer specification (LAPD) | Part. I, RR, RNR, REJ, SABME, DM, UI, DISC, UA and FRMR frames, multiple frame operation with a window of 7, T200, T203 and N200, and TEI assignment on the user side of a basic rate line. No XID. | `isdn/q921` |
-| ITU-T Q.931 | ISDN user-network interface layer 3 specification for basic call control | Part. User and network side: SETUP, CALL PROCEEDING, SETUP ACKNOWLEDGE, ALERTING, PROGRESS, CONNECT, CONNECT ACKNOWLEDGE, DISCONNECT, RELEASE, RELEASE COMPLETE, STATUS ENQUIRY, STATUS and RESTART. Speech, 3.1 kHz audio and unrestricted digital bearers. T303, T305 and T308. No overlap sending and no supplementary services. | `isdn/q931`, `modules/isdn` |
+| ITU-T Q.921 | ISDN user-network interface - Data link layer specification (LAPD) | Part. I, RR, RNR, REJ, SABME, DM, UI, DISC, UA and FRMR frames, multiple frame operation with a window of 7, T200, T203 and N200, and TEI assignment on the user side of a basic rate line. No XID. | `protocol/isdn/q921` |
+| ITU-T Q.931 | ISDN user-network interface layer 3 specification for basic call control | Part. User and network side: SETUP, CALL PROCEEDING, SETUP ACKNOWLEDGE, ALERTING, PROGRESS, CONNECT, CONNECT ACKNOWLEDGE, DISCONNECT, RELEASE, RELEASE COMPLETE, STATUS ENQUIRY, STATUS and RESTART. Speech, 3.1 kHz audio and unrestricted digital bearers. T303, T305 and T308. No overlap sending and no supplementary services. | `protocol/isdn/q931`, `modules/isdn` |
 | RFC 8224 | Authenticated Identity Management in SIP | Part. D-PBX reads the `attest` claim of the `Identity` header of a trunk call. It does not check the signature. | `modules/sip/attest.go` |
 | RFC 8588 | PASSporT Extension for SHAKEN | The `attest` claim (A, B or C) | `modules/sip/attest.go` |
 | ATIS-1000074 | Signature-based Handling of Asserted information using toKENs (SHAKEN) | Part. The `verstat` parameter that the carrier adds after its check: TN-Validation-Passed, TN-Validation-Failed and No-TN-Validation. | `modules/sip/attest.go`, `screen` |
-| 3GPP TS 27.007 | AT command set for User Equipment | Part. The commands of voice calls (ATD, ATA, +CHUP, +CLCC, +CLIP, +VTS), the PIN (+CPIN), USSD (+CUSD) and the network state (+COPS, +CSQ). | `mobile/at`, `modules/gsm` |
-| 3GPP TS 27.005 | Use of DTE-DCE interface for SMS and CBS | Part. PDU mode: +CMGF, +CNMI, +CMTI, +CMGL, +CMGS and +CMGD. No text mode and no cell broadcast. | `mobile/at`, `modules/gsm` |
-| 3GPP TS 23.040 | Technical realization of the Short Message Service (SMS) | Part. SMS-DELIVER and SMS-SUBMIT, alphanumeric senders, and long messages with the concatenation header (8-bit and 16-bit references). No status reports, no validity period and no MMS. | `mobile/pdu` |
-| 3GPP TS 23.038 | Alphabets and language-specific information | The GSM 7-bit default alphabet with its extension table, UCS-2, 8-bit data, and the data coding schemes of SMS and USSD. No national language tables. | `mobile/pdu` |
+| 3GPP TS 27.007 | AT command set for User Equipment | Part. The commands of voice calls (ATD, ATA, +CHUP, +CLCC, +CLIP, +VTS), the PIN (+CPIN), USSD (+CUSD) and the network state (+COPS, +CSQ). | `protocol/mobile/at`, `modules/gsm` |
+| 3GPP TS 27.005 | Use of DTE-DCE interface for SMS and CBS | Part. PDU mode: +CMGF, +CNMI, +CMTI, +CMGL, +CMGS and +CMGD. No text mode and no cell broadcast. | `protocol/mobile/at`, `modules/gsm` |
+| 3GPP TS 23.040 | Technical realization of the Short Message Service (SMS) | Part. SMS-DELIVER and SMS-SUBMIT, alphanumeric senders, and long messages with the concatenation header (8-bit and 16-bit references). No status reports, no validity period and no MMS. | `protocol/mobile/pdu` |
+| 3GPP TS 23.038 | Alphabets and language-specific information | The GSM 7-bit default alphabet with its extension table, UCS-2, 8-bit data, and the data coding schemes of SMS and USSD. No national language tables. | `protocol/mobile/pdu` |
 | ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
 | ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |
@@ -137,9 +137,9 @@ V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 | Format | What D-PBX does | Code |
 | --- | --- | --- |
 | WAV (RIFF, 16-bit PCM) | Reads prompts and music on hold, at any rate, mono or stereo. Writes voicemail (mono) and call recordings (stereo) at 8000 Hz. | `media/wav`, `media/record` |
-| RFC 4180 | CSV | The call record file: a header line, then one line for each call | `cdr/csv.go` |
-| RFC 6350 | vCard 4.0: the phonebook file `/phonebook/vcard.vcf` | `phonebook/format.go` |
-| Phone XML directories | The phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones | `phonebook/format.go` |
+| RFC 4180 | CSV | The call record file: a header line, then one line for each call | `service/cdr/csv.go` |
+| RFC 6350 | vCard 4.0: the phonebook file `/phonebook/vcard.vcf` | `service/phonebook/format.go` |
+| Phone XML directories | The phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones | `service/phonebook/format.go` |
 | pcap (libpcap) | Writes a capture of the RTP of a call, for Wireshark and tcpdump | `pcap` |
 | Prometheus text format 0.0.4 | `/metrics`: `# HELP` and `# TYPE` lines, counters, gauges and histograms with cumulative `le` buckets ([metrics.md](metrics.md)) | `metrics` |
 

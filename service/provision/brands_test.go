@@ -1,0 +1,99 @@
+package provision
+
+import (
+	"context"
+	"encoding/xml"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/D-Modem/pbx/system/store"
+)
+
+// brandFiles are the profiles of the brands, with the files to check
+// against the golden files. Each device has a voice line and a
+// data-safe line.
+var brandFiles = []struct {
+	profile, mac string
+	files        []string
+}{
+	{"yealink-t4x", "805ec0123456", []string{"805ec0123456.cfg"}},
+	{"polycom-vvx", "0004f2123456", []string{"0004f2123456.cfg", "phone0004f2123456.cfg"}},
+	{"cisco-spa-ata", "0021a0123456", []string{"spa0021a0123456.xml"}},
+	{"grandstream-gxp", "000b82654321", []string{"cfg000b82654321.xml"}},
+	{"grandstream-ht80x", "c074ad123456", []string{"cfgc074ad123456.xml"}},
+}
+
+// TestBrandFiles renders the files of each brand and compares them
+// with the golden files. The XML files must be well formed.
+func TestBrandFiles(t *testing.T) {
+	c, err := LoadCatalog("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := []store.DeviceLine{
+		{Port: 1, Extension: store.Extension{Number: "201", Name: "Front <desk>", SIPUser: "201", SIPSecret: "s3cret\n201"}},
+		{Port: 2, Extension: store.Extension{Number: "202", Name: "Modem & fax", SIPUser: "202", SIPSecret: "s3cret-202", ModemSafe: true}},
+	}
+	srv := Addresses{SIPHost: "10.20.0.1", SIPPort: 5060, Transport: "udp", NTP: "pool.ntp.org",
+		ports: map[string]uint16{"https": 8443}}.forScheme("https", "TOKEN")
+	for _, b := range brandFiles {
+		t.Run(b.profile, func(t *testing.T) {
+			p := c.Profile(b.profile)
+			if p == nil {
+				t.Fatal("no profile")
+			}
+			data := newData(p, store.Device{MAC: b.mac, Name: "Office", Token: "TOKEN"}, lines, srv, []string{"PCMU", "G722"}, false)
+			for i, f := range p.Files {
+				body, err := p.Render(f, data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(body), "s3cret\n") {
+					t.Errorf("%s: a line break in a value went through", b.files[i])
+				}
+				if strings.HasSuffix(f.Path, ".xml") || strings.HasPrefix(string(body), "<?xml") {
+					wellFormed(t, b.files[i], body)
+				}
+				golden(t, b.profile+"/"+b.files[i], string(body))
+			}
+		})
+	}
+}
+
+// wellFormed checks that body is well-formed XML.
+func wellFormed(t *testing.T, name string, body []byte) {
+	t.Helper()
+	d := xml.NewDecoder(strings.NewReader(string(body)))
+	for {
+		if _, err := d.Token(); err == io.EOF {
+			return
+		} else if err != nil {
+			t.Errorf("%s: %v", name, err)
+			return
+		}
+	}
+}
+
+// TestPendingOUI checks that an unknown device is noted with the
+// profile of its vendor when two profiles have the same file name, and
+// that the shared default file of Poly phones is not a device.
+func TestPendingOUI(t *testing.T) {
+	f := newFixture(t)
+	for _, file := range []string{"0004f2aabbcc.cfg", "805ec0aabbcc.cfg", "000000000000.cfg"} {
+		if code, _ := f.fetch(t, "/p/NOPE/"+file, "10.20.0.60:5000"); code != 404 {
+			t.Errorf("%s: %d", file, code)
+		}
+	}
+	p, err := f.s.ListPending(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, d := range p {
+		got[d.MAC] = d.Profile
+	}
+	if len(got) != 2 || got["0004f2aabbcc"] != "polycom-vvx" || got["805ec0aabbcc"] != "yealink-t4x" {
+		t.Errorf("pending = %v", got)
+	}
+}

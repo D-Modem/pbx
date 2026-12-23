@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/ss7"
-	"github.com/D-Modem/pbx/ss7/isup"
+	"github.com/D-Modem/pbx/protocol/ss7"
+	"github.com/D-Modem/pbx/protocol/ss7/isup"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // echoRouter answers and echoes until the call ends.

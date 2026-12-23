@@ -11,8 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/D-Modem/pbx/bus"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/protocol/bus"
 )
 
 // inDepth is the number of frames from the worker that a call can hold

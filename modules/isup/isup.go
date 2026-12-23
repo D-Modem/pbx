@@ -14,10 +14,10 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/ss7"
-	"github.com/D-Modem/pbx/ss7/isup"
-	"github.com/D-Modem/pbx/ss7/m3ua"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/ss7"
+	"github.com/D-Modem/pbx/protocol/ss7/isup"
+	"github.com/D-Modem/pbx/protocol/ss7/m3ua"
 )
 
 // Config is the "isup" object of the configuration file.

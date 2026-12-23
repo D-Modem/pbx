@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/D-Modem/pbx/ldapdir"
-	"github.com/D-Modem/pbx/store"
-	"github.com/D-Modem/pbx/web"
+	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/system/store"
+	"github.com/D-Modem/pbx/system/web"
 )
 
 // scanOut is the output of dahdi_scan with a T1 card and an analog card.

@@ -10,9 +10,9 @@ name: PPP
 on:
   push:
     branches: [main]
-    paths: ['ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
+    paths: ['protocol/ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
   pull_request:
-    paths: ['ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
+    paths: ['protocol/ppp/**', 'cmd/dpbx/ppp*.go', 'cmd/dpbx/rawtty*.go', '.github/workflows/ppp.yml']
   workflow_dispatch:
 
 permissions:

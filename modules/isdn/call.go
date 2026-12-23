@@ -7,10 +7,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/D-Modem/pbx/guard"
-	"github.com/D-Modem/pbx/isdn/q931"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/isdn/q931"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // leg is a call on a B channel, incoming or outgoing.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/D-Modem/pbx/provision"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/provision"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // startProvision opens the store and starts the provisioning server. It

@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/D-Modem/pbx/core"
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // localUser returns the user of a target that rings a registered

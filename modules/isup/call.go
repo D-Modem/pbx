@@ -7,11 +7,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/rtp"
-	"github.com/D-Modem/pbx/ss7/isup"
+	"github.com/D-Modem/pbx/protocol/rtp"
+	"github.com/D-Modem/pbx/protocol/ss7/isup"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // leg is a call on a circuit, incoming or outgoing.

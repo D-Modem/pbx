@@ -3,8 +3,8 @@ package sip
 import (
 	"net/netip"
 
-	"github.com/D-Modem/pbx/ice"
-	"github.com/D-Modem/pbx/sdp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/sdp"
 )
 
 // iceEnabled tells if the channel answers ICE (the "ice" setting;

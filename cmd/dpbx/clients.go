@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/module"
-	"github.com/D-Modem/pbx/store"
+	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // The apps find the client of a caller ID through the switch.
