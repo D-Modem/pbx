@@ -21,6 +21,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/D-Modem/pbx/metrics"
+
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/clients"
@@ -75,6 +77,7 @@ func main() {
 		Registered: registered(now),
 		Calls:      func() []web.Call { return calls(now) },
 		EndCall:    func(string) bool { return true },
+		Wallboard:  func() metrics.Snapshot { return wallboard(now) },
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -217,5 +220,21 @@ func calls(now time.Time) []web.Call {
 		{ID: "77d0e9b3@pbx1", From: "+15553345678", Trunk: "pstn", Dest: "15552230101", App: "app.worker", Start: now.Add(-71 * time.Minute)},
 		{ID: "c1e6a510@pbx1", From: "201", Dest: "202", App: "app.dial", Start: now.Add(-3 * time.Minute)},
 		{ID: "0b93f2d7@pbx1", From: "202", Dest: "9950", App: "app.clock", Start: now.Add(-20 * time.Second)},
+	}
+}
+
+// wallboard returns the demonstration state of the wallboard.
+//
+//   - now: the time of the snapshot.
+func wallboard(now time.Time) metrics.Snapshot {
+	return metrics.Snapshot{
+		Time: now, Calls: 9, ByOrigin: map[string]int{metrics.OriginTrunk: 5, metrics.OriginUser: 4},
+		Registrations: 23,
+		Queues: []metrics.Queue{
+			{Name: "sales", Waiting: 1, Longest: 18 * time.Second, Members: 3, Busy: 2},
+			{Name: "support", Waiting: 3, Longest: 84 * time.Second, Members: 4, Busy: 4},
+		},
+		Conferences: []metrics.Conference{{Name: "staff", Members: 4}},
+		Today:       metrics.Today{Calls: 212, Inbound: 147, Answered: 139, Missed: 8, AvgAnswer: 11 * time.Second, LongestAnswer: 96 * time.Second},
 	}
 }

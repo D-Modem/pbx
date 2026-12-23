@@ -29,6 +29,9 @@ gives modem and fax calls the same care as voice calls.
   and barge), dial by name and a company phonebook for the phones,
   office hours and holidays, call
   records and call recording.
+- **See what happens now.** A wallboard for a screen in the office
+  shows calls, queues and missed calls. Prometheus and Grafana can
+  graph the same values and send alerts.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
@@ -75,9 +78,9 @@ gives modem and fax calls the same care as voice calls.
 
 ## Web GUI
 
-| Calls in progress | Dial-up clients online | The client portal |
-| --- | --- | --- |
-| ![Calls](docs/images/gui-calls.png) | ![Online](docs/images/gui-online.png) | ![Portal](docs/images/gui-portal.png) |
+| Calls in progress | Wallboard | Dial-up clients online | The client portal |
+| --- | --- | --- | --- |
+| ![Calls](docs/images/gui-calls.png) | ![Wallboard](docs/images/gui-wallboard.png) | ![Online](docs/images/gui-online.png) | ![Portal](docs/images/gui-portal.png) |
 
 More screenshots are in [the web GUI guide](docs/web.md).
 

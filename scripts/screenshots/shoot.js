@@ -17,6 +17,7 @@ const out = path.join(__dirname, '..', '..', 'docs', 'images');
 const pages = [
   ['gui-status', '/'],
   ['gui-calls', '/calls'],
+  ['gui-wallboard', '/wallboard'],
   ['gui-extensions', '/extensions'],
   ['gui-trunk', '/trunks/1'],
   ['gui-routes', '/routes'],

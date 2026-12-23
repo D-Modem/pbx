@@ -30,6 +30,7 @@ stop.
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
 | `portal` | false | Open the client portal at `/me` ([clients.md](clients.md#client-portal)). It needs the `users` table of the BBS. |
+| `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
 
 ## Pages
 
@@ -39,6 +40,7 @@ stop.
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
+| Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
 | Extensions | The SIP users: number, name, SIP user name and password, device profile, and the log-in PINs. "Make a new secret" makes a time-based PIN. Open the extension again to see the secret and the link that adds it to an authenticator app. |
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
@@ -62,6 +64,34 @@ and the old configuration stays in use until you correct the error.
 
 A password or PIN field that you leave empty keeps the value that the
 database has.
+
+## Wallboard
+
+The wallboard shows the state of the switch in large numbers, for a
+screen in the office. It loads again every 5 seconds.
+
+![The wallboard](images/gui-wallboard.png)
+
+| Value | Meaning |
+| --- | --- |
+| Calls now | All calls in progress |
+| Outside calls now | The calls in progress that came from trunks |
+| Callers waiting | The callers that wait in all queues |
+| Longest wait | The longest wait in all queues. It is red from 1 minute. |
+| Answered today, Missed today | The calls from trunks since midnight (local time) that a person answered, or that ended with no answer |
+| Mean time to answer | The mean time from the start of a call from a trunk to its answer, since midnight |
+| Phones registered | The SIP registrations that did not expire |
+
+The queue table shows each queue with its callers, its longest wait,
+and the agents that are free and on a call. The conference table shows
+the rooms that have members.
+
+A screen on the wall must not have an administrator session. Set
+`wallboard_key` to a long random value and open
+`/wallboard?key=KEY` on the screen. The key shows only the wallboard,
+with no menu. Anyone with the key can see the wallboard, so keep the
+screen on the office network. The counts start again when D-PBX
+starts. For history and alerts, use Prometheus ([metrics.md](metrics.md)).
 
 ## Security
 

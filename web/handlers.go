@@ -53,6 +53,7 @@ func (s *Server) routes() {
 	s.onlineRoutes()
 	s.portalRoutes()
 	s.deviceRoutes()
+	s.wallboardRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{

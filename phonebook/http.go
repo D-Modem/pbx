@@ -8,12 +8,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"path"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -36,22 +36,11 @@ type Config struct {
 	Title string `json:"title"`
 }
 
-// privateNets are the networks that Allow permits when it is empty.
-var privateNets = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "fc00::/7", "::1/128"}
-
 // Validate checks the configuration and returns the networks of Allow.
-func (c *Config) Validate() ([]netip.Prefix, error) {
-	allow := c.Allow
-	if len(allow) == 0 {
-		allow = privateNets
-	}
-	var nets []netip.Prefix
-	for _, a := range allow {
-		p, err := netip.ParsePrefix(a)
-		if err != nil {
-			return nil, fmt.Errorf("phonebook: allow %q: %w", a, err)
-		}
-		nets = append(nets, p.Masked())
+func (c *Config) Validate() (guard.AllowList, error) {
+	nets, err := guard.ParseAllow(c.Allow)
+	if err != nil {
+		return nil, fmt.Errorf("phonebook: %w", err)
 	}
 	if c.Listen != "" {
 		if _, _, err := net.SplitHostPort(c.Listen); err != nil {
@@ -68,7 +57,7 @@ func (c *Config) Validate() ([]netip.Prefix, error) {
 //   - book: returns the phonebook now; it can change after a reload.
 //   - allow: the networks that can download.
 //   - title: the title that some phones show.
-func Handler(book func() *Book, allow []netip.Prefix, title string) http.Handler {
+func Handler(book func() *Book, allow guard.AllowList, title string) http.Handler {
 	if title == "" {
 		title = "Phonebook"
 	}
@@ -78,8 +67,7 @@ func Handler(book func() *Book, allow []netip.Prefix, title string) http.Handler
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		ap, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err != nil || !allowed(ap.Addr().Unmap(), allow) {
+		if !allow.Remote(r.RemoteAddr) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -102,16 +90,6 @@ func Handler(book func() *Book, allow []netip.Prefix, title string) http.Handler
 			_, _ = w.Write(buf.Bytes())
 		}
 	})
-}
-
-// allowed tells if an address is in one of the networks.
-func allowed(a netip.Addr, nets []netip.Prefix) bool {
-	for _, n := range nets {
-		if n.Contains(a) {
-			return true
-		}
-	}
-	return false
 }
 
 // Serve runs the HTTP server of the phonebook files until ctx ends.

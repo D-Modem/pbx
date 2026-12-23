@@ -20,6 +20,7 @@ import (
 
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/clients/clientstest"
+	"github.com/D-Modem/pbx/metrics"
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	_ "github.com/D-Modem/pbx/store/sqlite"
@@ -68,10 +69,17 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 	// One fake call, which EndCall removes.
 	var mu sync.Mutex
 	calls := []Call{{ID: "abc@pbx", From: "+15550001111", Trunk: "pstn", Dest: "15552234567", App: "app.worker", Start: time.Now().Add(-65 * time.Second)}}
-	gui, err := New(Config{PasswordHash: string(hash), Portal: true}, Deps{
+	gui, err := New(Config{PasswordHash: string(hash), Portal: true, WallboardKey: "tv-key"}, Deps{
 		Store: s, Tenant: tenant, Clients: dir, Provision: prov, Limits: &clients.Limits{Default: clients.Limit{MinutesDay: 60}, Sysops: true}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Reload: func(context.Context) error { *reloads++; return nil },
 		Calls:  func() []Call { mu.Lock(); defer mu.Unlock(); return slices.Clone(calls) },
+		Wallboard: func() metrics.Snapshot {
+			return metrics.Snapshot{
+				Calls: 3, ByOrigin: map[string]int{"trunk": 2}, Registrations: 12,
+				Queues: []metrics.Queue{{Name: "support", Waiting: 2, Longest: 75 * time.Second, Members: 4, Busy: 1}},
+				Today:  metrics.Today{Answered: 40, Missed: 3, AvgAnswer: 9 * time.Second},
+			}
+		},
 		EndCall: func(id string) bool {
 			mu.Lock()
 			defer mu.Unlock()
@@ -379,6 +387,41 @@ func TestCalls(t *testing.T) {
 	}
 	if page := body(t, res); !strings.Contains(page, "No calls now.") {
 		t.Error("the call is on the page after the end")
+	}
+}
+
+// TestWallboard checks the wallboard with a session, with the key and
+// with no log-in.
+func TestWallboard(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	for _, tc := range []struct {
+		path string
+		ok   bool
+	}{{"/wallboard", false}, {"/wallboard?key=nope", false}, {"/wallboard?key=tv-key", true}} {
+		res, err := c.Get(srv.URL + tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := body(t, res)
+		if got := res.StatusCode == 200; got != tc.ok {
+			t.Fatalf("%s: status %d", tc.path, res.StatusCode)
+		}
+		if tc.ok && (strings.Contains(page, "Log out") || !strings.Contains(page, "Callers waiting")) {
+			t.Errorf("%s: the key page has a menu or no tiles", tc.path)
+		}
+	}
+	logIn(t, c, srv.URL)
+	res, err := c.Get(srv.URL + "/wallboard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, res)
+	for _, want := range []string{`<span class="value">3</span><span class="label">Calls now`, `<span class="value">2</span><span class="label">Outside calls`,
+		`tile bad"><span class="value">1m15s`, ">support<", "<td>3</td><td>1</td>", "Missed today", "Log out", `http-equiv="refresh"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the wallboard has no %q", want)
+		}
 	}
 }
 
