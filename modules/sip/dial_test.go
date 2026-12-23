@@ -133,6 +133,10 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			}
 			m.WriteFrame(ctx, fr)
 		}
+		// RTP and SIP use different sockets, so a BYE sent at once can
+		// arrive before the last echoed frame. A real phone stops its
+		// audio some time before the BYE. Wait for a few frame times.
+		time.Sleep(100 * time.Millisecond)
 		bctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		dlg.Bye(bctx)
