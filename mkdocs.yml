@@ -41,6 +41,7 @@ nav:
   - Web GUI: web.md
   - Setup wizard: setup.md
   - System updates: updates.md
+  - Alpine packages: packages.md
   - Sandbox: sandbox.md
   - Install CD: install.md
   - Install CD details: install-details.md

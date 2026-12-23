@@ -1,0 +1,86 @@
+# Alpine packages
+
+D-PBX has an apk repository for Alpine Linux. The CI makes the packages
+from each commit on `main`, signs them, and publishes them on the site.
+The D-PBX distribution uses this repository. You can also add it to a
+standard Alpine system.
+
+## Install
+
+1. Get the public signing key. Put it in `/etc/apk/keys`:
+
+        wget -O /etc/apk/keys/d-modem-dahdi-alpine.rsa.pub \
+          https://d-modem.github.io/pbx/keys/d-modem-dahdi-alpine.rsa.pub
+
+2. Add the repository of your Alpine branch. Use `edge` on Alpine edge:
+
+        echo "https://d-modem.github.io/pbx/v$(cut -d. -f1,2 /etc/alpine-release)/dpbx" \
+          >> /etc/apk/repositories
+
+3. Install D-PBX and start the service:
+
+        apk update
+        apk add dpbx
+        rc-update add dpbx default
+        rc-service dpbx start
+
+The [setup wizard](setup.md) starts when the configuration has no web
+password. The [system updates](updates.md) find new D-PBX packages from
+then on.
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `dpbx` | The `dpbx` program in `/usr/bin`, and the folders `/etc/dpbx` and `/var/lib/dpbx` |
+| `dpbx-openrc` | The OpenRC service (`/etc/init.d/dpbx`, `/etc/conf.d/dpbx`). apk installs it when OpenRC is installed. |
+| `d-modem-keys` | The public signing key in `/etc/apk/keys`. `dpbx` needs it, so apk keeps the key up to date. |
+
+The helper programs (for example `ffmpeg`, `sox` and `ghostscript`) are
+in the Alpine repositories. Install the ones that your configuration uses.
+
+## Signing key
+
+One RSA key signs the packages and the indexes of all D-Modem apk
+repositories: D-PBX and the [DAHDI packages](https://d-modem.github.io/dahdi-alpine/).
+The public key is `packaging/alpine/keys/d-modem-dahdi-alpine.rsa.pub` in
+this repository. The private key is the `APK_BUILD_PRIVATE_KEY` secret of
+the repository. Only the Packages workflow on `main` can read it.
+
+The build stops when the secret is not the private half of the public
+key in the repository.
+
+## Architectures and branches
+
+| Item | Values |
+| --- | --- |
+| Architectures | `x86_64`, `x86`, `aarch64`, `armv7` |
+| Alpine branches | Each branch that is not at end of life, and `edge` |
+| Version | `0_git<time of the commit, UTC>`, for example `0_git20261223142407` |
+
+`dpbx` is a static program, so the same package works on all branches.
+Each branch gets its own index, made by the `apk` of that branch. The
+repository keeps the 3 newest versions of each package.
+
+## CI
+
+The Packages workflow (`.github/workflows/packages.yml`):
+
+- A pull request that changes `packaging/` builds and tests the packages.
+  A throwaway key signs them. It publishes nothing.
+- A push to `main` builds the packages, and signs them with
+  `APK_BUILD_PRIVATE_KEY`. Then it publishes them to the `gh-pages`
+  branch and deploys the site.
+
+The steps for each architecture:
+
+1. `go build` makes a static `dpbx`. The Go module cache stays between runs.
+2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
+   the newest stable branch. QEMU runs the containers of `aarch64` and
+   `armv7`.
+3. `packaging/alpine/test.sh` installs the packages in a clean container
+   of each branch. `apk` checks the signatures. Then the test runs
+   `dpbx -modules`.
+
+`packaging/alpine/publish.sh` adds the packages to the repository of a
+branch, removes old versions, and signs the new index.

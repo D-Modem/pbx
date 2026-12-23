@@ -16,6 +16,9 @@ D-PBX uses the first package manager that the system has:
 | zypper | openSUSE, SLES | `zypper refresh`, `zypper list-updates` | `zypper update` |
 | pacman | Arch Linux | `pacman -Sy`, `pacman -Qu` | `pacman -Su` |
 
+On Alpine, D-PBX updates come from the D-PBX apk repository
+([packages.md](packages.md)).
+
 D-PBX must run as root to install updates. A check as another user can
 fail when the manager cannot read its indexes again.
 
