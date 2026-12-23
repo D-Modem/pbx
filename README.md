@@ -58,6 +58,8 @@ exactly as it arrives. Fax can also go as T.38.
 
 - Dial-up internet with no pppd: D-PBX answers the modem and starts
   PPP itself.
+- Videotex: a Minitel or another videotex terminal dials in and reaches
+  a videotex server on the internet.
 - One account for each caller across the BBS, dial-up and the web
   portal, with RADIUS for other equipment.
 - Time and data limits, a list of who is online, and an API for other

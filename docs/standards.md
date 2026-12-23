@@ -87,6 +87,7 @@ standards that D-PBX does not implement.
 | 3GPP TS 23.038 | Alphabets and language-specific information | The GSM 7-bit default alphabet with its extension table, UCS-2, 8-bit data, and the data coding schemes of SMS and USSD. No national language tables. | `protocol/mobile/pdu` |
 | ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
 | ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
+| ITU-T V.23 | 600/1200-baud modem standardized for use in the general switched telephone network | The Go modem of `app.modem` answers at 1200/75 bit/s (mode 2 with the backward channel) for videotex terminals ([videotex.md](videotex.md)) | `modules/modem`, `dmodem-go` |
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |
 
 D-PBX carries modem and fax audio bit-exact in data mode: it does not
