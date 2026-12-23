@@ -267,6 +267,47 @@ func TestSaveSendsMail(t *testing.T) {
 	}
 }
 
+// recognizer is a speech recognition engine that gives one text.
+type recognizer string
+
+// Recognize returns the text.
+func (r recognizer) Recognize(context.Context, []int16, string) (string, error) {
+	return string(r), nil
+}
+
+// TestTranscript checks that a new message gets its transcript in the
+// box and in the email.
+func TestTranscript(t *testing.T) {
+	addr, got := fakeSMTP(t)
+	s, _ := newSpool(t, Config{
+		Boxes: map[string]Box{"201": {Email: "ann@example.com"}},
+		SMTP:  &SMTP{Addr: addr, User: "pbx", Password: "pw", From: "pbx@example.com"},
+	})
+	s.SetRecognizer(recognizer("call me back"))
+	if err := s.Save(context.Background(), "201", module.VoicemailMessage{From: "202", Time: time.Now()}, tone(800)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case d := <-got:
+		if !strings.Contains(d, "Transcript (made by a machine, can have errors):\r\ncall me back") {
+			t.Fatalf("mail: %s", d)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no mail")
+	}
+	ms, err := s.Messages("201")
+	if err != nil || len(ms) != 1 || ms[0].Transcript != "call me back" {
+		t.Fatalf("messages %+v, %v", ms, err)
+	}
+
+	// NoTranscript turns it off.
+	s, _ = newSpool(t, Config{Boxes: map[string]Box{"201": {}}, NoTranscript: true})
+	s.SetRecognizer(recognizer("x"))
+	if s.asr != nil {
+		t.Error("noTranscript ignored")
+	}
+}
+
 // BenchmarkCounts measures the count of a box with 100 messages, as
 // each REGISTER and SUBSCRIBE does.
 func BenchmarkCounts(b *testing.B) {

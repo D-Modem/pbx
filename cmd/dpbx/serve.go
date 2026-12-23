@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/D-Modem/pbx/api"
+	"github.com/D-Modem/pbx/asr"
 	"github.com/D-Modem/pbx/cdr"
 	"github.com/D-Modem/pbx/clients"
 	"github.com/D-Modem/pbx/core"
@@ -60,6 +61,9 @@ type fileConfig struct {
 	// TTS is the text-to-speech program of the voice apps. nil uses
 	// flite if it is in PATH, or no speech.
 	TTS *tts.Config `json:"tts"`
+	// ASR is the speech recognition engine of the voice apps and the
+	// voicemail transcripts; nil for none.
+	ASR *asr.Config `json:"asr"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -229,6 +233,15 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if p := prompts(cfg.Prompts, log); p != nil {
 		sw.SetPrompts(p)
 	}
+	var recognizer module.Recognizer // also for the voicemail transcripts
+	if cfg.ASR != nil {
+		e, err := asr.New(*cfg.ASR)
+		if err != nil {
+			return err
+		}
+		recognizer = e
+		sw.SetRecognizer(e)
+	}
 	if len(cfg.MOH) > 0 {
 		music, err := moh.New(cfg.MOH, log)
 		if err != nil {
@@ -250,6 +263,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		if err != nil {
 			return err
 		}
+		spool.SetRecognizer(recognizer)
 		sw.SetVoicemail(spool)
 		vm = spool
 	}

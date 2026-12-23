@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	"github.com/D-Modem/pbx/pin"
@@ -312,5 +314,68 @@ func TestClient(t *testing.T) {
 				t.Errorf("%s, %s: %+v, want %s", l.app, number, g, want)
 			}
 		}
+	}
+}
+
+// Recognize gives "yes please" for audio with sound, and "" for none.
+func (h *host) Recognize(_ context.Context, audio []int16, lang string) (string, error) {
+	for _, s := range audio {
+		if s > 1000 || s < -1000 {
+			return "yes please " + lang, nil
+		}
+	}
+	return "", nil
+}
+
+// speak sends 400 ms of a loud tone, then quiet, to the call, after the
+// script says text.
+func speak(c *moduletest.MediaCall, h *host, text string) {
+	for !slices.Contains(h.said(), text) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // the end of the question
+	pcm := make([]int16, 160)
+	for i := range 120 {
+		for j := range pcm {
+			pcm[j] = 0
+			if i < 20 {
+				pcm[j] = int16(8000 - 16000*(j/10%2))
+			}
+		}
+		f := media.NewFrame(media.G711u20, 160)
+		g711.EncodeTo(f.Payload, pcm, media.CodecPCMU)
+		if c.M.In.WriteFrame(context.Background(), f) != nil {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestListen(t *testing.T) {
+	scripts := map[string]string{
+		".star": `
+w = listen("Say yes", seconds=5, silence=1, lang="en")
+if w == "yes please en":
+    jump(context="main", exten="1")
+hangup(17)
+`,
+		".lua": `
+local w = listen("Say yes", 5, 1, "en")
+if w == "yes please en" then
+  jump("main", "1")
+end
+hangup(17)
+`,
+	}
+	for _, l := range languages {
+		t.Run(l.app, func(t *testing.T) {
+			app, h := setup(t, l.app, l.ext, map[string]string{"listen": scripts[l.ext]})
+			c := moduletest.NewMediaCall()
+			go speak(c, h, "Say yes")
+			g, ok := errors.AsType[*module.Goto](app.Run(context.Background(), c, []string{"listen" + l.ext}))
+			if !ok || g.Exten != "1" {
+				t.Fatalf("goto %+v", g)
+			}
+		})
 	}
 }

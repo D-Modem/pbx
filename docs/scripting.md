@@ -49,6 +49,7 @@ Lua, give them in sequence: `ask("Press 1", 1)`.
 | `tone(name, seconds)` | name, seconds (5) | | Plays a tone: `dial`, `ringback`, `busy`, `reorder`, `beep`, `accept`, `test`, `ans`, `bell`, or frequencies such as `350+440` |
 | `sleep(seconds)` | seconds | | Waits. After the answer, it sends silence. |
 | `ask(text, max, wait)` | text (""), max (1), wait (5) | the keys | Says the text and reads up to `max` keys. A key stops the text. With `max` more than 1, `#` ends the entry. Gives `""` if no key comes in `wait` seconds. |
+| `listen(text, seconds, silence, lang)` | text (""), seconds (10), seconds of silence (2), lang ("") | the words | Says the text (a beep if `""`), records the answer of the caller, and gives its words from the speech recognition engine ([asr.md](asr.md)). The answer ends after `silence` seconds of quiet, after `seconds`, or at a key. A key during the text skips the answer. Gives `""` if the caller says nothing. Without an engine, the script stops with an error. |
 | `jump(context, exten, fallback, login)` | all ("") | | Goes to the route of `exten` in `context`, as `app.goto` does, and ends the script. An empty value keeps the current context or number. `fallback` is the number to use if `exten` has no route. Refer to "Log a caller in". |
 | `check_pin(user, entry)` | user, entry | true or false | Checks a PIN or a time-based PIN of a user, with the lockout of `app.auth` ([security.md](security.md)) |
 | `digits(s)` | s | words | The words that say each digit of `s`, for `say` |

@@ -31,6 +31,7 @@ nav:
   - Call records and recording: cdr.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
+  - Speech recognition: asr.md
   - Music on hold: moh.md
   - Dialplan scripts: scripting.md
   - Time services: time.md

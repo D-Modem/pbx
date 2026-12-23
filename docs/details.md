@@ -39,6 +39,7 @@ same dependency versions as the host.
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
+| `asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
 | `tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
 | `prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
 | `prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |
@@ -161,6 +162,7 @@ Other benchmarks:
 | G.711 mu-law encode, 160 samples (`./media/g711`) | 380 ns | 0 |
 | Time-based PIN check that fails, 3 steps (`./otp`) | 2.7 µs | 27 |
 | Resample 1 s of 22050 Hz speech to 8000 Hz (`./media/wav`) | 1.5 ms | 162 |
+| Find the end of an answer in one 20 ms frame (`./asr`) | 95 ns | 0 |
 | Starlark script on one call: a loop of 100 and a jump (`./modules/script`) | 13 µs | 92 |
 | Lua script on one call: the same script (`./modules/script`) | 54 µs | 530 |
 | Client password check, SQLite, bcrypt cost 4 (`./clients`) | 1.2 ms | |

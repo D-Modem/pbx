@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/D-Modem/pbx/asr"
 	"github.com/D-Modem/pbx/guard"
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/tone"
@@ -260,6 +261,9 @@ var builtins = []builtin{
 		}
 		return got, s.fail(err)
 	}},
+	{name: "listen", params: []param{{"text", kindString, ""}, {"seconds", kindInt, 10}, {"silence", kindInt, 2}, {"lang", kindString, ""}}, fn: func(s *session, a []any) (any, error) {
+		return s.listen(a[0].(string), a[1].(int), a[2].(int), a[3].(string))
+	}},
 	{name: "jump", params: []param{{"context", kindString, ""}, {"exten", kindString, ""}, {"fallback", kindString, ""}, {"login", kindString, ""}}, fn: func(s *session, a []any) (any, error) {
 		g := &module.Goto{Context: a[0].(string), Exten: a[1].(string), Fallback: a[2].(string)}
 		// A script can log the caller in only as a user whose PIN it
@@ -345,4 +349,53 @@ func kindOf(v any, k kind) bool {
 		return k == kindBool
 	}
 	return false
+}
+
+// listen says text, records the answer of the caller, and returns its
+// words; "" if the caller said nothing. A key stops the recording.
+//
+//   - text: the question; "" plays a beep.
+//   - secs: the longest answer in seconds.
+//   - silence: the quiet time in seconds that ends the answer.
+//   - lang: the language of the answer; "" for the default.
+func (s *session) listen(text string, secs, silence int, lang string) (any, error) {
+	max, err := seconds("seconds", secs, 1, 60)
+	if err != nil {
+		return nil, err
+	}
+	quiet, err := seconds("silence", silence, 1, 10)
+	if err != nil {
+		return nil, err
+	}
+	if s.env.asr == nil {
+		return nil, module.ErrNoRecognizer
+	}
+	p, keys, err := s.media()
+	if err != nil {
+		return nil, err
+	}
+	src := tone.Beep.Source()
+	if text != "" {
+		if src, err = prompt.SpeakOrBeep(s.ctx, s.env.speaker, text, s.env.log); err != nil {
+			return nil, s.fail(err)
+		}
+	}
+	// A key during the question skips the answer.
+	if k, err := prompt.PlayUntilKey(s.ctx, p, keys, src); err != nil || k != 0 {
+		return "", s.fail(err)
+	}
+	det := &asr.Detector{Silence: quiet, NoInput: max}
+	audio, _, err := prompt.Listen(s.ctx, keys, s.call.Media().Format().Codec, det, max)
+	if err != nil {
+		return nil, s.fail(err)
+	}
+	if audio == nil {
+		return "", nil
+	}
+	words, err := s.env.asr.Recognize(s.ctx, audio, lang)
+	if err != nil {
+		s.env.log.Warn("script: speech recognition", "err", err)
+		return "", s.fail(s.ctx.Err())
+	}
+	return words, nil
 }

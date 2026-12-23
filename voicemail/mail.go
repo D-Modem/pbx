@@ -155,6 +155,9 @@ func buildMail(from, to *mail.Address, m module.VoicemailMessage, box string, wa
 	}
 	fmt.Fprintf(text, "Box %s has a new message.\r\n\r\nFrom: %s\r\nTime: %s\r\nLength: %s\r\n",
 		box, who, m.Time.Format("Mon 2 Jan 2006 15:04 MST"), m.Duration.Round(time.Second))
+	if m.Transcript != "" {
+		fmt.Fprintf(text, "\r\nTranscript (made by a machine, can have errors):\r\n%s\r\n", m.Transcript)
+	}
 	if !attach {
 		fmt.Fprint(text, "\r\nCall your voicemail to listen to it.\r\n")
 	}

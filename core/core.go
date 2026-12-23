@@ -20,6 +20,7 @@ type Switch struct {
 	channels  map[string]module.Channel // by scheme
 	dir       atomic.Pointer[module.Directory]
 	speaker   atomic.Pointer[module.Speaker]
+	recognize atomic.Pointer[module.Recognizer]
 	prompts   atomic.Pointer[module.Prompts]
 	clients   atomic.Pointer[module.Clients]
 	music     atomic.Pointer[module.Music]
@@ -123,6 +124,21 @@ func (s *Switch) MusicOnHold(class string) (module.MusicStream, bool) {
 //   - sp: the engine; nil for none.
 func (s *Switch) SetSpeaker(sp module.Speaker) { s.speaker.Store(&sp) }
 
+// SetRecognizer sets the speech recognition engine of the hosts.
+//
+//   - r: the engine; nil for none.
+func (s *Switch) SetRecognizer(r module.Recognizer) { s.recognize.Store(&r) }
+
+// Recognize changes speech to text with the recognition engine
+// (module.Recognizer). With no engine, it returns
+// module.ErrNoRecognizer.
+func (s *Switch) Recognize(ctx context.Context, audio []int16, lang string) (string, error) {
+	if r := s.recognize.Load(); r != nil && *r != nil {
+		return (*r).Recognize(ctx, audio, lang)
+	}
+	return "", module.ErrNoRecognizer
+}
+
 // Speak makes speech with the speech engine (module.Speaker). With no
 // engine, it returns module.ErrNoSpeech.
 func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
@@ -151,7 +167,7 @@ func (s *Switch) Prompt(ctx context.Context, lang string, names ...string) ([]in
 
 // Host returns the host of one module instance. The host implements
 // module.Switch, module.Directory, module.Clients, module.Speaker,
-// module.Prompts, module.Music, module.Features, module.Pickup,
+// module.Recognizer, module.Prompts, module.Music, module.Features, module.Pickup,
 // module.Exchange and module.Router.
 //
 //   - id: the module ID, for the logs.
@@ -227,6 +243,11 @@ func (h *host) Take(id, by string) (module.Lent, bool) { return h.sw.Take(id, by
 // Route routes a call through the dialplan (module.Router).
 func (h *host) Route(ctx context.Context, call module.Call, dest string) error {
 	return h.sw.Route(ctx, call, dest)
+}
+
+// Recognize changes speech to text (module.Recognizer).
+func (h *host) Recognize(ctx context.Context, audio []int16, lang string) (string, error) {
+	return h.sw.Recognize(ctx, audio, lang)
 }
 
 // Speak makes speech (module.Speaker).
