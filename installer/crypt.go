@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -21,10 +22,13 @@ const (
 	roundsDefault = 5000
 	roundsMin     = 1000
 	roundsMax     = 999999999
+	// hashRounds are the rounds of a new hash. More rounds make each
+	// guess of an attacker slower: about 0.1 s for each hash here.
+	hashRounds = 500000
 )
 
 // HashPassword returns the SHA-512 crypt hash of a password with a new
-// random salt of 16 characters.
+// random salt of 16 characters and hashRounds rounds.
 //
 //   - password: the password.
 func HashPassword(password string) (string, error) {
@@ -36,7 +40,7 @@ func HashPassword(password string) (string, error) {
 	for i, v := range b {
 		salt[i] = cryptAlphabet[int(v)%len(cryptAlphabet)]
 	}
-	return sha512Crypt(password, "$6$"+string(salt))
+	return sha512Crypt(password, fmt.Sprintf("$6$rounds=%d$%s", hashRounds, salt))
 }
 
 // CheckPassword reports whether a password has a SHA-512 crypt hash.
