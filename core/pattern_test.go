@@ -25,6 +25,10 @@ func TestMatch(t *testing.T) {
 		{"[15-7]00", "600", true},
 		{"[15-7]00", "400", false},
 		{"+.", "+44207", true},
+		{"*72X.", "*72202", true},
+		{"*72X.", "*73", false},
+		{"**X.", "**201", true},
+		{"**X.", "*8", false},
 	}
 	for _, tc := range tests {
 		if got := match(tc.pattern, tc.number); got != tc.want {

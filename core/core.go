@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -20,6 +21,8 @@ type Switch struct {
 	speaker  atomic.Pointer[module.Speaker]
 	clients  atomic.Pointer[module.Clients]
 	music    atomic.Pointer[module.Music]
+	features atomic.Pointer[module.Features]
+	pickups  pickups // the calls that ring now, for call pickup
 }
 
 // NewSwitch makes a switch with no channels.
@@ -109,7 +112,8 @@ func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
 }
 
 // Host returns the host of one module instance. The host implements
-// module.Switch, module.Directory, module.Clients and module.Speaker.
+// module.Switch, module.Directory, module.Clients, module.Speaker,
+// module.Music, module.Features and module.Pickup.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -146,6 +150,32 @@ func (h *host) ClientOf(ctx context.Context, number string) (string, bool) {
 
 // MusicOnHold returns the music on hold of a class (module.Music).
 func (h *host) MusicOnHold(class string) (module.MusicStream, bool) { return h.sw.MusicOnHold(class) }
+
+// UserFeatures returns the settings of a user (module.Features). With
+// no settings store, a user has no settings.
+func (h *host) UserFeatures(ctx context.Context, user string) (module.UserFeatures, error) {
+	if f := h.sw.userFeatures(); f != nil {
+		return f.UserFeatures(ctx, user)
+	}
+	return module.UserFeatures{}, nil
+}
+
+// SetUserFeatures changes the settings of a user (module.Features).
+// With no settings store, it returns an error.
+func (h *host) SetUserFeatures(ctx context.Context, user string, f module.UserFeatures) error {
+	if fs := h.sw.userFeatures(); fs != nil {
+		return fs.SetUserFeatures(ctx, user, f)
+	}
+	return errors.New("core: no store for the user features")
+}
+
+// Ringing records a ringing call (module.Pickup).
+func (h *host) Ringing(users ...string) (<-chan module.Handoff, func()) {
+	return h.sw.Ringing(users...)
+}
+
+// Pick picks up a ringing call (module.Pickup).
+func (h *host) Pick(user string, c module.Handoff) bool { return h.sw.Pick(user, c) }
 
 // Speak makes speech (module.Speaker).
 func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }

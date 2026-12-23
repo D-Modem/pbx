@@ -156,8 +156,9 @@ func (fallbackApp) Run(context.Context, module.Call, []string) error {
 func TestFallbackAndVariables(t *testing.T) {
 	d, err := NewDialplanContexts(map[string]Context{
 		ContextLocal: {Routes: map[string]Target{
-			"1": {App: "app.core.fallback"},
-			"2": to("${CALLERID}/${CONTEXT}/${EXTEN}"),
+			"1":      {App: "app.core.fallback"},
+			"2":      to("${CALLERID}/${CONTEXT}/${EXTEN}"),
+			"_*72X.": to("${EXTEN:3}|${EXTEN:9}|${EXTEN:0}"),
 		}},
 		"menu": {Routes: map[string]Target{"i": to("invalid"), "1": to("one")}},
 	}, nil)
@@ -170,5 +171,8 @@ func TestFallbackAndVariables(t *testing.T) {
 	}
 	if r := route(t, d, &guard.Caller{Authenticated: true, User: "+1 (555) <x>"}, "2"); r.args[0] != "+1555x/local/2" || r.dialled != "2" {
 		t.Errorf("variables: %v", r.args)
+	}
+	if r := route(t, d, nil, "*72202"); r.args[0] != "202||*72202" {
+		t.Errorf("offset: %v", r.args)
 	}
 }

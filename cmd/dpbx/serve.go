@@ -204,6 +204,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 		sw.SetMusic(moh.Music{S: music})
 	}
+	// The settings of the users: do not disturb and call forwarding.
+	userFeatures, closeFeatures, err := openFeatures(ctx, cfg.Store, log)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, closeFeatures()) }()
+	sw.SetFeatures(userFeatures)
 	var dir *clients.Directory
 	if cfg.Store != nil {
 		// The apps find the client of a caller ID (module.Clients).

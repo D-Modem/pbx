@@ -18,6 +18,8 @@ Each route maps a number to an app and its arguments:
 In the arguments, `${EXTEN}` becomes the dialled number, `${CONTEXT}`
 the context, and `${CALLERID}` the caller ID. `${CALLERID}` keeps only
 digits, letters and `+ * #`, because a caller from outside sets it.
+`${EXTEN:n}` is the dialled number without its first `n` characters.
+For example, for `*72202`, `${EXTEN:3}` is `202`.
 
 ## Incoming routes
 
@@ -176,7 +178,10 @@ D-PBX finds the route in this order:
 | --- | --- | --- |
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process that has the application, over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
-| `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class` and `nomoh` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)) |
+| `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh` and `ring=seconds` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
+| `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
+| `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
+| `app.pickup` | user (optional) | Answers a call that rings another phone ([features.md](features.md#call-pickup)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
 | `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |
 | `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |

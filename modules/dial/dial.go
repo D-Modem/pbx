@@ -1,133 +1,211 @@
-// Package dial is the app.dial module: it connects a call to another
-// leg, as Dial does in Asterisk.
+// Package dial has the apps that connect a call to other phones:
+//
+//   - app.dial: rings one target, or a group of targets at the same
+//     time, as Dial does in Asterisk
+//   - app.hunt: rings targets one step after the other, until one
+//     answers (a hunt list)
+//
+// Both apps apply the settings of the users (module.Features): do not
+// disturb and call forwarding. A ringing call can be picked up from
+// another phone (module.Pickup).
 package dial
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
-	"github.com/D-Modem/pbx/media/cn"
 	"github.com/D-Modem/pbx/module"
 )
 
-// info is the registry entry of the module.
-var info = module.Info{ID: "app.dial", New: func() module.Module { return new(App) }}
+// The registry entries of the modules. init sets them, because each
+// New refers to its own entry.
+var dialInfo, huntInfo module.Info
 
-func init() { module.Register(info) }
+func init() {
+	dialInfo = module.Info{ID: "app.dial", New: func() module.Module { return &App{info: dialInfo} }}
+	huntInfo = module.Info{ID: "app.hunt", New: func() module.Module { return &App{info: huntInfo} }}
+	module.Register(dialInfo)
+	module.Register(huntInfo)
+}
 
-// App is the dial application.
+// App is app.dial or app.hunt. The two apps share the ring and bridge
+// code; only the arguments differ.
 type App struct {
-	sw    module.Switch
-	music module.Music // nil if the core has no music on hold
+	info     module.Info
+	sw       module.Switch
+	music    module.Music    // nil if the core has no music on hold
+	features module.Features // nil if the core keeps no user settings
+	pickup   module.Pickup   // nil if the core has no call pickup
+	log      *slog.Logger
 }
 
 // ModuleInfo returns the registry entry of the module.
-func (*App) ModuleInfo() module.Info { return info }
+func (a *App) ModuleInfo() module.Info { return a.info }
 
-// Provision keeps the switch of the core.
+// Provision keeps the switch of the core and its optional
+// capabilities.
 func (a *App) Provision(host module.Host) error {
 	sw, ok := host.(module.Switch)
 	if !ok {
-		return errors.New("app.dial: the host cannot make calls")
+		return fmt.Errorf("%s: the host cannot make calls", a.info.ID)
 	}
-	a.sw = sw
+	a.sw, a.log = sw, host.Logger()
 	a.music, _ = host.(module.Music)
+	a.features, _ = host.(module.Features)
+	a.pickup, _ = host.(module.Pickup)
 	return nil
 }
 
-// Run dials the target and bridges it to the call.
+// options are the arguments of the apps that are not targets.
+type options struct {
+	ring  time.Duration // the ring time of one step
+	mode  media.Mode
+	cn    bool   // comfort noise on a voice bridge
+	moh   bool   // music on hold on a voice bridge
+	class string // the class of the music on hold; "" is the default
+}
+
+// parseOptions reads the options from the arguments.
 //
-//   - call: the incoming call. It is answered only when the target
-//     answers, with the same codec, so that no transcoding is
-//     necessary.
-//   - args: args[0] is the target, for example "sip:201". args[1], if
-//     given, is the ring time in seconds (default 60). "data" in any
-//     later position sets data mode on both legs. "nocn" in any later
-//     position turns off the comfort noise of a voice bridge.
-//     "moh=class" selects the class of the music on hold; without it,
-//     the default class plays. "nomoh" turns off the music.
-func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
-	if len(args) == 0 {
-		return errors.New("app.dial: no target")
-	}
-	ring := 60 * time.Second
-	if len(args) > 1 {
-		var s int
-		if _, err := fmt.Sscan(args[1], &s); err == nil && s > 0 {
-			ring = time.Duration(s) * time.Second
+//   - args: "data", "nocn", "nomoh", "moh=class" and "ring=seconds".
+//     Other arguments are not options and stay for the app.
+//   - ring: the default ring time.
+func parseOptions(args []string, ring time.Duration) (options, []string) {
+	o := options{ring: ring, mode: media.ModeVoice, cn: true, moh: true}
+	var rest []string
+	for _, a := range args {
+		switch {
+		case a == "data":
+			o.mode = media.ModeData
+		case a == "nocn":
+			o.cn = false
+		case a == "nomoh":
+			o.moh = false
+		case strings.HasPrefix(a, "moh="):
+			o.class = strings.TrimPrefix(a, "moh=")
+		case strings.HasPrefix(a, "ring="):
+			if s, err := strconv.Atoi(strings.TrimPrefix(a, "ring=")); err == nil && s > 0 {
+				o.ring = time.Duration(s) * time.Second
+			}
+		default:
+			rest = append(rest, a)
 		}
 	}
-	mode := media.ModeVoice
-	if slices.Contains(args[1:], "data") {
-		mode = media.ModeData
-		if err := call.SetMode(mode); err != nil {
+	return o, rest
+}
+
+// Run runs app.dial or app.hunt.
+//
+// app.dial arguments: args[0] is the target, for example "sip:201".
+// Targets joined with "&", for example "sip:201&sip:202", ring at the
+// same time (a ring group); the first to answer gets the call.
+// args[1], if it is a number, is the ring time in seconds (default
+// 60).
+//
+// app.hunt arguments: each argument that has a ":" is one step of
+// targets, as the first argument of app.dial. The steps ring one after
+// the other, each for the ring time (default 20 seconds).
+//
+// Options of both apps, in any position after the targets: "data" sets
+// data mode on both legs; "nocn" turns off the comfort noise of a
+// voice bridge; "moh=class" selects the class of the music on hold;
+// "nomoh" turns off the music; "ring=seconds" sets the ring time.
+//
+//   - call: the incoming call. It is answered only when a target
+//     answers, with the same codec, so that no transcoding is
+//     necessary.
+func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
+	steps, opts, err := a.parse(args)
+	if err != nil {
+		return err
+	}
+	if opts.mode == media.ModeData {
+		if err := call.SetMode(opts.mode); err != nil {
 			return err
 		}
 	}
+	// One local user is a phone of a person: apply its settings.
+	user, single := "", len(steps) == 1 && len(steps[0]) == 1
+	if single {
+		user = localUser(steps[0][0])
+	}
+	f := a.userFeatures(ctx, user)
+	if f.ForwardAll != "" {
+		return forward(call, user, f.ForwardAll)
+	}
 
 	call.Ring(ctx)
-	dctx, cancel := context.WithTimeout(ctx, ring)
-	caller := call.Caller()
-	leg, err := a.sw.Dial(dctx, args[0], module.DialOptions{
-		Caller: caller, From: caller.User, Formats: call.Offered(), Mode: mode,
-	})
-	cancel()
-	if err != nil {
-		cause := 18 // no user responding: ring time over
-		if de, ok := errors.AsType[*module.DialError](err); ok {
-			cause = de.Cause
-		} else if ctx.Err() != nil {
+	cause := causeNoAnswer
+	for _, targets := range steps {
+		var peer peer
+		peer, cause = a.ring(ctx, call, targets, opts)
+		if ctx.Err() != nil {
 			return ctx.Err() // the caller hung up
 		}
-		return errors.Join(err, call.Hangup(ctx, cause))
+		if peer != nil {
+			return a.bridge(ctx, call, peer, opts)
+		}
 	}
-	defer leg.Hangup(context.WithoutCancel(ctx), 16)
+	// No target answered. The user's settings can send the call on.
+	switch {
+	case cause == causeBusy && f.ForwardBusy != "":
+		return forward(call, user, f.ForwardBusy)
+	case noAnswer(cause) && f.ForwardNoAnswer != "":
+		return forward(call, user, f.ForwardNoAnswer)
+	}
+	return call.Hangup(ctx, cause)
+}
 
-	if err := call.SetFormat(leg.Media().Format()); err != nil {
-		return err
-	}
-	if err := call.Answer(ctx); err != nil {
-		return err
-	}
-	near, far := call.Media(), leg.Media()
-	if mode == media.ModeVoice && !slices.Contains(args[1:], "nocn") {
-		// Each side hears noise, not dead silence, when the other side
-		// sends no audio. Data mode never gets noise: it stops a modem.
-		nf, ff := cn.NewFilter(near, cn.DefaultLevel), cn.NewFilter(far, cn.DefaultLevel)
-		// When one side holds the call, the other side hears music.
-		if a.music != nil && !slices.Contains(args[1:], "nomoh") {
-			class := option(args[1:], "moh=")
-			for _, f := range []*cn.Filter{nf, ff} {
-				if m, ok := a.music.MusicOnHold(class); ok {
-					f.SetMusic(m)
-					defer m.Close()
-				}
+// parse splits the arguments into the steps of targets and the
+// options.
+func (a *App) parse(args []string) ([][]string, options, error) {
+	var (
+		steps [][]string
+		opts  options
+		rest  []string
+	)
+	if a.info.ID == huntInfo.ID {
+		opts, rest = parseOptions(args, 20*time.Second)
+		for _, r := range rest {
+			if strings.Contains(r, ":") {
+				steps = append(steps, strings.Split(r, "&"))
 			}
 		}
-		near, far = nf, ff
-	}
-	err = media.Bridge(ctx, mode, near, far)
-	if ctx.Err() != nil {
-		return nil // the caller hung up
-	}
-	if errors.Is(err, media.ErrClosed) || errors.Is(err, context.Canceled) {
-		return nil // the far end hung up
-	}
-	return err
-}
-
-// option returns the value of the first argument with a prefix, for
-// example "jazz" for "moh=jazz", or "".
-func option(args []string, prefix string) string {
-	for _, a := range args {
-		if v, ok := strings.CutPrefix(a, prefix); ok {
-			return v
+	} else {
+		opts, rest = parseOptions(args, 60*time.Second)
+		if len(rest) > 0 {
+			steps = [][]string{strings.Split(rest[0], "&")}
+		}
+		// The second argument of app.dial can be the ring time.
+		if len(rest) > 1 {
+			if s, err := strconv.Atoi(rest[1]); err == nil && s > 0 {
+				opts.ring = time.Duration(s) * time.Second
+			}
 		}
 	}
-	return ""
+	if len(steps) == 0 {
+		return nil, opts, fmt.Errorf("%s: no target", a.info.ID)
+	}
+	for _, s := range steps {
+		if slices.Contains(s, "") {
+			return nil, opts, fmt.Errorf("%s: an empty target", a.info.ID)
+		}
+	}
+	return steps, opts, nil
 }
+
+// Q.850 cause codes of a call that no target answered.
+const (
+	causeBusy     = 17 // user busy
+	causeNoAnswer = 18 // no user responding: the ring time is over
+)
+
+// noAnswer tells if a cause means that the user did not answer: the
+// ring time ended, the phone did not answer, or it is not registered.
+func noAnswer(cause int) bool { return cause == 18 || cause == 19 || cause == 20 }

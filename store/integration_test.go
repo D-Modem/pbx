@@ -55,7 +55,7 @@ func checkBackend(t *testing.T, name, dsn string) {
 	defer s.Close()
 
 	// Start with no D-PBX tables, so that a test can run again.
-	for _, tbl := range []string{"pbx_cdr", "pbx_routes", "pbx_trunks", "pbx_extensions", "pbx_tenants", "pbx_schema"} {
+	for _, tbl := range []string{"pbx_features", "pbx_online", "pbx_sessions", "pbx_client_numbers", "pbx_cdr", "pbx_routes", "pbx_trunks", "pbx_extensions", "pbx_tenants", "pbx_schema"} {
 		if _, err := s.DB.ExecContext(ctx, "DROP TABLE IF EXISTS "+s.Dialect.Quote(tbl)); err != nil {
 			t.Fatal(err)
 		}

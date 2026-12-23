@@ -1,0 +1,25 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": {
+      "201": "change-me-201",
+      "202": "change-me-202",
+      "203": "change-me-203"
+    }
+  },
+  "routes": {
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20"] },
+    "600": { "app": "app.dial", "args": ["sip:201&sip:202&sip:203", "30"] },
+    "601": { "app": "app.hunt", "args": ["sip:201", "sip:202&sip:203", "ring=15"] },
+
+    "*78": { "app": "app.features", "args": ["dnd-on"] },
+    "*79": { "app": "app.features", "args": ["dnd-off"] },
+    "*76": { "app": "app.features", "args": ["dnd"] },
+    "_*72X.": { "app": "app.features", "args": ["forward", "${EXTEN:3}"] },
+    "*73": { "app": "app.features", "args": ["forward-off"] },
+    "_*90X.": { "app": "app.features", "args": ["forward-busy", "${EXTEN:3}"] },
+    "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
+    "*8": { "app": "app.pickup" },
+    "_**X.": { "app": "app.pickup", "args": ["${EXTEN:2}"] }
+  }
+}

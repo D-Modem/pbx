@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -308,7 +310,7 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${CONTEXT}", context)
 	args := make([]string, len(t.Args))
 	for i, a := range t.Args {
-		args[i] = vars.Replace(a)
+		args[i] = vars.Replace(extenOffset.ReplaceAllStringFunc(a, func(m string) string { return skip(dest, m) }))
 	}
 	d.mu.Lock()
 	app := d.apps[t.App]
@@ -320,6 +322,21 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	}, cancel)
 	defer remove()
 	return app.Run(module.WithDialled(ctx, dest), call, args)
+}
+
+// extenOffset finds "${EXTEN:n}": the dialled number without its first
+// n characters, as in Asterisk. A feature code such as "*72" + a
+// number uses it to get the number.
+var extenOffset = regexp.MustCompile(`\$\{EXTEN:([0-9]+)\}`)
+
+// skip returns dest without the first n characters, where m is a match
+// of extenOffset. A number longer than dest gives "".
+func skip(dest, m string) string {
+	n, _ := strconv.Atoi(extenOffset.FindStringSubmatch(m)[1])
+	if n >= len(dest) {
+		return ""
+	}
+	return dest[n:]
 }
 
 // callerID returns the caller ID for "${CALLERID}": only digits,
