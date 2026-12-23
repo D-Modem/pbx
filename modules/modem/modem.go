@@ -19,7 +19,9 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,17 @@ type Config struct {
 	// Exec is a command (sh -c) that gets the data of each call on its
 	// standard input and output. Exec is used when TCP is empty.
 	Exec string `json:"exec"`
+	// Unix is the unix socket that gets the data of each call, for
+	// example "/run/dmodem-login/dmodem-login.sock". Unix is used when
+	// TCP is empty.
+	Unix string `json:"unix"`
+	// Header sends the details of the call first on a TCP or unix
+	// socket, as app_dmodem does with "header = yes": one NAME=value
+	// on each line (the DMODEM_ variables), then an empty line.
+	Header bool `json:"header"`
+	// Dialed is the dialled number, for the DMODEM_DIALED variable.
+	// A route sets it with the argument "dialed=${EXTEN}".
+	Dialed string `json:"dialed"`
 	// WS is the WebSocket address that gets the data of each call, for
 	// example "wss://videotex.example.org/ws". WS is used when TCP is
 	// empty.
@@ -111,6 +124,19 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 			cfg.Exec = v
 		case "ws":
 			cfg.WS = v
+		case "unix":
+			cfg.Unix = v
+		case "dialed":
+			cfg.Dialed = v
+		case "header":
+			b, err := strconv.ParseBool(v)
+			if v == "yes" || v == "no" {
+				b, err = v == "yes", nil
+			}
+			if err != nil {
+				return cfg, 0, fmt.Errorf("app.modem: header %q is not yes or no", v)
+			}
+			cfg.Header = b
 		case "modulation":
 			cfg.Modulation = v
 		case "parity":
@@ -135,8 +161,8 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 	if cfg.WS != "" && !strings.HasPrefix(cfg.WS, "ws://") && !strings.HasPrefix(cfg.WS, "wss://") {
 		return cfg, 0, fmt.Errorf("app.modem: ws %q is not a ws:// or wss:// address", cfg.WS)
 	}
-	if cfg.TCP == "" && cfg.WS == "" && cfg.Exec == "" {
-		return cfg, 0, errors.New("app.modem: set tcp, ws or exec")
+	if cfg.TCP == "" && cfg.Unix == "" && cfg.WS == "" && cfg.Exec == "" {
+		return cfg, 0, errors.New("app.modem: set tcp, unix, ws or exec")
 	}
 	return cfg, id, nil
 }
@@ -145,7 +171,8 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 // call ends or the modem loses the carrier.
 //
 //   - call: the call.
-//   - args: "key=value" settings: tcp, ws, exec, modulation, parity.
+//   - args: "key=value" settings: tcp, unix, ws, exec, modulation,
+//     parity, header, dialed.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	cfg, mod, err := a.settings(args)
 	if err != nil {
@@ -174,7 +201,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	log := a.log.With("call", call.ID())
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &session{log: log, cfg: cfg, connected: make(chan struct{})}
+	s := &session{log: log, cfg: cfg, connected: make(chan struct{}),
+		details: details{channel: call.ID(), callerID: call.Caller().User, dialed: cfg.Dialed}}
 	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, Automode: true, OnEvent: s.event})
 	defer m.Close()
 	s.m = m
@@ -200,6 +228,7 @@ type session struct {
 	m         *dmodem.Modem
 	once      sync.Once
 	connected chan struct{}
+	details   details // complete when connected closes
 
 	mu   sync.Mutex
 	peer io.ReadWriteCloser
@@ -211,7 +240,10 @@ func (s *session) event(e dmodem.Event) {
 	switch e.Kind {
 	case dmodem.EvConnect:
 		s.log.Info("app.modem: " + e.Text)
-		s.once.Do(func() { close(s.connected) })
+		s.once.Do(func() {
+			s.details.connect(e, time.Now())
+			close(s.connected)
+		})
 	case dmodem.EvDisconnect:
 		s.log.Info("app.modem: disconnect", "reason", e.Text)
 	default:
@@ -285,9 +317,19 @@ func (s *session) closePeer() {
 // dial opens the data side: a TCP connection, a WebSocket or a
 // program.
 func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
-	if s.cfg.TCP != "" {
+	if s.cfg.TCP != "" || s.cfg.Unix != "" {
+		network, addr := "tcp", s.cfg.TCP
+		if addr == "" {
+			network, addr = "unix", s.cfg.Unix
+		}
 		d := net.Dialer{Timeout: 10 * time.Second}
-		return d.DialContext(ctx, "tcp", s.cfg.TCP)
+		c, err := d.DialContext(ctx, network, addr)
+		if err == nil && s.cfg.Header {
+			if _, err = io.WriteString(c, s.details.header()); err != nil {
+				c.Close()
+			}
+		}
+		return c, err
 	}
 	if s.cfg.WS != "" {
 		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -295,6 +337,7 @@ func (s *session) dial(ctx context.Context) (io.ReadWriteCloser, error) {
 		return dialWS(dctx, s.cfg.WS, s.cfg.Parity == "even" || s.cfg.Parity == "odd")
 	}
 	cmd := exec.Command("/bin/sh", "-c", s.cfg.Exec)
+	cmd.Env = append(os.Environ(), s.details.env()...)
 	done := sandbox.Apply(cmd, sandbox.Script)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

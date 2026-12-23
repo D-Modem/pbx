@@ -100,20 +100,41 @@ func TestVideotexTCP(t *testing.T) {
 		}
 		defer c.Close()
 		c.Write([]byte("\x0cBIENVENUE 3615"))
-		buf := make([]byte, 16)
-		n, _ := io.ReadAtLeast(c, buf, 4)
-		server <- string(buf[:n])
+		buf := make([]byte, 512)
+		n, _ := io.ReadAtLeast(c, buf, 1)
+		// The header of the call comes first, then the characters.
+		got := string(buf[:n])
+		for !strings.HasSuffix(got, "ULLA") {
+			m, err := c.Read(buf)
+			if err != nil {
+				break
+			}
+			got += string(buf[:m])
+		}
+		server <- got
 		time.Sleep(time.Second)
 	}()
-	minitel(t, &App{log: discard}, []string{"tcp=" + l.Addr().String(), "modulation=V23", "parity=even"}, "ULLA", evenParity("\x0cBIENVENUE 3615"))
+	minitel(t, &App{log: discard}, []string{"tcp=" + l.Addr().String(), "modulation=V23", "parity=even", "header=yes", "dialed=3615"}, "ULLA", evenParity("\x0cBIENVENUE 3615"))
 	select {
 	case got := <-server:
-		if got != "ULLA" {
+		head, body, _ := strings.Cut(got, "\n\n")
+		if body != "ULLA" || !strings.Contains(head, "DMODEM_RATE=1200/75\n") || !strings.Contains(head, "DMODEM_DIALED=3615\n") ||
+			!strings.Contains(head, "DMODEM_CALLERID=test\n") || !strings.HasPrefix(head, "DMODEM_CHANNEL=test\nDMODEM_PROFILE=app.modem\n") {
 			t.Errorf("the server got %q", got)
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("the server got nothing")
 	}
+}
+
+// TestExecDetails checks that the program of a call gets the details
+// of the call in its environment.
+func TestExecDetails(t *testing.T) {
+	want := "V.23 1200/75 test 3615 NONE"
+	minitel(t, &App{log: discard}, []string{
+		`exec=printf '%s' "$DMODEM_MODULATION $DMODEM_RATE $DMODEM_CALLERID $DMODEM_DIALED $DMODEM_PROTOCOL"; sleep 5`,
+		"modulation=V23", "parity=even", "dialed=3615",
+	}, "", evenParity(want))
 }
 
 // TestVideotexWS connects a Minitel to a WebSocket videotex server that
@@ -178,7 +199,10 @@ func TestParity(t *testing.T) {
 		}
 	}
 	a := &App{cfg: Config{TCP: "x:1"}}
-	for _, bad := range [][]string{{"parity=mark"}, {"ws=http://x/"}} {
+	if cfg, _, err := (&App{}).settings([]string{"unix=/run/x.sock", "header=yes", "dialed=5551000"}); err != nil || !cfg.Header || cfg.Unix != "/run/x.sock" || cfg.Dialed != "5551000" {
+		t.Errorf("unix settings: %+v %v", cfg, err)
+	}
+	for _, bad := range [][]string{{"parity=mark"}, {"ws=http://x/"}, {"header=maybe"}} {
 		if _, _, err := a.settings(bad); err == nil {
 			t.Errorf("%v passed", bad)
 		}
