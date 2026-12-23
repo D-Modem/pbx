@@ -35,6 +35,13 @@ type mwiSub struct {
 	dest     string         // the address of the phone
 	expires  time.Time
 	cseq     uint32
+
+	// queue holds the NOTIFY requests that wait for the one in transit.
+	// sending is true while a goroutine sends them. Thus the phone gets
+	// the states in order (RFC 6665 section 4.2.2). c.mwi.mu protects
+	// both.
+	queue   []*sip.Request
+	sending bool
 }
 
 // The event packages of SUBSCRIBE.
@@ -102,7 +109,7 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, oldMsgs int) {
 		if s.event == evMWI && s.user == user {
 			subscribed = true
 			s.cseq++
-			go c.sendNotify(s.ep, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
+			c.queueNotify(s, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
 		}
 	}
 	c.mwi.mu.Unlock()
@@ -177,6 +184,36 @@ func (c *Channel) sendNotify(ep *endpoint, req *sip.Request) {
 	case res != nil && !res.IsSuccess():
 		c.log.Debug("sip: NOTIFY", "to", req.Recipient.String(), "status", res.StatusCode)
 	}
+}
+
+// queueNotify sends a NOTIFY of a subscription after the NOTIFY
+// requests before it. Thus a fast change of state, for example ringing
+// and then answered, does not arrive at the phone in the wrong order.
+// The caller holds c.mwi.mu.
+//
+//   - s: the subscription.
+//   - req: the NOTIFY.
+func (c *Channel) queueNotify(s *mwiSub, req *sip.Request) {
+	s.queue = append(s.queue, req)
+	if s.sending {
+		return
+	}
+	s.sending = true
+	go func() {
+		for {
+			c.mwi.mu.Lock()
+			if len(s.queue) == 0 {
+				s.sending = false
+				c.mwi.mu.Unlock()
+				return
+			}
+			next := s.queue[0]
+			s.queue[0] = nil
+			s.queue = s.queue[1:]
+			c.mwi.mu.Unlock()
+			c.sendNotify(s.ep, next)
+		}
+	}()
 }
 
 // notifyRegistered sends the counts to a phone that just registered,
@@ -298,7 +335,10 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	} else {
 		body = c.dialogInfo(watched, cseq-1)
 	}
-	go c.sendNotify(ep, c.subNotify(s, cseq, state, body))
+	first := c.subNotify(s, cseq, state, body)
+	c.mwi.mu.Lock()
+	c.queueNotify(s, first)
+	c.mwi.mu.Unlock()
 	c.log.Info("sip: subscribe", "event", event, "user", user, "watched", watched, "expires", expires)
 }
 
