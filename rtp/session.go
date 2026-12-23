@@ -18,7 +18,10 @@ import (
 // media.Endpoint, so the core can bridge it like any other endpoint.
 //
 // One goroutine reads (ReadFrame) and one goroutine writes
-// (WriteFrame); they can be different goroutines.
+// (WriteFrame); they can be different goroutines. When a bridge stops
+// and starts again, an old reader and a new reader can overlap for a
+// short time: the reads are then done one after the other, and no
+// packet is lost (see recv).
 type Session struct {
 	conn   *net.UDPConn
 	format media.Format
@@ -36,7 +39,10 @@ type Session struct {
 	checker atomic.Pointer[Checker]
 	dtls    atomic.Pointer[DTLSHandler]
 
-	// Reader state.
+	// Reader state. readMu is held for all of a read.
+	readMu  sync.Mutex
+	kept    []byte            // a packet that arrived after the context of its reader ended
+	keptOf  netip.AddrPort    // the source of kept
 	inject  chan *media.Frame // event frames from SIP INFO, read before the socket
 	eventTS uint32            // the timestamp of the last injected event
 	rbuf    [1500]byte
@@ -290,25 +296,19 @@ const pollInterval = 100 * time.Millisecond
 // comfort noise frame has CN set and the RFC 3389 payload. It drops
 // packets with another payload type and packets that are not RTP.
 func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
 	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
 		select {
 		case f := <-s.inject:
 			return f, nil
 		default:
 		}
-		s.conn.SetReadDeadline(time.Now().Add(pollInterval))
-		n, from, err := s.conn.ReadFromUDPAddrPort(s.rbuf[:])
+		n, from, err := s.recv(ctx, s.rbuf[:])
+		if err == errPoll {
+			continue // check the injected events again
+		}
 		if err != nil {
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				continue
-			}
-			if errors.Is(err, net.ErrClosed) {
-				return nil, media.ErrClosed
-			}
 			return nil, err
 		}
 		pkt := s.rbuf[:n]
@@ -352,6 +352,56 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 		f.Event, f.CN, f.Marker = event, noise, s.pkt.Marker
 		return f, nil
 	}
+}
+
+// ReadDatagram reads one whole packet with no RTP processing, for
+// media that is not RTP: for example T.38 over UDPTL after the call
+// changed to fax (media.PacketEndpoint). Do not call it while a
+// ReadFrame runs. A latching session learns the address from the first
+// packet.
+//
+//   - buf: the buffer; a longer packet is cut.
+func (s *Session) ReadDatagram(ctx context.Context, buf []byte) (int, error) {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	for {
+		n, from, err := s.recv(ctx, buf)
+		if err == errPoll {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if isSTUN(buf[:n]) {
+			s.check(buf[:n], from)
+			continue
+		}
+		if s.latch && !s.latched.Load() {
+			if s.isMediaRTP(buf[:n]) {
+				// A late audio packet must not latch the session
+				// after a change to other media.
+				continue
+			}
+			s.SetRemote(from)
+			s.latched.Store(true)
+		}
+		return n, nil
+	}
+}
+
+// WriteDatagram sends one whole packet to the remote address, with no
+// RTP processing (media.PacketEndpoint). It drops the packet if the
+// session has no address yet.
+func (s *Session) WriteDatagram(_ context.Context, pkt []byte) error {
+	remote := *s.remote.Load()
+	if !remote.IsValid() {
+		return nil
+	}
+	_, err := s.conn.WriteToUDPAddrPort(pkt, remote)
+	if errors.Is(err, net.ErrClosed) {
+		return media.ErrClosed
+	}
+	return err
 }
 
 // check answers an ICE connectivity check. A check that nominates its
@@ -443,4 +493,52 @@ func (s *Session) Close() error {
 		}
 	}
 	return s.conn.Close()
+}
+
+// isMediaRTP tells if pkt looks like an RTP packet of the session: RTP
+// version 2 with one of its payload types.
+func (s *Session) isMediaRTP(pkt []byte) bool {
+	if len(pkt) < 12 || pkt[0]>>6 != 2 {
+		return false
+	}
+	pt := pkt[1] & 0x7f
+	return pt == s.pt || (s.evPT != 0 && pt == s.evPT) || (s.cnPT != 0 && pt == s.cnPT)
+}
+
+// errPoll tells that recv got no packet in one poll interval.
+var errPoll = errors.New("rtp: no packet")
+
+// recv reads the next packet of the socket into buf. It waits for one
+// poll interval at most, and then returns errPoll. A packet that
+// arrives after ctx ends is kept, and the next read returns it: a
+// bridge that stops and starts again loses no packet. s.readMu is held.
+//
+//   - ctx: ends the wait.
+//   - buf: gets the packet; at least 1500 bytes.
+func (s *Session) recv(ctx context.Context, buf []byte) (int, netip.AddrPort, error) {
+	if s.kept != nil {
+		n := copy(buf, s.kept)
+		s.kept = nil
+		return n, s.keptOf, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, netip.AddrPort{}, err
+	}
+	s.conn.SetReadDeadline(time.Now().Add(pollInterval))
+	n, from, err := s.conn.ReadFromUDPAddrPort(buf)
+	if err != nil {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return 0, netip.AddrPort{}, errPoll
+		}
+		if errors.Is(err, net.ErrClosed) {
+			return 0, netip.AddrPort{}, media.ErrClosed
+		}
+		return 0, netip.AddrPort{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		s.kept, s.keptOf = append([]byte(nil), buf[:n]...), from
+		return 0, netip.AddrPort{}, err
+	}
+	return n, from, nil
 }

@@ -53,6 +53,7 @@ same dependency versions as the host.
 | `ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |
+| `modules/sip/t38.go`, `media/packets.go` | T.38 fax pass-through: the change of two legs to T.38, and the relay of the UDPTL packets ([fax.md](fax.md)) |
 | `dtlssrtp/` | DTLS-SRTP: the DTLS handshake on the RTP socket makes the SRTP keys ([srtp.md](srtp.md#dtls-srtp)) |
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |

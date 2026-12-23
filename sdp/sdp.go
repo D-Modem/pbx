@@ -122,6 +122,28 @@ type Session struct {
 	Bundle bool    // the SDP has a=group:BUNDLE (RFC 9143)
 	Index  int     // the position of the audio stream in the m= lines
 	Other  []Other // the other m= lines, which D-PBX refuses
+
+	// Image is the T.38 fax stream (m=image udptl t38), or nil.
+	Image *Image
+}
+
+// Image is a T.38 fax stream over UDPTL (ITU-T T.38 annex D, RFC 3362).
+// D-PBX relays T.38 between two legs, so it keeps the T.38 attributes
+// as they are.
+type Image struct {
+	Index int            // the position in the m= lines
+	Addr  netip.AddrPort // the address and port of the UDPTL packets
+	Attrs []string       // the T38* attributes, for example "T38FaxVersion:0"
+}
+
+// Fmt returns the payload types of the audio stream, as the m= line
+// gives them.
+func (s *Session) Fmt() string {
+	pts := make([]string, len(s.Codecs))
+	for i, c := range s.Codecs {
+		pts[i] = strconv.Itoa(int(c.PT))
+	}
+	return strings.Join(pts, " ")
 }
 
 // Other is an m= line that is not the audio stream of D-PBX, for
@@ -240,7 +262,9 @@ func Parse(b []byte) (*Session, error) {
 	s := &Session{SendRecv: "sendrecv"}
 	var sessAddr, mediaAddr netip.Addr
 	inAudio, found := false, false
-	var other *Other        // the current m= line if it is not the audio stream
+	var other *Other // the current m= line if it is not the audio stream
+	var image *Image // the current m= line if it is the T.38 stream
+	var imageAddr netip.Addr
 	index := 0              // the number of m= lines before this one
 	byPT := map[uint8]int{} // payload type to index in Codecs
 
@@ -265,12 +289,25 @@ func Parse(b []byte) (*Session, error) {
 			}
 			if inAudio {
 				mediaAddr = a
+			} else if image != nil {
+				imageAddr = a
 			} else if index == 0 {
 				sessAddr = a
 			}
 		case 'm':
 			f := strings.Fields(val)
 			index++
+			image = nil
+			if s.Image == nil && len(f) >= 4 && f[0] == "image" && f[1] != "0" && strings.EqualFold(f[2], "udptl") && strings.EqualFold(f[3], "t38") {
+				port, err := strconv.ParseUint(f[1], 10, 16)
+				if err != nil {
+					return nil, fmt.Errorf("sdp: bad port %q", f[1])
+				}
+				inAudio, other = false, nil
+				s.Image = &Image{Index: index - 1, Addr: netip.AddrPortFrom(netip.Addr{}, uint16(port))}
+				image = s.Image
+				continue
+			}
 			if found || len(f) < 4 || f[0] != "audio" || f[1] == "0" {
 				// Only the first audio stream; refuse the others.
 				inAudio = false
@@ -301,6 +338,12 @@ func Parse(b []byte) (*Session, error) {
 			}
 		case 'a':
 			name, arg, _ := strings.Cut(val, ":")
+			if image != nil {
+				if len(name) > 3 && strings.EqualFold(name[:3], "T38") {
+					image.Attrs = append(image.Attrs, val)
+				}
+				continue
+			}
 			if other != nil {
 				if name == "mid" {
 					other.MID = arg
@@ -354,6 +397,19 @@ func Parse(b []byte) (*Session, error) {
 					}
 				}
 			}
+		}
+	}
+	if s.Image != nil {
+		a := imageAddr
+		if !a.IsValid() {
+			a = sessAddr
+		}
+		if !a.IsValid() {
+			return nil, fmt.Errorf("%w: no c= line for T.38", ErrNoAudio)
+		}
+		s.Image.Addr = netip.AddrPortFrom(a, s.Image.Addr.Port())
+		if !found {
+			return s, nil // a T.38 offer with no audio
 		}
 	}
 	if !found {
@@ -468,16 +524,36 @@ func (s *Session) Marshal() []byte {
 	if s.Bundle && s.MID != "" {
 		b.WriteString("a=group:BUNDLE " + s.MID + "\r\n")
 	}
-	others := s.Other
-	for len(others) > 0 && others[0].Index < s.Index {
-		others[0].marshal(&b)
-		others = others[1:]
+	// The m= lines in the order of their index: the audio stream (if
+	// it has codecs or there is no T.38 stream), the T.38 stream, and
+	// the refused streams.
+	type section struct {
+		index int
+		write func()
 	}
-	s.marshalAudio(&b)
-	for _, o := range others {
-		o.marshal(&b)
+	var secs []section
+	if len(s.Codecs) > 0 || s.Image == nil {
+		secs = append(secs, section{s.Index, func() { s.marshalAudio(&b) }})
+	}
+	if s.Image != nil {
+		secs = append(secs, section{s.Image.Index, func() { s.Image.marshal(&b) }})
+	}
+	for _, o := range s.Other {
+		secs = append(secs, section{o.Index, func() { o.marshal(&b) }})
+	}
+	slices.SortStableFunc(secs, func(x, y section) int { return x.index - y.index })
+	for _, sec := range secs {
+		sec.write()
 	}
 	return []byte(b.String())
+}
+
+// marshal writes the T.38 m= line and its attributes.
+func (im *Image) marshal(b *strings.Builder) {
+	fmt.Fprintf(b, "m=image %d udptl t38\r\n", im.Addr.Port())
+	for _, a := range im.Attrs {
+		b.WriteString("a=" + a + "\r\n")
+	}
 }
 
 // marshal writes a refused m= line: port 0, with its a=mid.

@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"testing"
@@ -32,6 +33,7 @@ type answerOpts struct {
 	gotMsg    chan<- *sip.Request               // receives each MESSAGE, answered with 200
 	noSRTP    bool                              // answer an SRTP offer with plain RTP
 	gotSRTP   chan<- bool                       // receives true for each call answered with SRTP
+	fax       *net.UDPConn                      // if set, accept a re-INVITE to T.38 on this socket; else 488
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -85,6 +87,10 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		})
 	}
 	p.srv.OnInvite(func(req *sip.Request, tx sip.ServerTransaction) {
+		if tag, _ := req.To().Params.Get("tag"); tag != "" {
+			faxReinvite(t, req, tx, contact, o.fax)
+			return
+		}
 		if o.auth != nil {
 			h := req.GetHeader("Proxy-Authorization")
 			if h == nil {

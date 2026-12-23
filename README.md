@@ -12,7 +12,8 @@ gives modem and fax calls the same care as voice calls.
 
 - **Modem calls that work.** A usual PBX changes the audio of a call
   to make voice sound better. These changes stop modems. D-PBX keeps
-  the audio of a modem or fax call exactly as it arrives.
+  the audio of a modem or fax call exactly as it arrives. Fax can also
+  go as T.38 between ATAs and trunks that support it.
 - **Good voice calls too.** Voice calls get comfort noise, music on
   hold, voice menus, and a speaking clock. Menus speak with
   text-to-speech, or with recorded voice prompts from open-source

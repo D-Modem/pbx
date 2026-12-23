@@ -186,3 +186,28 @@ func TestOtherMediaAndDTLS(t *testing.T) {
 		t.Fatalf("the m= lines are not in the order of the offer:\n%s", out)
 	}
 }
+
+func TestT38(t *testing.T) {
+	body := "v=0\r\no=- 1 2 IN IP4 192.0.2.9\r\ns=-\r\nc=IN IP4 192.0.2.9\r\nt=0 0\r\n" +
+		"m=audio 0 RTP/AVP 0\r\n" +
+		"m=image 4002 udptl t38\r\nc=IN IP4 192.0.2.10\r\na=T38FaxVersion:0\r\na=T38MaxBitRate:14400\r\n" +
+		"a=T38FaxRateManagement:transferredTCF\r\na=T38FaxUdpEC:t38UDPRedundancy\r\na=T38FaxFillBitRemoval\r\na=sendrecv\r\n"
+	s, err := Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Image == nil || s.Image.Addr.String() != "192.0.2.10:4002" || s.Image.Index != 1 || len(s.Image.Attrs) != 5 {
+		t.Fatalf("image %+v", s.Image)
+	}
+	if len(s.Codecs) != 0 || len(s.Other) != 1 || s.Other[0].Media != "audio" {
+		t.Fatalf("audio %+v other %+v", s.Codecs, s.Other)
+	}
+	out := string(s.Marshal())
+	a, i := strings.Index(out, "m=audio 0 RTP/AVP 0\r\n"), strings.Index(out, "m=image 4002 udptl t38\r\na=T38FaxVersion:0\r\n")
+	if a < 0 || i < a || !strings.Contains(out, "a=T38FaxFillBitRemoval\r\n") {
+		t.Fatalf("marshal:\n%s", out)
+	}
+	if _, err := Parse([]byte("v=0\r\nc=IN IP4 192.0.2.9\r\nm=video 4000 RTP/AVP 96\r\n")); err == nil {
+		t.Error("an SDP with no audio and no T.38 was accepted")
+	}
+}

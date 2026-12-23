@@ -22,7 +22,7 @@ standards that D-PBX does not implement.
 | RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. The answer refuses other streams with port 0, in the order of the offer (section 6). A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
-| RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |
+| RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. One T.38 stream (`m=image`). Other media lines are ignored. | `sdp` |
 | RFC 2543 | SIP (first version) | Hold with the address `0.0.0.0` | `modules/sip/reinvite.go` |
 | RFC 5373 | Requesting Answering Modes for SIP | `Answer-Mode: Auto` in the INVITE of a page or intercom call. D-PBX also sends `Call-Info` with `answer-after=0` and `Alert-Info` with `info=alert-autoanswer`, which many phones read. | `modules/sip/dial.go` |
 | RFC 3398 | ISUP to SIP Mapping | The SIP responses of Q.850 causes, and the causes of SIP responses | `modules/sip` |
@@ -51,6 +51,8 @@ standards that D-PBX does not implement.
 | RFC 8489 | Session Traversal Utilities for NAT (STUN) | Part. The server side of the binding request on the RTP socket, with short-term credentials and `FINGERPRINT`. The messages come from the `pion/stun` library. | `ice` |
 | RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | STUN, DTLS and RTP on one socket: the first byte of the packet. | `rtp` |
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
+| ITU-T T.38 | Procedures for real-time Group 3 facsimile communication over IP networks | Part. Pass-through: D-PBX changes two SIP legs to T.38 with re-INVITEs (Annex D) and relays the UDPTL packets with no change. No T.38 gateway to audio. | `modules/sip/t38.go`, `media/packets.go` |
+| RFC 3362 | Real-time Facsimile (T.38) - image/t38 MIME Sub-type Registration | The `m=image <port> udptl t38` stream and its `T38` attributes, which D-PBX gives from one leg to the other | `sdp` |
 | RFC 4040 | RTP Payload Format for a 64 kbit/s Transparent Call | `CLEARMODE` for data calls | `sdp`, `modules/sip` |
 | ITU-T G.711 | Pulse code modulation of voice frequencies | Mu-law and A-law, encode and decode. The digital milliwatt. | `media/g711` |
 | ITU-T G.722 | 7 kHz audio coding within 64 kbit/s | Encode and decode at 64 kbit/s, with the `gotranspile/g722` library. Payload type 9 with the 8000 Hz clock of RFC 3551. | `media/codec`, `sdp` |
@@ -61,7 +63,7 @@ standards that D-PBX does not implement.
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |
 
 D-PBX carries modem and fax audio bit-exact in data mode: it does not
-change G.711 payload. The modem standards (V.22bis, V.32bis, V.34,
+change G.711 payload. Fax can also go as T.38 (see [fax.md](fax.md)). The modem standards (V.22bis, V.32bis, V.34,
 V.90, V.92, V.42 and V.42bis) are in the D-Modem worker, not in D-PBX.
 
 ## PPP dial-up
@@ -121,7 +123,6 @@ implement them now:
 | Standard | Title | Note |
 | --- | --- | --- |
 | RFC 3550 RTCP | RTP Control Protocol | D-PBX does not send or read RTCP reports. The receive statistics are in the log. |
-| ITU-T T.38 | Fax over IP | Fax goes as G.711 or CLEARMODE in data mode |
 | RFC 5080 | RADIUS implementation issues | Only the Message-Authenticator advice is implemented |
 | RFC 5072 | IPv6 over PPP | IPv6CP is rejected |
 | RFC 1144 | Van Jacobson TCP/IP header compression | Rejected in IPCP |

@@ -49,6 +49,7 @@ fields are optional.
 | `comfort_noise` | true | Offer and answer comfort noise (`CN`, RFC 3389) on voice calls. Data-mode calls never use it. Set false for a device that has problems with `CN`. |
 | `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |
 | `ice` | true | Answer an offer with ICE as an ICE-lite agent. See [ICE](#ice). |
+| `t38` | true | Relay T.38 fax between two legs that change to T.38. See [fax.md](fax.md). |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |
 | `tenants` | none | The tenants by name: each has its own SIP domain, users, context and trunks ([tenants.md](tenants.md)) |

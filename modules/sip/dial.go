@@ -253,7 +253,11 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if crypto != nil {
 		sent.Crypto, remoteKey = []sdp.Crypto{*crypto}, usableCrypto(answer).Key
 	}
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP}
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP,
+		t38: c.t38Requests(), dialog: dialogFns{do: dlg.Do, write: dlg.WriteRequest}}
+	if cont := dlg.InviteResponse.Contact(); cont != nil {
+		l.stream.dialog.target = cont.Address
+	}
 	c.addStream(l.stream)
 	// When the far end sends BYE, close the socket: the bridge sees
 	// media.ErrClosed and stops.
