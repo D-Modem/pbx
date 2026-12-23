@@ -14,7 +14,9 @@ gives modem and fax calls the same care as voice calls.
   to make voice sound better. These changes stop modems. D-PBX keeps
   the audio of a modem or fax call exactly as it arrives.
 - **Good voice calls too.** Voice calls get comfort noise, music on
-  hold, voice menus with text-to-speech, and a speaking clock.
+  hold, voice menus, and a speaking clock. Menus speak with
+  text-to-speech, or with recorded voice prompts from open-source
+  projects in eight languages.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
