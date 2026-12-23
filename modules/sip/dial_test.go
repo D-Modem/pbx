@@ -27,6 +27,7 @@ type answerOpts struct {
 	regUser   chan<- string                     // receives the user of each accepted REGISTER
 	gotReq    chan<- *sip.Request               // receives each INVITE and accepted REGISTER
 	gotDlg    chan<- *sipgo.DialogServerSession // receives the dialog of each answered call
+	gotNotify chan<- *sip.Request               // receives each NOTIFY (the result of a transfer)
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -44,6 +45,12 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			p.dialogs.ReadBye(req, tx)
 		}
 	})
+	if o.gotNotify != nil {
+		p.srv.OnNotify(func(req *sip.Request, tx sip.ServerTransaction) {
+			tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+			o.gotNotify <- req
+		})
+	}
 	if o.regAuth != nil {
 		p.srv.OnRegister(func(req *sip.Request, tx sip.ServerTransaction) {
 			h := req.GetHeader("Authorization")

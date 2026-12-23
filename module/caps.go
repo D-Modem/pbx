@@ -159,7 +159,9 @@ type Speaker interface {
 var ErrNoSpeech = errors.New("module: no text-to-speech engine")
 
 // Router sends an incoming call to its destination. The core
-// implements it; a channel driver calls it for each new call.
+// implements it; a channel driver calls it for each new call. The host
+// of an app implements it too, so that an app can send a leg to a new
+// number, for example after a blind transfer.
 type Router interface {
 	// Route runs the dialplan for a call and returns when the call is
 	// done with it.
@@ -312,3 +314,54 @@ type Pickup interface {
 // ErrNotPicked tells a call that picks up that the ringing call
 // stopped, or that the two calls have no common codec.
 var ErrNotPicked = errors.New("module: the call was not picked up")
+
+// Transfer is a request from a phone to transfer its call: SIP REFER
+// (RFC 3515). The bridge of the call does the transfer.
+type Transfer struct {
+	// Target is the number for a blind transfer: the other side of the
+	// call goes to it. Empty for an attended transfer.
+	Target string
+	// Replaces is the ID of the other leg of the phone, for an
+	// attended transfer: the other side of the call joins the far side
+	// of that leg (RFC 3891). Empty for a blind transfer.
+	Replaces string
+	// Done tells the phone the result.
+	Done func(ok bool)
+}
+
+// Transferable is a leg whose far end can transfer the call. A channel
+// driver implements it on a leg of a phone of a user that logged in.
+type Transferable interface {
+	Leg
+	// Transfers returns the transfer requests of the far end.
+	Transfers() <-chan Transfer
+	// Transferrer returns the user of the far end: a transfer goes
+	// through the routes of this user.
+	Transferrer() guard.Caller
+	// Ended closes when the far end hangs up.
+	Ended() <-chan struct{}
+}
+
+// Lent is a leg that one app lends to another: the far side of a
+// bridge for an attended transfer, or a parked call. The app that takes
+// it calls Release when it is done, and then the lender ends the leg.
+type Lent struct {
+	Leg     Leg
+	Release func()
+}
+
+// Exchange lets an app take a leg that another app offers. The core
+// gives a host that implements it to all apps.
+type Exchange interface {
+	// Offer offers a leg under an ID until withdraw. take gives the leg,
+	// or false if it cannot.
+	//
+	//   - id: the key, for example the ID of the transferring leg of a
+	//     bridge, or "park:701".
+	//   - take: called by Take. by is the user that takes, or "".
+	Offer(id string, take func(by string) (Lent, bool)) (withdraw func())
+	// Take takes the leg that is offered under an ID.
+	//
+	//   - by: the user that takes; the offer can check it.
+	Take(id, by string) (Lent, bool)
+}

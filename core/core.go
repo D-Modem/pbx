@@ -23,6 +23,8 @@ type Switch struct {
 	music    atomic.Pointer[module.Music]
 	features atomic.Pointer[module.Features]
 	pickups  pickups // the calls that ring now, for call pickup
+	exchange exchange
+	router   atomic.Pointer[module.Router]
 }
 
 // NewSwitch makes a switch with no channels.
@@ -113,7 +115,8 @@ func (s *Switch) Speak(ctx context.Context, text string) ([]int16, error) {
 
 // Host returns the host of one module instance. The host implements
 // module.Switch, module.Directory, module.Clients, module.Speaker,
-// module.Music, module.Features and module.Pickup.
+// module.Music, module.Features, module.Pickup, module.Exchange and
+// module.Router.
 //
 //   - id: the module ID, for the logs.
 //   - decode: reads the configuration of the instance; nil means no
@@ -176,6 +179,19 @@ func (h *host) Ringing(users ...string) (<-chan module.Handoff, func()) {
 
 // Pick picks up a ringing call (module.Pickup).
 func (h *host) Pick(user string, c module.Handoff) bool { return h.sw.Pick(user, c) }
+
+// Offer offers a leg (module.Exchange).
+func (h *host) Offer(id string, take func(by string) (module.Lent, bool)) func() {
+	return h.sw.Offer(id, take)
+}
+
+// Take takes an offered leg (module.Exchange).
+func (h *host) Take(id, by string) (module.Lent, bool) { return h.sw.Take(id, by) }
+
+// Route routes a call through the dialplan (module.Router).
+func (h *host) Route(ctx context.Context, call module.Call, dest string) error {
+	return h.sw.Route(ctx, call, dest)
+}
 
 // Speak makes speech (module.Speaker).
 func (h *host) Speak(ctx context.Context, text string) ([]int16, error) { return h.sw.Speak(ctx, text) }

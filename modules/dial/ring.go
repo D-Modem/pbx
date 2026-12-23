@@ -8,30 +8,22 @@ import (
 	"github.com/D-Modem/pbx/module"
 )
 
-// peer is the other side of a bridge: a leg that answered, or a call
-// that picked up.
+// peer is what answered a ring step: a leg, or a call that picked up.
 type peer interface {
-	// Media returns the audio of the peer.
-	Media() media.Endpoint
-	// end releases the peer after the bridge.
-	end(ctx context.Context)
+	// side returns the peer as a side of a bridge.
+	side() *side
 }
 
-// legPeer is an outgoing leg that answered.
+// legPeer is an outgoing leg that answered. The bridge hangs it up.
 type legPeer struct{ module.Leg }
 
-// end hangs up the leg.
-func (p legPeer) end(ctx context.Context) { p.Hangup(context.WithoutCancel(ctx), 16) }
+func (p legPeer) side() *side { return newSide(p.Leg, nil) }
 
-// handoffPeer is a call that picked up the ringing call. Its own app
-// hangs it up after the release.
+// handoffPeer is a call that picked up the ringing call. The bridge
+// gives it back to its own app, which hangs it up.
 type handoffPeer struct{ h module.Handoff }
 
-// Media returns the audio of the call that picked up.
-func (p handoffPeer) Media() media.Endpoint { return p.h.Call.Media() }
-
-// end gives the call back to its app.
-func (p handoffPeer) end(context.Context) { p.h.Release(nil) }
+func (p handoffPeer) side() *side { return newSide(p.h.Call, func() { p.h.Release(nil) }) }
 
 // dialResult is the end of one Dial of a ring step.
 type dialResult struct {

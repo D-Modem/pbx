@@ -10,6 +10,7 @@
 - It makes calls to registered phones and through SIP trunks (Dial).
 - It registers with SIP trunks that need registration.
 - It answers OPTIONS keepalives.
+- It accepts REFER from phones that logged in, for call transfer ([features.md](features.md#call-transfer)).
 
 ## Run it
 

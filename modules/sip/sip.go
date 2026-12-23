@@ -192,6 +192,7 @@ func (c *Channel) Provision(host module.Host) error {
 	c.srv.OnUpdate(c.onReinvite)
 	c.srv.OnRegister(c.onRegister)
 	c.srv.OnOptions(c.onOptions)
+	c.srv.OnRefer(c.onRefer)
 	return nil
 }
 
@@ -564,7 +565,7 @@ func (c *Channel) onRegister(req *sip.Request, tx sip.ServerTransaction) {
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
 func (c *Channel) onOptions(req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
-		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE"))
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER"))
 	}
 }
 
@@ -629,7 +630,8 @@ func (c *Channel) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
-	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req), prefer: c.prefer}
+	call := &call{ch: c, dlg: dlg, offer: offer, trusted: trusted, caller: caller, local: c.mediaAddr(req), prefer: c.prefer,
+		ref: newReferable(caller, caller.Authenticated && caller.Trunk == "")}
 	if from != nil && from.prefer != nil {
 		call.prefer = from.prefer
 	}

@@ -259,6 +259,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
+	sw.SetRouter(dp) // a blind transfer of a leg routes it again
 
 	if reread == nil {
 		reread = func() (*fileConfig, error) { return nil, errors.New("this server cannot reload") }
