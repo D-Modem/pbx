@@ -1,0 +1,24 @@
+{{- /*
+gs.xml.tmpl is the frame of a Grandstream XML file (gs_provision,
+config version 1, P-values). A model profile defines the block
+"config" with its own P-values. The block "provisioning" sets the
+provisioning server, and "raw" writes the raw.P<n> settings of the
+device last, so that the sysop can set any P-value.
+*/ -}}
+<?xml version="1.0" encoding="UTF-8"?>
+<gs_provision version="1">
+  <mac>{{.MAC}}</mac>
+  <config version="1">
+{{- block "config" .}}{{end}}
+{{- block "provisioning" .}}
+    <!-- Provisioning: 0 TFTP, 1 HTTP, 2 HTTPS; then the server path -->
+    <P212>{{if eq .Server.ProvScheme "https"}}2{{else if eq .Server.ProvScheme "http"}}1{{else}}0{{end}}</P212>
+    <P237>{{xml .Server.ProvHost}}{{if ne .Server.ProvScheme "tftp"}}/{{xml .Server.ProvPath}}{{end}}</P237>
+{{- end}}
+{{- block "raw" .}}
+{{- range $k, $v := .Raw}}
+    <{{$k}}>{{xml $v}}</{{$k}}>
+{{- end}}
+{{- end}}
+  </config>
+</gs_provision>

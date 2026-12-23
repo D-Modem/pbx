@@ -1,0 +1,18 @@
+{{- /*
+handset.xml.tmpl is the file of one DECT handset, named by its IPEI.
+Format: DP7xx release notes 1.0.15.6, handset configuration.
+*/ -}}
+<?xml version="1.0" encoding="UTF-8"?>
+<hs_config>
+  <ipei>{{xml .Line.Settings.ipei}}</ipei>
+  <hs_name>{{xml .Line.Name}}</hs_name>
+  <sip>
+    <line>
+      <display_name>{{xml .Line.Name}}</display_name>
+      <profile_name>profile1</profile_name>
+      <user_id>{{xml .Line.User}}</user_id>
+      <auth_id>{{xml .Line.User}}</auth_id>
+      <password>{{xml .Line.Secret}}</password>
+    </line>
+  </sip>
+</hs_config>

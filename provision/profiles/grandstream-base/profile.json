@@ -1,0 +1,11 @@
+{
+  "vendor": "Grandstream",
+  "abstract": true,
+  "status": "untested",
+  "identify": ["path-mac"],
+  "transports": ["https", "http", "tftp"],
+  "files": [
+    {"path": "cfg{mac}.xml", "template": "gs.xml.tmpl", "secrets": true}
+  ],
+  "resync": {"method": "sip-notify", "event": "check-sync"}
+}

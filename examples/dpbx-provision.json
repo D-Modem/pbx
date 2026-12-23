@@ -1,0 +1,22 @@
+{
+  "networks": {
+    "mgmt": { "role": "management", "interface": "eth0.10", "vlan": 10 },
+    "voice": { "role": "voice", "interface": "eth0.20", "vlan": 20 },
+    "wan": { "role": "internet", "interface": "eth1" }
+  },
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "codecs": ["PCMU", "PCMA"]
+  },
+  "store": {
+    "database": "sqlite",
+    "dsn": "/var/lib/dpbx/dpbx.db"
+  },
+  "provision": {
+    "network": "voice",
+    "allow": ["10.20.0.0/24"]
+  },
+  "routes": {
+    "600": { "app": "app.echo" }
+  }
+}

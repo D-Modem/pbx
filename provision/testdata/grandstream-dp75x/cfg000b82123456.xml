@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gs_provision version="1">
+  <mac>000b82123456</mac>
+  <config version="1">
+    <!-- Profile 1: D-PBX -->
+    <P271>1</P271>
+    <P47>10.20.0.1:5060</P47>
+    <P31>1</P31>
+    <!-- Account 1: extension 201, handset 1 -->
+    <P4595>1</P4595>
+    <P4060>201</P4060>
+    <P4090>201</P4090>
+    <P4120>s3cret-201</P4120>
+    <P4180>Front desk</P4180>
+    <P4150>0</P4150>
+    <P27080>1</P27080>
+    <!-- Account 2: extension 202, handset 2 -->
+    <P4596>1</P4596>
+    <P4061>202</P4061>
+    <P4091>202</P4091>
+    <P4121>s3cret-202</P4121>
+    <P4181>Modem &amp; fax</P4181>
+    <P4151>0</P4151>
+    <P27081>2</P27081>
+    <!-- Data line: G.711 only, VAD off, fixed jitter buffer. The P-values
+         of these settings are not confirmed: set them on the base web
+         page, or as raw.P<n> device settings. -->
+    <!-- Handset files: ipei_<IPEI>.xml from the same server -->
+    <P27014>1</P27014>
+    <P27015>ipei_</P27015>
+    <!-- Provisioning: 0 TFTP, 1 HTTP, 2 HTTPS; then the server path -->
+    <P212>1</P212>
+    <P237>10.20.0.1:8088/p/TOKEN1234567890</P237>
+    <P30>pool.ntp.org</P30>
+  </config>
+</gs_provision>
