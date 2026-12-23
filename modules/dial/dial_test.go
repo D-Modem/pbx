@@ -301,3 +301,35 @@ func BenchmarkRingGroup(b *testing.B) {
 		p.side().end(ctx)
 	}
 }
+
+// TestVoicemailOption checks that "vm" sends a busy or unanswered call
+// to the voicemail context, after the forwards of the user.
+func TestVoicemailOption(t *testing.T) {
+	a, _, _, f := setup(t, "app.dial", map[string]behaviour{
+		"sip:202": fails(17),
+		"sip:203": answerAfter(time.Hour, newLeg("203")),
+	})
+	gotoOf := func(err error) *module.Goto {
+		t.Helper()
+		g, ok := errors.AsType[*module.Goto](err)
+		if !ok {
+			t.Fatalf("no goto: %v", err)
+		}
+		return g
+	}
+	if g := gotoOf(wait(t, run(a, newCall(), "sip:202", "vm"))); g.Context != ContextVoicemail || g.Exten != "202" {
+		t.Fatalf("busy: %+v", g)
+	}
+	if g := gotoOf(wait(t, run(a, newCall(), "sip:203", "1", "vm=600"))); g.Exten != "600" {
+		t.Fatalf("no answer: %+v", g)
+	}
+	f.SetUserFeatures(context.Background(), "202", module.UserFeatures{ForwardBusy: "300"})
+	if g := gotoOf(wait(t, run(a, newCall(), "sip:202", "vm"))); g.Context != core.ContextLocal || g.Exten != "300" {
+		t.Fatalf("the busy forward did not come first: %+v", g)
+	}
+	// A group has no box of its own.
+	call := newCall()
+	if err := wait(t, run(a, call, "sip:202&sip:204", "vm")); err != nil || call.Cause == 0 {
+		t.Fatalf("group: %v, cause %d", err, call.Cause)
+	}
+}

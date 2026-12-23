@@ -38,6 +38,10 @@ type Config struct {
 	// the password of the BBS and see their own account and usage.
 	// It needs the users table of the BBS.
 	Portal bool `json:"portal"`
+	// Network is the network (from "networks") that the GUI listens
+	// on, usually the management network. dpbx puts the address of
+	// the network in Addr and keeps the port of Addr. Empty: Addr.
+	Network string `json:"network"`
 }
 
 // Registration is the current address of a registered SIP user.

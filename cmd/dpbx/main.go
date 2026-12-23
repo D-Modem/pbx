@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/web"
 )
@@ -33,11 +34,36 @@ func main() {
 	config := flag.String("config", "", "receive calls with the SIP and dialplan configuration in this JSON file")
 	hash := flag.Bool("hash-password", false, "read a password from standard input, write its hash for web.password_hash and stop")
 	runPPPFlag := flag.Bool("ppp", false, "with -config: run a PPP server on standard input and output, for the program of a modem profile")
+	fetchPrompts := flag.String("fetch-prompts", "", `download open voice prompt sets (set IDs or languages, separated by commas, or "all"); "list" shows the sets and stops`)
+	promptsDir := flag.String("prompts-dir", "", `with -fetch-prompts: the prompt folder (default: "dir" of "prompts" in -config, else "prompts")`)
 	flag.Parse()
 
 	switch {
 	case *list:
 		printModules(os.Stdout)
+	case *fetchPrompts != "":
+		err := func() error {
+			dir := *promptsDir
+			if dir == "" && *config != "" {
+				cfg, err := readConfig(*config)
+				if err != nil {
+					return err
+				}
+				if cfg.Prompts != nil {
+					dir = cfg.Prompts.Dir
+				}
+			}
+			if dir == "" {
+				dir = prompt.DefaultDir
+			}
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return runFetchPrompts(ctx, *fetchPrompts, dir, os.Stdout)
+		}()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dpbx:", err)
+			os.Exit(1)
+		}
 	case *hash:
 		if err := hashPassword(os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "dpbx:", err)
@@ -87,7 +113,7 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate or -hash-password")
+		fmt.Fprintln(os.Stderr, "dpbx: give -config, -config with -ppp, -modules, -migrate, -hash-password or -fetch-prompts")
 		os.Exit(2)
 	}
 }

@@ -25,6 +25,7 @@ stop.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `addr` | `127.0.0.1:8080` | The address and port of the GUI |
+| `network` | none | The network of the GUI, usually the management network. D-PBX uses the address of the network and the port of `addr`. See [networks.md](networks.md). |
 | `user` | `admin` | The administrator user name |
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |

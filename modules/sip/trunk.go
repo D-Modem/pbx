@@ -37,6 +37,7 @@ type TrunkConfig struct {
 	Allow      []string `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
 	Deny       []string `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
 	Context    string   `json:"context"`     // the dialplan context of incoming calls; default "incoming"
+	Network    string   `json:"network"`     // the network (a "listen" entry) to use, usually the internet network; default the first
 
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
 	MaxCallsHour int   `json:"max_calls_hour"` // new calls in 60 minutes; 0: no limit
@@ -280,8 +281,9 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int,
 	from := &sip.FromHeader{Address: aor}
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
-	local := c.LocalAddr()
-	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: c.client.Hostname(), Port: int(local.Port())}
+	ep := c.endpointNamed(t.cfg.Network)
+	local := ep.localAddr()
+	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.client.Hostname(), Port: int(local.Port())}
 	if t.cfg.Transport != "udp" {
 		contact.UriParams = sip.NewParams()
 		contact.UriParams.Add("transport", t.cfg.Transport)
@@ -290,9 +292,9 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int,
 	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))
 	t.route(req)
 
-	res, err := c.client.Do(ctx, req)
+	res, err := ep.client.Do(ctx, req)
 	if err == nil && res != nil && (res.StatusCode == 401 || res.StatusCode == 407) {
-		res, err = c.client.DoDigestAuth(ctx, req, res, t.digest())
+		res, err = ep.client.DoDigestAuth(ctx, req, res, t.digest())
 	}
 	if err != nil {
 		return 0, err

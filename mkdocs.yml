@@ -15,8 +15,10 @@ nav:
   - Media bus protocol: media-bus.md
   - Database: store.md
   - SIP: sip.md
+  - Networks and VLANs: networks.md
   - Dialplan: dialplan.md
   - Phone features: features.md
+  - Voicemail: voicemail.md
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
   - Music on hold: moh.md

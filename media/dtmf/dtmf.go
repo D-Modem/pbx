@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -15,8 +16,9 @@ import (
 var ErrTimeout = errors.New("dtmf: no key in time")
 
 // Reader reads the media of a call in its own goroutine and keeps the
-// keys. The audio frames are dropped.
+// keys. The audio frames go to the function of Tap, or are dropped.
 type Reader struct {
+	tap  atomic.Pointer[func(*media.Frame)]
 	stop context.CancelFunc
 	keys chan byte
 	done chan struct{} // closed when the read loop stops
@@ -67,8 +69,22 @@ func (r *Reader) loop(ctx context.Context, ep media.Endpoint) {
 				}
 			}
 		}
+		if t := r.tap.Load(); t != nil && !f.Event {
+			(*t)(f)
+		}
 		f.Release()
 	}
+}
+
+// Tap gives each audio frame to fn, in the read goroutine, for example
+// to record the caller. fn must copy what it keeps: the frame goes back
+// to the pool after fn returns. A nil fn stops the tap.
+func (r *Reader) Tap(fn func(*media.Frame)) {
+	if fn == nil {
+		r.tap.Store(nil)
+		return
+	}
+	r.tap.Store(&fn)
 }
 
 // Next returns the next key.

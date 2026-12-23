@@ -23,6 +23,7 @@ import (
 // call is an incoming SIP call. It implements module.Call.
 type call struct {
 	ch      *Channel
+	ep      *endpoint // the SIP socket of the call
 	dlg     *sipgo.DialogServerSession
 	offer   *sdp.Session
 	trusted bool         // from a trusted address: no RTP latching
@@ -159,7 +160,7 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 	format := media.Format{Codec: codecs[0].MediaCodec(), Rate: codecs[0].Rate, Ptime: ptime}
 
-	sess, err := c.ch.openRTP(rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted})
+	sess, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: c.offer.Addr, Latch: !c.trusted})
 	if err != nil {
 		c.reject(500, "Server Internal Error")
 		return err
@@ -172,7 +173,7 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref}
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep}
 	if cont := req.Contact(); cont != nil {
 		c.ref.contact, c.ref.dest, c.ref.send = cont.Address, req.Source(), c.dlg.Do
 	}
@@ -189,14 +190,15 @@ func (c *call) Answer(ctx context.Context) error {
 // openRTP opens an RTP session on a random even port in the configured
 // range. It tries some ports, because other calls use some of them.
 //
+//   - bind: the local address: the address of the network of the call.
 //   - cfg: the session configuration.
-func (c *Channel) openRTP(cfg rtp.SessionConfig) (*rtp.Session, error) {
+func (c *Channel) openRTP(bind netip.Addr, cfg rtp.SessionConfig) (*rtp.Session, error) {
 	lo, hi := c.cfg.RTPMin/2, c.cfg.RTPMax/2
 	var err error
 	for range 32 {
 		port := uint16(2 * (lo + rand.IntN(hi-lo+1)))
 		var s *rtp.Session
-		if s, err = rtp.Listen(netip.AddrPortFrom(c.LocalAddr().Addr(), port), cfg); err == nil {
+		if s, err = rtp.Listen(netip.AddrPortFrom(bind, port), cfg); err == nil {
 			return s, nil
 		}
 	}

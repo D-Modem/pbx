@@ -31,8 +31,8 @@ in memory, so a menu runs the program only one time for each text.
 
 | App | Arguments | Function |
 | --- | --- | --- |
-| `app.say` | words, `repeat=`, `sound=` | Answers, says the words, and hangs up |
-| `app.menu` | words, `context=`, `digits=`, `wait=`, `tries=`, `sound=` | A voice menu ([Menus](#menus)) |
+| `app.say` | words, `repeat=`, `sound=`, `prompt=`, `lang=` | Answers, says the words, and hangs up |
+| `app.menu` | words, `context=`, `digits=`, `wait=`, `tries=`, `sound=`, `prompt=`, `lang=` | A voice menu ([Menus](#menus)) |
 | `app.readback` | none | Says the digits that the caller keys (DTMF readback test line) |
 
 In the words:
@@ -44,6 +44,10 @@ In the words:
   context.
 - `sound=/path/file.wav` plays a WAV file (16-bit PCM, any rate) in
   place of the words.
+- `prompt=vm-youhave+number:2+vm-messages` plays recorded prompts in
+  place of the words. If a prompt is missing, D-PBX says the words.
+  `lang=` sets the language of the prompts. Refer to
+  [prompts.md](prompts.md).
 
 Example, the caller ID test line (ANAC):
 

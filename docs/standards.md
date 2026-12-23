@@ -14,6 +14,10 @@ standards that D-PBX does not implement.
 | RFC 3515 | The SIP Refer Method | A REFER in a call is a transfer. D-PBX answers 202 and sends one NOTIFY with the final status, then the implicit subscription ends. | `modules/sip/refer.go` |
 | RFC 3891 | The SIP "Replaces" Header | Part. Only in the Refer-To URI of an attended transfer: the Call-ID of the call to join. An INVITE with Replaces is not supported. | `modules/sip/refer.go` |
 | RFC 3420 | Internet Media Type message/sipfrag | The body of the NOTIFY of a transfer: the status line only | `modules/sip/refer.go` |
+| RFC 3842 | A Message Summary and Message Waiting Indication Event Package for SIP | The `message-summary` NOTIFY: `Messages-Waiting`, `Message-Account` and `Voice-Message` new/old. In a subscription, or with no subscription after REGISTER and after each change. | `modules/sip/mwi.go` |
+| RFC 6665 | SIP-Specific Event Notification | Part. SUBSCRIBE for `message-summary` only: 200 with `Expires`, the first NOTIFY at once, `Subscription-State`. Other events get 489. | `modules/sip/mwi.go` |
+| RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `voicemail/mail.go` |
+| RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |
 | RFC 3264 | An Offer/Answer Model with SDP | Offer and answer for one audio stream. A changed answer has a new session version (section 8). The direction of the answer (section 6.1). | `sdp`, `modules/sip` |
 | RFC 4566 | SDP: Session Description Protocol | Part. One audio stream: `c=`, `m=audio`, `a=rtpmap`, `a=fmtp`, `a=ptime` and the direction attributes. Other media lines are ignored. | `sdp` |

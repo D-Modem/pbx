@@ -14,14 +14,20 @@ gives modem and fax calls the same care as voice calls.
   to make voice sound better. These changes stop modems. D-PBX keeps
   the audio of a modem or fax call exactly as it arrives.
 - **Good voice calls too.** Voice calls get comfort noise, music on
-  hold, voice menus with text-to-speech, and a speaking clock.
+  hold, voice menus, and a speaking clock. Menus speak with
+  text-to-speech, or with recorded voice prompts from open-source
+  projects in eight languages.
+- **The usual phone features.** Ring groups, call forwarding, do not
+  disturb, pickup, transfer, parking, and voicemail with email.
 - **Many calls on one machine.** D-PBX is written in Go and handles
   each call on its own. One small server can handle thousands of calls.
 - **Your existing equipment.** SIP phones, ATAs such as the Cisco
   VG204, DECT bases, and any SIP trunk.
 - **Phones that set themselves up.** A phone or a DECT base gets its
-  configuration from D-PBX when it starts. Management, voice and
-  internet traffic can each have their own network.
+  configuration from D-PBX when it starts.
+- **Separate networks.** Management, voice and internet traffic can
+  each have their own VLAN or network card. The GUI, the phones and
+  the trunks each stay on their own network.
 - **Built-in dial-up internet.** D-PBX answers the modem call and
   starts the PPP connection itself, with no pppd.
 - **One account for each caller.** The same account works for the
@@ -42,7 +48,8 @@ More screenshots are in [the web GUI guide](docs/web.md).
 
 ## Status
 
-D-PBX is new, and it runs real calls now. Voicemail comes next.
+D-PBX is new, and it runs real calls now. Call recording and call
+records come next.
 
 ## More information
 

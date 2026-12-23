@@ -19,6 +19,7 @@ import (
 type stream struct {
 	mu    sync.Mutex
 	id    string     // the dialog ID
+	ep    *endpoint  // the SIP socket of the dialog
 	cseq  uint32     // the CSeq of the last request from the far end; 0 if none yet
 	peer  netip.Addr // the IP address of the far end at the start of the call
 	rtp   *rtp.Session
@@ -142,7 +143,7 @@ func dialogIDs(req *sip.Request) []string {
 
 // onReinvite handles a re-INVITE (onInvite gives it) or an UPDATE (RFC
 // 3311) in an answered dialog.
-func (c *Channel) onReinvite(req *sip.Request, tx sip.ServerTransaction) {
+func (c *Channel) onReinvite(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	s, ok := c.findStream(req)
 	if !ok {
 		// A request in an early dialog, before the answer, or for a
@@ -178,7 +179,7 @@ func (c *Channel) onReinvite(req *sip.Request, tx sip.ServerTransaction) {
 	}
 	res := sip.NewResponseFromRequest(req, 200, "OK", body)
 	res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	res.AppendHeader(c.contact.Clone())
+	res.AppendHeader(ep.contact.Clone())
 	if err := tx.Respond(res); err != nil {
 		c.log.Debug("sip: re-INVITE response", "err", err)
 	}

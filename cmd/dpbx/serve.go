@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -21,9 +22,11 @@ import (
 	"github.com/D-Modem/pbx/moh"
 	"github.com/D-Modem/pbx/network"
 	"github.com/D-Modem/pbx/otp"
+	"github.com/D-Modem/pbx/prompt"
 	"github.com/D-Modem/pbx/provision"
 	"github.com/D-Modem/pbx/store"
 	"github.com/D-Modem/pbx/tts"
+	"github.com/D-Modem/pbx/voicemail"
 	"github.com/D-Modem/pbx/web"
 )
 
@@ -53,6 +56,10 @@ type fileConfig struct {
 	// TTS is the text-to-speech program of the voice apps. nil uses
 	// flite if it is in PATH, or no speech.
 	TTS *tts.Config `json:"tts"`
+	// Prompts is the folder of the recorded voice prompts that
+	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
+	// it exists, or no prompts.
+	Prompts *prompt.LibraryConfig `json:"prompts"`
 	// PPP is the PPP server of "dpbx -ppp"; nil for none.
 	PPP *pppConfig `json:"ppp"`
 	// Radius is the RADIUS server for the clients; nil for none. It
@@ -61,6 +68,8 @@ type fileConfig struct {
 	// MOH are the classes of music on hold, by name; "default" plays
 	// when a route gives no class.
 	MOH map[string]moh.ClassConfig `json:"moh"`
+	// Voicemail are the voicemail boxes; nil for no voicemail.
+	Voicemail *voicemail.Config `json:"voicemail"`
 	// Networks are the named networks (usually VLANs) that the servers
 	// bind to: management, voice and internet. nil for none.
 	Networks network.Set `json:"networks"`
@@ -204,9 +213,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	sw := core.NewSwitch(log)
+	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	sw.SetDirectory(directory(cfg.Logins))
 	if sp := speaker(cfg.TTS, log); sp != nil {
 		sw.SetSpeaker(sp)
+	}
+	if p := prompts(cfg.Prompts, log); p != nil {
+		sw.SetPrompts(p)
 	}
 	if len(cfg.MOH) > 0 {
 		music, err := moh.New(cfg.MOH, log)
@@ -222,6 +235,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, closeFeatures()) }()
 	sw.SetFeatures(userFeatures)
+	if cfg.Voicemail != nil {
+		// The voicemail boxes. A change of the counts lights the lamps.
+		spool, err := voicemail.New(*cfg.Voicemail, log, sw.MessageWaiting)
+		if err != nil {
+			return err
+		}
+		sw.SetVoicemail(spool)
+	}
 	var dir *clients.Directory
 	if cfg.Store != nil {
 		// The apps find the client of a caller ID (module.Clients).
@@ -417,7 +438,11 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 			return web.Registration{Contact: b.Contact, Source: b.Source, Expires: b.Expires}, ok
 		}
 	}
-	gui, err := web.New(*cfg.Web, deps)
+	wcfg := *cfg.Web
+	if wcfg.Addr, err = onNetwork(cfg.Networks, wcfg.Network, wcfg.Addr, "127.0.0.1:8080"); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	gui, err := web.New(wcfg, deps)
 	if err == nil {
 		var l net.Listener
 		if l, err = gui.Listen(); err == nil {
@@ -427,4 +452,28 @@ func startGUI(ctx context.Context, cfg *fileConfig, ch module.Module, dp *core.D
 		}
 	}
 	return nil, errors.Join(err, s.Close())
+}
+
+// onNetwork moves a listen address to a network and keeps its port.
+//
+//   - nets: the networks of the configuration.
+//   - name: the network name; "" keeps addr.
+//   - addr: the configured "host:port"; "" uses def.
+//   - def: the default "host:port".
+func onNetwork(nets network.Set, name, addr, def string) (string, error) {
+	if addr == "" {
+		addr = def
+	}
+	if name == "" {
+		return addr, nil
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("web: addr %q: %w", addr, err)
+	}
+	p, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return "", fmt.Errorf("web: port %q: %w", port, err)
+	}
+	return nets.Listen(name, uint16(p))
 }
