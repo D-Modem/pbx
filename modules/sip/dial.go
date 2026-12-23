@@ -70,6 +70,9 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		ep = c.endpointNamed(b.Network) // the network that the phone registered on
 		req = c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.client.Hostname()})
 		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
+		if opts.AutoAnswer {
+			autoAnswer(req, ep.client.Hostname())
+		}
 	}
 
 	// A phone of a local user can transfer; a trunk cannot.
@@ -79,6 +82,18 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		t.limits.Finish(0)
 	}
 	return leg, err
+}
+
+// autoAnswer adds the headers that ask a phone to answer at once.
+// Phones read different headers: Answer-Mode (RFC 5373), Call-Info
+// with answer-after (Grandstream, Yealink, Cisco, Snom), and
+// Alert-Info with info=alert-autoanswer (Polycom).
+//
+//   - host: the host of D-PBX, for the URI of Call-Info.
+func autoAnswer(req *sip.Request, host string) {
+	req.AppendHeader(sip.NewHeader("Answer-Mode", "Auto"))
+	req.AppendHeader(sip.NewHeader("Call-Info", "<sip:"+host+">;answer-after=0"))
+	req.AppendHeader(sip.NewHeader("Alert-Info", "<http://127.0.0.1/autoanswer>;info=alert-autoanswer;delay=0"))
 }
 
 // fromOrAnonymous returns the caller ID user, or "anonymous" if it is

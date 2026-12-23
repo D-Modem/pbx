@@ -100,6 +100,8 @@ type options struct {
 	vm    bool   // send a busy or unanswered call to voicemail
 	vmBox string // the voicemail box; "" is the box of the user
 	rec   bool   // record the bridge to a WAV file
+	// intercom asks the phones to answer at once, on the speaker
+	intercom bool
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -110,7 +112,7 @@ const ContextVoicemail = "voicemail"
 // parseOptions reads the options from the arguments.
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
-//     "vm=box" and "record".
+//     "vm=box", "record" and "intercom".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -128,6 +130,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.vm = true
 		case a == "record":
 			o.rec = true
+		case a == "intercom":
+			o.intercom = true
 		case strings.HasPrefix(a, "vm="):
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "moh="):
@@ -162,7 +166,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // "vm" sends a busy or unanswered call to the voicemail box of the one
 // phone that rang, and "vm=box" to that box (route "box" of the
 // context "voicemail"). The forwards of the user come first. "record"
-// records the bridge to a stereo WAV file in RecordDir.
+// records the bridge to a stereo WAV file in RecordDir. "intercom" asks
+// the phones to answer at once, on the speaker.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is
@@ -173,6 +178,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.park(ctx, call, args)
 	case queueInfo.ID:
 		return a.queue(ctx, call, args)
+	case pageInfo.ID:
+		return a.page(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {

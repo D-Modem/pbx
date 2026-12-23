@@ -21,6 +21,8 @@
     "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
     "*8": { "app": "app.pickup" },
     "_**X.": { "app": "app.pickup", "args": ["${EXTEN:2}"] },
-    "_70X": { "app": "app.park" }
+    "_70X": { "app": "app.park" },
+    "*80": { "app": "app.page", "args": ["sip:201&sip:202&sip:203"] },
+    "_*81XXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}", "intercom"] }
   }
 }

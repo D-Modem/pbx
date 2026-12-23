@@ -64,6 +64,9 @@ type DialOptions struct {
 	From    string         // the caller ID (number or user) to send
 	Formats []media.Format // the formats to offer, in order of preference
 	Mode    media.Mode     // the media mode of the leg
+	// AutoAnswer asks the phone to answer at once, on its speaker, for
+	// paging and intercom. A trunk ignores it.
+	AutoAnswer bool
 }
 
 // Channel is the capability of a channel driver (KindChannel).

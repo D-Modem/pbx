@@ -5,10 +5,12 @@ import (
 	"math"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/codec"
@@ -117,5 +119,17 @@ func TestOfferWideband(t *testing.T) {
 	got = offerCodecs(module.DialOptions{Mode: media.ModeData}, prefer, false)
 	if !slices.Equal(got, []sdp.Codec{sdp.Clearmode, sdp.PCMU, sdp.TelephoneEvent}) {
 		t.Errorf("data: %v", got)
+	}
+}
+
+// TestAutoAnswer checks the headers of an INVITE for paging.
+func TestAutoAnswer(t *testing.T) {
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "201", Host: "10.0.0.5"})
+	autoAnswer(req, "pbx.example")
+	if h := req.GetHeader("Call-Info"); h == nil || h.Value() != "<sip:pbx.example>;answer-after=0" {
+		t.Errorf("Call-Info: %v", h)
+	}
+	if h := req.GetHeader("Alert-Info"); h == nil || !strings.Contains(h.Value(), "info=alert-autoanswer") {
+		t.Errorf("Alert-Info: %v", h)
 	}
 }
