@@ -160,6 +160,8 @@ func (c *Collector) WriteTo(w io.Writer) (int64, error) {
 	p.histogram("dpbx_call_duration_seconds", c.duration)
 	p.family("dpbx_call_answer_seconds", "histogram", "Time from the start of a call to its answer.")
 	p.histogram("dpbx_call_answer_seconds", c.answer)
+	p.family("dpbx_call_mos", "histogram", "Estimated mean opinion score of each leg of a voice call (E-model).")
+	p.histogram("dpbx_call_mos", c.mos)
 	c.mu.Unlock()
 
 	p.family("dpbx_start_time_seconds", "gauge", "Start time of D-PBX, in seconds since the Unix epoch.")

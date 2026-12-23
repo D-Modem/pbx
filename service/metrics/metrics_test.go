@@ -198,3 +198,28 @@ func BenchmarkWriteTo(b *testing.B) {
 		c.WriteTo(io.Discard)
 	}
 }
+
+// TestQuality checks the mean MOS and the poor calls of today, and that
+// a data call does not count.
+func TestQuality(t *testing.T) {
+	now := time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local)
+	c := testCollector(&now)
+	good := call(now, "pstn", time.Second, time.Minute)
+	good.Quality, good.PeerQuality = module.MediaQuality{Received: 1, MOS: 4.4}, module.MediaQuality{Received: 1, MOS: 4.2}
+	poor := call(now, "", time.Second, time.Minute)
+	poor.Quality = module.MediaQuality{Received: 1, MOS: 3.0}
+	data := call(now, "pstn", time.Second, time.Minute)
+	data.Mode, data.Quality = "data", module.MediaQuality{Received: 1}
+	for _, r := range []module.CallRecord{good, poor, data} {
+		c.RecordCall(r)
+	}
+	td := c.Snapshot().Today
+	if td.PoorCalls != 1 || td.AvgMOS < 3.86 || td.AvgMOS > 3.87 {
+		t.Errorf("today %+v", td)
+	}
+	var b strings.Builder
+	c.WriteTo(&b)
+	if !strings.Contains(b.String(), `dpbx_call_mos_bucket{le="3.6"} 1`) || !strings.Contains(b.String(), "dpbx_call_mos_count 3") {
+		t.Errorf("no MOS histogram:\n%s", b.String())
+	}
+}

@@ -248,6 +248,7 @@ Other benchmarks:
 | Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
 | Control API token check of one request (`./api`) | 382 ns | 3 |
 | Webhook signature (HMAC-SHA256) of a 400-byte event (`./webhook`) | 1.3 µs | 10 |
+| MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 
 The time of a G.722 or Opus conversion is almost all in the codec

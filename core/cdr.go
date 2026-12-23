@@ -113,9 +113,15 @@ func (c *recordedCall) record(ctx context.Context) module.CallRecord {
 	c.mu.Unlock()
 	r.Ended = time.Now()
 	r.Peer, r.Recording = c.notes.Get()
+	if m, ok := module.As[module.MediaReporter](c.Call); ok {
+		r.Quality = m.MediaQuality()
+	}
+	r.PeerQuality = c.notes.PeerQuality()
 	r.Mode = "voice"
 	if data {
+		// A modem or fax call has no voice to score.
 		r.Mode = "data"
+		r.Quality.MOS, r.PeerQuality.MOS = 0, 0
 	}
 	if !hungUp {
 		r.Cause = CauseNormal // the caller hung up, or the channel ends the call

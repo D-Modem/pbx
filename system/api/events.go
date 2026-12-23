@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -38,6 +39,24 @@ type record struct {
 	Started     time.Time  `json:"started"`
 	Answered    *time.Time `json:"answered,omitempty"`
 	Ended       time.Time  `json:"ended"`
+	Quality     *quality   `json:"quality,omitempty"`      // from the caller
+	PeerQuality *quality   `json:"peer_quality,omitempty"` // from the peer that answered
+}
+
+// quality is the media quality of one leg in the JSON of the API.
+type quality struct {
+	Received uint64  `json:"received"`
+	Lost     int64   `json:"lost"`
+	JitterMS int64   `json:"jitter_ms"`
+	MOS      float64 `json:"mos,omitempty"` // absent for a data call
+}
+
+// qualityOf returns the JSON of a quality; nil if not known.
+func qualityOf(q module.MediaQuality) *quality {
+	if !q.Known() {
+		return nil
+	}
+	return &quality{Received: q.Received, Lost: q.Lost, JitterMS: q.Jitter.Milliseconds(), MOS: math.Round(q.MOS*100) / 100}
 }
 
 // Hub sends the call events to the clients of the stream. It is a
@@ -60,7 +79,8 @@ func (h *Hub) CallStarted(c core.CallInfo) {
 // RecordCall sends a "call.end" event with the record.
 func (h *Hub) RecordCall(r module.CallRecord) {
 	rec := &record{ID: r.ID, Src: r.Src, Dst: r.Dst, Trunk: r.Trunk, Context: r.Context, App: r.App, Peer: r.Peer,
-		Mode: r.Mode, Disposition: r.Disposition, Cause: r.Cause, Recording: r.Recording, Started: r.Started, Ended: r.Ended}
+		Mode: r.Mode, Disposition: r.Disposition, Cause: r.Cause, Recording: r.Recording, Started: r.Started, Ended: r.Ended,
+		Quality: qualityOf(r.Quality), PeerQuality: qualityOf(r.PeerQuality)}
 	if !r.Answered.IsZero() {
 		a := r.Answered
 		rec.Answered = &a

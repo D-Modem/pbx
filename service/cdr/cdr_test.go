@@ -24,6 +24,7 @@ func sample(id string) module.CallRecord {
 		ID: id, Src: "201", Dst: "15551234567", Context: "local", App: "app.dial",
 		Peer: "sip:15551234567@pstn", Mode: "voice", Disposition: module.DispAnswered, Cause: 16,
 		Started: t0, Answered: t0.Add(5 * time.Second), Ended: t0.Add(65 * time.Second),
+		Quality: module.MediaQuality{Received: 2990, Lost: 10, Jitter: 4 * time.Millisecond, MOS: 4.3712},
 	}
 }
 
@@ -53,6 +54,10 @@ func TestCSV(t *testing.T) {
 	r := rows[1]
 	if r[0] != "c0" || r[1] != "2026-12-23T10:00:00Z" || r[4] != "65" || r[5] != "60" || r[12] != "answered" {
 		t.Fatalf("row: %q", r)
+	}
+	// The quality: the caller leg is known, the peer leg is not.
+	if q := r[16:]; q[0] != "4.37" || q[1] != "4" || q[2] != "0.3" || q[3] != "" || len(q) != 6 {
+		t.Fatalf("quality: %q", q)
 	}
 }
 
@@ -91,6 +96,10 @@ func TestStore(t *testing.T) {
 	}
 	if id != trunk || peer != "sip:15551234567@pstn" || disp != "answered" {
 		t.Fatalf("c1: trunk %d peer %q disp %q", id, peer, disp)
+	}
+	var mos, jitter, lost int64
+	if err := st.QueryRow(ctx, `SELECT mos, jitter_ms, rtp_lost FROM pbx_cdr WHERE call_id = ? AND peer_mos IS NULL`, "c1").Scan(&mos, &jitter, &lost); err != nil || mos != 437 || jitter != 4 || lost != 10 {
+		t.Fatalf("c1 quality: mos %d jitter %d lost %d %v", mos, jitter, lost, err)
 	}
 	if err := st.QueryRow(ctx, `SELECT COUNT(*) FROM pbx_cdr WHERE answered IS NULL AND trunk_id IS NULL AND cause = 17`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("c2: %d %v", count, err)
