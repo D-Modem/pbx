@@ -49,6 +49,7 @@ type App struct {
 	exchange module.Exchange // nil: no attended transfer and no parking
 	router   module.Router   // nil: no blind transfer of a leg
 	monitor  module.Monitor  // nil: no supervisors (app.spy)
+	speaker  module.Speaker  // nil: beeps in place of the queue texts
 	log      *slog.Logger
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
@@ -86,6 +87,7 @@ func (a *App) Provision(host module.Host) error {
 	a.exchange, _ = host.(module.Exchange)
 	a.router, _ = host.(module.Router)
 	a.monitor, _ = host.(module.Monitor)
+	a.speaker, _ = host.(module.Speaker)
 	if a.info.ID == queueInfo.ID {
 		return a.provisionQueues()
 	}

@@ -67,6 +67,8 @@ same dependency versions as the host.
 | `dtlssrtp/` | DTLS-SRTP: the DTLS handshake on the RTP socket makes the SRTP keys ([srtp.md](srtp.md#dtls-srtp)) |
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
+| `modules/wakeup/` | `app.wakeup`: wake-up and reminder calls with snooze, tries and daily calls, kept in a file ([wakeup.md](wakeup.md)) |
+| `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |

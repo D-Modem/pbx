@@ -82,6 +82,17 @@ type Schedule struct {
 	Override string `json:"override"` // "auto", "open" or "closed"
 }
 
+// Reminder is a wake-up or reminder call. The fields are those of
+// wakeup.Call.
+type Reminder struct {
+	ID     string    `json:"id"`
+	User   string    `json:"user"`             // the user or number to call
+	Target string    `json:"target,omitempty"` // a dial target in place of the user, for example "sip:+15551234567@pstn"
+	At     time.Time `json:"at"`               // the time of the call (RFC 3339)
+	Daily  bool      `json:"daily"`
+	Text   string    `json:"text"` // the text of the reminder; empty for a wake-up call
+}
+
 // Deps are what the API uses from the rest of D-PBX. A nil function
 // turns its endpoint off (501).
 type Deps struct {
@@ -106,6 +117,13 @@ type Deps struct {
 	// SetSchedule sets the override of a schedule: "open", "closed",
 	// "auto" or "toggle".
 	SetSchedule func(name, mode string) error
+	// Reminders lists the wake-up and reminder calls (app.wakeup).
+	Reminders func() []Reminder
+	// AddReminder schedules a reminder call and returns its ID.
+	AddReminder func(r Reminder) (string, error)
+	// DeleteReminder removes a wake-up or reminder call, and tells if
+	// it was found.
+	DeleteReminder func(id string) bool
 	// Reload applies the configuration again.
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
@@ -164,6 +182,9 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/queues", s.queues)
 	s.handle("GET /api/v1/schedules", s.schedules)
 	s.handle("PUT /api/v1/schedules/{name}", s.setSchedule)
+	s.handle("GET /api/v1/reminders", s.reminders)
+	s.handle("POST /api/v1/reminders", s.addReminder)
+	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }
