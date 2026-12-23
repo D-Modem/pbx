@@ -578,20 +578,17 @@ func (p *Plan) Fstab(uuids []string) string {
 	return b.String()
 }
 
-// DModemRepos are the D-Modem apk repositories of a new system, as
-// "<site>/%s/<repository>" with the Alpine branch in place of %s. Each
-// repository of the D-Modem suite publishes its own packages: D-PBX
-// (dpbx), dmodem-login (login) and the BBS (bbs). The key
-// d-modem-alpine.pub signs all of them.
+// DModemRepos are the D-Modem apk repositories of a new system, with the
+// Alpine branch in place of %s. The shared repository of the suite has
+// the packages of D-PBX, dmodem-login and the BBS. The key
+// d-modem-alpine.pub signs it.
 var DModemRepos = []string{
-	"https://d-modem.github.io/pbx/%s/dpbx",
-	"https://d-modem.github.io/login/%s/login",
-	"https://d-modem.github.io/bbs/%s/bbs",
+	"https://d-modem.github.io/apk/%s/d-modem",
 }
 
 // Repositories returns the apk repositories of the new system: those of
 // the plan, or the main and community repositories of the channel and
-// the D-Modem repositories (DModemRepos), so that apk updates D-PBX and
+// the D-Modem repository (DModemRepos), so that apk updates D-PBX and
 // can install dmodem-login and the BBS.
 //
 //   - alpine: the Alpine branch of the stable channel, for example

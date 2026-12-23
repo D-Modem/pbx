@@ -1,20 +1,23 @@
 # Alpine packages
 
-D-PBX has an apk repository for Alpine Linux. The CI makes the packages
-from each commit on `main`, signs them, and publishes them on the site.
-The D-PBX distribution uses this repository. You can also add it to a
-standard Alpine system.
+The D-PBX packages for Alpine Linux are in the shared apk repository of
+the D-Modem suite, with dmodem-login and the BBS
+([d-modem.github.io/packages](https://d-modem.github.io/packages/)). The
+CI makes the packages from each commit on `main`, signs them, and
+publishes them in the `gh-pages` branch of this repository. The shared
+repository collects them every 30 minutes. The D-PBX distribution uses
+the shared repository. You can also add it to a standard Alpine system.
 
 ## Install
 
 1. Get the public signing key. Put it in `/etc/apk/keys`:
 
         wget -O /etc/apk/keys/d-modem-alpine.pub \
-          https://d-modem.github.io/pbx/keys/d-modem-alpine.pub
+          https://d-modem.github.io/apk/keys/d-modem-alpine.pub
 
 2. Add the repository of your Alpine branch. Use `edge` on Alpine edge:
 
-        echo "https://d-modem.github.io/pbx/v$(cut -d. -f1,2 /etc/alpine-release)/dpbx" \
+        echo "https://d-modem.github.io/apk/v$(cut -d. -f1,2 /etc/alpine-release)/d-modem" \
           >> /etc/apk/repositories
 
 3. Install D-PBX and start the service:

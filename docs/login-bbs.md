@@ -9,8 +9,8 @@ D-Modem programs are made for these calls:
 - The [D-Modem BBS](https://github.com/D-Modem/bbs) takes modem callers
   and telnet, SSH and web callers.
 
-Each program has its own apk repository, next to the D-PBX
-repository. The installer of D-PBX adds the three repositories to
+The shared apk repository of the D-Modem suite has a package for each
+program, next to D-PBX. The installer of D-PBX adds it to
 `/etc/apk/repositories`. The three
 programs share the `users` table, so a caller has one account
 ([clients.md](clients.md)).
@@ -19,12 +19,11 @@ programs share the `users` table, so a caller has one account
 
     apk add dmodem-login dmodem-bbs
 
-On a D-PBX system from an older install CD, add the two repositories
+On a D-PBX system from an older install CD, add the shared repository
 first:
 
     branch=v$(cut -d. -f1,2 /etc/alpine-release)    # or edge
-    echo "https://d-modem.github.io/login/$branch/login" >> /etc/apk/repositories
-    echo "https://d-modem.github.io/bbs/$branch/bbs" >> /etc/apk/repositories
+    echo "https://d-modem.github.io/apk/$branch/d-modem" >> /etc/apk/repositories
     apk update
 
 | Package | Contents |
@@ -182,7 +181,10 @@ repository. The version is the time of the commit:
 `0_git<YYYYMMDDhhmmss>`. The [system updates](updates.md) find the new
 packages.
 
-| Program | Repository | Documentation |
+The shared repository collects the new packages every 30 minutes.
+The repository of each project also stays available:
+
+| Program | Repository of the project | Documentation |
 | --- | --- | --- |
 | dmodem-login | `https://d-modem.github.io/login/<branch>/login/` | [Alpine packages](https://d-modem.github.io/login/packages/) |
 | The BBS | `https://d-modem.github.io/bbs/<branch>/bbs/` | [Alpine packages](https://d-modem.github.io/bbs/Alpine-Packages.html) |
