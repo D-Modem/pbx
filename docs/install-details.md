@@ -257,6 +257,14 @@ throwaway key signs. A push to `main` signs the CD with
 `APK_BUILD_PRIVATE_KEY` and puts it on the `iso-latest` release. Each
 push replaces that release.
 
+The `Alpine watch` workflow (`.github/workflows/alpine-watch.yml`)
+rebuilds the CD when Alpine has a new release. Each day at 06:17 UTC, it
+compares the newest stable release in
+`https://alpinelinux.org/releases.json` with the "Built on Alpine" line of
+the `iso-latest` notes. When they are different, it starts the `Packages`
+workflow on `main`, unless a run is already active. A new stable branch
+(for example 3.26) also gets its packages from that run.
+
 | File | Use |
 | --- | --- |
 | `packaging/iso/build-iso.sh` | Runs `mkimage.sh` of Alpine in an Alpine container. It gets the scripts from the aports branch of the container. |
