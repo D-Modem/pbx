@@ -29,6 +29,10 @@ type Config struct {
 	SIPHost   string   `json:"sip_host"`   // the SIP server for the devices; default the address of Network
 	SIPPort   int      `json:"sip_port"`   // default 5060
 	NTP       string   `json:"ntp"`        // the time server for the devices; empty for none
+	// MinTLS is the lowest TLS version of the HTTPS server: "1.2"
+	// (the default) or "1.3". Devices with firmware that has only TLS
+	// 1.0 or 1.1 must use HTTP on the voice network.
+	MinTLS string `json:"min_tls"`
 }
 
 // Service is a running provisioning server.
@@ -81,7 +85,13 @@ func Start(ctx context.Context, cfg Config, nets network.Set, s Store, log *slog
 			if err != nil {
 				return nil, errors.Join(err, svc.Close())
 			}
-			hs.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}
+			minTLS := uint16(tls.VersionTLS12)
+			if cfg.MinTLS == "1.3" {
+				minTLS = tls.VersionTLS13
+			} else if cfg.MinTLS != "" && cfg.MinTLS != "1.2" {
+				return nil, errors.Join(fmt.Errorf("provision: min_tls %q is not 1.2 or 1.3", cfg.MinTLS), svc.Close())
+			}
+			hs.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: minTLS}
 		}
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
