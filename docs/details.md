@@ -57,6 +57,7 @@ same dependency versions as the host.
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/monitor.go`, `core/monitor.go` | `app.spy`: a supervisor listens to the call of a user, whispers to the user, or speaks to the two sides (barge). The taps of the bridge copy and mix the audio ([features.md](features.md#call-monitoring)) |
+| `modules/dial/lcr.go`, `lcr/` | `app.lcr`: least-cost routing. `lcr` reads the rate tables (longest prefix for each trunk) and sorts the trunks by rate; the app tries them in order and stops on a cause about the number. Each leg has a `module.Tariff`, and the SIP trunk adds the cost to its spend when the call ends ([lcr.md](lcr.md)). A choice with 5 trunks of 50,000 prefixes takes about 0.4 µs. |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
 | `ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |

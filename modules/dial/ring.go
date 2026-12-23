@@ -73,7 +73,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	rctx, cancel := context.WithTimeout(ctx, opts.ring)
 	defer cancel()
 	caller := call.Caller()
-	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom}
+	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom, Tariff: opts.tariff}
 	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
 		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
 	}

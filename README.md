@@ -29,6 +29,8 @@ gives modem and fax calls the same care as voice calls.
   and barge), dial by name and a company phonebook for the phones,
   office hours and holidays, call
   records and call recording.
+- **Lower call costs.** Least-cost routing sends each call to the
+  cheapest trunk for the number, and to the next trunk if one fails.
 - **Safe from a lost server.** One command or a daily automatic backup
   keeps the configuration, the database and the voicemail in one file.
   The same file restores onto a new server, also with a different

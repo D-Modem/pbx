@@ -20,7 +20,7 @@ gives D-PBX these protections. All of them are on by default.
 | Destination prefixes | Refuses numbers that start with a denied prefix. The longest matching prefix decides between Allow and Deny. | North America allowed; international, premium (900, 976) and Caribbean NANP area codes refused |
 | Calls at the same time | The maximum calls on a trunk (`max_calls`) | No limit |
 | Calls in one hour | The maximum new outbound calls on a trunk in the last 60 minutes (`max_calls_hour`) | No limit |
-| Spend in one day | The maximum outbound cost on a trunk since 00:00 UTC, in 1/1000 of the currency (`max_spend_day`) | No limit |
+| Spend in one day | The maximum outbound cost on a trunk since 00:00 UTC, in 1/1000 of the currency (`max_spend_day`). The cost of a call comes from the rates of `app.lcr` ([lcr.md](lcr.md#spend-limits)); a call with no rate costs 0. | No limit |
 
 Set the three trunk limits for each trunk in the web GUI or in the
 `pbx_trunks` table. For a modem pool, set `max_calls` to the number of
