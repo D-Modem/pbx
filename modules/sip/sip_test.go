@@ -72,6 +72,7 @@ func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context
 	if err != nil {
 		t.Fatal(err)
 	}
+	sw.SetRouter(dp)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- ch.Receive(ctx, dp) }()

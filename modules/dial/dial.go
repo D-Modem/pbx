@@ -4,8 +4,12 @@
 //     time, as Dial does in Asterisk
 //   - app.hunt: rings targets one step after the other, until one
 //     answers (a hunt list)
+//   - app.park: call parking
 //
-// Both apps apply the settings of the users (module.Features): do not
+// A phone in a bridge of these apps can transfer the call (blind or
+// attended), for example to a parking space.
+//
+// app.dial and app.hunt apply the settings of the users (module.Features): do not
 // disturb and call forwarding. A ringing call can be picked up from
 // another phone (module.Pickup).
 package dial
@@ -42,6 +46,8 @@ type App struct {
 	music    module.Music    // nil if the core has no music on hold
 	features module.Features // nil if the core keeps no user settings
 	pickup   module.Pickup   // nil if the core has no call pickup
+	exchange module.Exchange // nil: no attended transfer and no parking
+	router   module.Router   // nil: no blind transfer of a leg
 	log      *slog.Logger
 }
 
@@ -59,6 +65,8 @@ func (a *App) Provision(host module.Host) error {
 	a.music, _ = host.(module.Music)
 	a.features, _ = host.(module.Features)
 	a.pickup, _ = host.(module.Pickup)
+	a.exchange, _ = host.(module.Exchange)
+	a.router, _ = host.(module.Router)
 	return nil
 }
 
@@ -121,6 +129,9 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 //     answers, with the same codec, so that no transcoding is
 //     necessary.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
+	if a.info.ID == parkInfo.ID {
+		return a.park(ctx, call, args)
+	}
 	steps, opts, err := a.parse(args)
 	if err != nil {
 		return err
