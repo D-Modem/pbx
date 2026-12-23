@@ -60,6 +60,8 @@ standards that D-PBX does not implement.
 | RFC 7983 | Multiplexing Scheme Updates for DTLS-SRTP | STUN, DTLS and RTP on one socket: the first byte of the packet. | `rtp` |
 | RFC 5761 | Multiplexing RTP Data and Control Packets on a Single Port | Part. `a=rtcp-mux` in the answer when the offer has it. D-PBX does not send RTCP. | `sdp`, `modules/sip/ice.go` |
 | ITU-T T.38 | Procedures for real-time Group 3 facsimile communication over IP networks | Part. Pass-through: D-PBX changes two SIP legs to T.38 with re-INVITEs (Annex D) and relays the UDPTL packets with no change. No T.38 gateway to audio. | `modules/sip/t38.go`, `media/packets.go` |
+| RFC 3501 | Internet Message Access Protocol (IMAP4rev1) | Part. A client: LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH BODY.PEEK[], UID STORE \Seen. TLS from the start. | `imap` |
+| RFC 8601 | Message Header Field for Indicating Message Authentication Status | Email to fax ignores email with a failed DMARC, DKIM or SPF result | `modules/worker/faxout.go` |
 | ITU-T T.4 | Standardization of Group 3 facsimile terminals for document transmission | Part. Decode of one-dimensional coding (modified Huffman) with EOLs and fill bits, for fax to email | `fax/mh.go` |
 | TIFF 6.0 and RFC 3949 | TIFF class F (fax) files | Part. Read of the pages that the D-Modem fax worker writes: T.4 1D, and uncompressed grey and RGB | `fax/tiff.go` |
 | ISO 32000-1 | PDF 1.7 (D-PBX writes PDF 1.4) | Write of image pages with Flate compression, for fax to email | `fax/pdf.go` |

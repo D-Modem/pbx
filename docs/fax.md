@@ -96,6 +96,62 @@ If D-PBX cannot convert the file, the email has the TIFF file. If the
 email fails, the file stays in the fax directory of the worker, and the
 log tells why. D-PBX does not try again.
 
+## Email to fax
+
+D-PBX reads a mailbox. It sends the PDF and TIFF files of each new email
+from an allowed sender as a fax. The D-Modem worker sends the pages. It
+must have the application `faxsend` (D-Modem from December 2026).
+
+1. Make a mailbox only for faxes, for example `fax@example.com`. Your
+   mail server checks the senders (SPF, DKIM and DMARC) before the
+   email gets to the mailbox.
+2. Install Ghostscript (`gs`) on the D-PBX machine. It changes a PDF
+   file to fax pages.
+3. Add `"send"` to the `"fax"` object of `app.worker`:
+
+       "fax": {
+         "smtp": { "addr": "smtp.example.com:587", "user": "pbx", "password": "secret", "from": "D-PBX <pbx@example.com>" },
+         "send": {
+           "imap": { "addr": "imap.example.com:993", "user": "fax@example.com", "password": "secret" },
+           "senders": ["*@example.com"],
+           "target": "sip:{number}@pstn",
+           "caller": "fax"
+         }
+       }
+
+To send a fax, write an email to the mailbox and attach the PDF or TIFF
+files. Put the fax number in the subject (`+1 555 123 4567`), or after
+`+` in the address (`fax+15551234567@example.com`). The files go in
+the order of the email, as one fax. The sender gets an email with the
+result, if `smtp` is set.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `imap` | | The mailbox: `addr` (port 993, TLS), `user`, `password`, `mailbox` (default `INBOX`). `plain` turns TLS off, only for a server on the same machine. |
+| `senders` | | The addresses that can send faxes: `ann@example.com` or `*@example.com`. It must be set. |
+| `target` | | What to dial. `{number}` is the fax number. |
+| `caller` | | The user of the fax calls. The toll fraud policy checks the number for this user, and the caller ID is this user. |
+| `poll` | 60 | Seconds between two reads of the mailbox |
+| `spool` | `/var/spool/dpbx/faxout` | The folder of the fax files. `dmodem-dpbx` must be able to read it. |
+| `convert` | Ghostscript | The program that changes a PDF to TIFF: a list of words, with `{in}` for the PDF and `{out}` for the TIFF |
+| `paper` | `letter` | The paper size of a PDF page on the fax, for Ghostscript, for example `a4` |
+| `profile` | `[general]` | The `dmodem.conf` profile of the fax settings, for example `fax_header` and `fax_ident` |
+| `tries` | 3 | The calls to make before the fax fails, for example when the line is busy |
+| `retry` | 300 | Seconds between two tries |
+| `ring` | 60 | Seconds that a call rings |
+| `parallel` | 2 | Faxes that go at the same time |
+
+Security:
+
+- D-PBX ignores email from other senders, and sends them no reply.
+- D-PBX also ignores email that the mail server marked as forged: an
+  `Authentication-Results` header with `dmarc=fail`, `dkim=fail` or
+  `spf=fail`.
+- D-PBX marks each email as read before it sends the fax. Thus, a
+  restart never sends a fax two times. A fax that a restart stops is
+  not sent again.
+- Use a mailbox only for faxes. D-PBX marks all new email in it as read.
+
 ## Limits
 
 - D-PBX relays T.38 only between two SIP legs that both accept T.38.
@@ -108,4 +164,5 @@ log tells why. D-PBX does not try again.
 - Fax to email reads pages with T.4 one-dimensional coding (MH) or no
   compression, which the D-Modem worker writes. A TIFF file of another
   program with two-dimensional coding (MR, MMR) goes as TIFF.
-- Email to fax is not available yet.
+- Email to fax reads only PDF and TIFF files. A Word file or a picture
+  must be a PDF first.

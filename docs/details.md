@@ -73,6 +73,7 @@ same dependency versions as the host.
 | `media/codec/` | Converts G.722, Opus and GSM to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |
+| `imap/` | A small IMAP client for email to fax: log in, the unseen messages, fetch, mark as read |
 | `mailer/` | The SMTP client of voicemail to email and fax to email |
 | `voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
@@ -182,6 +183,7 @@ Other benchmarks:
 | Screen one trunk call against 1,000 blocked numbers and two prefixes (`./screen`) | 186 ns | 2 |
 | Check if a dialled number is an emergency number (`./core`) | 26 ns | 0 |
 | Convert a small fax page (153 x 55 pixels) from TIFF to PDF (`./fax`) | 40 µs | 50 |
+| Read two letter pages (1728 x 2156) from Ghostscript and write one as PDF (`./fax`, measured with a test file) | 2.4 ms | 95 |
 | Encode one SMS to send (`./mobile/pdu`) | 673 ns | 10 |
 | USB modem audio, one 20 ms frame in each direction: convert and copy (`./modules/gsm`) | 3.5 µs | 0 |
 | Encode and decode one Q.931 SETUP and read its number (`./isdn/q931`) | 210 ns | 4 |
