@@ -20,10 +20,14 @@ type counter interface {
 	MessageCounts(user string) (newMsgs, oldMsgs int, ok bool)
 }
 
-// mwiSub is one SUBSCRIBE dialog for message-summary (RFC 3842).
+// mwiSub is one SUBSCRIBE dialog: message-summary (RFC 3842) of the
+// user's own box, or dialog (RFC 4235) of a watched user for a busy
+// lamp.
 type mwiSub struct {
 	ep       *endpoint // the SIP socket of the subscription
-	user     string
+	event    string    // evMWI or evDialog
+	user     string    // the user that subscribed
+	watched  string    // the user whose state the NOTIFY gives
 	callID   string
 	localTag string
 	remote   sip.FromHeader // the From of the SUBSCRIBE: the To of each NOTIFY
@@ -32,6 +36,15 @@ type mwiSub struct {
 	expires  time.Time
 	cseq     uint32
 }
+
+// The event packages of SUBSCRIBE.
+const (
+	evMWI    = "message-summary"
+	evDialog = "dialog"
+)
+
+// contentTypes are the body types of the NOTIFY of each event package.
+var contentTypes = map[string]string{evMWI: "application/simple-message-summary", evDialog: "application/dialog-info+xml"}
 
 // mwiSubs holds the subscriptions, by Call-ID.
 type mwiSubs struct {
@@ -52,7 +65,24 @@ func summary(account string, newMsgs, oldMsgs int) []byte {
 
 // account returns the message account URI of a user.
 func (c *Channel) account(user string) string {
+	if name, t, ok := strings.Cut(user, "@"); ok {
+		if tc := c.tenants.byName[t]; tc != nil {
+			return "sip:" + name + "@" + tc.Domain
+		}
+	}
 	return "sip:" + user + "@" + c.eps[0].client.Hostname()
+}
+
+// accountURI returns the address of a user as its phone knows it: the
+// user name at the tenant domain for a user of a tenant, else at the
+// host of the endpoint.
+func (c *Channel) accountURI(ep *endpoint, user string) sip.Uri {
+	if name, t, ok := strings.Cut(user, "@"); ok {
+		if tc := c.tenants.byName[t]; tc != nil {
+			return sip.Uri{Scheme: "sip", User: name, Host: tc.Domain}
+		}
+	}
+	return sip.Uri{Scheme: "sip", User: user, Host: ep.client.Hostname()}
 }
 
 // SetMessageWaiting tells the phone of a user its voicemail counts
@@ -69,7 +99,7 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, oldMsgs int) {
 			delete(c.mwi.subs, id)
 			continue
 		}
-		if s.user == user {
+		if s.event == evMWI && s.user == user {
 			subscribed = true
 			s.cseq++
 			go c.sendNotify(s.ep, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
@@ -89,7 +119,7 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, oldMsgs int) {
 	}
 	ep := c.endpointNamed(b.Network)
 	req := c.outNotify(ep, user, b, contact)
-	c.mwiHeaders(req, "active", body)
+	notifyHeaders(req, evMWI, "active", body)
 	go c.sendNotify(ep, req)
 }
 
@@ -100,26 +130,29 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, oldMsgs int) {
 //   - contact: the parsed Contact of the binding.
 func (c *Channel) outNotify(ep *endpoint, user string, b Binding, contact sip.Uri) *sip.Request {
 	req := sip.NewRequest(sip.NOTIFY, contact)
-	from := &sip.FromHeader{Address: sip.Uri{Scheme: "sip", User: user, Host: ep.client.Hostname()}}
+	from := &sip.FromHeader{Address: c.accountURI(ep, user)}
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
-	req.AppendHeader(&sip.ToHeader{Address: sip.Uri{Scheme: "sip", User: user, Host: contact.Host, Port: contact.Port}})
+	req.AppendHeader(&sip.ToHeader{Address: sip.Uri{Scheme: "sip", User: from.Address.User, Host: contact.Host, Port: contact.Port}})
 	req.SetDestination(b.Source)
 	return req
 }
 
-// mwiHeaders adds the event headers and the body of a NOTIFY.
-func (c *Channel) mwiHeaders(req *sip.Request, state string, body []byte) {
-	req.AppendHeader(sip.NewHeader("Event", "message-summary"))
+// notifyHeaders adds the event headers and the body of a NOTIFY.
+//
+//   - event: evMWI or evDialog.
+//   - state: the value of Subscription-State.
+func notifyHeaders(req *sip.Request, event, state string, body []byte) {
+	req.AppendHeader(sip.NewHeader("Event", event))
 	req.AppendHeader(sip.NewHeader("Subscription-State", state))
-	req.AppendHeader(sip.NewHeader("Content-Type", "application/simple-message-summary"))
+	req.AppendHeader(sip.NewHeader("Content-Type", contentTypes[event]))
 	req.SetBody(body)
 }
 
 // subNotify builds a NOTIFY in the dialog of a subscription.
 func (c *Channel) subNotify(s *mwiSub, cseq uint32, state string, body []byte) *sip.Request {
 	req := sip.NewRequest(sip.NOTIFY, s.contact)
-	from := &sip.FromHeader{Address: sip.Uri{Scheme: "sip", User: s.user, Host: s.ep.client.Hostname()}}
+	from := &sip.FromHeader{Address: c.accountURI(s.ep, s.watched)}
 	from.Params.Add("tag", s.localTag)
 	req.AppendHeader(from)
 	to := s.remote
@@ -128,7 +161,7 @@ func (c *Channel) subNotify(s *mwiSub, cseq uint32, state string, body []byte) *
 	req.AppendHeader(&callID)
 	req.AppendHeader(&sip.CSeqHeader{SeqNo: cseq, MethodName: sip.NOTIFY})
 	req.AppendHeader(s.ep.contact.Clone())
-	c.mwiHeaders(req, state, body)
+	notifyHeaders(req, s.event, state, body)
 	req.SetDestination(s.dest)
 	return req
 }
@@ -140,9 +173,9 @@ func (c *Channel) sendNotify(ep *endpoint, req *sip.Request) {
 	res, err := ep.client.Do(ctx, req)
 	switch {
 	case err != nil:
-		c.log.Debug("sip: NOTIFY message-summary", "to", req.Recipient.String(), "err", err)
+		c.log.Debug("sip: NOTIFY", "to", req.Recipient.String(), "err", err)
 	case res != nil && !res.IsSuccess():
-		c.log.Debug("sip: NOTIFY message-summary", "to", req.Recipient.String(), "status", res.StatusCode)
+		c.log.Debug("sip: NOTIFY", "to", req.Recipient.String(), "status", res.StatusCode)
 	}
 }
 
@@ -158,9 +191,10 @@ func (c *Channel) notifyRegistered(user string) {
 	}
 }
 
-// onSubscribe handles SUBSCRIBE for message-summary (RFC 3842, RFC
-// 6665). The user must log in, and can subscribe only to its own box.
-// Other event packages get 489.
+// onSubscribe handles SUBSCRIBE (RFC 6665) for message-summary (RFC
+// 3842) and dialog (RFC 4235). The user must log in. A user can
+// subscribe only to its own box, and to the dialogs of the users of its
+// own tenant. Other event packages get 489.
 func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
@@ -170,18 +204,38 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		c.respond(req, tx, 403, "Forbidden") // no phones on this network
 		return
 	}
-	ev := req.GetHeader("Event")
-	if ev == nil || !strings.EqualFold(strings.TrimSpace(strings.Split(ev.Value(), ";")[0]), "message-summary") {
-		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", "message-summary"))
+	var event string
+	if ev := req.GetHeader("Event"); ev != nil {
+		event = strings.ToLower(strings.TrimSpace(strings.Split(ev.Value(), ";")[0]))
+	}
+	if event != evMWI && event != evDialog {
+		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", evMWI+", "+evDialog))
 		return
 	}
 	user, ok := c.authorize(req, tx, ip, false)
 	if !ok {
 		return
 	}
-	if to := req.To(); to == nil || (qualify(to.Address.User, c.requestTenant(req)) != user && to.Address.User != "") {
-		c.respond(req, tx, 403, "Forbidden")
+	to := req.To()
+	if to == nil {
+		c.respond(req, tx, 400, "Bad Request")
 		return
+	}
+	watched := qualify(to.Address.User, c.requestTenant(req))
+	switch {
+	case event == evMWI && watched != user && to.Address.User != "":
+		c.respond(req, tx, 403, "Forbidden") // only the own box
+		return
+	case event == evMWI:
+		watched = user
+	case tenantOfUser(watched) != tenantOfUser(user):
+		c.respond(req, tx, 403, "Forbidden") // a user of another tenant
+		return
+	default:
+		if _, known := (*c.users.Load())[watched]; !known {
+			c.respond(req, tx, 404, "Not Found")
+			return
+		}
 	}
 	expires := mwiMaxExpires
 	if h := req.GetHeader("Expires"); h != nil {
@@ -203,7 +257,7 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	}
 	s, ok := c.mwi.subs[id]
 	if !ok {
-		s = &mwiSub{ep: ep, user: user, callID: id, localTag: sip.GenerateTagN(16), remote: sip.FromHeader{DisplayName: from.DisplayName, Address: from.Address, Params: from.Params.Clone()}}
+		s = &mwiSub{ep: ep, event: event, user: user, watched: watched, callID: id, localTag: sip.GenerateTagN(16), remote: sip.FromHeader{DisplayName: from.DisplayName, Address: from.Address, Params: from.Params.Clone()}}
 	}
 	s.contact, s.dest = contact.Address, req.Source()
 	s.expires = time.Now().Add(time.Duration(expires) * time.Second)
@@ -230,16 +284,22 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	}
 
 	// The first NOTIFY gives the state at once (RFC 6665 section 4.2.1.2).
-	n, o := 0, 0
-	if cn := c.counts.Load(); cn != nil {
-		n, o, _ = (*cn).MessageCounts(user)
-	}
 	state := "active;expires=" + strconv.Itoa(expires)
 	if expires == 0 {
 		state = "terminated;reason=timeout"
 	}
-	go c.sendNotify(ep, c.subNotify(s, cseq, state, summary(c.account(user), n, o)))
-	c.log.Info("sip: subscribe message-summary", "user", user, "expires", expires)
+	var body []byte
+	if event == evMWI {
+		n, o := 0, 0
+		if cn := c.counts.Load(); cn != nil {
+			n, o, _ = (*cn).MessageCounts(user)
+		}
+		body = summary(c.account(user), n, o)
+	} else {
+		body = c.dialogInfo(watched, cseq-1)
+	}
+	go c.sendNotify(ep, c.subNotify(s, cseq, state, body))
+	c.log.Info("sip: subscribe", "event", event, "user", user, "watched", watched, "expires", expires)
 }
 
 // errNotRegistered tells that a user has no registered phone.

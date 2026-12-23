@@ -15,7 +15,9 @@ standards that D-PBX does not implement.
 | RFC 3891 | The SIP "Replaces" Header | Part. Only in the Refer-To URI of an attended transfer: the Call-ID of the call to join. An INVITE with Replaces is not supported. | `modules/sip/refer.go` |
 | RFC 3420 | Internet Media Type message/sipfrag | The body of the NOTIFY of a transfer: the status line only | `modules/sip/refer.go` |
 | RFC 3842 | A Message Summary and Message Waiting Indication Event Package for SIP | The `message-summary` NOTIFY: `Messages-Waiting`, `Message-Account` and `Voice-Message` new/old. In a subscription, or with no subscription after REGISTER and after each change. | `modules/sip/mwi.go` |
-| RFC 6665 | SIP-Specific Event Notification | Part. SUBSCRIBE for `message-summary` only: 200 with `Expires`, the first NOTIFY at once, `Subscription-State`. Other events get 489. | `modules/sip/mwi.go` |
+| RFC 6665 | SIP-Specific Event Notification | Part. SUBSCRIBE for `message-summary` and `dialog`: 200 with `Expires`, the first NOTIFY at once, `Subscription-State`. Other events get 489. | `modules/sip/mwi.go` |
+| RFC 4235 | An INVITE-Initiated Dialog Event Package for SIP | Part. The busy lamps: a `dialog-info` document with `state="full"`, and for each call its `id`, `direction` and `state` (`early` or `confirmed`). No participant details. | `modules/sip/blf.go` |
+| RFC 3428 | SIP Extension for Instant Messaging | Part. D-PBX relays a MESSAGE from a user that logs in to the registered phone of another user of the same tenant. The body is at most 900 bytes. No storage for a phone that is not registered. | `modules/sip/message.go` |
 | RFC 5321 | Simple Mail Transfer Protocol | Client for voicemail to email, with STARTTLS (RFC 3207) and AUTH PLAIN (RFC 4616) from the Go library | `voicemail/mail.go` |
 | RFC 2045, RFC 2046, RFC 2047 | MIME | A text part and the WAV file in base64. The subject has encoded words for names that are not ASCII. | `voicemail/mail.go` |
 | RFC 3311 | The SIP UPDATE Method | An UPDATE with a new SDP offer changes the media, as a re-INVITE does | `modules/sip/reinvite.go` |

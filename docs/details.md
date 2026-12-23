@@ -49,6 +49,7 @@ same dependency versions as the host.
 | `modules/dial/` | `app.dial`, `app.hunt` and `app.park`: ring one target, a ring group or a hunt list, apply do not disturb and call forwarding, connect the call, do the transfers of the bridge, and park calls ([features.md](features.md)) |
 | `modules/dial/page.go` | `app.page`: one-way paging to many phones with auto answer ([features.md](features.md#paging-and-intercom)) |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
+| `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
@@ -172,6 +173,7 @@ Other benchmarks:
 | Conference mix, one 20 ms tick for each member that talks: decode, sum, encode and send (`./modules/conference`; 57 µs for 50 members) | 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
+| Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
 | Control API token check of one request (`./api`) | 382 ns | 3 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 

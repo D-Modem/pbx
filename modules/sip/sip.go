@@ -128,10 +128,11 @@ type Channel struct {
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
-	ctx    context.Context // the context of Receive, the parent of all calls
-	router module.Router
-	counts atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
-	mwi    mwiSubs                 // the message-summary subscriptions
+	ctx      context.Context // the context of Receive, the parent of all calls
+	router   module.Router
+	counts   atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
+	mwi      mwiSubs                 // the message-summary and dialog subscriptions
+	presence presence                // the calls of each local user, for the busy lamps
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -576,7 +577,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
 func (c *Channel) onOptions(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
-		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE"))
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE, MESSAGE"))
 	}
 }
 
@@ -654,6 +655,12 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	stop := context.AfterFunc(dlg.Context(), cancel) // BYE or CANCEL ends the call
 	defer stop()
 
+	if caller.Authenticated && caller.Trunk == "" {
+		// The lamp of the user shows that it is in a call.
+		id := callID(req)
+		c.setDialog(caller.User, id, dirInitiator, dlgConfirmed)
+		defer c.setDialog(caller.User, id, dirInitiator, dlgTerminated)
+	}
 	dest := req.Recipient.User
 	err = c.router.Route(ctx, call, dest)
 	call.finish(err)
