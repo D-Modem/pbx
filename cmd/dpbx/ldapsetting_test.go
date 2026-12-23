@@ -77,3 +77,25 @@ func TestDirectorySetting(t *testing.T) {
 		t.Error("an empty setting must fail")
 	}
 }
+
+// TestSaveAssetTag sets and removes the asset tag, and keeps the other
+// settings of the file.
+func TestSaveAssetTag(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dpbx.json")
+	if err := os.WriteFile(path, []byte("{\n  \"sip\": {\"listen\": \"127.0.0.1:5060\"}\n}\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveAssetTag(path, `Rack "4"`); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := readConfig(path)
+	if err != nil || cfg.AssetTag != `Rack "4"` || len(cfg.SIP) == 0 {
+		t.Fatalf("read: %+v %v", cfg, err)
+	}
+	if err := saveAssetTag(path, ""); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "asset_tag") {
+		t.Fatalf("the key stays:\n%s", b)
+	}
+}
