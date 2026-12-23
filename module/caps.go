@@ -126,6 +126,27 @@ type Clients interface {
 	ClientOf(ctx context.Context, number string) (string, bool)
 }
 
+// Music gives music on hold. The core gives a host that implements it
+// to all apps.
+type Music interface {
+	// MusicOnHold returns the music of a class for one call, and false
+	// if the class does not exist. Close it at the end of the call.
+	//
+	//   - class: the class name; "" is the default class.
+	MusicOnHold(class string) (MusicStream, bool)
+}
+
+// MusicStream is the music on hold of one call.
+type MusicStream interface {
+	// Fill writes the next music into p, encoded for codec, and
+	// returns false if it cannot make that codec.
+	Fill(codec media.Codec, p []byte) bool
+	// Idle tells that the hold ended: the stream can stop to listen.
+	Idle()
+	// Close ends the music of the call.
+	Close()
+}
+
 // Speaker makes speech from text, for prompts. The core gives a host
 // that implements it to all apps.
 type Speaker interface {

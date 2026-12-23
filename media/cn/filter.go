@@ -22,11 +22,17 @@ import (
 // Filter gives the frames its own sequence numbers and timestamps: the
 // numbers continue across the noise, so that the far end sees no gap.
 //
+// While the far end of the source holds the call (the source has a
+// Held method that returns true), Filter sends music on hold in place
+// of the frames of the source, if it has a music source.
+//
 // A Filter is for one relay: call ReadFrame from one goroutine, with
 // the same context each time.
 type Filter struct {
 	src   media.Endpoint
 	gen   *Generator
+	music Source        // nil for no music on hold
+	held  func() bool   // the hold state of src; nil if src has none
 	start time.Duration // the time with no frame before the first noise frame
 
 	once sync.Once
@@ -35,6 +41,7 @@ type Filter struct {
 	// The state of ReadFrame.
 	started    bool
 	filling    bool
+	musicOn    bool      // the last fill frame was music
 	last       time.Time // when the last frame was returned
 	outSeq     uint16    // of the last frame out
 	outTS      uint32
@@ -43,6 +50,18 @@ type Filter struct {
 	outSeqBase uint16 // the numbers of that frame out
 	outTSBase  uint32
 }
+
+// Source makes G.711 audio to fill a frame: noise (Generator) or music
+// on hold.
+type Source interface {
+	// Fill writes audio into p, encoded for codec, and returns false
+	// if it cannot make that codec.
+	Fill(codec media.Codec, p []byte) bool
+}
+
+// holder is an endpoint that knows if its far end holds the call, for
+// example an rtp.Session.
+type holder interface{ Held() bool }
 
 // result is one ReadFrame of the source.
 type result struct {
@@ -65,8 +84,21 @@ func NewFilter(src media.Endpoint, level byte) *Filter {
 	if ptime <= 0 {
 		ptime = 20 * time.Millisecond
 	}
-	return &Filter{src: src, gen: NewGenerator(level, rand.Uint64()), start: max(5*ptime, minStart)}
+	f := &Filter{src: src, gen: NewGenerator(level, rand.Uint64()), start: max(5*ptime, minStart)}
+	if h, ok := src.(holder); ok {
+		f.held = h.Held
+	}
+	return f
 }
+
+// SetMusic sets the music on hold of the filter. Call it before the
+// first ReadFrame.
+//
+//   - m: the music; nil for none. The filter does not close it.
+func (f *Filter) SetMusic(m Source) { f.music = m }
+
+// onHold tells if the filter plays music now.
+func (f *Filter) onHold() bool { return f.music != nil && f.held != nil && f.held() }
 
 // Format returns the format of the source.
 func (f *Filter) Format() media.Format { return f.src.Format() }
@@ -91,7 +123,7 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 	var timer <-chan time.Time
 	if f.started {
 		wait := f.start
-		if f.filling {
+		if f.filling || f.onHold() {
 			wait = ptime
 		}
 		t := time.NewTimer(time.Until(f.last.Add(wait)))
@@ -106,6 +138,11 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			if r.err != nil {
 				return nil, r.err
 			}
+			if f.started && f.onHold() {
+				// The music plays on the timer in place of the source.
+				r.f.Release()
+				continue
+			}
 			if r.f.CN {
 				// RFC 3389: the first payload byte is the level. Send
 				// noise at that level in place of the packet.
@@ -116,14 +153,20 @@ func (f *Filter) ReadFrame(ctx context.Context) (*media.Frame, error) {
 				if !f.started {
 					continue // no numbers yet
 				}
-				if n := f.noise(format); n != nil {
+				if n := f.fill(format, f.gen); n != nil {
 					return n, nil
 				}
 				continue
 			}
 			return f.pass(r.f), nil
 		case <-timer:
-			if n := f.noise(format); n != nil {
+			var src Source = f.gen
+			if f.onHold() {
+				src, f.musicOn = f.music, true
+			} else {
+				f.endMusic()
+			}
+			if n := f.fill(format, src); n != nil {
 				return n, nil
 			}
 			timer = nil // not G.711: wait for the source only
@@ -160,6 +203,7 @@ func (f *Filter) pass(fr *media.Frame) *media.Frame {
 	case f.filling:
 		// Audio again after noise: continue from the last noise frame.
 		f.filling = false
+		f.endMusic()
 		f.inSeqBase, f.inTSBase = fr.Seq, fr.Timestamp
 		f.outSeqBase = f.outSeq + 1
 		f.outTSBase = f.outTS + uint32(fr.Format.Samples())
@@ -174,15 +218,31 @@ func (f *Filter) pass(fr *media.Frame) *media.Frame {
 	return fr
 }
 
-// noise returns the next noise frame, or nil if the format is not
-// G.711.
-func (f *Filter) noise(format media.Format) *media.Frame {
+// idler is a music source that can stop to listen between holds.
+type idler interface{ Idle() }
+
+// endMusic tells the music that the hold ended.
+func (f *Filter) endMusic() {
+	if !f.musicOn {
+		return
+	}
+	f.musicOn = false
+	if i, ok := f.music.(idler); ok {
+		i.Idle()
+	}
+}
+
+// fill returns the next frame of noise or music, or nil if the format
+// is not G.711.
+//
+//   - src: the generator or the music.
+func (f *Filter) fill(format media.Format, src Source) *media.Frame {
 	n := format.Samples()
 	if n <= 0 || n > media.MaxPayload {
 		return nil
 	}
 	fr := media.NewFrame(format, n)
-	if !f.gen.Fill(format.Codec, fr.Payload) {
+	if !src.Fill(format.Codec, fr.Payload) {
 		fr.Release()
 		return nil
 	}

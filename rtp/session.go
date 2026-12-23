@@ -30,6 +30,7 @@ type Session struct {
 	latched atomic.Bool
 	paused  atomic.Bool // WriteFrame drops frames, for example while the call is on hold
 	noCN    atomic.Bool // comfort noise is off: the call is in data mode
+	held    atomic.Bool // the far end put the call on hold
 
 	// Reader state.
 	rbuf    [1500]byte
@@ -122,6 +123,14 @@ func (s *Session) Move(a netip.AddrPort) {
 //
 //   - on: false stops, true starts.
 func (s *Session) SetSending(on bool) { s.paused.Store(!on) }
+
+// SetHeld records that the far end put the call on hold (true) or took
+// it off hold (false). A bridge plays music on hold to the other side
+// while Held is true.
+func (s *Session) SetHeld(on bool) { s.held.Store(on) }
+
+// Held tells if the far end put the call on hold.
+func (s *Session) Held() bool { return s.held.Load() }
 
 // SetComfortNoise turns the comfort noise packets on or off. Off, the
 // session drops the comfort noise packets that it gets and does not send
