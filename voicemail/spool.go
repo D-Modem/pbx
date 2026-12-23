@@ -74,7 +74,7 @@ type meta struct {
 
 // Spool keeps the boxes in a folder. It is safe for concurrent use.
 type Spool struct {
-	mu       sync.Mutex // serializes changes to the files
+	mu       sync.Mutex        // serializes changes to the files
 	cache    map[string][2]int // the counts of each box, while no change is made
 	cfg      Config
 	log      *slog.Logger
