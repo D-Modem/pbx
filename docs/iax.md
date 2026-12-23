@@ -40,7 +40,7 @@ not open the IAX2 port.
 | --- | --- | --- |
 | `addr` | `0.0.0.0:4569` | The UDP address of IAX2 |
 | `users` | none | The IAX2 phones: the user name and its secret |
-| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA` and `G722` |
+| `codecs` | `["PCMU", "PCMA"]` | The codecs in order of preference: `PCMU`, `PCMA`, `G722` and `GSM` |
 | `trunks` | none | The IAX2 trunks by name (see [Trunks](#trunks)) |
 | `anonymous` | none | The dialplan context of a call with an unknown user name, from an address that is not a trunk. Empty: D-PBX refuses such a call. |
 | `rate_per_minute`, `burst` | 120, 30 | The limit of new calls and registrations from one IP address |

@@ -34,6 +34,8 @@ var (
 	CN = Codec{PT: 13, Name: "CN", Rate: 8000}
 	// G722 has a clock of 8000 Hz for 16 kHz audio (RFC 3551 section 4.5.2).
 	G722 = Codec{PT: 9, Name: "G722", Rate: 8000}
+	// GSM is GSM 06.10 full rate (RFC 3551 section 4.5.8).
+	GSM = Codec{PT: 3, Name: "GSM", Rate: 8000}
 	// Opus always has rtpmap "opus/48000/2" (RFC 7587 section 7).
 	Opus = Codec{PT: 111, Name: "opus", Rate: 48000, Channels: 2}
 )
@@ -58,6 +60,8 @@ func (c Codec) MediaCodec() media.Codec {
 		return media.CodecG722
 	case "OPUS":
 		return media.CodecOpus
+	case "GSM":
+		return media.CodecGSM
 	}
 	return media.CodecUnknown
 }
@@ -88,6 +92,8 @@ func CodecOf(mc media.Codec) Codec {
 		return G722
 	case media.CodecOpus:
 		return Opus
+	case media.CodecGSM:
+		return GSM
 	}
 	return PCMU
 }

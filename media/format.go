@@ -19,6 +19,7 @@ const (
 	CodecClearmode       // RFC 4040, 64 kbit/s ISDN data with no audio
 	CodecG722            // G.722 wideband, 16 kHz audio, RTP payload type 9 with an 8 kHz clock
 	CodecOpus            // Opus (RFC 6716, RFC 7587), 48 kHz clock, a dynamic payload type
+	CodecGSM             // GSM 06.10 full rate, 13 kbit/s, RTP payload type 3
 )
 
 // IsG711 tells if the codec is G.711 (either law).
@@ -37,6 +38,8 @@ func (c Codec) String() string {
 		return "G722"
 	case CodecOpus:
 		return "opus"
+	case CodecGSM:
+		return "GSM"
 	}
 	return fmt.Sprintf("codec(%d)", uint8(c))
 }

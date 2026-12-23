@@ -97,6 +97,27 @@ func TestOpus(t *testing.T) {
 	}
 }
 
+// TestGSM checks that a tone comes back through GSM 06.10 with one
+// 33-byte frame for each 20 ms, at about the same level.
+func TestGSM(t *testing.T) {
+	k, _ := Lookup(media.CodecGSM)
+	enc, _ := k.NewEncoder()
+	if pkt, _ := enc.Encode(nil, sine(160)); len(pkt) != 33 {
+		t.Fatalf("packet of %d bytes", len(pkt))
+	}
+	in, out := roundTrip(t, k)
+	if len(out) != len(in) {
+		t.Fatalf("%d samples out, want %d", len(out), len(in))
+	}
+	if r := rms(out) / rms(in); r < 0.7 || r > 1.4 {
+		t.Fatalf("level ratio %.2f", r)
+	}
+	dec, _ := k.NewDecoder()
+	if _, err := dec.Decode(nil, make([]byte, 20)); err == nil {
+		t.Error("a short packet is accepted")
+	}
+}
+
 // TestNarrow sends G.711 through the G.711 view of a wideband pipe, and
 // checks the formats, the payloads and the timestamps.
 func TestNarrow(t *testing.T) {
@@ -107,6 +128,7 @@ func TestNarrow(t *testing.T) {
 	}{
 		{media.Format{Codec: media.CodecG722, Rate: 16000, Ptime: 20 * time.Millisecond}, 1},
 		{media.Format{Codec: media.CodecOpus, Rate: 48000, Ptime: 20 * time.Millisecond}, 6},
+		{media.Format{Codec: media.CodecGSM, Rate: 8000, Ptime: 20 * time.Millisecond}, 1},
 	} {
 		wire := media.NewPipe(c.f, 4)
 		n := Narrow(wire, media.CodecPCMU)
@@ -161,4 +183,8 @@ func BenchmarkNarrowG722(b *testing.B) {
 
 func BenchmarkNarrowOpus(b *testing.B) {
 	benchNarrow(b, media.Format{Codec: media.CodecOpus, Rate: 48000, Ptime: 20 * time.Millisecond})
+}
+
+func BenchmarkNarrowGSM(b *testing.B) {
+	benchNarrow(b, media.Format{Codec: media.CodecGSM, Rate: 8000, Ptime: 20 * time.Millisecond})
 }
