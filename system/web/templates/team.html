@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Item}}
+<h1>Team</h1>
+<p><a href="/phone">Back to your phone</a></p>
+<h2>Your status</h2>
+<p><span class="lamp {{.Lamp}}"><span class="dot" aria-hidden="true"></span> {{.Note}}</span></p>
+<form class="grid" method="post" action="/phone/status">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label for="note">Status</label>
+  <input id="note" name="note" list="notes" maxlength="64" placeholder="Available">
+  <datalist id="notes">{{range $.Item.Notes}}<option value="{{.}}">{{end}}</datalist>
+  <label for="hours">For</label>
+  <select id="hours" name="hours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option></select>
+  <p class="hint">Leave the status empty to show "Available". A call, do not disturb or no registered phone shows first.</p>
+  <div class="buttons"><button class="primary">Set the status</button></div>
+</form>
+<h2>Send a message</h2>
+<form class="grid" method="post" action="/phone/chat">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label for="to">To</label>
+  <select id="to" name="to" required>
+    <option value="">Choose</option>
+    {{range .Rooms}}<option value="{{.}}">Room {{.}}</option>{{end}}
+    {{range .Members}}<option value="{{.Number}}">{{.Number}}{{if .Name}} {{.Name}}{{end}}</option>{{end}}
+  </select>
+  <label for="text">Message</label><textarea id="text" name="text" maxlength="800" rows="3" required></textarea>
+  <p class="hint">The message goes to the phone. If the phone is not registered, the message waits until it registers.</p>
+  <div class="buttons"><button class="primary">Send</button></div>
+</form>
+<h2>Colleagues</h2>
+<div class="lamps">
+  {{range .Members}}
+  <div class="lamp {{.Lamp}}">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="mono">{{.Number}}</span> <span>{{.Name}}</span>
+    <span class="label">{{.Note}}</span>
+  </div>
+  {{else}}
+  <p>No other extensions.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}
