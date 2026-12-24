@@ -21,6 +21,7 @@ type Switch struct {
 	dir       atomic.Pointer[module.Directory]
 	speaker   atomic.Pointer[module.Speaker]
 	recognize atomic.Pointer[module.Recognizer]
+	assistant atomic.Pointer[module.Assistant]
 	prompts   atomic.Pointer[module.Prompts]
 	clients   atomic.Pointer[module.Clients]
 	music     atomic.Pointer[module.Music]
@@ -145,6 +146,20 @@ func (s *Switch) SetSpeaker(sp module.Speaker) { s.speaker.Store(&sp) }
 //
 //   - r: the engine; nil for none.
 func (s *Switch) SetRecognizer(r module.Recognizer) { s.recognize.Store(&r) }
+
+// SetAssistant sets the language model of the hosts.
+//
+//   - a: the model; nil for none.
+func (s *Switch) SetAssistant(a module.Assistant) { s.assistant.Store(&a) }
+
+// Chat asks the language model (module.Assistant). With no model, it
+// returns module.ErrNoAssistant.
+func (s *Switch) Chat(ctx context.Context, system, user string) (string, error) {
+	if a := s.assistant.Load(); a != nil && *a != nil {
+		return (*a).Chat(ctx, system, user)
+	}
+	return "", module.ErrNoAssistant
+}
 
 // Recognize changes speech to text with the recognition engine
 // (module.Recognizer). With no engine, it returns
@@ -328,6 +343,11 @@ func (h *host) Route(ctx context.Context, call module.Call, dest string) error {
 // Recognize changes speech to text (module.Recognizer).
 func (h *host) Recognize(ctx context.Context, audio []int16, lang string) (string, error) {
 	return h.sw.Recognize(ctx, audio, lang)
+}
+
+// Chat asks the language model (module.Assistant).
+func (h *host) Chat(ctx context.Context, system, user string) (string, error) {
+	return h.sw.Chat(ctx, system, user)
 }
 
 // Speak makes speech (module.Speaker).

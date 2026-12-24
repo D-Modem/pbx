@@ -36,6 +36,7 @@ nav:
   - Voice menus and speech: ivr.md
   - Speech recognition: asr.md
   - AI servers (GPU): ai.md
+  - AI receptionist: receptionist.md
   - Music on hold: moh.md
   - Dialplan scripts: scripting.md
   - Time services: time.md

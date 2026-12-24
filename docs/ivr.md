@@ -36,6 +36,7 @@ For better voices, send the text to a GPU server with the `ai` object
 | --- | --- | --- |
 | `app.say` | words, `repeat=`, `sound=`, `prompt=`, `lang=` | Answers, says the words, and hangs up |
 | `app.menu` | words, `context=`, `digits=`, `wait=`, `tries=`, `sound=`, `prompt=`, `lang=` | A voice menu ([Menus](#menus)) |
+| `app.receptionist` | the name of the receptionist | A menu where the caller speaks with their own words ([receptionist.md](receptionist.md)) |
 | `app.readback` | none | Says the digits that the caller keys (DTMF readback test line) |
 
 In the words:

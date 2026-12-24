@@ -393,6 +393,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		if pool, err = ai.New(*cfg.AI, log); err != nil {
 			return err
 		}
+		if pool.Config().LLMModel != "" {
+			sw.SetAssistant(pool) // for app.receptionist
+		}
 	}
 	if sp := speaker(cfg.TTS, pool, log); sp != nil {
 		sw.SetSpeaker(sp)
