@@ -357,12 +357,13 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 // table while it runs.
 //
 //   - call: the call.
-//   - context, dest: where the route is, for the call table.
+//   - cname, dest: the context and the number of the route, for the
+//     call table.
 //   - t: the target of the route.
 //   - cancel: stops the call; the call table keeps it for EndCall.
-func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest string, t Target, cancel context.CancelFunc) error {
+func (d *Dialplan) run(ctx context.Context, call module.Call, cname, dest string, t Target, cancel context.CancelFunc) error {
 	caller := call.Caller()
-	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${CONTEXT}", context)
+	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${CONTEXT}", cname)
 	args := make([]string, len(t.Args))
 	for i, a := range t.Args {
 		args[i] = vars.Replace(extenOffset.ReplaceAllStringFunc(a, func(m string) string { return skip(dest, m) }))
@@ -372,18 +373,26 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	d.mu.Unlock()
 
 	if rc, ok := module.As[*recordedCall](call); ok {
-		rc.route(context, t.App, dest)
+		rc.route(cname, t.App, dest)
 	}
 	info := CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,
-		Context: context, Dest: dest, App: t.App, Start: time.Now(),
+		Context: cname, Dest: dest, App: t.App, Start: time.Now(),
 	}
-	remove := d.calls.add(info, cancel)
+	// The app runs in its own context, so that Redirect can stop it
+	// and the call goes on.
+	actx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	remove := d.calls.add(info, cancel, stop)
 	defer remove()
 	if o := d.observer.Load(); o != nil {
 		(*o).CallStarted(info)
 	}
-	return app.Run(module.WithDialled(ctx, dest), call, args)
+	err := app.Run(module.WithDialled(actx, dest), call, args)
+	if g, ok := context.Cause(actx).(*module.Goto); ok && ctx.Err() == nil {
+		return g // a redirect: the route loop runs the new number
+	}
+	return err
 }
 
 // extenOffset finds "${EXTEN:n}": the dialled number without its first

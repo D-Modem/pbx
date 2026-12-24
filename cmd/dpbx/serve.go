@@ -896,6 +896,8 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	}
 	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
 		Login: ldapLogin(cfg, log), Features: parts.features,
+		// The switchboard moves calls in the default context of the call.
+		Redirect: func(id, exten string) bool { return dp.Redirect(id, "", exten) },
 		// The pages of dmodem-login and the BBS show when their packages
 		// are installed.
 		Addons: addon.New(addon.Defaults, nil)}
@@ -927,6 +929,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		deps.Voicemail = spool // not a nil pointer in the interface
 	}
 	setLive(&deps, dp)
+	deps.InCall = parts.sw.InCall // the busy lamps of the switchboard
 	// Click to call: ring the phone of the user, then call the number
 	// with the routes of the user.
 	deps.Dial = func(user, number string) error {

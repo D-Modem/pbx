@@ -174,6 +174,9 @@ type Deps struct {
 	Calls func() []core.CallInfo
 	// EndCall ends a call by ID, and tells if it was found.
 	EndCall func(id string) bool
+	// Redirect moves a call by ID to a number, and tells if it was
+	// found (core.Dialplan.Redirect).
+	Redirect func(id, context, exten string) bool
 	// Originate dials a target and routes it to a number when it
 	// answers (core.Switch.Originate).
 	Originate func(target, dest string, caller guard.Caller, ring time.Duration) (string, <-chan error, error)
@@ -276,6 +279,7 @@ func HashToken(token string) string {
 func (s *Server) routes() {
 	s.handle("GET /api/v1/calls", s.listCalls)
 	s.handle("DELETE /api/v1/calls/{id}", s.endCall)
+	s.handle("POST /api/v1/calls/{id}/redirect", s.redirect)
 	s.handle("POST /api/v1/originate", s.originate)
 	s.handle("GET /api/v1/registrations", s.registrations)
 	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)

@@ -35,6 +35,10 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			return []core.CallInfo{{ID: "c1", From: "201", Dest: "600", App: "app.echo", Context: "local", Start: time.Unix(0, 0)}}
 		},
 		EndCall: func(id string) bool { log = append(log, "end "+id); return id == "c1" },
+		Redirect: func(id, context, exten string) bool {
+			log = append(log, "redirect "+id+" "+context+" "+exten)
+			return id == "c1"
+		},
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 			log = append(log, "originate "+target+" "+dest+" "+c.User+" "+c.Context+" "+ring.String())
 			if target == "sip:busy" {
@@ -132,6 +136,9 @@ func TestEndpoints(t *testing.T) {
 		{"GET", "/api/v1/calls", "", 200, `"id":"c1"`},
 		{"DELETE", "/api/v1/calls/c1", "", 204, ""},
 		{"DELETE", "/api/v1/calls/nope", "", 404, "no such call"},
+		{"POST", "/api/v1/calls/c1/redirect", `{"exten":"701"}`, 204, ""},
+		{"POST", "/api/v1/calls/nope/redirect", `{"exten":"701","context":"local"}`, 404, "no such call"},
+		{"POST", "/api/v1/calls/c1/redirect", `{}`, 400, "necessary"},
 		{"POST", "/api/v1/originate", `{"target":"sip:201","exten":"15551234567"}`, 201, `"id":"o1"`},
 		{"POST", "/api/v1/originate", `{"target":"sip:busy","exten":"1","ring":900}`, 502, `"cause":17`},
 		{"POST", "/api/v1/originate", `{"exten":"1"}`, 400, "necessary"},
@@ -151,7 +158,7 @@ func TestEndpoints(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, status, body)
 		}
 	}
-	want := []string{"end c1", "end nope", "originate sip:201 15551234567 api local 30s", "originate sip:busy 1 api local 5m0s", "schedule office closed", "reload"}
+	want := []string{"end c1", "end nope", "redirect c1  701", "redirect nope local 701", "originate sip:201 15551234567 api local 30s", "originate sip:busy 1 api local 5m0s", "schedule office closed", "reload"}
 	if strings.Join(*log, "|") != strings.Join(want, "|") {
 		t.Errorf("calls: %q", *log)
 	}

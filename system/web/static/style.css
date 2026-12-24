@@ -67,3 +67,13 @@ form.grid table.wide td.mono { white-space: nowrap; }
 pre.output { white-space: pre-wrap; }
 td audio { width: 12rem; height: 2rem; vertical-align: middle; }
 td .actions { margin: 0; flex-wrap: wrap; }
+/* The switchboard */
+.lamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+.lamp { background: var(--panel); padding: 0.6rem 0.8rem; border-left: 4px solid var(--muted); display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: center; }
+.lamp .dot { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--muted); }
+.lamp .label { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; }
+.lamp.idle { border-color: var(--ok); } .lamp.idle .dot { background: var(--ok); }
+.lamp.busy { border-color: var(--bad); } .lamp.busy .dot { background: var(--bad); }
+.lamp.dnd { border-color: var(--accent); } .lamp.dnd .dot { background: var(--accent); }
+.lamp.over { outline: 2px dashed var(--accent); }
+tr.call { cursor: grab; }

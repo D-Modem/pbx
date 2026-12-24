@@ -76,11 +76,17 @@ func (h *host) LocalUser(target string) (string, bool) {
 	return u, true
 }
 
+// InCall tells if a local user has a call (module.LineState).
+func (h *host) InCall(user string) bool { return h.sw.InCall(user) }
+
 // InCall tells if a local user has a call on any channel that tracks
 // the calls of its users (module.LineState). With no such channel, the
-// user is never in a call.
-func (h *host) InCall(user string) bool {
-	for _, ch := range h.sw.channels {
+// user is never in a call. The operator panel uses it for its busy
+// lamps.
+//
+//   - user: the user of the channel, for example the SIP user "201".
+func (s *Switch) InCall(user string) bool {
+	for _, ch := range s.channels {
 		if ls, ok := ch.(module.LineState); ok && ls.InCall(user) {
 			return true
 		}
