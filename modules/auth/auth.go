@@ -2,7 +2,8 @@
 // (the caller keys a user number and a PIN, and on success the call
 // goes to another context as that user, so that an anonymous call can
 // leave the jail context), app.disa (a log-in from outside, then dial
-// tone) and app.hotdesk (a log-in at a shared phone).
+// tone), app.hotdesk (a log-in at a shared phone) and app.pinset (a
+// PIN before a route, with an account code for the call record).
 package auth
 
 import (
@@ -23,7 +24,7 @@ import (
 
 // The registry entries of app.auth, app.disa and app.hotdesk. init
 // sets them, because each New refers to its own entry.
-var info, disaInfo, hotDeskInfo module.Info
+var info, disaInfo, hotDeskInfo, pinsetInfo module.Info
 
 func init() {
 	info = module.Info{ID: "app.auth", New: func() module.Module { return &App{info: info} }}
@@ -31,7 +32,9 @@ func init() {
 	hotDeskInfo = module.Info{ID: "app.hotdesk", New: func() module.Module { return &App{info: hotDeskInfo} }}
 	module.Register(info)
 	module.Register(disaInfo)
+	pinsetInfo = module.Info{ID: "app.pinset", New: func() module.Module { return &App{info: pinsetInfo} }}
 	module.Register(hotDeskInfo)
+	module.Register(pinsetInfo)
 }
 
 // Config is the configuration of app.auth.
@@ -58,6 +61,9 @@ type Config struct {
 	// File keeps the log-ins of app.hotdesk over a restart; default
 	// /var/spool/dpbx/hotdesk.json.
 	File string `json:"file"`
+
+	// Sets are the PIN sets of app.pinset, by name.
+	Sets map[string]Pinset `json:"sets"`
 }
 
 // The limits of an entry.
@@ -113,8 +119,11 @@ func (a *App) Provision(host module.Host) error {
 		a.cfg.Ban = 60
 	}
 	a.bans = guard.NewBanlist(2, time.Hour, time.Duration(a.cfg.Ban)*time.Minute, nil)
-	if a.info.ID == hotDeskInfo.ID {
+	switch a.info.ID {
+	case hotDeskInfo.ID:
 		return a.provisionHotDesk(host)
+	case pinsetInfo.ID:
+		return checkPinsets(a.cfg.Sets)
 	}
 	return nil
 }
@@ -135,6 +144,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.disa(ctx, call, args)
 	case hotDeskInfo.ID:
 		return a.hotdesk(ctx, call, args)
+	case pinsetInfo.ID:
+		return a.pinset(ctx, call, args)
 	}
 	if len(args) == 0 || args[0] == "" {
 		return errors.New("app.auth: no context")

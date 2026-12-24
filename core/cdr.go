@@ -113,6 +113,7 @@ func (c *recordedCall) record(ctx context.Context) module.CallRecord {
 	c.mu.Unlock()
 	r.Ended = time.Now()
 	r.Peer, r.Recording = c.notes.Get()
+	r.Account = c.notes.Account()
 	if m, ok := module.As[module.MediaReporter](c.Call); ok {
 		r.Quality = m.MediaQuality()
 	}

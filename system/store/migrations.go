@@ -240,6 +240,9 @@ var Migrations = []Migration{
 		{Name: "recording", Type: TypeString, Null: true}, // the file of the call recording
 	}}}},
 	{Version: 10, Name: "call quality", Add: []Addition{{"pbx_cdr", qualityColumns}}},
+	{Version: 11, Name: "account codes", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "account", Type: TypeString, Null: true}, // the account code of app.pinset
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

@@ -17,7 +17,7 @@ Add a `"cdr"` object to the configuration file.
 | Key | Default | Description |
 | --- | --- | --- |
 | `csv` | none | A file that gets one line for each call. D-PBX makes the file and writes a header line in a new file. |
-| `database` | false | Write the records to the table `pbx_cdr`. It needs a `"store"` at migration 9 or later. Run `dpbx -migrate` first. |
+| `database` | false | Write the records to the table `pbx_cdr`. It needs a `"store"` at migration 11 or later. Run `dpbx -migrate` first. |
 | `queue` | 1024 | The number of records that can wait for the file and the database. When the queue is full, new records are lost and the log tells it. |
 
 Set `csv`, `database`, or the two.
@@ -56,14 +56,17 @@ second record.
 | `jitter_ms` | `jitter_ms` | The jitter of the media from the caller, in ms |
 | `loss_pct` | `rtp_received`, `rtp_lost` | The lost packets from the caller: in percent in the CSV, as packet counts in the database |
 | `peer_mos`, `peer_jitter_ms`, `peer_loss_pct` | `peer_mos`, `peer_jitter_ms`, `peer_rtp_received`, `peer_rtp_lost` | The same for the media from the peer that answered |
+| `account` | `account` | The account code of the PIN of `app.pinset` ([dialplan.md](dialplan.md#pin-sets-and-account-codes)), if there is one |
 
 The CSV times are RFC 3339 in UTC. The database times are UTC.
 
 A caller that hangs up before an answer gives `no-answer`.
 
-The quality columns are new on 23 December 2026 (database migration 10).
+The `account` column is new on 24 December 2026 (database migration
+11). The quality columns are new on 23 December 2026 (database
+migration 10).
 A CSV file from before has the old header line: start a new file, or
-add the six names to its header.
+add the new names to its header.
 
 ### Call quality
 

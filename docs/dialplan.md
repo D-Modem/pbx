@@ -204,6 +204,49 @@ DISA is a common target of toll fraud. D-PBX protects it:
 Use a time-based PIN for DISA users. A fixed PIN that leaks gives free
 calls to anyone.
 
+### PIN sets and account codes
+
+`app.pinset` asks for a PIN before a call can use a route, for example
+the international calls. The call record gets the account code of the
+PIN, for billing ([cdr.md](cdr.md#the-fields)).
+
+    "contexts": {
+      "local": {
+        "_011X.": { "app": "app.pinset", "args": ["intl", "international"] }
+      },
+      "international": {
+        "_011X.": { "app": "app.lcr", "args": ["${EXTEN}"] }
+      }
+    },
+    "apps": {
+      "app.pinset": {
+        "sets": {
+          "intl":    { "pins": { "4821": "sales", "7730": "support" } },
+          "clients": { "codes": true }
+        }
+      }
+    }
+
+1. The caller hears one beep and keys the PIN, then `#`.
+2. If the PIN is in the set, the caller hears three short tones. The
+   call goes to the same number in the context of the second argument.
+   The caller does not change.
+3. If the PIN is not in the set, the caller hears reorder tone and can
+   try again. After the last try, D-PBX hangs up with cause 21.
+
+| Field of a set | Description |
+| --- | --- |
+| `pins` | The PINs, each with its account code. An empty account code is the name of the set. A PIN has 1 to 20 digits. |
+| `codes` | `true` accepts any digits as the account code, with no check: a client code for billing. A set with `codes` has no `pins`. |
+
+`"app.pinset"` also takes `tries` and `wait`, as `app.auth`. A caller
+that fails all tries in two calls in one hour is refused for `ban`
+minutes (default 60), with no answer. The log tells each PIN that
+D-PBX accepts, with its account code, but not the PIN.
+
+Put the second context only behind `app.pinset`: a route in another
+context that goes to it skips the PIN.
+
 ## Patterns
 
 A key that starts with `_` is a pattern, as in Asterisk:
@@ -233,11 +276,11 @@ D-PBX finds the route in this order:
 | `app.echo` | `data` (optional) | Sends the audio back to the caller. `data` sets data mode. |
 | `app.worker` | worker application (for example `modem`), its arguments | Answers in data mode and connects the call to a worker process that has the application, over the media bus ([media-bus.md](media-bus.md#workers-in-d-pbx)) |
 | `app.modem` | `tcp=host:port`, `unix=path`, `ws=url`, `exec=command`, `header=yes`, `dialed=${EXTEN}`, `modulation=V22B`, `parity=even` (optional) | Answers in data mode with the Go modem in the D-PBX process (V.32bis and slower). When the modems connect, it sends the data to the TCP address, the unix socket, the WebSocket or the command ([Go modem](#go-modem), [videotex](videotex.md)) |
-| `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh`, `ring=seconds`, `vm`, `vm=box`, `record` and `intercom` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). `record` records the call ([cdr.md](cdr.md#call-recording)). `intercom` asks the phone to answer at once ([features.md](features.md#paging-and-intercom)). With the `fax` setting, a fax caller goes to the fax receiver ([fax.md](fax.md#a-personal-fax-machine-for-each-user)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
+| `app.dial` | target, ring time in seconds (default 60), `data`, `nocn`, `moh=class`, `nomoh`, `ring=seconds`, `vm`, `vm=box`, `record`, `reckeys` and `intercom` (optional) | Calls the target and connects it to the caller ([sip.md](sip.md#dial-targets)). `record` records the call, and `reckeys` lets the users start and pause the recording with keys ([cdr.md](cdr.md#call-recording)). `intercom` asks the phone to answer at once ([features.md](features.md#paging-and-intercom)). With the `fax` setting, a fax caller goes to the fax receiver ([fax.md](fax.md#a-personal-fax-machine-for-each-user)). Targets joined with `&` ring at the same time ([ring groups](features.md#ring-groups-and-hunt-lists)). |
 | `app.lcr` | number, then the options of `app.dial` | Calls the number on the trunk with the lowest rate, and on the next trunk if it fails ([lcr.md](lcr.md)) |
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
 | `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
-| `app.pickup` | user (optional) | Answers a call that rings another phone ([features.md](features.md#call-pickup)) |
+| `app.pickup` | user or `group=name` (optional) | Answers a call that rings another phone ([features.md](features.md#call-pickup)) |
 | `app.conference` | room | The caller goes in a conference room ([conference.md](conference.md)) |
 | `app.page` | targets, `ring=seconds` | One-way page to phones that answer at once on the speaker ([features.md](features.md#paging-and-intercom)) |
 | `app.queue` | queue, `agent` (optional) | The caller waits in a call queue, or a member logs in or out ([queues.md](queues.md)) |
@@ -248,6 +291,7 @@ D-PBX finds the route in this order:
 | `app.hotdesk` | `toggle`, `login` or `logout` (optional) | A log-in at a shared phone: calls to the user ring the phone, and calls from it are from the user ([features.md](features.md#hot-desking)) |
 | `app.disa` | context, `user=N` (optional) | Direct Inward System Access: a log-in, dial tone, and a call to the number that the caller dials, as that user ([DISA](#disa)) |
 | `app.auth` | context, number (optional), `data` (optional) | Asks for a user and a PIN, then sends the call to the context as that user ([Log in from the jail](#log-in-from-the-jail)) |
+| `app.pinset` | set, context | Asks for a PIN of the set, then sends the call to the same number in the context. The call record gets the account code of the PIN ([PIN sets](#pin-sets-and-account-codes)). |
 | `app.milliwatt`, `app.tone`, `app.ringing`, `app.hangup`, `app.loop` | see [testlines.md](testlines.md) | The test lines |
 | `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |
 | `app.starlark`, `app.lua` | script file, its arguments | Runs a dialplan script ([scripting.md](scripting.md)) |
