@@ -25,7 +25,7 @@ func sample(id string) module.CallRecord {
 		Peer: "sip:15551234567@pstn", Mode: "voice", Disposition: module.DispAnswered, Cause: 16,
 		Started: t0, Answered: t0.Add(5 * time.Second), Ended: t0.Add(65 * time.Second),
 		Quality: module.MediaQuality{Received: 2990, Lost: 10, Jitter: 4 * time.Millisecond, MOS: 4.3712},
-		Account: "sales",
+		Account: "sales", Queue: "support", QueueResult: module.QueueAnswered, QueueWait: 42 * time.Second,
 	}
 }
 
@@ -60,8 +60,8 @@ func TestCSV(t *testing.T) {
 	if q := r[16:22]; q[0] != "4.37" || q[1] != "4" || q[2] != "0.3" || q[3] != "" {
 		t.Fatalf("quality: %q", q)
 	}
-	if len(r) != 23 || r[22] != "sales" {
-		t.Fatalf("account: %q", r[22:])
+	if len(r) != 26 || r[22] != "sales" || r[23] != "support" || r[24] != "answered" || r[25] != "42" {
+		t.Fatalf("account and queue: %q", r[22:])
 	}
 }
 
@@ -106,8 +106,10 @@ func TestStore(t *testing.T) {
 		t.Fatalf("c1 quality: mos %d jitter %d lost %d %v", mos, jitter, lost, err)
 	}
 	var account string
-	if err := st.QueryRow(ctx, `SELECT account FROM pbx_cdr WHERE call_id = ?`, "c1").Scan(&account); err != nil || account != "sales" {
-		t.Fatalf("c1 account %q %v", account, err)
+	var queue string
+	var qwait int64
+	if err := st.QueryRow(ctx, `SELECT account, queue, queue_wait FROM pbx_cdr WHERE call_id = ?`, "c1").Scan(&account, &queue, &qwait); err != nil || account != "sales" || queue != "support" || qwait != 42 {
+		t.Fatalf("c1 account %q queue %q wait %d %v", account, queue, qwait, err)
 	}
 	if err := st.QueryRow(ctx, `SELECT COUNT(*) FROM pbx_cdr WHERE answered IS NULL AND trunk_id IS NULL AND cause = 17`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("c2: %d %v", count, err)

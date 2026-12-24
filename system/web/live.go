@@ -97,6 +97,7 @@ var liveNotices = map[string]string{
 func (s *Server) liveRoutes() {
 	if s.deps.Queues != nil {
 		s.mux.HandleFunc("GET /queues", s.auth(s.queues))
+		s.mux.HandleFunc("GET /queues/report", s.auth(s.queueReport))
 		s.mux.HandleFunc("POST /queues/{name}/agents", s.auth(s.setAgent))
 		s.mux.HandleFunc("POST /campaigns/{name}", s.auth(s.setCampaign))
 		s.mux.HandleFunc("POST /campaigns/{name}/numbers", s.auth(s.addNumbers))

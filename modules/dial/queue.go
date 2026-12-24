@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +42,10 @@ type QueueConfig struct {
 	// Announce tells each waiting caller the place in the queue and
 	// the expected wait, at an interval; nil for none.
 	Announce *AnnounceConfig `json:"announce"`
+	// Penalties are the penalties of some members, for example
+	// {"sip:203": 2}. A member rings only when no free member has a
+	// lower penalty. A member that is not in the map has 0.
+	Penalties map[string]int `json:"penalties"`
 }
 
 // The strategies of a queue: which free members ring for one try.
@@ -81,13 +87,36 @@ type qmember struct {
 	calls    int       // the queue calls that the member took
 	lastEnd  time.Time // the end of the last queue call
 	start    time.Time // the start of the queue call in progress
+	penalty  int       // a member rings only when no free member has a lower penalty
 }
 
 // waiter is one waiting caller.
 type waiter struct {
+	prio    int // a caller waits before all callers with a lower priority
 	since   time.Time
-	ringing bool   // has reserved members
-	member  string // the member that took the call; only the goroutine of the waiter uses it
+	ringing bool      // has reserved members
+	member  string    // the member that took the call; only the goroutine of the waiter uses it
+	took    time.Time // when a member answered; only the goroutine of the waiter uses it
+}
+
+// note returns the record of the wait of w for the call record.
+//
+//   - ctx: the context of the caller. Its end tells that the caller
+//     hung up.
+//   - callback: the caller asked for a callback.
+func (q *queue) note(ctx context.Context, w *waiter, callback bool) module.QueueNote {
+	n := module.QueueNote{Name: q.name, Wait: q.now().Sub(w.since)}
+	switch {
+	case callback:
+		n.Result = module.QueueCallback
+	case !w.took.IsZero():
+		n.Result, n.Wait = module.QueueAnswered, w.took.Sub(w.since)
+	case ctx.Err() != nil:
+		n.Result = module.QueueAbandoned
+	default:
+		n.Result = module.QueueTimeout
+	}
+	return n
 }
 
 // queue is the state of one call queue.
@@ -160,7 +189,7 @@ func (q *queue) add(target string, dynamic bool) bool {
 	if slices.ContainsFunc(q.members, func(m *qmember) bool { return m.target == target }) {
 		return false
 	}
-	q.members = append(q.members, &qmember{target: target, index: len(q.members), dynamic: dynamic})
+	q.members = append(q.members, &qmember{target: target, index: len(q.members), dynamic: dynamic, penalty: q.cfg.Penalties[target]})
 	return true
 }
 
@@ -230,16 +259,22 @@ func (a *App) SetAgent(name, target string, in bool) error {
 	return nil
 }
 
-// join puts a caller at the end of the queue. It returns nil if the
-// queue is full.
-func (q *queue) join() *waiter {
+// join puts a caller in the queue: after all callers with the same or
+// a higher priority. It returns nil if the queue is full.
+//
+//   - prio: the priority of the caller; 0 is the usual priority.
+func (q *queue) join(prio int) *waiter {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.cfg.MaxLen > 0 && len(q.waiting) >= q.cfg.MaxLen {
 		return nil
 	}
-	w := &waiter{since: q.now()}
-	q.waiting = append(q.waiting, w)
+	w := &waiter{prio: prio, since: q.now()}
+	i := len(q.waiting)
+	for i > 0 && q.waiting[i-1].prio < prio {
+		i--
+	}
+	q.waiting = slices.Insert(q.waiting, i, w)
 	return w
 }
 
@@ -285,12 +320,20 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 }
 
 // free returns the members that can ring now: not busy, not reserved,
-// and after their wrap-up time. The caller holds q.mu.
+// after their wrap-up time, and with the lowest penalty of these. The
+// caller holds q.mu.
 func (q *queue) free() []*qmember {
 	var free []*qmember
+	low := 0
 	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
 	for _, m := range q.members {
-		if !m.busy && !m.reserved && !m.lastEnd.After(ready) {
+		if m.busy || m.reserved || m.lastEnd.After(ready) {
+			continue
+		}
+		switch {
+		case len(free) == 0 || m.penalty < low:
+			free, low = append(free[:0], m), m.penalty
+		case m.penalty == low:
 			free = append(free, m)
 		}
 	}
@@ -368,6 +411,33 @@ const (
 	causeRejected  = 21 // call rejected: an agent log-in with no user
 )
 
+// parseQueueOptions reads the options of a route of app.queue that
+// change the queue for its callers (a virtual queue): "prio=N",
+// "wait=seconds" and "exit=number".
+func parseQueueOptions(opts *options, args []string) error {
+	for _, arg := range args {
+		k, v, ok := strings.Cut(arg, "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "prio", "wait":
+			n, err := strconv.Atoi(v)
+			if err != nil || (k == "wait" && n < 0) {
+				return fmt.Errorf("app.queue: bad option %q", arg)
+			}
+			if k == "prio" {
+				opts.prio = n
+			} else {
+				opts.wait = time.Duration(n) * time.Second
+			}
+		case "exit":
+			opts.exit = v
+		}
+	}
+	return nil
+}
+
 // errNoQueue tells that the route names no queue of the configuration.
 var errNoQueue = errors.New("app.queue: unknown queue")
 
@@ -397,12 +467,18 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	}
 	opts.ring = q.ringTime
 
-	w := q.join()
+	if err := parseQueueOptions(&opts, rest[1:]); err != nil {
+		return err
+	}
+	notes := module.NotesFrom(ctx)
+	w := q.join(opts.prio)
 	if w == nil {
+		notes.SetQueue(module.QueueNote{Name: q.name, Result: module.QueueFull})
 		return call.Hangup(ctx, causeQueueFull)
 	}
 	kept := false // a callback keeps the place of the caller
 	defer func() {
+		notes.SetQueue(q.note(ctx, w, kept))
 		if !kept {
 			q.leave(w)
 		}
@@ -472,7 +548,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 		ms, empty, wake := q.take(w)
 		if empty {
 			release()
-			return false, a.queueExit(ctx, call, q)
+			return false, a.queueExit(ctx, call, q, opts)
 		}
 		if ms != nil {
 			targets := make([]string, len(ms))
@@ -496,6 +572,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 				stopHold()
 				<-held
 				release()
+				w.took = q.now() // a member, or a phone that picked up
 				if m != nil {
 					w.member = m.target
 					defer q.done(m)
@@ -508,7 +585,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 				return false, nil
 			case <-deadline:
 				release()
-				return false, a.queueExit(ctx, call, q)
+				return false, a.queueExit(ctx, call, q, opts)
 			case k := <-keyc:
 				if string(k) == q.cfg.Callback.Key {
 					return true, nil
@@ -522,7 +599,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 			return false, nil
 		case <-deadline:
 			release()
-			return false, a.queueExit(ctx, call, q)
+			return false, a.queueExit(ctx, call, q, opts)
 		case k := <-keyc:
 			if string(k) == q.cfg.Callback.Key {
 				return true, nil
@@ -533,9 +610,12 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 	}
 }
 
-// queueExit sends a caller out of the queue: to the Exit number of the
-// queue, or it hangs up with "no answer".
-func (a *App) queueExit(ctx context.Context, call module.Call, q *queue) error {
+// queueExit sends a caller out of the queue: to the exit number of the
+// route or of the queue, or it hangs up with "no answer".
+func (a *App) queueExit(ctx context.Context, call module.Call, q *queue, opts options) error {
+	if opts.exit != "" {
+		return &module.Goto{Exten: opts.exit}
+	}
 	if q.cfg.Exit != "" {
 		return &module.Goto{Exten: q.cfg.Exit}
 	}

@@ -17,8 +17,9 @@ Add a `"cdr"` object to the configuration file.
 | Key | Default | Description |
 | --- | --- | --- |
 | `csv` | none | A file that gets one line for each call. D-PBX makes the file and writes a header line in a new file. |
-| `database` | false | Write the records to the table `pbx_cdr`. It needs a `"store"` at migration 11 or later. Run `dpbx -migrate` first. |
+| `database` | false | Write the records to the table `pbx_cdr`. It needs a `"store"` at migration 12 or later. Run `dpbx -migrate` first. |
 | `queue` | 1024 | The number of records that can wait for the file and the database. When the queue is full, new records are lost and the log tells it. |
+| `queue_report` | none | Sends the queue report of the day before by email, each day. It needs `database` ([queues.md](queues.md#by-email-each-day)). |
 
 Set `csv`, `database`, or the two.
 
@@ -57,13 +58,16 @@ second record.
 | `loss_pct` | `rtp_received`, `rtp_lost` | The lost packets from the caller: in percent in the CSV, as packet counts in the database |
 | `peer_mos`, `peer_jitter_ms`, `peer_loss_pct` | `peer_mos`, `peer_jitter_ms`, `peer_rtp_received`, `peer_rtp_lost` | The same for the media from the peer that answered |
 | `account` | `account` | The account code of the PIN of `app.pinset` ([dialplan.md](dialplan.md#pin-sets-and-account-codes)), if there is one |
+| `queue` | `queue` | The call queue of `app.queue`, if the call waited in one |
+| `queue_result` | `queue_result` | How the wait ended: `answered`, `abandoned`, `timeout`, `full` or `callback` ([queues.md](queues.md#reports)) |
+| `queue_wait` | `queue_wait` | The seconds of the wait |
 
 The CSV times are RFC 3339 in UTC. The database times are UTC.
 
 A caller that hangs up before an answer gives `no-answer`.
 
-The `account` column is new on 24 December 2026 (database migration
-11). The quality columns are new on 23 December 2026 (database
+The `account` column (database migration 11) and the queue columns
+(migration 12) are new on 24 December 2026. The quality columns are new on 23 December 2026 (database
 migration 10).
 A CSV file from before has the old header line: start a new file, or
 add the new names to its header.

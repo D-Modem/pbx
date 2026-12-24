@@ -243,6 +243,11 @@ var Migrations = []Migration{
 	{Version: 11, Name: "account codes", Add: []Addition{{"pbx_cdr", []Column{
 		{Name: "account", Type: TypeString, Null: true}, // the account code of app.pinset
 	}}}},
+	{Version: 12, Name: "queue calls", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "queue", Type: TypeString, Null: true},        // the call queue of app.queue
+		{Name: "queue_result", Type: TypeString, Null: true}, // how the wait ended: answered, abandoned, timeout, full, callback
+		{Name: "queue_wait", Type: TypeInt, Null: true},      // the seconds of the wait
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

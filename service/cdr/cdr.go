@@ -19,12 +19,15 @@ type Config struct {
 	// CSV is a file that gets one line for each call. Empty: no file.
 	CSV string `json:"csv"`
 	// Database writes the records to the table pbx_cdr of the store.
-	// It needs a "store" at migration 11 or later.
+	// It needs a "store" at migration 12 or later.
 	Database bool `json:"database"`
 	// Queue is the number of records that can wait for the sinks;
 	// default 1024. When the queue is full, new records are lost and
 	// the log tells it.
 	Queue int `json:"queue"`
+	// QueueReport sends the queue report of the day before by email,
+	// each day. It needs Database; nil for none.
+	QueueReport *ReportConfig `json:"queue_report"`
 }
 
 // Sink is where a Writer writes records.

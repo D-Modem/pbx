@@ -156,6 +156,11 @@ type options struct {
 	tariff *module.Tariff
 	// wait is the longest wait in a queue; 0 for the wait of the queue.
 	wait time.Duration
+	// exit is the number after the wait in a queue; "" for the exit of
+	// the queue.
+	exit string
+	// prio is the priority of the caller in a queue.
+	prio int
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial

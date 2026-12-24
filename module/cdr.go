@@ -14,6 +14,15 @@ const (
 	DispFailed   = "failed"    // the call failed for a different cause
 )
 
+// The results of a wait in a call queue (CallRecord.QueueResult).
+const (
+	QueueAnswered  = "answered"  // a member answered
+	QueueAbandoned = "abandoned" // the caller hung up while it waited
+	QueueTimeout   = "timeout"   // the wait was over, or the queue had no members; the caller went to the exit
+	QueueFull      = "full"      // the queue was full
+	QueueCallback  = "callback"  // the caller asked for a callback and hung up
+)
+
 // CallRecord is the record of one call through the dialplan (a CDR).
 type CallRecord struct {
 	ID            string // the call ID of the channel, for example the SIP Call-ID
@@ -29,6 +38,12 @@ type CallRecord struct {
 	Cause         int    // the Q.850 cause of the hangup; 16 for a normal end
 	Recording     string // the file of the call recording; empty if none
 	Account       string // the account code of the call (app.pinset); empty if none
+	// Queue is the call queue of the call (app.queue); empty if none.
+	// QueueResult is how the wait ended (the Queue constants), and
+	// QueueWait is the time from the start of the wait to that end.
+	Queue       string
+	QueueResult string
+	QueueWait   time.Duration
 	// Quality is what D-PBX got from the caller, and PeerQuality is what
 	// it got from the peer that answered. The zero value is not known.
 	Quality, PeerQuality MediaQuality
@@ -93,6 +108,14 @@ type Notes struct {
 	recording string
 	account   string
 	peerLeg   Leg
+	queue     QueueNote
+}
+
+// QueueNote is the wait of a call in a call queue.
+type QueueNote struct {
+	Name   string        // the queue
+	Result string        // how the wait ended; empty while it runs
+	Wait   time.Duration // the time from the start of the wait to its end
 }
 
 // notesKey is the context key of the notes.
@@ -170,6 +193,27 @@ func (n *Notes) Account() string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.account
+}
+
+// SetQueue records the wait of the call in a call queue. A later wait,
+// for example in a second queue, replaces it.
+func (n *Notes) SetQueue(q QueueNote) {
+	if n != nil {
+		n.mu.Lock()
+		n.queue = q
+		n.mu.Unlock()
+	}
+}
+
+// Queue returns the wait of the call in a call queue; the zero value
+// if none.
+func (n *Notes) Queue() QueueNote {
+	if n == nil {
+		return QueueNote{}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.queue
 }
 
 // Get returns the peer and the recording.

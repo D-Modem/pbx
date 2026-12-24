@@ -13,14 +13,14 @@ import (
 )
 
 // Version is the lowest migration of the store that StoreSink needs.
-const Version = 11
+const Version = 12
 
 // storeColumns are the columns that StoreSink writes in pbx_cdr.
 var storeColumns = []string{
 	"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "trunk_id",
 	"disposition", "cause", "mode", "bytes_in", "bytes_out", "context", "app", "peer", "recording",
 	"rtp_received", "rtp_lost", "jitter_ms", "mos", "peer_rtp_received", "peer_rtp_lost", "peer_jitter_ms", "peer_mos",
-	"account",
+	"account", "queue", "queue_result", "queue_wait",
 }
 
 // StoreSink writes records to the table pbx_cdr.
@@ -28,6 +28,8 @@ type StoreSink struct {
 	st     *store.Store
 	tenant int64
 	close  func() error // closes the store; nil leaves it open
+	// stopReports stops the daily queue reports; nil if none run.
+	stopReports func()
 
 	mu       sync.Mutex
 	trunks   map[string]int64 // trunk name to ID
@@ -91,7 +93,11 @@ func (s *StoreSink) args(ctx context.Context, r module.CallRecord) []any {
 		nullString(r.Context), nullString(r.App), nullString(r.Peer), nullString(r.Recording),
 	}
 	a = append(a, append(qualityArgs(r.Quality), qualityArgs(r.PeerQuality)...)...)
-	return append(a, nullString(r.Account))
+	a = append(a, nullString(r.Account), nullString(r.Queue), nullString(r.QueueResult))
+	if r.Queue == "" {
+		return append(a, nil)
+	}
+	return append(a, int64(r.QueueWait/time.Second))
 }
 
 // qualityArgs returns the values of the quality columns of one leg:
@@ -148,6 +154,9 @@ func (s *StoreSink) trunkID(ctx context.Context, name string) (int64, bool) {
 
 // Close closes the store, if the sink owns it.
 func (s *StoreSink) Close() error {
+	if s.stopReports != nil {
+		s.stopReports()
+	}
 	if s.close == nil {
 		return nil
 	}
