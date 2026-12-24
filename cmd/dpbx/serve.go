@@ -57,6 +57,7 @@ import (
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/callme"
 	"github.com/D-Modem/pbx/system/chatalert"
+	"github.com/D-Modem/pbx/system/helpdesk"
 	"github.com/D-Modem/pbx/system/mqtt"
 	"github.com/D-Modem/pbx/system/network"
 	"github.com/D-Modem/pbx/system/sandbox"
@@ -169,6 +170,9 @@ type fileConfig struct {
 	// ChatAlerts post alerts about calls to Slack, Teams, Discord and
 	// other chat rooms (docs/chat-alerts.md).
 	ChatAlerts []chatalert.Config `json:"chat_alerts"`
+	// Helpdesk opens tickets for missed calls and voicemail in
+	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
+	Helpdesk []helpdesk.Config `json:"helpdesk"`
 	// MQTT connects D-PBX to an MQTT broker, for Home Assistant and
 	// other automation (docs/mqtt.md); nil for none.
 	MQTT *mqtt.Config `json:"mqtt"`
@@ -277,6 +281,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		return err
 	}
 	for _, c := range cfg.ChatAlerts {
+		if err := c.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, c := range cfg.Helpdesk {
 		if err := c.Validate(); err != nil {
 			return err
 		}
@@ -687,7 +696,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, records)
 	}
 	var hub *api.Hub
-	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || cfg.MQTT != nil {
+	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || len(cfg.Helpdesk) > 0 || cfg.MQTT != nil {
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
@@ -712,6 +721,11 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		alertCtx, alertCancel := context.WithCancel(ctx)
 		wait := chatalert.Start(alertCtx, hub, cfg.ChatAlerts, log)
 		defer func() { alertCancel(); wait() }()
+	}
+	if len(cfg.Helpdesk) > 0 {
+		deskCtx, deskCancel := context.WithCancel(ctx)
+		wait := helpdesk.Start(deskCtx, hub, cfg.Helpdesk, log)
+		defer func() { deskCancel(); wait() }()
 	}
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
