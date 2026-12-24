@@ -286,11 +286,16 @@ A call that stays parked longer than the park time ends. Options:
 | Option | Function |
 | --- | --- |
 | `time=seconds` | The longest time in the space. The default is 300. |
+| `return` | When the time is over, the call goes back to the user that parked it (park reversion). The route of the number of the user applies, for example its voicemail. |
+| `return=number` | When the time is over, the call goes to this number, for example the operator |
 | `moh=class` | The music class. With no music, the caller hears comfort noise. |
 | `nocn`, `nomoh` | The options of `app.dial`, for the call after it leaves the space |
 
 Each space holds one call. A call to a space that holds a call always
 gets the parked call; it never parks a second call.
+
+With `return`, a call that a caller on a trunk dialled into the space
+directly ends when the time is over, because no user parked it.
 
 
 ## Paging and intercom

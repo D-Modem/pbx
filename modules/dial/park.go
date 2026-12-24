@@ -32,19 +32,26 @@ const parkTime = 5 * time.Minute
 // Usually a phone parks a call with a blind transfer to a space.
 //
 //   - args: options. "time=seconds" is the longest time in the space
-//     (default 300); then the parked call ends. "moh=class" selects the
-//     music. A first argument with no "=" is the space; the default is
-//     the dialled number.
+//     (default 300); then the parked call ends, or returns with
+//     "return" (to the user that parked it) or "return=number". "moh=class"
+//     selects the music. A first argument with no "=" is the space; the
+//     default is the dialled number.
 func (a *App) park(ctx context.Context, call module.Call, args []string) error {
 	opts, rest := parseOptions(args, 0)
 	space := module.Dialled(ctx)
 	limit := parkTime
+	back, toParker := "", false
 	for _, r := range rest {
-		if v, ok := strings.CutPrefix(r, "time="); ok {
+		switch v, isTime := strings.CutPrefix(r, "time="); {
+		case isTime:
 			if s, err := strconv.Atoi(v); err == nil && s > 0 {
 				limit = time.Duration(s) * time.Second
 			}
-		} else if !strings.Contains(r, "=") {
+		case r == "return":
+			toParker = true
+		case strings.HasPrefix(r, "return="):
+			back = strings.TrimPrefix(r, "return=")
+		case !strings.Contains(r, "="):
 			space = r
 		}
 	}
@@ -111,9 +118,30 @@ func (a *App) park(ctx context.Context, call module.Call, args []string) error {
 		if ctx.Err() != nil {
 			return nil // the parked caller hung up
 		}
+		if to := returnTo(call, back, toParker); to != "" {
+			a.log.Info("dial: park time over: the call returns", "space", space, "leg", call.ID(), "to", to)
+			return &module.Goto{Exten: to}
+		}
 		a.log.Info("dial: park time over", "space", space, "leg", call.ID())
 		return call.Hangup(ctx, 16)
 	}
+}
+
+// returnTo returns the number that a parked call goes to when its time
+// is over (park reversion), or "" to end the call.
+//
+//   - back: the number of "return=number"; "" for none.
+//   - toParker: "return": the user that parked the call. A blind
+//     transfer makes that user the caller of the park route. A caller
+//     from a trunk is not a user, so the call ends.
+func returnTo(call module.Call, back string, toParker bool) string {
+	if back != "" {
+		return back
+	}
+	if c := call.Caller(); toParker && c.Authenticated && c.Trunk == "" {
+		return c.User
+	}
+	return ""
 }
 
 // hold sends music on hold, or comfort noise with no music, to a call
