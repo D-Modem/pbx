@@ -183,8 +183,7 @@ func startNet(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.L
 // mdnsServices returns the services to announce on the LAN: SIP on
 // UDP, and the web GUI if it listens on more than the loopback address.
 func (cfg *fileConfig) mdnsServices() []mdns.Service {
-	port, _ := strconv.Atoi(cfg.sipPort())
-	out := []mdns.Service{{Type: "_sip._udp", Port: port}}
+	out := []mdns.Service{{Type: "_sip._udp", Port: portNumber(cfg.sipPort())}}
 	if cfg.Web == nil {
 		return out
 	}
@@ -196,8 +195,13 @@ func (cfg *fileConfig) mdnsServices() []mdns.Service {
 	if cfg.Web.ACME || cfg.Web.TLSCert != "" {
 		typ = "_https._tcp"
 	}
-	wp, _ := strconv.Atoi(p)
-	return append(out, mdns.Service{Type: typ, Port: wp, TXT: []string{"path=/"}})
+	return append(out, mdns.Service{Type: typ, Port: portNumber(p), TXT: []string{"path=/"}})
+}
+
+// portNumber returns a port from its text; 0 if it is not a port.
+func portNumber(s string) uint16 {
+	n, _ := strconv.ParseUint(s, 10, 16)
+	return uint16(n)
 }
 
 // getCertificate returns the GetCertificate of ACME, or nil.

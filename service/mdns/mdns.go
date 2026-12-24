@@ -33,7 +33,7 @@ type Config struct {
 // Service is one service to announce.
 type Service struct {
 	Type string   // for example "_sip._udp"
-	Port int      // the port
+	Port uint16   // the port
 	TXT  []string // "key=value" items; empty gives one empty item
 }
 
@@ -240,7 +240,7 @@ func (r *Responder) ptr(name, target string, ttl uint32) dns.RR {
 }
 
 func (r *Responder) srv(s Service) dns.RR {
-	return &dns.SRV{Hdr: hdr(r.instanceName(s), dns.TypeSRV, hostTTL, true), Port: uint16(s.Port), Target: r.host}
+	return &dns.SRV{Hdr: hdr(r.instanceName(s), dns.TypeSRV, hostTTL, true), Port: s.Port, Target: r.host}
 }
 
 func (r *Responder) txt(s Service) dns.RR {
