@@ -38,6 +38,13 @@ func openCDR(ctx context.Context, cfg *fileConfig, log *slog.Logger) (*cdr.Write
 			return closeAll(err)
 		}
 		sinks = append(sinks, s)
+		if c.QueueReport != nil {
+			if err := s.StartQueueReports(*c.QueueReport, log); err != nil {
+				return closeAll(err)
+			}
+		}
+	} else if c.QueueReport != nil {
+		return closeAll(errors.New(`cdr: "queue_report" needs "database"`))
 	}
 	if len(sinks) == 0 {
 		return nil, errors.New(`cdr: set "csv" or "database"`)

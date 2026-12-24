@@ -94,8 +94,29 @@ type qmember struct {
 type waiter struct {
 	prio    int // a caller waits before all callers with a lower priority
 	since   time.Time
-	ringing bool   // has reserved members
-	member  string // the member that took the call; only the goroutine of the waiter uses it
+	ringing bool      // has reserved members
+	member  string    // the member that took the call; only the goroutine of the waiter uses it
+	took    time.Time // when a member answered; only the goroutine of the waiter uses it
+}
+
+// note returns the record of the wait of w for the call record.
+//
+//   - ctx: the context of the caller. Its end tells that the caller
+//     hung up.
+//   - callback: the caller asked for a callback.
+func (q *queue) note(ctx context.Context, w *waiter, callback bool) module.QueueNote {
+	n := module.QueueNote{Name: q.name, Wait: q.now().Sub(w.since)}
+	switch {
+	case callback:
+		n.Result = module.QueueCallback
+	case !w.took.IsZero():
+		n.Result, n.Wait = module.QueueAnswered, w.took.Sub(w.since)
+	case ctx.Err() != nil:
+		n.Result = module.QueueAbandoned
+	default:
+		n.Result = module.QueueTimeout
+	}
+	return n
 }
 
 // queue is the state of one call queue.
@@ -449,12 +470,15 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	if err := parseQueueOptions(&opts, rest[1:]); err != nil {
 		return err
 	}
+	notes := module.NotesFrom(ctx)
 	w := q.join(opts.prio)
 	if w == nil {
+		notes.SetQueue(module.QueueNote{Name: q.name, Result: module.QueueFull})
 		return call.Hangup(ctx, causeQueueFull)
 	}
 	kept := false // a callback keeps the place of the caller
 	defer func() {
+		notes.SetQueue(q.note(ctx, w, kept))
 		if !kept {
 			q.leave(w)
 		}
@@ -548,6 +572,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 				stopHold()
 				<-held
 				release()
+				w.took = q.now() // a member, or a phone that picked up
 				if m != nil {
 					w.member = m.target
 					defer q.done(m)

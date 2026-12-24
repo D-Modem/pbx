@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>Queues</h1>
-<p class="hint">This page loads again every 10 seconds.</p>
+<p class="hint">This page loads again every 10 seconds. <a href="/queues/report">Queue reports</a></p>
 {{$csrf := .CSRF}}
 {{range .Items}}
 <h2>{{.Name}}</h2>

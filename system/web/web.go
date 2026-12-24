@@ -218,10 +218,11 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
-		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v }}
+		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
+		"secs": func(n int) string { return duration(time.Duration(n) * time.Second) }}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "conferences", "phone", "phone-login", "addon", "addon-folder", "addon-edit"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)
