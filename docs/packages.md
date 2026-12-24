@@ -4,8 +4,8 @@ The D-PBX packages for Alpine Linux are in the shared apk repository of
 the D-Modem suite, with dmodem-login and the BBS
 ([d-modem.github.io/packages](https://d-modem.github.io/packages/)). The
 CI makes the packages from each commit on `main`, signs them, and
-publishes them in the `gh-pages` branch of this repository. The shared
-repository collects them every 30 minutes. The D-PBX distribution uses
+stores them in the `gh-pages` branch of this repository. Then the
+shared repository collects them. The D-PBX distribution uses
 the shared repository. You can also add it to a standard Alpine system.
 
 ## Install
@@ -76,8 +76,9 @@ The Packages workflow (`.github/workflows/packages.yml`):
 - A pull request that changes `packaging/` builds and tests the packages.
   A throwaway key signs them. It publishes nothing.
 - A push to `main` builds the packages, and signs them with
-  `APK_BUILD_PRIVATE_KEY`. Then it publishes them to the `gh-pages`
-  branch and deploys the site.
+  `APK_BUILD_PRIVATE_KEY`. Then it stores them in the `gh-pages`
+  branch and starts the shared repository, which serves them. The
+  D-PBX site does not serve the `gh-pages` branch.
 
 The steps for each architecture:
 

@@ -4,8 +4,9 @@
 # - A pull request that changes the packaging builds and tests the
 #   packages with a throwaway key. It publishes nothing.
 # - A push to main builds, tests and signs the packages with
-#   APK_BUILD_PRIVATE_KEY, then publishes them for each supported Alpine
-#   branch on https://d-modem.github.io/pbx/<branch>/dpbx/.
+#   APK_BUILD_PRIVATE_KEY, then stores them for each supported Alpine
+#   branch in the gh-pages branch. It starts the shared repository of the
+#   suite, https://d-modem.github.io/apk/, which serves them.
 # - Both make the x86_64 install CD and boot it in QEMU with BIOS and
 #   UEFI. A push to main puts the CD on the "iso-latest" release.
 # - "Run workflow" does the same as a push to main. alpine-watch.yml
@@ -272,11 +273,3 @@ jobs:
             https://api.github.com/repos/D-Modem/d-modem.github.io/dispatches \
             -d '{"event_type":"apk-published","client_payload":{"repository":"D-Modem/pbx"}}' ||
             echo "::warning::Could not start apk.yml of D-Modem/d-modem.github.io"
-
-  site:
-    needs: publish
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/pages.yml
