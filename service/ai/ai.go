@@ -43,6 +43,8 @@ type Config struct {
 	// Down is the time in seconds that a server that failed gets no
 	// requests; default 30.
 	Down int `json:"down"`
+	// NoPull: the servers do not download the models at the start.
+	NoPull bool `json:"no_pull"`
 }
 
 // Server is one AI server.
@@ -74,6 +76,9 @@ type Status struct {
 	Active   int64    `json:"active"`   // the requests that run now
 	Requests int64    `json:"requests"` // all requests since the start
 	Failures int64    `json:"failures"` // the requests that failed
+	// Models is the state of the download of the models: "" (no
+	// download), "pulling", "ready" or "failed: " and the error.
+	Models string `json:"models,omitempty"`
 }
 
 // ErrNoServer tells that no server could do a request.
@@ -100,6 +105,7 @@ type node struct {
 	requests  atomic.Int64
 	failures  atomic.Int64
 	downUntil atomic.Int64 // Unix nanoseconds; 0 when up
+	models    atomic.Value // string: the state of the download of the models (Pull)
 }
 
 // New makes a pool and checks the configuration.
@@ -154,6 +160,7 @@ func (p *Pool) Status() []Status {
 	for i, n := range p.nodes {
 		out[i] = Status{URL: n.srv.URL, Tasks: n.srv.Tasks, Up: n.downUntil.Load() <= now, Active: n.active.Load(),
 			Requests: n.requests.Load(), Failures: n.failures.Load()}
+		out[i].Models, _ = n.models.Load().(string)
 	}
 	return out
 }

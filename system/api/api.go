@@ -140,11 +140,12 @@ type ReminderResult struct {
 // ai.Status.
 type AIServer struct {
 	URL      string   `json:"url"`
-	Tasks    []string `json:"tasks,omitempty"` // asr, tts and llm; empty: all
-	Up       bool     `json:"up"`              // false: the server failed and is down for a short time
-	Active   int64    `json:"active"`          // the requests that run now
-	Requests int64    `json:"requests"`        // all requests since the start
-	Failures int64    `json:"failures"`        // the requests that failed
+	Tasks    []string `json:"tasks,omitempty"`  // asr, tts and llm; empty: all
+	Up       bool     `json:"up"`               // false: the server failed and is down for a short time
+	Active   int64    `json:"active"`           // the requests that run now
+	Requests int64    `json:"requests"`         // all requests since the start
+	Failures int64    `json:"failures"`         // the requests that failed
+	Models   string   `json:"models,omitempty"` // the download of the models: pulling, ready or "failed: ..."
 }
 
 // HotDesk is a user that is logged in at a shared phone (app.hotdesk).

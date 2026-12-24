@@ -79,10 +79,36 @@ example has two GPU servers. Each server runs Speaches and Ollama:
 | `llm_model` | | The language model. Leave it out for no language model. |
 | `timeout` | `120` | The longest time of one request, in seconds |
 | `down` | `30` | The time that a server is down after a failure, in seconds |
+| `no_pull` | `false` | Do not download the models at the start ([Model downloads](#model-downloads)) |
 
 With the `ai` object, the `asr` and `tts` objects are the local
 fallback. A change to the `ai` object needs a restart of
 `dpbx serve`.
+
+## Model downloads
+
+When `dpbx serve` starts, each AI server downloads the models of its
+tasks, if it does not have them. The downloads run in the background,
+so the calls start at once. Until a server has its models, its
+requests can fail, and the next server or the local engine does the
+work.
+
+| Task | API | What D-PBX does |
+| --- | --- | --- |
+| `asr`, `tts` | Speaches | `GET /v1/models/{model}`. When the answer is 404, `POST /v1/models/{model}` downloads the model. |
+| `llm` | Ollama | `POST /api/pull` with the model. |
+
+A server with no download API, for example vLLM, loads its model when
+it starts: D-PBX does nothing. The model names of the OpenAI service,
+for example `whisper-1`, need no download.
+
+If a download fails, for example because the server is not on, D-PBX
+tries again after 5 minutes. `GET /api/v1/ai` shows the state of each
+server in `models`: `pulling`, `ready`, or `failed:` and the error.
+
+A large language model can be many gigabytes. The first download can
+take a long time. A model with a license that needs a log-in on
+Hugging Face needs the token `HF_TOKEN` in the environment of Speaches.
 
 ## Set up a GPU server
 
@@ -96,24 +122,18 @@ Docker and the NVIDIA Container Toolkit.
           --volume hf-hub-cache:/home/ubuntu/.cache/huggingface/hub \
           ghcr.io/speaches-ai/speaches:latest-cuda
 
-2. Download the models of Speaches:
-
-        export SPEACHES_BASE_URL=http://gpu1:8000
-        uvx speaches-cli model download Systran/faster-whisper-small
-        uvx speaches-cli model download speaches-ai/Kokoro-82M-v1.0-ONNX
-
-3. Start Ollama for the language model, and download a model:
+2. Start Ollama for the language model:
 
         docker run --detach --restart unless-stopped --name ollama \
           --publish 11434:11434 --gpus=all \
           --volume ollama:/root/.ollama ollama/ollama
-        docker exec ollama ollama pull llama3.1:8b
 
-4. Add the server to the `ai` object, and restart `dpbx serve`.
+3. Add the server to the `ai` object, and restart `dpbx serve`. The
+   server downloads the models ([Model downloads](#model-downloads)).
 
-5. Make sure that D-PBX uses the server. Send
+4. Make sure that D-PBX uses the server. Send
    `GET /api/v1/ai` to the control API ([api.md](api.md)). Each
-   server shows `up`, `active`, `requests` and `failures`.
+   server shows `up`, `active`, `requests`, `failures` and `models`.
 
 To add capacity, add more GPU servers with the same steps.
 
