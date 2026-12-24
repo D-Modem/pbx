@@ -112,8 +112,12 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	case err != nil:
 		c.setDialog(user, id, dirRecipient, dlgTerminated)
 	case t == nil:
-		leg.blfUser, leg.blfID = user, id
-		c.setDialog(user, id, dirRecipient, dlgConfirmed)
+		if !leg.whileOpen(func() {
+			leg.blfUser, leg.blfID = user, id
+			c.setDialog(user, id, dirRecipient, dlgConfirmed)
+		}) {
+			c.setDialog(user, id, dirRecipient, dlgTerminated) // the call ended at once
+		}
 	}
 	return leg, err
 }
@@ -257,9 +261,15 @@ func (c *Channel) dialShared(ctx context.Context, user string, opts module.DialO
 	if cont := win.dlg.InviteResponse.Contact(); cont != nil {
 		owner = cont.Address.String()
 	}
-	win.sca = c.setAppearance(app, scaActive, owner, win.ID())
-	win.blfUser, win.blfID = user, win.ID()
-	c.setDialog(user, win.ID(), dirRecipient, dlgConfirmed)
+	if !win.whileOpen(func() {
+		win.sca = c.setAppearance(app, scaActive, owner, win.ID())
+		win.blfUser, win.blfID = user, win.ID()
+		c.setDialog(user, win.ID(), dirRecipient, dlgConfirmed)
+	}) {
+		// The call ended at once.
+		c.setAppearance(app, scaIdle, "", "")
+		c.setDialog(user, win.ID(), dirRecipient, dlgTerminated)
+	}
 	return win, nil
 }
 
@@ -574,6 +584,10 @@ type leg struct {
 	videoCodecs []sdp.VideoCodec
 	// The user and Call-ID of a call to a local user, for the busy
 	// lamps; empty for a trunk.
+	// mu guards blfUser, blfID, sca and ended: Dial sets them after
+	// the call starts, and end can run at the same time.
+	mu             sync.Mutex
+	ended          bool // end ran
 	blfUser, blfID string
 	sca            scaRef // the appearance of a call to a shared line; zero for none
 	release        func() // gives the bandwidth of the site back; nil for none
@@ -614,6 +628,18 @@ func (l *leg) Hangup(ctx context.Context, _ int) error {
 	return err
 }
 
+// whileOpen runs f with the lock of the leg if the leg has not ended,
+// so that end sees what f sets. It returns false if the leg ended.
+func (l *leg) whileOpen(f func()) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ended {
+		return false
+	}
+	f()
+	return true
+}
+
 // end closes the RTP socket and gives the trunk call back. It runs
 // once.
 func (l *leg) end() {
@@ -630,10 +656,14 @@ func (l *leg) end() {
 			}
 			l.trunk.limits.Finish(cost)
 		}
-		if l.blfUser != "" {
-			l.ch.setDialog(l.blfUser, l.blfID, dirRecipient, dlgTerminated)
+		l.mu.Lock()
+		l.ended = true
+		blfUser, blfID, sca := l.blfUser, l.blfID, l.sca
+		l.mu.Unlock()
+		if blfUser != "" {
+			l.ch.setDialog(blfUser, blfID, dirRecipient, dlgTerminated)
 		}
-		l.ch.setAppearance(l.sca, scaIdle, "", "")
+		l.ch.setAppearance(sca, scaIdle, "", "")
 		if l.release != nil {
 			l.release()
 		}

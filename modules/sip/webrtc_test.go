@@ -209,13 +209,21 @@ func TestBundledVideoCall(t *testing.T) {
 		t.Fatal("no DTLS handshake")
 	}
 
-	// Browser to phone: PT 96 becomes 102, as plain RTP.
-	if err := video.WriteDatagram(ctx, rtpPacket(96, 1)); err != nil {
-		t.Fatal(err)
-	}
-	far.SetReadDeadline(time.Now().Add(5 * time.Second))
+	// Browser to phone: PT 96 becomes 102, as plain RTP. The packet
+	// goes again each 200 ms, because the bridge can drop the first
+	// packets while it starts.
 	buf := make([]byte, 1500)
-	n, legAddr, err := far.ReadFromUDPAddrPort(buf)
+	var n int
+	var legAddr netip.AddrPort
+	for try := 0; ; try++ {
+		if err := video.WriteDatagram(ctx, rtpPacket(96, 1)); err != nil {
+			t.Fatal(err)
+		}
+		far.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if n, legAddr, err = far.ReadFromUDPAddrPort(buf); err == nil || try == 25 {
+			break
+		}
+	}
 	if err != nil || n != 20 || buf[1] != 0x80|102 || buf[19] != 1 {
 		t.Fatalf("the phone got %x %v", buf[:n], err)
 	}
