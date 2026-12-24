@@ -28,7 +28,7 @@ incoming webhook of the room. These rooms work:
 | --- | --- | --- |
 | `type` | none | The type of room. See the table above. |
 | `url` | none | The webhook address. It must be HTTPS. Keep it secret: anyone with the address can post to the room. |
-| `alerts` | `missed`, `voicemail`, `emergency` | The alerts to post. See below. |
+| `alerts` | `missed`, `voicemail`, `emergency`, `alert` | The alerts to post. See below. |
 | `numbers` | all | For `missed`, `voicemail` and `call`: only the calls to these numbers, or the messages of these mailboxes |
 | `min_mos` | 3.5 | For `quality`: post a call with a MOS below this value |
 | `prefix` | none | Text before each alert, for example the name of the site |
@@ -42,6 +42,7 @@ incoming webhook of the room. These rooms work:
 | `emergency` | A user on the site calls the emergency number ([emergency.md](emergency.md)) | 🚨 EMERGENCY: 201 called 911 at 14:05:12 (Room 12). Callback +15550001111. |
 | `quality` | A call ends with a MOS below `min_mos` on one leg | ⚠️ Poor call quality (MOS 2.9): +15550001111 to 201, 3m12s |
 | `call` | A call from a trunk starts | 📞 Call from +15550001111 to 15552234567 |
+| `alert` | A mass notification was sent ([alerts.md](alerts.md)) | 📢 Alert "lockdown" sent by 201: Lockdown. Stay in your room and lock the door. |
 
 Times are in the time zone of the server.
 

@@ -43,7 +43,7 @@ type Config struct {
 }
 
 // EventTypes are the event types that a webhook can get.
-var EventTypes = []string{"call.start", "call.end", "reminder.result", "call.transcript", "hotel.room", "voicemail.message", "emergency.call"}
+var EventTypes = []string{"call.start", "call.end", "reminder.result", "call.transcript", "hotel.room", "voicemail.message", "emergency.call", "alert.sent"}
 
 // retries are the waits before the second and the third try of a POST.
 var retries = []time.Duration{time.Second, 5 * time.Second}

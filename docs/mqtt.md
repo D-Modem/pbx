@@ -53,6 +53,7 @@ the base topic.
 | `dpbx/calls/last` | from D-PBX, retained | The last call from a trunk: `{"from", "to", "trunk", "time"}` |
 | `dpbx/schedule/<name>/state` | from D-PBX, retained | `{"name", "open", "override"}`. D-PBX publishes it at each change, and looks each 30 seconds. |
 | `dpbx/schedule/<name>/set` | to D-PBX | `open`, `closed`, `auto` or `toggle` |
+| `dpbx/alert/<name>/send` | to D-PBX | Any payload sends the alert ([alerts.md](alerts.md)) |
 | `dpbx/door/<name>/open` | to D-PBX | Any payload opens the door ([door.md](door.md)) |
 | `dpbx/originate` | to D-PBX | `{"target": "sip:201", "exten": "15552234567", "ring": 30}`: ring the target, and when it answers, call the number. The fields are those of `POST /api/v1/originate`. |
 
@@ -64,6 +65,7 @@ the base topic.
 | Sensor "Last caller" | The caller ID of the last call from a trunk, with the other fields as attributes |
 | Binary sensor "Schedule `<name>` open" | On when the schedule is open |
 | Select "Schedule `<name>` mode" | `auto`, `open` or `closed`. Only with `control`. |
+| Button "Alert `<name>`" | Sends the alert. Only with `control`. |
 | Button "Open `<door>`" | Opens the door. Only with `control`. |
 
 The events are also on the event topics. An automation can use them,

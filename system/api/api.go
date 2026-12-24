@@ -224,6 +224,11 @@ type Deps struct {
 	Doors func() []string
 	// OpenDoor opens a door. The name is one of Doors.
 	OpenDoor func(ctx context.Context, name string) error
+	// Alerts lists the names of the mass notifications (app.alert),
+	// sorted.
+	Alerts func() []string
+	// SendAlert sends an alert. The name is one of Alerts.
+	SendAlert func(ctx context.Context, name, by string) error
 	// HotDesks lists the users at shared phones (app.hotdesk).
 	HotDesks func() []HotDesk
 	// HotLogout logs out the user of a desk, and tells if a user was
@@ -301,6 +306,8 @@ func (s *Server) routes() {
 	s.handle("DELETE /api/v1/campaigns/{name}/numbers", s.clearNumbers)
 	s.handle("GET /api/v1/doors", s.doors)
 	s.handle("POST /api/v1/doors/{name}/open", s.openDoor)
+	s.handle("GET /api/v1/alerts", s.alerts)
+	s.handle("POST /api/v1/alerts/{name}/send", s.sendAlert)
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("GET /api/v1/cluster", s.cluster)

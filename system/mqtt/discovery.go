@@ -53,6 +53,12 @@ func (b *Bridge) discovery() []Message {
 			}
 		}
 	}
+	if b.cfg.Control && b.deps.Alerts != nil {
+		for _, a := range b.deps.Alerts() {
+			out = append(out, b.entity("button", "alert_"+a, map[string]any{
+				"name": "Alert " + a, "command_topic": b.topic("alert", a, "send"), "payload_press": "send", "icon": "mdi:alarm-light"}))
+		}
+	}
 	if b.cfg.Control && b.deps.Doors != nil {
 		for _, d := range b.deps.Doors() {
 			out = append(out, b.entity("button", "door_"+d, map[string]any{

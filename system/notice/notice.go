@@ -21,10 +21,11 @@ const (
 	Emergency = "emergency" // an emergency call from the site
 	Quality   = "quality"   // a call with a low MOS
 	Call      = "call"      // a call from a trunk, when it starts
+	Alert     = "alert"     // a mass notification of app.alert
 )
 
 // Kinds are all the kinds, in the order of the docs.
-var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call}
+var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert}
 
 // Notice is one thing that happened.
 type Notice struct {
@@ -93,6 +94,20 @@ func From(e api.Event, minMOS float64) (Notice, bool) {
 			return Notice{}, false
 		}
 		return Notice{Kind: Emergency, Time: e.Time, Text: m.Text}, true
+	case e.Type == "alert.sent":
+		var m struct {
+			Name string `json:"name"`
+			Text string `json:"text"`
+			By   string `json:"by"`
+		}
+		if !decode(e.Data, &m) {
+			return Notice{}, false
+		}
+		text := fmt.Sprintf("Alert %q sent by %s", m.Name, cmp.Or(m.By, "unknown"))
+		if m.Text != "" {
+			text += ": " + m.Text
+		}
+		return Notice{Kind: Alert, Time: e.Time, Text: text}, true
 	}
 	return Notice{}, false
 }

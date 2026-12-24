@@ -213,6 +213,24 @@ func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster
 		}
 		return d.Open(ctx, name, "api")
 	}
+	alertApp := func() (*dial.App, bool) {
+		a, _ := dp.App("app.alert")
+		d, ok := a.(*dial.App)
+		return d, ok
+	}
+	deps.Alerts = func() []string {
+		if a, ok := alertApp(); ok {
+			return a.AlertNames()
+		}
+		return nil // no route uses app.alert
+	}
+	deps.SendAlert = func(ctx context.Context, name, by string) error {
+		a, ok := alertApp()
+		if !ok {
+			return errors.New("no route uses app.alert")
+		}
+		return a.SendAlert(ctx, name, by)
+	}
 	// The hot desks come from the switch. A logout goes through
 	// app.hotdesk, if a route uses it, so that its file changes too.
 	deps.HotDesks = func() []api.HotDesk {

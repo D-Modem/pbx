@@ -227,6 +227,8 @@ func (b *Bridge) Command(ctx context.Context, topic string, payload []byte) erro
 		}
 		b.publishSchedules(ctx)
 		return nil
+	case len(parts) == 3 && parts[0] == "alert" && parts[2] == "send" && b.deps.SendAlert != nil:
+		return b.deps.SendAlert(ctx, parts[1], "mqtt")
 	case len(parts) == 3 && parts[0] == "door" && parts[2] == "open" && b.deps.OpenDoor != nil:
 		return b.deps.OpenDoor(ctx, parts[1])
 	case len(parts) == 1 && parts[0] == "originate" && b.deps.Originate != nil:

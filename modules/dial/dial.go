@@ -54,6 +54,8 @@ type App struct {
 	router   module.Router          // nil: no blind transfer of a leg
 	monitor  module.Monitor         // nil: no supervisors (app.spy)
 	recorder module.SessionRecorder // the SIPREC client; nil for none
+	texts    module.Texter          // app.alert: sends the texts; nil if not
+	events   module.EventSink       // app.alert: the event of each alert; nil if not
 	speaker  module.Speaker         // nil: beeps in place of the queue texts
 	log      *slog.Logger
 	cfg      Config
@@ -100,6 +102,8 @@ type Config struct {
 	CallLimits map[string]CallLimit `json:"call_limits"`
 	// Pages are the pages that app.page sends at a time of day.
 	Pages []ScheduledPage `json:"pages"`
+	// Alerts are the mass notifications of app.alert, by name.
+	Alerts map[string]Alert `json:"alerts"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -154,7 +158,11 @@ func (a *App) Provision(host module.Host) error {
 	a.monitor, _ = host.(module.Monitor)
 	a.recorder, _ = host.(module.SessionRecorder)
 	a.speaker, _ = host.(module.Speaker)
+	a.texts, _ = host.(module.Texter)
+	a.events, _ = host.(module.EventSink)
 	switch a.info.ID {
+	case alertInfo.ID:
+		return checkAlerts(a.cfg.Alerts)
 	case queueInfo.ID:
 		if err := a.provisionQueues(); err != nil {
 			return err
@@ -319,6 +327,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.queue(ctx, call, args)
 	case pageInfo.ID:
 		return a.page(ctx, call, args)
+	case alertInfo.ID:
+		return a.alert(ctx, call, args)
 	case spyInfo.ID:
 		return a.spy(ctx, call, args)
 	case lcrInfo.ID:

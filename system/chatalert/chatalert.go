@@ -44,7 +44,7 @@ type Config struct {
 var Kinds = notice.Kinds
 
 // defaultKinds are the alerts of a room with no "alerts".
-var defaultKinds = []string{notice.Missed, notice.Voicemail, notice.Emergency}
+var defaultKinds = []string{notice.Missed, notice.Voicemail, notice.Emergency, notice.Alert}
 
 // formats make the JSON body of a message for each type of room.
 var formats = map[string]func(text string) any{
@@ -151,7 +151,7 @@ func (r *room) wants(kind, number string) bool {
 
 // icons start the text of each kind of alert.
 var icons = map[string]string{
-	notice.Call: "📞", notice.Missed: "📵", notice.Quality: "⚠️", notice.Voicemail: "📼", notice.Emergency: "🚨",
+	notice.Call: "📞", notice.Missed: "📵", notice.Quality: "⚠️", notice.Voicemail: "📼", notice.Emergency: "🚨", notice.Alert: "📢",
 }
 
 // alert returns the text of the alert of an event, and false if the

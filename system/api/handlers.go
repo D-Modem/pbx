@@ -467,6 +467,38 @@ func (s *Server) openDoor(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// alerts answers GET /api/v1/alerts: the names of the alerts.
+func (s *Server) alerts(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Alerts == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.Alerts()
+	if out == nil {
+		out = []string{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// sendAlert answers POST /api/v1/alerts/{name}/send: 202 when the alert
+// starts, 404 for an unknown alert.
+func (s *Server) sendAlert(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Alerts == nil || s.deps.SendAlert == nil {
+		notImplemented(w)
+		return
+	}
+	name := r.PathValue("name")
+	if !slices.Contains(s.deps.Alerts(), name) {
+		writeError(w, http.StatusNotFound, "no such alert")
+		return
+	}
+	if err := s.deps.SendAlert(r.Context(), name, "api"); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
 // hotDesks answers GET /api/v1/hotdesks: the users at shared phones,
 // sorted by desk.
 func (s *Server) hotDesks(w http.ResponseWriter, _ *http.Request) {
