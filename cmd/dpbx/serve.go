@@ -24,6 +24,7 @@ import (
 	"github.com/D-Modem/pbx/media/tts"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/dial"
+	espach "github.com/D-Modem/pbx/modules/espa"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
@@ -102,6 +103,9 @@ type fileConfig struct {
 	// Multicast are the multicast paging groups, for the targets
 	// "multicast:<group>" (docs/features.md); nil for none.
 	Multicast *multicast.Config `json:"multicast"`
+	// ESPA are the ESPA 4.4.4 links to nurse call and paging systems
+	// (docs/espa.md).
+	ESPA *espach.Config `json:"espa"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -635,6 +639,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		sw.AddChannel(ch) // it only sends: no receiver
+	}
+	if cfg.ESPA != nil {
+		ch, err := espach.New(*cfg.ESPA, sw, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
 	}
 	if cfg.SMS != nil {
 		ch, err := smsch.New(*cfg.SMS, sw, log)
