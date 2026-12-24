@@ -254,6 +254,11 @@ var Migrations = []Migration{
 		// speed dial and the block list (package features).
 		{Name: "extra", Type: TypeText, Null: true},
 	}}}},
+	{Version: 14, Name: "call transcripts", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "transcript", Type: TypeText, Null: true},         // the text of the recording, one line for each part
+		{Name: "summary", Type: TypeText, Null: true},            // the summary of the language model
+		{Name: "transcript_state", Type: TypeString, Null: true}, // NULL: to do; "done", "failed" or "skipped"
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

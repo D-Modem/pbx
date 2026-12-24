@@ -25,7 +25,7 @@
       <td class="nowrap">{{.Disposition}}{{if eq .Mode "data"}} (data){{end}}</td>
       <td>{{talk .Answered .Ended}}</td>
       <td class="nowrap">{{template "mos" (list .MOS $poor)}}{{if .PeerMOS}} / {{template "mos" (list .PeerMOS $poor)}}{{end}}</td>
-      <td>{{if .Recording}}<audio controls preload="none" src="/history/{{.ID}}/recording"></audio> <a href="/history/{{.ID}}/recording?download=1">Download</a>{{end}}</td>
+      <td>{{if .Recording}}<audio controls preload="none" src="/history/{{.ID}}/recording"></audio> <a href="/history/{{.ID}}/recording?download=1">Download</a>{{end}}{{template "summary" (list .Summary .TranscriptState (printf "/history/%d/transcript" .ID))}}</td>
     </tr>
   {{else}}
     <tr><td colspan="8">No calls.</td></tr>

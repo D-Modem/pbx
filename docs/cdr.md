@@ -184,4 +184,73 @@ In many places, the law requires that you tell the callers that you
 record the call. Play a prompt before the call, for example with
 `app.playback`.
 
+## Transcripts and summaries
+
+D-PBX can make a transcript of each call recording on the AI servers
+([ai.md](ai.md)). A language model then writes a short summary of the
+call. The call history of the GUI and of the user portal shows the
+summary and a link to the transcript.
+
+### Configuration
+
+Add a `"transcripts"` object. It needs these items:
+
+- The `"ai"` object with a server for `asr`. For the summaries, the
+  `"ai"` object also needs `llm_model` and a server for `llm`.
+- The `"cdr"` object with `"database": true`, and a `"store"` at
+  migration 14 or later. Run `dpbx -migrate` first.
+
+Example:
+
+    "transcripts": {
+      "language": "en",
+      "min_seconds": 5
+    }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `language` | | The language of the calls, for example `en`. Leave it out to let the AI server find the language. |
+| `min_seconds` | `5` | A call with a shorter talk time gets no transcript |
+| `days` | `7` | D-PBX does not make a transcript of an older recording |
+| `interval` | `30` | The time in seconds between two looks for new recordings |
+| `no_summary` | `false` | Make only the transcripts |
+| `prompt` | | The instruction to the language model. The default asks for a summary of at most three sentences, with the reason for the call, the decisions and the next steps. |
+
+### How it works
+
+1. After a call with a recording, D-PBX writes the call record.
+2. Each `interval` seconds, D-PBX finds the records with a recording
+   and no transcript.
+3. D-PBX sends each side of the recording (left and right channel) to
+   the AI servers. A side with no speech is not sent.
+4. D-PBX puts the parts of the two sides in the order of time. Each
+   line has the time in the recording, the number of the speaker and
+   the text, for example `[01:05] 201: I can come on Monday.`
+5. The language model writes the summary of the transcript.
+6. D-PBX writes the transcript and the summary to the call record. The
+   event `call.transcript` goes to the event stream and the webhooks
+   of the control API ([api.md](api.md#events)).
+
+When no AI server is up, D-PBX keeps the records and tries again at the
+next look. When a server refuses a recording, the record gets the state
+`failed`, and D-PBX does not try again.
+
+The table `pbx_cdr` has these columns for the transcripts:
+
+| Column | Description |
+| --- | --- |
+| `transcript` | The transcript, one line for each part |
+| `summary` | The summary of the language model |
+| `transcript_state` | Empty: to do. `done`, `failed` or `skipped` (too short, or no speech). |
+
+D-PBX reads only the recordings in the folder of the recordings
+(`record_dir`).
+
+### Privacy
+
+The AI servers get the audio of the recorded calls. Use AI servers on
+your own network, or tell the callers if your law requires it. The
+transcript and the summary stay in the database after you delete a
+recording file.
+
 [examples/dpbx-cdr.json](../examples/dpbx-cdr.json) is a full example.

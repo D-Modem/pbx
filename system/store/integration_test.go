@@ -118,6 +118,8 @@ func checkBackend(t *testing.T, name, dsn string) {
 		t.Fatalf("ListCalls must escape _: %+v %v", calls, err)
 	}
 
+	checkTranscripts(t, ctx, s, tenant, now)
+
 	// The unique index on (tenant_id, name) must refuse a second trunk
 	// with the same name.
 	if _, err := s.Insert(ctx, "pbx_trunks",
@@ -309,5 +311,37 @@ func checkCRUD(t *testing.T, ctx context.Context, s *store.Store, tenant int64) 
 	}
 	if cfg.Trunks[0].Transport != "tcp" || fmt.Sprint(cfg.Trunks[0].Match) != "[203.0.113.0/24]" {
 		t.Errorf("trunk %+v", cfg.Trunks[0])
+	}
+}
+
+// checkTranscripts writes a call record with a recording, and checks
+// the queries of the transcript worker and of the history.
+func checkTranscripts(t *testing.T, ctx context.Context, s *store.Store, tenant int64, now time.Time) {
+	id, err := s.Insert(ctx, "pbx_cdr",
+		[]string{"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "peer", "disposition", "cause", "mode", "bytes_in", "bytes_out", "recording"},
+		tenant, "c2", now, now, now.Add(time.Minute), "7770001", "7770002", "sip:202", "answered", 16, "voice", int64(0), int64(0), "/rec/c2.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PendingRecordings(ctx, tenant, now.Add(-time.Hour), 10)
+	if err != nil || len(p) != 1 || p[0].ID != id || p[0].Peer != "sip:202" || p[0].Recording != "/rec/c2.wav" || !p[0].Ended.Equal(now.Add(time.Minute)) {
+		t.Fatalf("PendingRecordings: %+v %v", p, err)
+	}
+	if _, _, err := s.CallTranscript(ctx, tenant, id, ""); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("CallTranscript before: %v", err)
+	}
+	if err := s.SetTranscript(ctx, id, "done", "[00:01] 7770001: Hello.", "A test call."); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.PendingRecordings(ctx, tenant, now.Add(-time.Hour), 10); err != nil || len(p) != 0 {
+		t.Fatalf("PendingRecordings after: %+v %v", p, err)
+	}
+	text, sum, err := s.CallTranscript(ctx, tenant, id, "202")
+	if err != nil || text != "[00:01] 7770001: Hello." || sum != "A test call." {
+		t.Fatalf("CallTranscript: %q %q %v", text, sum, err)
+	}
+	calls, err := s.ListCalls(ctx, tenant, store.CallFilter{Number: "777", Transcripts: true})
+	if err != nil || len(calls) != 1 || calls[0].Summary != "A test call." || calls[0].TranscriptState != "done" {
+		t.Fatalf("ListCalls with transcripts: %+v %v", calls, err)
 	}
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -27,6 +28,11 @@ func (s *Server) historyRoutes() {
 	}
 	s.mux.HandleFunc("GET /history", s.auth(s.history))
 	s.mux.HandleFunc("GET /history/{id}/recording", s.auth(s.recording))
+	if s.deps.Transcripts {
+		s.mux.HandleFunc("GET /history/{id}/transcript", s.auth(func(w http.ResponseWriter, r *http.Request) {
+			s.sendTranscript(w, r, "")
+		}))
+	}
 }
 
 // historyView is the data of the call history page.
@@ -35,6 +41,8 @@ type historyView struct {
 	Filter url.Values // the filter of the form, for the fields and the next page
 	Next   string     // the address of the next page; empty on the last page
 	Poor   float64    // a MOS under this value shows in red
+	// Transcripts tells that the rows have the summaries.
+	Transcripts bool
 }
 
 // history shows the call records, the newest first, 50 on each page.
@@ -50,12 +58,13 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		p.Error = err.Error()
 	}
 	f.Limit = historyPage + 1 // one more row tells that a next page exists
+	f.Transcripts = s.deps.Transcripts
 	rows, err := s.deps.Store.ListCalls(r.Context(), s.deps.Tenant, f)
 	if err != nil {
 		s.deps.Log.Error("web: history", "err", err)
 		p.Error = "The call history is not available: " + err.Error()
 	}
-	v := historyView{Filter: q, Poor: metrics.PoorMOS}
+	v := historyView{Filter: q, Poor: metrics.PoorMOS, Transcripts: s.deps.Transcripts}
 	if len(rows) > historyPage {
 		rows = rows[:historyPage]
 		next := url.Values{}
@@ -128,6 +137,37 @@ func (s *Server) sendRecording(w http.ResponseWriter, r *http.Request, user stri
 	}
 	// ServeFile answers range requests: the audio player can seek.
 	http.ServeFile(w, r, path)
+}
+
+// sendTranscript sends the summary and the transcript of the call
+// record "id" of the path, as plain text. "download=1" asks the browser
+// to save the file.
+//
+//   - user: only a call of this user; "" for all.
+func (s *Server) sendTranscript(w http.ResponseWriter, r *http.Request, user string) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	text, summary, err := s.deps.Store.CallTranscript(r.Context(), s.deps.Tenant, id, user)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			s.deps.Log.Error("web: transcript", "id", id, "err", err)
+		}
+		http.NotFound(w, r)
+		return
+	}
+	// Plain text: the words of the callers cannot become HTML.
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", `attachment; filename="call-`+strconv.FormatInt(id, 10)+`-transcript.txt"`)
+	}
+	if summary != "" {
+		io.WriteString(w, "Summary:\n"+summary+"\n\nTranscript:\n")
+	}
+	io.WriteString(w, text+"\n")
 }
 
 // inside tells if a file is in a folder or below it.

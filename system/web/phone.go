@@ -49,6 +49,11 @@ func (s *Server) phoneRoutes() {
 		s.mux.HandleFunc("GET /phone/calls/{id}/recording", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
 			s.sendRecording(w, r, phoneUser(r).Number)
 		}))
+		if s.deps.Transcripts {
+			s.mux.HandleFunc("GET /phone/calls/{id}/transcript", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
+				s.sendTranscript(w, r, phoneUser(r).Number)
+			}))
+		}
 	}
 	if s.deps.Voicemail != nil {
 		s.mux.HandleFunc("GET /phone/voicemail/{id}/audio", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +205,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 		v.Rooms = c.Owned(e.Number)
 	}
 	if v.History {
-		calls, err := s.deps.Store.ListCalls(ctx, s.deps.Tenant, store.CallFilter{User: e.Number, Limit: 20})
+		calls, err := s.deps.Store.ListCalls(ctx, s.deps.Tenant, store.CallFilter{User: e.Number, Limit: 20, Transcripts: s.deps.Transcripts})
 		errs = append(errs, err)
 		v.Calls = calls
 	}

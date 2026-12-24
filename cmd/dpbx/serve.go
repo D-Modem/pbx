@@ -42,6 +42,7 @@ import (
 	"github.com/D-Modem/pbx/service/phonebook"
 	"github.com/D-Modem/pbx/service/provision"
 	"github.com/D-Modem/pbx/service/screen"
+	"github.com/D-Modem/pbx/service/transcript"
 	"github.com/D-Modem/pbx/service/voicemail"
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/api"
@@ -113,6 +114,10 @@ type fileConfig struct {
 	// the speech recognition and the text to speech; "tts" and "asr"
 	// are the fallback when all servers are down. nil for none.
 	AI *ai.Config `json:"ai"`
+	// Transcripts makes a transcript and a summary of each call
+	// recording on the AI servers; nil for none. It needs AI and the
+	// call records in the database.
+	Transcripts *transcript.Config `json:"transcripts"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -605,6 +610,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer func() { hookCancel(); wait() }()
 	}
 	dp.SetRecorder(module.Recorders(recorders...))
+	if err := startTranscripts(ctx, cfg, dp, pool, hub, log); err != nil {
+		return err
+	}
 
 	if reread == nil {
 		reread = func() (*fileConfig, error) { return nil, errors.New("this server cannot reload") }
@@ -901,6 +909,8 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	// The history reads the call records that the "cdr" object writes
 	// to the database.
 	deps.History = cfg.CDR != nil && cfg.CDR.Database
+	// startTranscripts checked the transcript columns of the database.
+	deps.Transcripts = deps.History && cfg.Transcripts != nil
 	if a, _ := dp.App("app.dial"); a != nil {
 		if d, ok := a.(*dial.App); ok {
 			deps.RecordDir = d.RecordDir()

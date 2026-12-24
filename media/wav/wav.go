@@ -24,29 +24,60 @@ const maxData = 10 * 60 * 48000 * 4
 //
 //   - r: the file.
 func Decode(r io.Reader) (samples []int16, rate int, err error) {
+	b, channels, rate, err := read(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	return mono(b, channels), rate, nil
+}
+
+// DecodeChannels reads a WAV file and returns the samples of each
+// channel, with the sample rate. For example, a call recording has the
+// caller on channel 0 and the other side on channel 1.
+//
+//   - r: the file.
+func DecodeChannels(r io.Reader) (chans [][]int16, rate int, err error) {
+	b, channels, rate, err := read(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	frame := 2 * channels
+	n := len(b) / frame
+	chans = make([][]int16, channels)
+	for c := range chans {
+		chans[c] = make([]int16, n)
+		for i := range n {
+			chans[c][i] = int16(binary.LittleEndian.Uint16(b[i*frame+2*c:]))
+		}
+	}
+	return chans, rate, nil
+}
+
+// read reads the header of a WAV file and returns its data chunk, the
+// number of channels and the sample rate.
+func read(r io.Reader) (data []byte, channels, rate int, err error) {
 	var hdr [12]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil || string(hdr[0:4]) != "RIFF" || string(hdr[8:12]) != "WAVE" {
-		return nil, 0, ErrFormat
+		return nil, 0, 0, ErrFormat
 	}
-	channels := 0
 	for {
 		var ch [8]byte
 		if _, err := io.ReadFull(r, ch[:]); err != nil {
-			return nil, 0, ErrFormat
+			return nil, 0, 0, ErrFormat
 		}
 		id, size := string(ch[0:4]), binary.LittleEndian.Uint32(ch[4:])
 		switch {
 		case id == "fmt " && size >= 16 && size < 1024:
 			f := make([]byte, size)
 			if _, err := io.ReadFull(r, f); err != nil {
-				return nil, 0, ErrFormat
+				return nil, 0, 0, ErrFormat
 			}
 			format, bits := binary.LittleEndian.Uint16(f[0:]), binary.LittleEndian.Uint16(f[14:])
 			channels, rate = int(binary.LittleEndian.Uint16(f[2:])), int(binary.LittleEndian.Uint32(f[4:]))
 			// 0xfffe is WAVE_FORMAT_EXTENSIBLE; its sub-format is PCM
 			// for the files of the usual engines.
 			if (format != 1 && format != 0xfffe) || bits != 16 || channels < 1 || channels > 2 || rate < 4000 || rate > 192000 {
-				return nil, 0, fmt.Errorf("%w: format %d, %d bits, %d channels, %d Hz", ErrFormat, format, bits, channels, rate)
+				return nil, 0, 0, fmt.Errorf("%w: format %d, %d bits, %d channels, %d Hz", ErrFormat, format, bits, channels, rate)
 			}
 		case id == "data" && channels > 0:
 			// Some engines write a size of 0 or 0xffffffff for a pipe:
@@ -57,12 +88,12 @@ func Decode(r io.Reader) (samples []int16, rate int, err error) {
 			}
 			b, err := io.ReadAll(io.LimitReader(r, n))
 			if err != nil {
-				return nil, 0, err
+				return nil, 0, 0, err
 			}
-			return mono(b, channels), rate, nil
+			return b, channels, rate, nil
 		default:
 			if _, err := io.CopyN(io.Discard, r, int64(size)+int64(size&1)); err != nil {
-				return nil, 0, ErrFormat
+				return nil, 0, 0, ErrFormat
 			}
 		}
 	}
