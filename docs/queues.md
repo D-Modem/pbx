@@ -57,7 +57,7 @@ Each queue has these fields. All are optional.
 The route can add the options of `app.dial` after the queue name:
 `record` records the call, `moh=class` sets the music, and `nocn`
 turns off comfort noise. The route can also change the queue for its
-own callers ([Virtual queues](#virtual-queues)).
+own callers ([Priority and virtual queues](#priority-and-virtual-queues)).
 
 A change to the queues needs a restart of `dpbx serve`.
 
