@@ -5,11 +5,14 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/g711"
+	"github.com/D-Modem/pbx/media/sfu"
 	"github.com/D-Modem/pbx/media/tone"
+	"github.com/D-Modem/pbx/module"
 )
 
 // frameSamples is the size of one mix: 20 ms at 8 kHz.
@@ -31,6 +34,7 @@ type member struct {
 
 	kick     chan struct{} // closed when the administrator removes the caller
 	kickOnce sync.Once
+	video    atomic.Bool // the caller sends video to the room (video.go)
 
 	mu    sync.Mutex
 	q     []int16     // the audio of the caller that is not mixed yet
@@ -42,6 +46,7 @@ type member struct {
 	ts    uint32
 	in    [frameSamples]int16 // this tick's audio of the caller
 	heard bool                // in has audio that is in the mix
+	level float64             // the mean level of the voice of the caller, for the video speaker
 	done  chan struct{}       // closed when a write fails: the call ended
 	once  sync.Once
 }
@@ -145,8 +150,11 @@ type room struct {
 
 	mu      sync.Mutex
 	members []*member
-	started bool // the mixer runs
-	closed  bool // the mixer stopped; a new caller makes a new room
+	started bool               // the mixer runs
+	closed  bool               // the mixer stopped; a new caller makes a new room
+	codec   *module.VideoCodec // the video codec of the room; nil before the first video call
+
+	video *sfu.Room // the video of the members (video.go)
 
 	tick  time.Duration
 	empty func() // removes the room from the app when it closes
@@ -156,7 +164,7 @@ type room struct {
 //
 //   - empty: called once when the last member leaves.
 func newRoom(name string, empty func()) *room {
-	return &room{name: name, tick: 20 * time.Millisecond, empty: empty}
+	return &room{name: name, tick: 20 * time.Millisecond, empty: empty, video: sfu.NewRoom()}
 }
 
 // join adds a member. It returns false if the room is closed or full.
@@ -234,7 +242,8 @@ func (r *room) run() {
 	defer t.Stop()
 	var sum, out [frameSamples]int32
 	var list []*member
-	for range t.C {
+	for tick := 1; ; tick++ {
+		<-t.C
 		r.mu.Lock()
 		if len(r.members) == 0 {
 			r.closed = true
@@ -249,6 +258,7 @@ func (r *room) run() {
 		ctx, cancel := context.WithTimeout(context.Background(), r.tick)
 		mix(ctx, list, &sum, &out)
 		cancel()
+		r.speaker(list, tick)
 	}
 }
 

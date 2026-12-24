@@ -38,8 +38,9 @@ Video is on by default. To turn it off, add `"video": false` to the
   when the audio is SRTP. A call with the SRTP setting `required` has
   no video.
 - Browser phones (WebRTC) have no video in this version.
-- Video goes only between two legs of `app.dial`. A transfer, a
-  conference, a queue, voicemail and the other apps have audio only.
+- Video goes between two legs of `app.dial`, and between the callers
+  of a conference room ([conference.md](conference.md#video)). A
+  transfer, a queue, voicemail and the other apps have audio only.
   After a transfer, the call continues with audio only.
 - RTCP on a separate port (no `a=rtcp-mux`) is not relayed. A phone
   then gets no key frame requests, and the picture recovers at the next
