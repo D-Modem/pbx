@@ -9,7 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"net/netip"
@@ -27,7 +27,7 @@ import (
 
 // TestMain keeps the tests off DNS: no trunk host resolves.
 func TestMain(m *testing.M) {
-	resolveHost = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no DNS in tests") }
+	dnsLocator = fakeDNS{}
 	os.Exit(m.Run())
 }
 
@@ -219,10 +219,8 @@ func TestTrunkIncomingMatch(t *testing.T) {
 }
 
 func TestNewTrunkConfig(t *testing.T) {
-	noDNS := func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no DNS in tests") }
-	fixed := func(context.Context, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
-	}
+	noDNS := fakeDNS{}
+	fixed := fakeDNS{a: map[string][]netip.Addr{"sip.example.net": {netip.MustParseAddr("192.0.2.10")}}}
 	tr, err := newTrunk("a", TrunkConfig{Host: "sip.example.net", User: "u"}, fixed)
 	if err != nil {
 		t.Fatal(err)
@@ -332,4 +330,62 @@ func TestTrunkUnregister(t *testing.T) {
 	if e := expires(); e != "0" {
 		t.Fatalf("after the removal: Expires %s, want 0", e)
 	}
+}
+
+// closedPort returns a TCP port on 127.0.0.1 that nothing listens on.
+func closedPort(t *testing.T) uint16 {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := uint16(ln.Addr().(*net.TCPAddr).Port)
+	ln.Close()
+	return port
+}
+
+// TestTrunkSRVFailover gives a trunk two SRV records. The first server
+// refuses connections, so that the REGISTER or the INVITE goes to the
+// second one.
+func TestTrunkSRVFailover(t *testing.T) {
+	for _, register := range []bool{true, false} {
+		t.Run(fmt.Sprint("register=", register), func(t *testing.T) { srvFailover(t, register) })
+	}
+}
+
+// srvFailover runs TestTrunkSRVFailover with or without a registration.
+func srvFailover(t *testing.T, register bool) {
+	users, reqs := make(chan string, 8), make(chan *sip.Request, 8)
+	provider := newProvider(t, "tcp", nil, answerOpts{code: 200, auth: providerAuth(), regAuth: providerAuth(), regUser: users, gotReq: reqs})
+	old := dnsLocator
+	dnsLocator = fakeDNS{
+		srv: map[string][]*net.SRV{"_sip._tcp.carrier.test": {
+			{Target: "dead.carrier.test.", Port: closedPort(t), Priority: 10},
+			{Target: "live.carrier.test.", Port: uint16(provider.port), Priority: 20},
+		}},
+		a: map[string][]netip.Addr{
+			"dead.carrier.test": {netip.MustParseAddr("127.0.0.1")},
+			"live.carrier.test": {netip.MustParseAddr("127.0.0.1")},
+		},
+	}
+	t.Cleanup(func() { dnsLocator = old })
+
+	cfg := trunkConfig(provider)
+	tc := cfg.Trunks["itsp"]
+	tc.Host, tc.Transport, tc.Register = "carrier.test", "tcp", register
+	cfg.Trunks["itsp"] = tc
+	ch, p1, _ := twoPhones(t, cfg, nil)
+
+	if register {
+		_, req := waitRegister(t, users, reqs)
+		if h := req.Recipient.Host; h != "carrier.test" {
+			t.Errorf("request URI host %q, want carrier.test", h)
+		}
+	}
+	dlg, m, err := dataCall(t, ch, p1, "15552234567", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlg.Bye(context.Background())
+	echoFrames(t, m, 5)
 }

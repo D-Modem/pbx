@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -57,8 +58,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := t.limits.Start(); err != nil {
 			return nil, &module.DialError{Cause: 34, Text: err.Error()}
 		}
-		req = c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(t.callerID(opts))))
-		t.route(req)
+		req = c.trunkInvite(t, user, opts)
 		ep = c.endpointNamed(t.cfg.Network)
 		latch, trusted = false, true
 	} else {
@@ -78,10 +78,6 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		}
 	}
 
-	if opts.Hide && t != nil {
-		hideCaller(req, true) // phoneInvite hides the caller of a phone
-	}
-
 	// A phone of a local user can transfer; a trunk cannot.
 	by := guard.Caller{Authenticated: true, User: user}
 	if t == nil {
@@ -95,6 +91,21 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		c.setDialog(user, id, dirRecipient, dlgEarly)
 	}
 	leg, err := c.invite(ctx, ep, req, t, opts, latch, trusted, ref)
+	// A trunk server that does not answer: try the next servers of the
+	// trunk, one time each.
+	for tries := 1; t != nil && tries < t.hops.count() && ctx.Err() == nil; tries++ {
+		he, ok := errors.AsType[*hopError](err)
+		dest, perr := netip.ParseAddrPort(req.Destination())
+		if !ok || perr != nil || !t.hops.failed(dest) {
+			break
+		}
+		c.log.Warn("sip: trunk server failed; next server", "trunk", t.name, "err", he.err)
+		req = c.trunkInvite(t, user, opts)
+		leg, err = c.invite(ctx, ep, req, t, opts, latch, trusted, newReferable(by, false))
+	}
+	if he, ok := errors.AsType[*hopError](err); ok {
+		err = he.err
+	}
 	switch {
 	case err != nil && t != nil:
 		t.limits.Finish(0)
@@ -105,6 +116,45 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		c.setDialog(user, id, dirRecipient, dlgConfirmed)
 	}
 	return leg, err
+}
+
+// trunkInvite builds the INVITE of a call through a trunk, to the
+// current server of the trunk.
+//
+//   - t: the trunk.
+//   - user: the number to call.
+//   - opts: the options of the leg.
+func (c *Channel) trunkInvite(t *trunk, user string, opts module.DialOptions) *sip.Request {
+	req := c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(t.callerID(opts))))
+	t.route(req)
+	if opts.Hide {
+		hideCaller(req, true)
+	}
+	return req
+}
+
+// hopError is an INVITE through a trunk that failed because the server
+// did not answer, or was out of service. The call can go to the next
+// server of the trunk.
+type hopError struct{ err error }
+
+func (e *hopError) Error() string { return e.err.Error() }
+func (e *hopError) Unwrap() error { return e.err }
+
+// unreachable tells if err shows that a server did not answer: a
+// transaction timeout, or an error of the transport or the network.
+func unreachable(err error) bool {
+	_, netErr := errors.AsType[*net.OpError](err)
+	return netErr || errors.Is(err, sip.ErrTransactionTimeout) || errors.Is(err, sip.ErrTransactionTransport)
+}
+
+// hopFailed returns err as a hopError if the call goes through a
+// trunk, or else err.
+func hopFailed(t *trunk, err error) error {
+	if t == nil {
+		return err
+	}
+	return &hopError{err}
 }
 
 // phoneCaller returns the user of a phone, with its tenant, as the
@@ -358,7 +408,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if err != nil {
 		sess.Close()
 		closeRTP(video)
-		return nil, &module.DialError{Cause: 38, Text: err.Error()}
+		return nil, hopFailed(t, &module.DialError{Cause: 38, Text: err.Error()})
 	}
 	var auth sipgo.AnswerOptions
 	if t != nil {
@@ -371,7 +421,14 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		dlg.Close()
 		if resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err); ok {
 			code := resErr.Res.StatusCode
-			return nil, &module.DialError{Cause: q850Cause(code), Text: resErr.Error(), Declined: code == 603 && t == nil}
+			de := &module.DialError{Cause: q850Cause(code), Text: resErr.Error(), Declined: code == 603 && t == nil}
+			if code == 503 {
+				return nil, hopFailed(t, de) // the server is out of service (RFC 3263, section 4.3)
+			}
+			return nil, de
+		}
+		if unreachable(err) {
+			return nil, hopFailed(t, err)
 		}
 		return nil, err
 	}

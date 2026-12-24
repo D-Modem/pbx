@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/netip"
 	"strconv"
@@ -23,7 +22,7 @@ import (
 // registration, or with IP authentication only.
 type TrunkConfig struct {
 	Host       string   `json:"host"`        // host or host:port of the provider, for example "sip.example.net"
-	Transport  string   `json:"transport"`   // "udp", "tcp" or "tls"; default "udp"
+	Transport  string   `json:"transport"`   // "udp", "tcp", "tls", or "auto" to select it with DNS; default "udp"
 	Proxy      string   `json:"proxy"`       // host:port to send requests to, if not Host (an outbound proxy)
 	User       string   `json:"user"`        // the account: the user part of the registration
 	AuthUser   string   `json:"auth_user"`   // the user name for digest authentication; default User
@@ -48,33 +47,27 @@ type TrunkConfig struct {
 // trunk is a configured trunk with its guards.
 type trunk struct {
 	name   string
-	given  TrunkConfig      // the configuration as given, to compare in Reconfigure
-	cfg    TrunkConfig      // with the defaults
-	host   string           // the host part of URIs
-	port   int              // 0 for the default
-	match  []netip.Prefix   // from TrunkConfig.Match: any port
-	from   []netip.AddrPort // the default match: the addresses and ports of Host and Proxy
-	prefer []sdp.Codec      // nil: the codecs of the channel
+	given  TrunkConfig    // the configuration as given, to compare in Reconfigure
+	cfg    TrunkConfig    // with the defaults
+	host   string         // the host part of URIs
+	port   int            // 0 for the default
+	match  []netip.Prefix // from TrunkConfig.Match: any port
+	prefer []sdp.Codec    // nil: the codecs of the channel
 	policy guard.Policy
 	limits *guard.Trunk
+	hops   *hops // the servers to send requests to
 }
 
 // lookupTimeout is the time that newTrunk waits for DNS.
 const lookupTimeout = 5 * time.Second
 
-// resolveHost finds the IP addresses of a trunk host with DNS. Tests
-// replace it.
-var resolveHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-}
-
-// newTrunk checks a trunk configuration.
+// newTrunk checks a trunk configuration and finds the servers of the
+// provider with DNS.
 //
 //   - name: the name of the trunk in targets ("sip:number@name").
 //   - tc: its configuration.
-//   - resolve: finds the IP addresses of a host name, for the default
-//     Match.
-func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, host string) ([]netip.Addr, error)) (*trunk, error) {
+//   - l: the DNS lookups.
+func newTrunk(name string, tc TrunkConfig, l locator) (*trunk, error) {
 	if tc.Host == "" {
 		return nil, fmt.Errorf("trunk %s: no host", name)
 	}
@@ -83,13 +76,22 @@ func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, hos
 	if t.host, t.port, err = splitHostPort(tc.Host); err != nil {
 		return nil, fmt.Errorf("trunk %s: host: %w", name, err)
 	}
+	auto := false
 	switch strings.ToLower(tc.Transport) {
 	case "", "udp":
 		t.cfg.Transport = "udp"
 	case "tcp", "tls":
 		t.cfg.Transport = strings.ToLower(tc.Transport)
+	case "auto":
+		t.cfg.Transport, auto = "udp", true
 	default:
-		return nil, fmt.Errorf("trunk %s: transport %q is not udp, tcp or tls", name, tc.Transport)
+		return nil, fmt.Errorf("trunk %s: transport %q is not udp, tcp, tls or auto", name, tc.Transport)
+	}
+	if t.hops, err = newHops(t, l, auto); err != nil {
+		return nil, fmt.Errorf("trunk %s: %w", name, err)
+	}
+	if auto {
+		t.cfg.Transport = t.hops.transport
 	}
 	if t.cfg.AuthUser == "" {
 		t.cfg.AuthUser = tc.User
@@ -110,9 +112,6 @@ func newTrunk(name string, tc TrunkConfig, resolve func(ctx context.Context, hos
 	}
 	if t.match, err = parsePrefixes(tc.Match); err != nil {
 		return nil, fmt.Errorf("trunk %s: match: %w", name, err)
-	}
-	if len(tc.Match) == 0 {
-		t.from = t.defaultMatch(resolve)
 	}
 	t.policy = guard.Policy{Allow: tc.Allow, Deny: tc.Deny}
 	t.limits = guard.NewTrunk(guard.TrunkLimits{
@@ -135,48 +134,6 @@ func splitHostPort(s string) (string, int, error) {
 	return h, int(port), nil
 }
 
-// defaultPort returns the SIP port of the transport of the trunk.
-func (t *trunk) defaultPort() int {
-	if t.cfg.Transport == "tls" {
-		return 5061
-	}
-	return 5060
-}
-
-// defaultMatch returns the addresses and ports of the provider host
-// and of the proxy. The port is part of the match, so that phones on
-// the same IP address as the provider are not taken for it. A host
-// that DNS cannot resolve gives no addresses: the calls from it then
-// need a Match.
-func (t *trunk) defaultMatch(resolve func(ctx context.Context, host string) ([]netip.Addr, error)) []netip.AddrPort {
-	hosts := []string{t.cfg.Host}
-	if t.cfg.Proxy != "" {
-		hosts = append(hosts, t.cfg.Proxy)
-	}
-	var out []netip.AddrPort
-	for _, hp := range hosts {
-		h, port, _ := splitHostPort(hp)
-		if port == 0 {
-			port = t.defaultPort()
-		}
-		addrs := []netip.Addr{}
-		if a, err := netip.ParseAddr(h); err == nil {
-			addrs = append(addrs, a)
-		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
-			addrs, err = resolve(ctx, h)
-			cancel()
-			if err != nil {
-				slog.Warn("sip: trunk host not resolved; incoming calls from it need match", "host", h, "err", err)
-			}
-		}
-		for _, a := range addrs {
-			out = append(out, netip.AddrPortFrom(a.Unmap(), uint16(port)))
-		}
-	}
-	return out
-}
-
 // matches tells if an incoming request from ap comes from the trunk.
 func (t *trunk) matches(ap netip.AddrPort) bool {
 	for _, p := range t.match {
@@ -184,20 +141,42 @@ func (t *trunk) matches(ap netip.AddrPort) bool {
 			return true
 		}
 	}
-	for _, f := range t.from {
-		if f == ap {
-			return true
-		}
-	}
-	return false
+	return len(t.cfg.Match) == 0 && t.hops.from(ap)
 }
 
-// route sends a request to the proxy of the trunk, if it has one. The
-// request URI keeps the host of the provider.
-func (t *trunk) route(req *sip.Request) {
-	if t.cfg.Proxy != "" {
-		req.SetDestination(t.cfg.Proxy)
+// route sends a request to the current server of the trunk: a server
+// of the proxy, if the trunk has one, or else of the provider host. The
+// request URI keeps the host of the provider. It returns the server.
+func (t *trunk) route(req *sip.Request) netip.AddrPort {
+	ap := t.hops.current()
+	switch {
+	case ap.IsValid():
+		req.SetDestination(ap.String())
+	case t.cfg.Proxy != "":
+		req.SetDestination(t.cfg.Proxy) // DNS failed: sipgo looks up the name
 	}
+	return ap
+}
+
+// tlsServerName returns the name to check in the TLS certificate of a
+// server, for a request that goes to an IP address from DNS. It is the
+// host of the next hop of the trunk (RFC 5922): the proxy, or else the
+// provider host. It is empty if the request is not to a trunk.
+func (c *Channel) tlsServerName(req *sip.Request) string {
+	host := req.Recipient.Host
+	p := c.trunks.Load()
+	if p == nil {
+		return ""
+	}
+	for _, t := range *p {
+		if t.host == host {
+			if _, err := netip.ParseAddr(t.hops.host); err != nil {
+				return t.hops.host
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 // uri returns the URI of a user or number at the provider, with the
@@ -272,11 +251,30 @@ func (c *Channel) unregister(ctx context.Context, t *trunk) {
 }
 
 // registerOnce sends one REGISTER with digest authentication and
-// returns the time that the provider gave.
+// returns the time that the provider gave. If a server of the trunk
+// does not answer, it sends the REGISTER to the next server, one time
+// for each server.
 //
 //   - expires: the time to ask for, in seconds. 0 removes the
 //     registration.
 func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int, error) {
+	for tries := 1; ; tries++ {
+		got, dest, err := c.registerHop(ctx, t, expires)
+		he, ok := errors.AsType[*hopError](err)
+		if !ok {
+			return got, err
+		}
+		if tries >= t.hops.count() || ctx.Err() != nil || !t.hops.failed(dest) {
+			return got, he.err
+		}
+		c.log.Warn("sip: trunk server failed; next server", "trunk", t.name, "err", he.err)
+	}
+}
+
+// registerHop sends one REGISTER to the current server of the trunk. It
+// returns the time that the provider gave and the server. A server
+// that does not answer, or answers 503, gives a hopError.
+func (c *Channel) registerHop(ctx context.Context, t *trunk, expires int) (int, netip.AddrPort, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req := sip.NewRequest(sip.REGISTER, t.uri(""))
@@ -294,25 +292,32 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int,
 	}
 	req.AppendHeader(&sip.ContactHeader{Address: contact})
 	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))
-	t.route(req)
+	dest := t.route(req)
 
 	res, err := ep.client.Do(ctx, req)
 	if err == nil && res != nil && (res.StatusCode == 401 || res.StatusCode == 407) {
 		res, err = ep.client.DoDigestAuth(ctx, req, res, t.digest())
 	}
 	if err != nil {
-		return 0, err
+		if unreachable(err) {
+			err = &hopError{err}
+		}
+		return 0, dest, err
 	}
 	if res == nil {
 		// sipgo gives no response and no error when the transaction
 		// ends without one, for example when the transport closes.
-		return 0, errors.New("no response")
+		return 0, dest, &hopError{errors.New("no response")}
 	}
 	if !res.IsSuccess() {
-		return 0, fmt.Errorf("%d %s", res.StatusCode, res.Reason)
+		err := fmt.Errorf("%d %s", res.StatusCode, res.Reason)
+		if res.StatusCode == 503 {
+			err = &hopError{err}
+		}
+		return 0, dest, err
 	}
 	if expires == 0 {
-		return 0, nil
+		return 0, dest, nil
 	}
 	if h := res.GetHeader("Expires"); h != nil {
 		if v, err := strconv.Atoi(h.Value()); err == nil && v > 0 {
@@ -320,5 +325,5 @@ func (c *Channel) registerOnce(ctx context.Context, t *trunk, expires int) (int,
 		}
 	}
 	c.log.Info("sip: trunk registered", "trunk", t.name, "expires", expires)
-	return expires, nil
+	return expires, dest, nil
 }

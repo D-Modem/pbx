@@ -74,6 +74,7 @@ The packages in each folder:
 | `media/prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
 | `media/prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |
 | `internal/lru/` | A small cache of the most recently used values |
+| `internal/dnsclient/` | DNS queries that the Go resolver does not send: NAPTR records. It asks the name servers of `/etc/resolv.conf`. |
 | `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/door/` | `app.door`: a feature code that opens a door, with an HTTP request to the relay of the door station or with a call that sends the DTMF door code ([door.md](door.md)) |
@@ -91,6 +92,7 @@ The packages in each folder:
 | `service/sites`, `modules/sip/sites.go` | The bandwidth limits of the branch offices: the site of a phone, the cost of a codec, and the budget of each WAN link ([sites.md](sites.md)) |
 | `service/cluster` (role `branch`), `modules/sip/branch.go` | Branch survival: a branch node that serves the phones of its site when the head office does not answer ([cluster.md](cluster.md#branch-survival)) |
 | `media/sfu`, `modules/conference/video.go` | The video of a conference room: a selective forwarding unit that sends the video of the person who speaks to the other callers ([conference.md](conference.md#video)) |
+| `modules/sip/locate.go`, `modules/sip/hops.go` | The DNS lookups of a trunk (RFC 3263): NAPTR, SRV, and A and AAAA records. `hops` keeps the servers, does the lookups again each 5 minutes, and moves to the next server when a server does not answer ([sip.md](sip.md#dns-lookups-of-a-trunk)) |
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |

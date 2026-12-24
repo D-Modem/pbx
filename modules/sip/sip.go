@@ -379,7 +379,7 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 		if !c.hasEndpoint(tc.Network) {
 			return fmt.Errorf("trunk %s: network %q has no \"listen\" entry", name, tc.Network)
 		}
-		t, err := newTrunk(name, tc, resolveHost)
+		t, err := newTrunk(name, tc, dnsLocator)
 		if err != nil {
 			return err
 		}

@@ -82,8 +82,8 @@ specific provider. Each trunk in `"trunks"` has these fields:
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `host` | none | The host and port of the provider, for example `sip.example.net` or `192.0.2.10:5080`. It is the host part of the request URI. |
-| `transport` | `udp` | `udp`, `tcp` or `tls`. With `tls`, D-PBX checks the certificate of the provider. |
+| `host` | none | The host and port of the provider, for example `sip.example.net` or `192.0.2.10:5080`. It is the host part of the request URI. A host name with no port uses SRV records. See [DNS lookups of a trunk](#dns-lookups-of-a-trunk). |
+| `transport` | `udp` | `udp`, `tcp`, `tls`, or `auto`. With `tls`, D-PBX checks the certificate of the provider. With `auto`, the NAPTR and SRV records of the provider select the transport. |
 | `proxy` | none | The host and port to send all requests to (an outbound proxy). The request URI keeps `host`. |
 | `user` | none | The account: the user part of the registration (To and From of REGISTER) |
 | `auth_user` | `user` | The user name for digest authentication, if the provider gives a different one |
@@ -95,7 +95,7 @@ specific provider. Each trunk in `"trunks"` has these fields:
 | `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
 | `srtp` | the `srtp` of `"sip"` | Encrypted media on this trunk: `off`, `optional` or `required` ([srtp.md](srtp.md)) |
 | `context` | `incoming` | The dialplan context of the incoming calls of this trunk |
-| `match` | the addresses and ports of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
+| `match` | the addresses and ports of the servers of `host` and `proxy` | IP addresses or prefixes that the incoming calls of this trunk come from |
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |
 | `max_calls`, `max_calls_hour`, `max_spend_day` | no limit | The limits of the trunk |
 | `network` | the first `listen` entry | The network of the trunk, usually the internet network. See [networks.md](networks.md). |
@@ -109,17 +109,49 @@ CA. D-PBX always uses the CA certificates of the system too.
 An INVITE from an address in `match` comes from the trunk. It needs no
 password, and D-PBX answers it with the `codecs` of the trunk.
 
-If `match` is empty, D-PBX finds the addresses of `host` and `proxy`
-with DNS when it starts. Then only those addresses with the SIP port
-(5060, or 5061 for `tls`, or the port in `host`) match. The port is
-part of the match, so that a phone on the same address is not taken
-for the trunk. Most providers send calls from more addresses than
+If `match` is empty, D-PBX finds the servers of `host` and `proxy`
+with DNS. Then only the addresses and ports of those servers match:
+the ports of the SRV records, or else the SIP port (5060, or 5061 for
+`tls`, or the port in `host`). The port is part of the match, so that
+a phone on the same address is not taken for the trunk. Most providers send calls from more addresses than
 their host name gives. For these providers, put the signaling
 addresses or prefixes of the provider in `match`.
 
 With `transport` `tcp` or `tls` and `register` true, the provider
 sends its calls on the connection that the REGISTER opened. These
 calls come from `host` and match with no `match` setting.
+
+### DNS lookups of a trunk
+
+D-PBX finds the servers of a trunk with DNS, as RFC 3263 tells. The
+lookups are for `proxy` if the trunk has one, or else for `host`:
+
+| The setting | The lookups |
+| --- | --- |
+| An IP address | None. D-PBX uses the address. |
+| A host name with a port, for example `sip.example.net:5080` | A and AAAA records only |
+| A host name with no port, `transport` `udp`, `tcp` or `tls` | The SRV records of the transport (`_sip._udp`, `_sip._tcp` or `_sips._tcp`). If there are none, the A and AAAA records at the default port. |
+| A host name with no port, `transport` `auto` | The NAPTR records (`SIP+D2U`, `SIP+D2T`, `SIPS+D2T`) select the transport and the SRV records. If there are none, D-PBX tries the SRV records of `udp`, `tcp` and `tls`, in that sequence. If there are none, it uses UDP and the A and AAAA records. |
+
+The SRV records give the servers in the sequence of their priority,
+and at random by weight in one priority. D-PBX sends each request to
+the current server. If that server does not answer, refuses the
+connection or sends `503 Service Unavailable`, D-PBX sends the request
+to the next server, and that server becomes the current server. Each
+server gets one try for each request. A timeout takes 32 seconds on
+UDP. On TCP and TLS, a refused connection fails at once.
+
+D-PBX does the lookups again each 5 minutes, and after a failed lookup
+each 30 seconds. It keeps the last servers while DNS does not answer.
+If DNS gave no servers, sipgo finds the address of the host for each
+request.
+
+With `auto`, D-PBX selects the transport when it reads the
+configuration. The transport does not change until the next reload.
+
+With `tls`, D-PBX checks the certificate against the name of the
+proxy, or else of `host` (RFC 5922). It does not use the names of the
+SRV targets.
 
 ### Outgoing calls through a trunk
 
