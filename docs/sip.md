@@ -215,8 +215,11 @@ the sender.
 | --- | --- |
 | The phone took the message | The answer of the phone, usually 200 |
 | No such user in the tenant of the sender | 404 |
-| The user has no registered phone | 480. D-PBX does not keep the message. |
+| The user has no registered phone | 480, or 202 when D-PBX keeps the message ([presence.md](presence.md)) |
 | The text is more than 900 bytes | 413 |
+
+A message to a chat room goes to each member of the room. Presence
+(the `presence` event and PUBLISH) is in [presence.md](presence.md).
 
 A message to the inbox of an app goes to the app, for example the
 reply of a user to a TTY call ([tty.md](tty.md)).

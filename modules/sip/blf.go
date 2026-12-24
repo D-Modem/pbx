@@ -3,10 +3,8 @@ package sip
 import (
 	"encoding/xml"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/emiago/sipgo/sip"
 )
@@ -79,23 +77,11 @@ func (c *Channel) setDialog(user, id, direction, state string) {
 	c.notifyWatchers(user)
 }
 
-// notifyWatchers sends the state of a user to each dialog
-// subscription that watches it.
+// notifyWatchers sends the state of a user to each phone that watches
+// it: the busy lamps (dialog) and presence.
 func (c *Channel) notifyWatchers(user string) {
-	c.mwi.mu.Lock()
-	defer c.mwi.mu.Unlock()
-	now := time.Now()
-	for id, s := range c.mwi.subs {
-		if now.After(s.expires) {
-			delete(c.mwi.subs, id)
-			continue
-		}
-		if s.event == evDialog && s.watched == user {
-			s.cseq++
-			body := c.dialogInfo(user, s.cseq-1)
-			c.queueNotify(s, c.subNotify(s, s.cseq, "active;expires="+strconv.Itoa(int(time.Until(s.expires).Seconds())), body))
-		}
-	}
+	c.notifyEvent(user, evDialog)
+	c.notifyEvent(user, evPresence)
 }
 
 // dialogInfo returns the dialog-info document of a user (RFC 4235
