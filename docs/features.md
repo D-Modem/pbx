@@ -485,6 +485,56 @@ do not speak back.
 The page ends when the caller hangs up, or when all phones hang up. If
 no phone answers, the caller gets cause 18 (no answer).
 
+### Multicast paging
+
+Many desk phones, SIP speakers and paging amplifiers listen to an IP
+multicast address. A page to the address reaches all of them at the
+same time, with no call to each device. Add the groups to the
+configuration file, and use `multicast:<group>` as a target:
+
+    "multicast": {
+      "groups": {
+        "warehouse": { "addr": "239.1.1.1:5000" },
+        "poly":      { "addr": "224.0.1.116:5001", "format": "polycom", "channel": 26 }
+      }
+    },
+    "routes": {
+      "*80": { "app": "app.page", "args": ["multicast:warehouse&multicast:poly&sip:201"] }
+    }
+
+The targets of a page can mix groups and SIP phones. A group
+"answers" at once and never speaks back.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `addr` | none | The multicast group and port. D-PBX refuses an address that is not multicast. |
+| `format` | `rtp` | `rtp` for most devices; `polycom` for the Group Paging of Poly (Polycom) phones |
+| `codec` | `pcmu` | `pcmu` or `pcma`, for `rtp` |
+| `channel` | 26 | For `polycom`: the paging channel, 26 to 50. Poly phones treat 49 as priority and 50 as emergency. |
+| `caller_id` | `Page` | For `polycom`: the text on the screen of the phones, at most 13 bytes |
+| `ttl` | 1 | The number of router hops. 1 keeps the page on the local network. |
+| `interface` | the system route | The network interface, for example `eth1` |
+
+Set the same address and port on the devices:
+
+| Device | Setting |
+| --- | --- |
+| Yealink | Features, Multicast, Listening address. Codec PCMU. |
+| Grandstream | Settings, Multicast Paging, the address and port. |
+| Poly (Polycom) | Group Paging on, the address (default 224.0.1.116:5001) and the channels to listen to. Use `"format": "polycom"`. |
+| Algo, Axis, CyberData speakers | The multicast receiver mode, the address and the port, G.711. |
+
+The network must carry multicast to the devices. On a network with
+IGMP snooping, the switch needs an IGMP querier. A page across routers
+needs multicast routing and a `ttl` above 1.
+
+### SIP speakers
+
+A SIP speaker or paging adapter (for example Algo 8180, Axis C1310,
+CyberData) registers as a usual SIP user and answers a call at once.
+Add the speaker as a target of `app.page`, as a phone. Turn on the
+automatic answer on the speaker.
+
 ### Valet paging
 
 With `valet`, the caller hears a beep and speaks the page. The caller
