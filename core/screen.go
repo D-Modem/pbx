@@ -71,7 +71,14 @@ func (d *Dialplan) screen(ctx context.Context, call module.Call, name string) (m
 			name = v.Context
 		}
 	}
-	// The company phonebook knows the callers better than CNAM.
+	// A CRM knows the callers better than CNAM.
+	if l := d.names.Load(); l != nil {
+		if n, ok := (*l).CallerName(ctx, c.User); ok {
+			caller = n
+		}
+	}
+	// The company phonebook knows the callers better than CNAM and the
+	// CRM.
 	if b := d.phonebook.Load(); b != nil && *b != nil {
 		if n, ok := (*b).Name(c.User); ok {
 			caller = n
@@ -82,6 +89,25 @@ func (d *Dialplan) screen(ctx context.Context, call module.Call, name string) (m
 		call = &asCaller{Call: call, caller: c}
 	}
 	return call, name, nil
+}
+
+// CallerLookup finds the caller names of calls from trunks, for
+// example in a CRM.
+type CallerLookup interface {
+	// CallerName returns the name of the caller with the number, and
+	// false if it does not know the number. It must return in a short
+	// time: the caller waits.
+	CallerName(ctx context.Context, number string) (string, bool)
+}
+
+// SetCallerLookup sets the caller name lookup of the calls from trunks;
+// nil turns it off.
+func (d *Dialplan) SetCallerLookup(l CallerLookup) {
+	if l == nil {
+		d.names.Store(nil)
+		return
+	}
+	d.names.Store(&l)
 }
 
 // SetPhonebook sets the phonebook that gives the caller names of the

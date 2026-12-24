@@ -158,3 +158,44 @@ func TestValidForward(t *testing.T) {
 		}
 	}
 }
+
+// TestClickToCall: the dial page shows the number, the button starts
+// the call from the phone of the user, and a bad number is refused.
+func TestClickToCall(t *testing.T) {
+	dialled := make(chan string, 2)
+	srv, st, tenant, _ := testGUIWith(t, func(d *Deps) {
+		d.Dial = func(user, number string) error { dialled <- user + " " + number; return nil }
+	})
+	if _, err := st.AddExtension(context.Background(), tenant, store.Extension{Number: "201", SIPUser: "201", SIPSecret: "x", PIN: "4711", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	_, _, csrf := phoneLogIn(t, c, srv.URL, "201", "4711")
+	if page := getOK(t, c, srv.URL+"/phone"); !strings.Contains(page, `href="/phone/dial"`) {
+		t.Errorf("no link:\n%s", page)
+	}
+	page := getOK(t, c, srv.URL+"/phone/dial?number=%2B1%20(555)%20123-4567")
+	if !strings.Contains(page, `value="&#43;15551234567"`) {
+		t.Errorf("dial page:\n%s", page)
+	}
+	if page := getOK(t, c, srv.URL+"/phone/dial?number=sip:evil"); !strings.Contains(page, "The number is not valid.") {
+		t.Errorf("bad number:\n%s", page)
+	}
+	res, err := c.PostForm(srv.URL+"/phone/dial", url.Values{"csrf": {csrf}, "number": {"+1 555 123 4567"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/phone?done=dialing" {
+		t.Fatalf("POST: %s %s", res.Status, res.Header.Get("Location"))
+	}
+	if got := <-dialled; got != "201 +15551234567" {
+		t.Errorf("dialled %q", got)
+	}
+	// Without the CSRF token, no call.
+	res, _ = c.PostForm(srv.URL+"/phone/dial", url.Values{"number": {"5551234567"}})
+	body(t, res)
+	if res.StatusCode != http.StatusForbidden || len(dialled) != 0 {
+		t.Errorf("no CSRF: %s", res.Status)
+	}
+}

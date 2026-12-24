@@ -75,6 +75,7 @@ type Dialplan struct {
 	observer  atomic.Pointer[Observer]            // gets the start of each route; nil: none
 	screener  atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
 	phonebook atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
+	names     atomic.Pointer[CallerLookup]        // the caller names from a CRM; nil: none
 	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
 	hotDesks  atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
 	lastCalls lastCalls                           // the last calls of each local user

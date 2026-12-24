@@ -184,7 +184,8 @@ or an extension that is not enabled, cannot log in.
 | Calls to your phone | Do not disturb, and the forward numbers for all calls, for busy and for no answer. These are the same settings as the feature codes of `app.features` ([features.md](features.md)). A forward number has only digits, `+`, `*` and `#`. |
 | Voicemail | The messages of the box with the number of the extension: listen, download, mark as heard, delete. The part is there only when the box exists. |
 | Conference rooms | The rooms that the user owns: the PIN, the lock, and the callers in the room ([conference.md](conference.md#room-owners)). The part is there only for a user that owns a room. |
-| Your last calls | The last 20 calls from or to the extension, with the recordings. The part is there only with the call history ([Call history](#call-history)). |
+| Your last calls | The last 20 calls from or to the extension, with the recordings, and the summaries of the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)). The part is there only with the call history ([Call history](#call-history)). |
+| Call a number | Click to call at `/phone/dial`: the phone of the user rings, and then D-PBX calls the number. A CRM can link to `/phone/dial?number=...` ([crm.md](crm.md#click-to-call)). |
 
 The PIN check is the check of the phone: five wrong PINs in 15 minutes
 lock the extension for 15 minutes, on the phone and on the web. The

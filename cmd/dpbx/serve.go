@@ -35,6 +35,7 @@ import (
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/crm"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/metrics"
@@ -118,6 +119,9 @@ type fileConfig struct {
 	// recording on the AI servers; nil for none. It needs AI and the
 	// call records in the database.
 	Transcripts *transcript.Config `json:"transcripts"`
+	// CRM looks up the callers in a CRM and writes the calls to it;
+	// nil for none.
+	CRM *crm.Config `json:"crm"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -612,6 +616,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		_, wait := webhook.Start(hookCtx, hub, cfg.Webhooks, log)
 		defer func() { hookCancel(); wait() }()
 	}
+	if cfg.CRM != nil {
+		// The CRM gives the caller names and gets the call records.
+		c, err := crm.New(*cfg.CRM, log)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		recorders = append(recorders, c)
+		dp.SetCallerLookup(c)
+	}
 	dp.SetRecorder(module.Recorders(recorders...))
 	if err := startTranscripts(ctx, cfg, dp, pool, hub, log); err != nil {
 		return err
@@ -680,7 +694,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		parts := guiParts{ch: m, dp: dp, prov: prov, collector: collector, spool: spool, features: userFeatures}
+		parts := guiParts{ch: m, dp: dp, prov: prov, collector: collector, spool: spool, features: userFeatures, sw: sw}
 		stop, err := startGUI(guiCtx, cfg, parts, doApply, log)
 		if err != nil {
 			guiCancel()
@@ -854,6 +868,7 @@ type guiParts struct {
 	collector *metrics.Collector // the live state of the switch, for the wallboard
 	spool     *voicemail.Spool   // the voicemail boxes; nil for none
 	features  module.Features    // do not disturb and the forwards, for the user portal
+	sw        *core.Switch       // dials the phone of a user for click to call
 }
 
 // startGUI opens the store for the GUI and starts it. It returns a
@@ -909,6 +924,12 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		deps.Voicemail = spool // not a nil pointer in the interface
 	}
 	setLive(&deps, dp)
+	// Click to call: ring the phone of the user, then call the number
+	// with the routes of the user.
+	deps.Dial = func(user, number string) error {
+		_, _, err := parts.sw.Originate(dp, "sip:"+user, number, guard.Caller{User: user, Authenticated: true}, 30*time.Second)
+		return err
+	}
 	// The history reads the call records that the "cdr" object writes
 	// to the database.
 	deps.History = cfg.CDR != nil && cfg.CDR.Database
