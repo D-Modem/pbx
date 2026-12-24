@@ -181,10 +181,7 @@ repository. The version is the time of the commit:
 `0_git<YYYYMMDDhhmmss>`. The [system updates](updates.md) find the new
 packages.
 
-The shared repository collects the new packages every 30 minutes.
-The repository of each project also stays available:
-
-| Program | Repository of the project | Documentation |
-| --- | --- | --- |
-| dmodem-login | `https://d-modem.github.io/login/<branch>/login/` | [Alpine packages](https://d-modem.github.io/login/packages/) |
-| The BBS | `https://d-modem.github.io/bbs/<branch>/bbs/` | [Alpine packages](https://d-modem.github.io/bbs/Alpine-Packages.html) |
+The shared repository collects the new packages a few minutes after a
+publish. Each project documents its packages:
+[dmodem-login](https://d-modem.github.io/login/packages/) and
+[the BBS](https://d-modem.github.io/bbs/Alpine-Packages.html).
