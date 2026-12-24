@@ -48,6 +48,9 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	if node != nil {
 		deps.Cluster = clusterNodes(node)
 	}
+	if h := (hotelLink{dp}); h.loaded() {
+		deps.Hotel = h
+	}
 	if pool != nil {
 		deps.AIServers = func() []api.AIServer {
 			var out []api.AIServer

@@ -258,3 +258,21 @@ func question(t *testing.T, c *moduletest.MediaCall) {
 	}
 	f.Release()
 }
+
+// TestResultHook gives the result of a wake-up call with a tag to the
+// hook.
+func TestResultHook(t *testing.T) {
+	a, ch := setup(t, Config{Tries: 1})
+	results := make(chan Result, 1)
+	a.SetResultHook(func(r Result) { results <- r })
+	id, _ := a.Add(Call{User: "101", Tag: "hotel", At: time.Now()})
+	ch.answers <- nil
+	select {
+	case r := <-results:
+		if r.ID != id || r.Tag != "hotel" || r.Result != ResultNoAnswer || r.User != "101" {
+			t.Errorf("result %+v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no result")
+	}
+}

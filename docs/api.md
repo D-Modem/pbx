@@ -56,6 +56,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/calls` | The calls that run now: `id`, `from`, `trunk`, `context`, `dest`, `app`, `start` |
 | `DELETE /api/v1/calls/{id}` | Ends the call. 204, or 404 if there is no such call. |
 | `POST /api/v1/calls/{id}/redirect` | Moves the call to a number: `{"exten": "202"}`, with `"context"` to use a different context. The app of the call stops, and the caller goes to the route of the number. 204, or 404 if there is no such call. |
+| `GET /api/v1/rooms`, `POST /api/v1/rooms/{room}/checkin`, `POST /api/v1/rooms/{room}/checkout`, `PUT /api/v1/rooms/{room}` | The hotel rooms: see [hotel.md](hotel.md#control-api). 501 if no route uses `app.hotel`. |
 | `POST /api/v1/originate` | Starts a call. See [Originate](#originate). |
 | `GET /api/v1/registrations` | The SIP registrations: `user`, `contact`, `source`, `network`, `expires` |
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
@@ -121,6 +122,7 @@ a type and one line of JSON:
 | `call.start` | `call`: a route started. A call that goes to a different route gives a new `call.start`. |
 | `reminder.result` | `data`: the result of a reminder call, with the fields of `GET /api/v1/reminders/results` ([wakeup.md](wakeup.md#results)) |
 | `call.transcript` | `data`: the transcript of a call recording: `id` (the call record), `call_id`, `state` (`done`, `failed` or `skipped`) and `summary` ([cdr.md](cdr.md#transcripts-and-summaries)) |
+| `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
 A comment line comes every 30 seconds, so that a proxy does not close
@@ -142,7 +144,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |

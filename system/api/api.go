@@ -131,7 +131,8 @@ type ReminderResult struct {
 	Target      string    `json:"target,omitempty"`
 	Text        string    `json:"text"`
 	Appointment bool      `json:"appointment,omitempty"`
-	Result      string    `json:"result"` // heard, confirmed, canceled, reschedule, nokey, machine or noanswer
+	Tag         string    `json:"tag,omitempty"` // the program that added the call, for example "hotel"
+	Result      string    `json:"result"`        // heard, confirmed, canceled, reschedule, nokey, machine or noanswer
 	Tries       int       `json:"tries"`
 	Time        time.Time `json:"time"`
 }
@@ -174,6 +175,8 @@ type Deps struct {
 	Calls func() []core.CallInfo
 	// EndCall ends a call by ID, and tells if it was found.
 	EndCall func(id string) bool
+	// Hotel is the rooms of app.hotel.
+	Hotel Hotel
 	// Redirect moves a call by ID to a number, and tells if it was
 	// found (core.Dialplan.Redirect).
 	Redirect func(id, context, exten string) bool
@@ -302,6 +305,10 @@ func (s *Server) routes() {
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("GET /api/v1/cluster", s.cluster)
 	s.handle("GET /api/v1/ai", s.aiServers)
+	s.handle("GET /api/v1/rooms", s.rooms)
+	s.handle("POST /api/v1/rooms/{room}/checkin", s.checkIn)
+	s.handle("POST /api/v1/rooms/{room}/checkout", s.checkOut)
+	s.handle("PUT /api/v1/rooms/{room}", s.setRoom)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }

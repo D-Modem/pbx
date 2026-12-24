@@ -634,6 +634,11 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, c)
 		dp.SetCallerLookup(c)
 	}
+	// app.hotel gives the rooms their class of service and gets the
+	// calls of the guests for their charges.
+	hotels := hotelLink{dp}
+	dp.SetRestrictor(hotels)
+	recorders = append(recorders, hotels)
 	dp.SetRecorder(module.Recorders(recorders...))
 	if err := startTranscripts(ctx, cfg, dp, pool, hub, log); err != nil {
 		return err
@@ -951,6 +956,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		deps.Voicemail = spool // not a nil pointer in the interface
 	}
 	setLive(&deps, dp)
+	if h := (hotelLink{dp}); h.loaded() {
+		deps.Hotel = h
+	}
 	deps.InCall = parts.sw.InCall // the busy lamps of the switchboard
 	// Click to call: ring the phone of the user, then call the number
 	// with the routes of the user.

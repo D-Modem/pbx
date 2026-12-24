@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/hotel"
 	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/guard"
@@ -120,6 +121,8 @@ type Deps struct {
 	// It needs History and a database at store.BillingVersion. nil: no
 	// billing page.
 	Billing *billing.Biller
+	// Hotel is the rooms of app.hotel. nil: no hotel page.
+	Hotel Hotel
 	// Dial rings the phone of a user and, when it answers, calls the
 	// number (click to call in the user portal). nil: no click to call.
 	Dial func(user, number string) error
@@ -238,9 +241,9 @@ func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
 		"secs":  func(n int) string { return duration(time.Duration(n) * time.Second) },
-		"money": billing.Money, "rate": billing.PerMinute}
+		"money": billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

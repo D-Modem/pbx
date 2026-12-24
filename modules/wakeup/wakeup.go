@@ -13,18 +13,16 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/internal/jsonfile"
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/amd"
 	"github.com/D-Modem/pbx/media/dtmf"
@@ -93,6 +91,9 @@ type Call struct {
 	// Appointment asks the person to confirm or cancel with a key, or
 	// to talk about a new time (Config.Reschedule).
 	Appointment bool `json:"appointment,omitempty"`
+	// Tag names the program that added the call, for example "hotel".
+	// A wake-up call with a tag has a result too (SetResultHook).
+	Tag string `json:"tag,omitempty"`
 }
 
 // The results of a reminder call (Result.Result).
@@ -114,9 +115,10 @@ type Result struct {
 	Target      string    `json:"target,omitempty"`
 	Text        string    `json:"text"`
 	Appointment bool      `json:"appointment,omitempty"`
-	Result      string    `json:"result"` // ResultHeard, ResultConfirmed, ...
-	Tries       int       `json:"tries"`  // the tries, with this one
-	Time        time.Time `json:"time"`   // the end of the call
+	Tag         string    `json:"tag,omitempty"` // Call.Tag
+	Result      string    `json:"result"`        // ResultHeard, ResultConfirmed, ...
+	Tries       int       `json:"tries"`         // the tries, with this one
+	Time        time.Time `json:"time"`          // the end of the call
 }
 
 // maxResults is the most results that the results file keeps.
@@ -147,6 +149,7 @@ type App struct {
 	speaker module.Speaker   // nil: beeps in place of the texts
 	router  module.Router    // nil: no key 3 on an appointment reminder
 	events  module.EventSink // nil: the results go to the file only
+	hook    func(Result)     // gets each result; nil for none (SetResultHook)
 	log     *slog.Logger
 	loc     *time.Location
 	now     func() time.Time // time.Now; tests change it
@@ -242,49 +245,21 @@ func (a *App) Close() error {
 // load reads the file of the calls and the file of the results. A
 // missing file is empty.
 func (a *App) load() error {
-	if err := readJSON(a.cfg.File, &a.calls); err != nil {
-		return err
-	}
-	a.sortCalls()
-	return readJSON(a.cfg.Results, &a.results)
-}
-
-// readJSON reads a JSON file into v. A missing file leaves v.
-func readJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	if err := jsonfile.Read(a.cfg.File, &a.calls); err != nil {
 		return fmt.Errorf("app.wakeup: %w", err)
 	}
-	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("app.wakeup: %s: %w", path, err)
+	a.sortCalls()
+	if err := jsonfile.Read(a.cfg.Results, &a.results); err != nil {
+		return fmt.Errorf("app.wakeup: %w", err)
 	}
 	return nil
 }
 
 // save writes the calls to the file. The caller holds a.mu.
 func (a *App) save() {
-	if err := writeJSON(a.cfg.File, a.calls); err != nil {
+	if err := jsonfile.Write(a.cfg.File, a.calls); err != nil {
 		a.log.Error("app.wakeup: the calls are not saved", "file", a.cfg.File, "err", err)
 	}
-}
-
-// writeJSON writes v to a file: to a new file first, so that a crash
-// does not leave half a file.
-func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", " ")
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(path), 0o750)
-	}
-	if err == nil {
-		tmp := path + ".new"
-		if err = os.WriteFile(tmp, b, 0o640); err == nil {
-			err = os.Rename(tmp, path)
-		}
-	}
-	return err
 }
 
 // Results returns a copy of the results of the reminder calls, the
@@ -301,10 +276,10 @@ func (a *App) Results() []Result {
 //   - c: the call.
 //   - result: what happened, for example ResultConfirmed.
 func (a *App) record(c *Call, result string) {
-	if c.Text == "" && !c.Appointment {
+	if c.Text == "" && !c.Appointment && c.Tag == "" {
 		return
 	}
-	r := Result{ID: c.ID, User: c.User, Target: c.Target, Text: c.Text, Appointment: c.Appointment,
+	r := Result{ID: c.ID, User: c.User, Target: c.Target, Text: c.Text, Appointment: c.Appointment, Tag: c.Tag,
 		Result: result, Tries: c.Tries + 1, Time: a.now()}
 	if result == ResultNoAnswer {
 		r.Tries = c.Tries
@@ -314,8 +289,12 @@ func (a *App) record(c *Call, result string) {
 	if over := len(a.results) - maxResults; over > 0 {
 		a.results = slices.Delete(a.results, 0, over)
 	}
-	err := writeJSON(a.cfg.Results, a.results)
+	err := jsonfile.Write(a.cfg.Results, a.results)
+	hook := a.hook
 	a.mu.Unlock()
+	if hook != nil {
+		hook(r)
+	}
 	if err != nil {
 		a.log.Error("app.wakeup: the results are not saved", "file", a.cfg.Results, "err", err)
 	}
@@ -323,6 +302,17 @@ func (a *App) record(c *Call, result string) {
 	if a.events != nil {
 		a.events.Event("reminder.result", r)
 	}
+}
+
+// SetResultHook sets the function that gets the result of each
+// reminder call and each wake-up call with a tag. It runs on the
+// goroutine of the call, and must not block for long.
+//
+//   - f: gets the result; nil for none.
+func (a *App) SetResultHook(f func(Result)) {
+	a.mu.Lock()
+	a.hook = f
+	a.mu.Unlock()
 }
 
 // sortCalls sorts the calls by time. The caller holds a.mu.

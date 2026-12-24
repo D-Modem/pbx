@@ -1,0 +1,400 @@
+package hotel
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The link control bytes of FIAS.
+const (
+	stx = 0x02 // the start of a record
+	etx = 0x03 // the end of a record
+)
+
+// maxRecord is the longest record that the link reads. FIAS records
+// are at most 2000 characters.
+const maxRecord = 8192
+
+// record is one FIAS record: a record ID such as "GI", and its fields
+// by field ID, such as "RN" for the room number.
+type record struct {
+	ID     string
+	Fields map[string]string
+	order  []string // the field IDs in the order of encode
+}
+
+// newRecord makes a record from pairs of field ID and value, in the
+// order of the pairs.
+func newRecord(id string, pairs ...string) record {
+	r := record{ID: id, Fields: map[string]string{}}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		r.set(pairs[i], pairs[i+1])
+	}
+	return r
+}
+
+// set adds or changes a field.
+func (r *record) set(field, value string) {
+	if _, ok := r.Fields[field]; !ok {
+		r.order = append(r.order, field)
+	}
+	r.Fields[field] = value
+}
+
+// has tells if the record has a field, also an empty one such as the
+// swap flag SF.
+func (r record) has(field string) bool {
+	_, ok := r.Fields[field]
+	return ok
+}
+
+// encode returns the framed record: STX, "ID|F1value|F2value|", ETX.
+// A value cannot have "|" or a control byte; encode removes them.
+func (r record) encode() []byte {
+	var b strings.Builder
+	b.WriteByte(stx)
+	b.WriteString(r.ID)
+	b.WriteByte('|')
+	for _, f := range r.order {
+		b.WriteString(f)
+		b.WriteString(clean(r.Fields[f]))
+		b.WriteByte('|')
+	}
+	b.WriteByte(etx)
+	return []byte(b.String())
+}
+
+// clean removes the field separator and the control bytes from a value.
+func clean(v string) string {
+	return strings.Map(func(c rune) rune {
+		if c == '|' || c < 0x20 || c == 0x7f {
+			return -1
+		}
+		return c
+	}, v)
+}
+
+// parseRecord reads the data of one record, with no STX and ETX. The
+// first part is the record ID; each other part is a field ID of 2
+// characters and its value.
+func parseRecord(data string) (record, bool) {
+	parts := strings.Split(strings.TrimSuffix(data, "|"), "|")
+	if len(parts[0]) != 2 {
+		return record{}, false
+	}
+	r := newRecord(parts[0])
+	for _, p := range parts[1:] {
+		if len(p) >= 2 {
+			r.set(p[:2], p[2:])
+		}
+	}
+	return r, true
+}
+
+// readRecords reads the framed records of a stream and gives each to
+// fn. It skips the bytes outside of a frame, such as ACK, NAK or an
+// LRC. It returns the error of the stream.
+func readRecords(r io.Reader, fn func(record)) error {
+	br := bufio.NewReader(r)
+	for {
+		if _, err := br.ReadSlice(stx); err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+			return err
+		}
+		data, err := br.ReadString(etx)
+		if err != nil {
+			return err
+		}
+		data = data[:len(data)-1]
+		if i := strings.LastIndexByte(data, stx); i >= 0 {
+			data = data[i+1:] // a frame with no end: keep the last start
+		}
+		if len(data) > maxRecord {
+			continue
+		}
+		if rec, ok := parseRecord(data); ok {
+			fn(rec)
+		}
+	}
+}
+
+// fiasDate and fiasTime are the layouts of the fields DA and TI.
+const (
+	fiasDate = "060102"
+	fiasTime = "150405"
+)
+
+// stamp returns the DA and TI fields of a time.
+func stamp(t time.Time) (date, clock string) { return t.Format(fiasDate), t.Format(fiasTime) }
+
+// parseStamp reads the DA and TI fields of a record in a location. An
+// empty or bad field gives false.
+func parseStamp(r record, loc *time.Location) (time.Time, bool) {
+	t, err := time.ParseInLocation(fiasDate+fiasTime, r.Fields["DA"]+r.Fields["TI"], loc)
+	return t, err == nil
+}
+
+// FIAS is the configuration of the link to the hotel software (the
+// PMS), for example Oracle OPERA through its IFC8 interface. D-PBX is
+// the TCP client, and the interface is the server.
+type FIAS struct {
+	// Addr is the host and port of the interface, for example
+	// "10.0.0.5:5010".
+	Addr string `json:"addr"`
+	// Resync asks the PMS for all rooms after each link start
+	// (database resync). Use it only when the rooms are not in sync:
+	// it is a large load on the PMS.
+	Resync bool `json:"resync"`
+	// Charges sends a posting with the number and the duration of each
+	// outside call of a guest, and the PMS gives it a price.
+	Charges bool `json:"charges"`
+}
+
+// linkRecords are the records that D-PBX asks for and sends, with their
+// fields, for the LR records at link start.
+var linkRecords = [][2]string{
+	{"GI", "RNG#GNGLGSCSSF"},
+	{"GO", "RNG#GSSF"},
+	{"GC", "RNG#GNGLGSCSRO"},
+	{"RE", "RNCSDNMLRS"},
+	{"WR", "RNDATI"},
+	{"WC", "RNDATI"},
+	{"WA", "RNASDATI"},
+	{"PS", "RNPTTADDDUMAM#P#DATI"},
+	{"PA", "RNASP#DATI"},
+}
+
+// liveCheck is the time between two LS records that check the link.
+// The interface wants at most one in 5 minutes.
+const liveCheck = 5 * time.Minute
+
+// postWait is the longest wait for the answer (PA) to a posting.
+const postWait = 30 * time.Second
+
+// link is the connection to the FIAS interface. It connects again
+// after an error.
+type link struct {
+	cfg     FIAS
+	version string           // the version of D-PBX for the LD record
+	handle  func(r record)   // gets each data record from the PMS
+	now     func() time.Time // time.Now; tests change it
+	dial    func(ctx context.Context) (net.Conn, error)
+	log     *slog.Logger
+
+	mu     sync.Mutex
+	conn   net.Conn
+	alive  bool          // the PMS sent LA after our LD/LR/LA
+	answer chan record   // the PA records, for the posting that waits
+	wake   chan struct{} // a new posting is in the queue
+}
+
+// newLink makes a link. run starts it.
+func newLink(cfg FIAS, version string, handle func(record), log *slog.Logger) *link {
+	l := &link{cfg: cfg, version: version, handle: handle, now: time.Now, log: log,
+		answer: make(chan record, 1), wake: make(chan struct{}, 1)}
+	l.dial = func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", cfg.Addr)
+	}
+	return l
+}
+
+// Alive tells if the link to the PMS is up.
+func (l *link) Alive() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.alive
+}
+
+// send writes one record. It returns an error if the link is not
+// connected.
+func (l *link) send(r record) error {
+	l.mu.Lock()
+	c := l.conn
+	l.mu.Unlock()
+	if c == nil {
+		return errors.New("hotel: the link to the PMS is down")
+	}
+	c.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	_, err := c.Write(r.encode())
+	return err
+}
+
+// stamped returns a record with DA and TI of now after the pairs.
+func (l *link) stamped(id string, pairs ...string) record {
+	da, ti := stamp(l.now())
+	return newRecord(id, append(pairs, "DA", da, "TI", ti)...)
+}
+
+// run connects, and connects again after an error, until ctx ends.
+func (l *link) run(ctx context.Context) {
+	for wait := time.Second; ctx.Err() == nil; wait = min(2*wait, time.Minute) {
+		c, err := l.dial(ctx)
+		if err == nil {
+			l.log.Info("hotel: connected to the PMS", "addr", l.cfg.Addr)
+			start := time.Now()
+			err = l.serve(ctx, c)
+			if time.Since(start) > time.Minute {
+				wait = time.Second
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		l.log.Warn("hotel: the link to the PMS is down", "addr", l.cfg.Addr, "err", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+}
+
+// serve exchanges records on one connection until it fails or ctx
+// ends. It sends LE when ctx ends.
+func (l *link) serve(ctx context.Context, c net.Conn) error {
+	l.mu.Lock()
+	l.conn, l.alive = c, false
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		l.conn, l.alive = nil, false
+		l.mu.Unlock()
+		c.Close()
+	}()
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	got := make(chan struct{}, 1) // a record came: the link is not idle
+	done := make(chan error, 1)
+	go func() {
+		done <- readRecords(c, func(r record) {
+			select {
+			case got <- struct{}{}:
+			default:
+			}
+			l.receive(r)
+		})
+		cancel()
+	}()
+	// The interface usually starts with LS. With no record in 3
+	// seconds, D-PBX starts the link.
+	select {
+	case <-got:
+	case <-time.After(3 * time.Second):
+		l.send(l.stamped("LS"))
+	case <-cctx.Done():
+	}
+	check := time.NewTicker(liveCheck)
+	defer check.Stop()
+	idle := 0
+	for {
+		select {
+		case <-cctx.Done():
+			if ctx.Err() != nil {
+				l.send(l.stamped("LE"))
+				return ctx.Err()
+			}
+			return <-done
+		case <-got:
+			idle = 0
+		case <-check.C:
+			if idle++; idle > 2 {
+				return errors.New("hotel: no record from the PMS in 10 minutes")
+			}
+			l.send(l.stamped("LS"))
+		}
+	}
+}
+
+// receive handles one record from the PMS: the link records here, the
+// data records in handle.
+func (l *link) receive(r record) {
+	switch r.ID {
+	case "LS":
+		l.start()
+	case "LA":
+		l.mu.Lock()
+		was := l.alive
+		l.alive = true
+		l.mu.Unlock()
+		if !was {
+			l.log.Info("hotel: the link to the PMS is active")
+			l.notify()
+			if l.cfg.Resync {
+				l.send(l.stamped("DR"))
+			}
+		}
+	case "LE":
+		l.mu.Lock()
+		l.alive = false
+		l.mu.Unlock()
+		l.log.Info("hotel: the PMS ended the link")
+	case "PA":
+		select {
+		case l.answer <- r:
+		default:
+		}
+	case "LD", "LR", "LC", "DS", "DE":
+		// Nothing to do.
+	default:
+		l.handle(r)
+	}
+}
+
+// start sends the link description, the link records and LA, as the
+// answer to LS.
+func (l *link) start() {
+	l.mu.Lock()
+	l.alive = false
+	l.mu.Unlock()
+	l.send(l.stamped("LD", "V#", l.version, "IF", "PB"))
+	for _, lr := range linkRecords {
+		l.send(newRecord("LR", "RI", lr[0], "FL", lr[1]))
+	}
+	l.send(l.stamped("LA"))
+}
+
+// notify tells post that it can send.
+func (l *link) notify() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
+// post sends one posting and waits for its answer. It returns the
+// answer status, for example "OK", or an error if the link is down or
+// the PMS did not answer.
+func (l *link) post(ctx context.Context, p record) (string, error) {
+	if !l.Alive() {
+		return "", errors.New("hotel: the link to the PMS is not active")
+	}
+	// Drop an old answer that came too late.
+	select {
+	case <-l.answer:
+	default:
+	}
+	if err := l.send(p); err != nil {
+		return "", err
+	}
+	t := time.NewTimer(postWait)
+	defer t.Stop()
+	for {
+		select {
+		case a := <-l.answer:
+			if a.Fields["P#"] != p.Fields["P#"] {
+				continue
+			}
+			return a.Fields["AS"], nil
+		case <-t.C:
+			return "", errors.New("hotel: no answer from the PMS to the posting")
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+}

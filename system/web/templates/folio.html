@@ -1,0 +1,23 @@
+{{define "content"}}
+{{with .Status}}
+<h1>Charges of room {{.Room}}</h1>
+<p><a class="noprint" href="/hotel">Back to the rooms</a></p>
+<table>
+  <thead><tr><th>Time</th><th>Charge</th><th>Talk time or count</th><th>Sent to the hotel software</th><th>Amount ({{.Currency}})</th></tr></thead>
+  <tbody>
+  {{range .Charges}}
+    <tr>
+      <td class="nowrap">{{when .Time}}</td>
+      <td>{{if eq .Kind "call"}}Call to <span class="mono">{{.Text}}</span>{{else}}Minibar: {{.Text}}{{end}}</td>
+      <td>{{if eq .Kind "call"}}{{dur .Talk}}{{else}}{{.Count}}{{end}}</td>
+      <td>{{if .Posted}}<span class="yes">Yes</span>{{else}}<span class="no">No</span>{{end}}</td>
+      <td class="mono">{{if .Amount}}{{money .Amount}}{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">No charges.</td></tr>
+  {{end}}
+  </tbody>
+  {{if .Total}}<tfoot><tr><th colspan="4">Total of the minibar</th><th class="mono">{{money .Total}}</th></tr></tfoot>{{end}}
+</table>
+{{end}}
+{{end}}
