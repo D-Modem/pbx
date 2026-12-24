@@ -37,6 +37,7 @@ type page struct {
 	Clients bool // the GUI has the clients page
 	Devices bool // the GUI has the devices pages
 	Fax     bool // the GUI has the fax page
+	Billing bool // the GUI has the billing page
 	// The GUI has the call history, voicemail, queues and conferences
 	// pages.
 	History, Voicemail, Queues, Conferences bool
@@ -70,6 +71,7 @@ func (s *Server) routes() {
 	s.wallboardRoutes()
 	s.faxRoutes()
 	s.historyRoutes()
+	s.billingRoutes()
 	s.voicemailRoutes()
 	s.liveRoutes()
 	s.phoneRoutes()
@@ -138,6 +140,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Devices = s.deps.Provision != nil
 	p.Fax = s.deps.SendFax != nil
 	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
+	p.Billing = s.billing()
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	if s.deps.Addons != nil {
 		p.Addons = s.deps.Addons.Installed()

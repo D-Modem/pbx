@@ -73,6 +73,8 @@ exactly as it arrives. Fax can also go as T.38.
 
 - A setup wizard for a new installation, a web GUI, and a full-screen
   console on the machine.
+- Call billing: a price for each call, and an invoice each month for
+  each user, account code or company.
 - A switchboard for the operator: see who is busy, and move calls with
   drag and drop.
 - A wallboard for the office, and Prometheus metrics with alerts.

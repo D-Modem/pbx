@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
@@ -115,6 +116,10 @@ type Deps struct {
 	// recordings in the history. It needs History and a database at
 	// store.TranscriptVersion.
 	Transcripts bool
+	// Billing rates the calls of the history and makes the invoices.
+	// It needs History and a database at store.BillingVersion. nil: no
+	// billing page.
+	Billing *billing.Biller
 	// Dial rings the phone of a user and, when it answers, calls the
 	// number (click to call in the user portal). nil: no click to call.
 	Dial func(user, number string) error
@@ -232,9 +237,10 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
-		"secs": func(n int) string { return duration(time.Duration(n) * time.Second) }}
+		"secs":  func(n int) string { return duration(time.Duration(n) * time.Second) },
+		"money": billing.Money, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

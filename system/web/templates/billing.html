@@ -1,0 +1,27 @@
+{{define "content"}}
+<h1>Billing</h1>
+{{with .Status}}
+<form class="inline" method="get" action="/billing">
+  <label for="month">Month</label> <input id="month" name="month" type="month" value="{{.Month}}"> <button class="primary">Show</button>
+  <a href="/billing/calls.csv?month={{.Month}}">Download the calls (CSV)</a>
+</form>
+<table>
+  <thead><tr><th>Account</th><th>Calls</th><th>Talk time</th><th>Calls with no rate</th><th>Total ({{.Currency}})</th><th></th></tr></thead>
+  <tbody>
+  {{$month := .Month}}
+  {{range .Invoices}}
+    <tr>
+      <td class="mono">{{if .Account}}{{.Account}}{{else}}All calls{{end}}</td>
+      <td>{{len .Lines}}</td><td>{{dur .Talk}}</td>
+      <td{{if .Unrated}} class="bad"{{end}}>{{.Unrated}}</td>
+      <td class="mono">{{money .Total}}</td>
+      <td><a href="/billing/invoice?month={{$month}}&amp;account={{.Account}}">Invoice</a></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No billed calls in this month.</td></tr>
+  {{end}}
+  </tbody>
+  {{if .Invoices}}<tfoot><tr><th colspan="4">All invoices</th><th class="mono">{{money .Total}}</th><th></th></tr></tfoot>{{end}}
+</table>
+{{end}}
+{{end}}

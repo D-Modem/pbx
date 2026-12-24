@@ -32,6 +32,7 @@ import (
 	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/protocol/ss7"
 	"github.com/D-Modem/pbx/service/ai"
+	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
@@ -122,6 +123,10 @@ type fileConfig struct {
 	// CRM looks up the callers in a CRM and writes the calls to it;
 	// nil for none.
 	CRM *crm.Config `json:"crm"`
+	// Billing rates the answered calls and makes the invoices on the
+	// billing page of the GUI; nil for none. It needs the call records
+	// in the database.
+	Billing *billing.Config `json:"billing"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -857,6 +862,23 @@ func guiCalls(dp *core.Dialplan) func() []web.Call {
 	}
 }
 
+// guiBilling makes the biller of the billing page. It returns nil with
+// no "billing" object.
+//
+//   - s: the store of the GUI; billing needs its account codes.
+func guiBilling(ctx context.Context, cfg *fileConfig, s *store.Store) (*billing.Biller, error) {
+	if cfg.Billing == nil {
+		return nil, nil
+	}
+	if cfg.CDR == nil || !cfg.CDR.Database {
+		return nil, errors.New(`billing: it needs "cdr" with "database": true`)
+	}
+	if v, err := s.Version(ctx); err != nil || v < store.BillingVersion {
+		return nil, errors.Join(errors.New("billing: the database has no account codes; run dpbx -migrate"), err)
+	}
+	return billing.New(*cfg.Billing)
+}
+
 // registrar is a channel that tells the registrations of its users
 // (channel.sip).
 type registrar interface {
@@ -941,6 +963,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	deps.History = cfg.CDR != nil && cfg.CDR.Database
 	// startTranscripts checked the transcript columns of the database.
 	deps.Transcripts = deps.History && cfg.Transcripts != nil
+	if deps.Billing, err = guiBilling(ctx, cfg, s); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
 	if a, _ := dp.App("app.dial"); a != nil {
 		if d, ok := a.(*dial.App); ok {
 			deps.RecordDir = d.RecordDir()
