@@ -60,10 +60,13 @@ type Call interface {
 
 // DialOptions are the options of an outgoing leg.
 type DialOptions struct {
-	Caller  guard.Caller   // who makes the call; the policy checks it
-	From    string         // the caller ID (number or user) to send
-	Formats []media.Format // the formats to offer, in order of preference
-	Mode    media.Mode     // the media mode of the leg
+	Caller guard.Caller // who makes the call; the policy checks it
+	From   string       // the caller ID (number or user) to send
+	// KeepFrom tells that the route chose From (app.dial "cid="): a
+	// trunk sends it in place of its own fixed caller ID.
+	KeepFrom bool
+	Formats  []media.Format // the formats to offer, in order of preference
+	Mode     media.Mode     // the media mode of the leg
 	// AutoAnswer asks the phone to answer at once, on its speaker, for
 	// paging and intercom. A trunk ignores it.
 	AutoAnswer bool

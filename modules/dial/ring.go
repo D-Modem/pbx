@@ -1,6 +1,7 @@
 package dial
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -73,7 +74,12 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	rctx, cancel := context.WithTimeout(ctx, opts.ring)
 	defer cancel()
 	caller := call.Caller()
-	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom, Tariff: opts.tariff}
+	from, err := a.callerID(caller, opts.cid)
+	if err != nil {
+		a.log.Warn(a.info.ID+": caller ID refused", "user", caller.User, "cid", opts.cid, "err", err)
+		return nil, causeRejected
+	}
+	dopts := module.DialOptions{Caller: caller, From: cmp.Or(from, caller.User), KeepFrom: from != "", Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom, Tariff: opts.tariff}
 	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
 		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
 	}

@@ -145,6 +145,41 @@ hears ringing until a person accepts.
 ring while a person listens to the text. The first person to accept
 gets the call. The time to accept does not count in the ring time.
 
+## Choose the caller ID
+
+A user can call out with another caller ID, for example the main
+number of the company or the number of the sales team. The user dials
+a prefix before the number. The prefix selects the caller ID.
+
+1. Add the caller IDs to `"app.dial"` in `"apps"`:
+
+        "app.dial": {
+          "caller_ids": {
+            "main":  { "number": "+15552223333" },
+            "sales": { "number": "+15552224444", "users": ["201", "202"] }
+          }
+        }
+
+2. Add a route for each prefix with the option `cid=name`:
+
+        "_*81NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=main"] },
+        "_*82NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=sales"] }
+
+Then a user dials `*82 555 123 4567`, and the called person sees
++15552224444.
+
+| Field | Meaning |
+| --- | --- |
+| `number` | The caller ID to send. Only digits, with an optional `+` at the start. |
+| `users` | The users that can send it. Leave it out for all users. |
+
+A user that is not in `users` gets cause 21 (call rejected). A call
+from a trunk cannot send a caller ID that has `users`.
+
+The caller ID replaces `from_user` of the SIP trunk. ISDN, SS7 and IAX2
+trunks send it as the calling number. The provider must accept the
+number: most providers accept only the numbers of your account.
+
 ## Call pickup
 
 While `app.dial` or `app.hunt` rings phones, a user can dial `*8` or
