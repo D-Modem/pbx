@@ -46,6 +46,7 @@ type recordedCall struct {
 	rec      module.CallRecord
 	hungUp   bool
 	modeData bool
+	exten    string // the number of the last route
 }
 
 // newRecordedCall starts the record of a call.
@@ -62,11 +63,19 @@ func newRecordedCall(call module.Call, dest string) *recordedCall {
 // Unwrap returns the call of the channel.
 func (c *recordedCall) Unwrap() module.Call { return c.Call }
 
-// route records the context and the app of the route that runs now.
-func (c *recordedCall) route(context, app string) {
+// route records the context, the app and the number of the route
+// that runs now.
+func (c *recordedCall) route(context, app, exten string) {
 	c.mu.Lock()
-	c.rec.Context, c.rec.App = context, app
+	c.rec.Context, c.rec.App, c.exten = context, app, exten
 	c.mu.Unlock()
+}
+
+// lastExten returns the number of the last route.
+func (c *recordedCall) lastExten() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.exten
 }
 
 // Answer answers the call and records the time of the first answer.

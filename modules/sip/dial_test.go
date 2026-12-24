@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -399,6 +400,26 @@ func TestTrunkFrom(t *testing.T) {
 	} {
 		if got := tc.t.callerID(tc.opts); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.opts, got, tc.want)
+		}
+	}
+}
+
+// TestHideCaller checks that a hidden caller ID makes From anonymous,
+// and that only a trunk gets the true caller ID.
+func TestHideCaller(t *testing.T) {
+	c := &Channel{}
+	for _, trunk := range []bool{false, true} {
+		req := c.newInvite(sip.Uri{Scheme: "sip", User: "5550100", Host: "pstn.example"}, sip.Uri{Scheme: "sip", User: "+15550199", Host: "pbx.example"})
+		hideCaller(req, trunk)
+		if f := req.From(); f.Address.User != "anonymous" || f.Address.Host != "anonymous.invalid" || f.DisplayName != "Anonymous" {
+			t.Fatalf("trunk %v: From %s", trunk, f.Value())
+		}
+		if h := req.GetHeader("Privacy"); h == nil || h.Value() != "id" {
+			t.Fatalf("trunk %v: no Privacy: id", trunk)
+		}
+		pai := req.GetHeader("P-Asserted-Identity")
+		if trunk != (pai != nil) || (pai != nil && !strings.Contains(pai.Value(), "+15550199@pbx.example")) {
+			t.Fatalf("trunk %v: P-Asserted-Identity %v", trunk, pai)
 		}
 	}
 }

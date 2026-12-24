@@ -23,10 +23,14 @@ type fakeTrace struct {
 	texts []module.Text
 }
 
-func (f *fakeTrace) LastCall(user string) (module.CallRecord, bool) {
+func (f *fakeTrace) LastAnswered(user string) (module.CallRecord, bool) {
 	r, ok := f.last[user]
 	return r, ok
 }
+
+func (f *fakeTrace) LastCaller(user string) (module.CallRecord, bool) { return f.LastAnswered(user) }
+
+func (f *fakeTrace) LastDialled(string) (string, bool) { return "", false }
 
 func (f *fakeTrace) SendText(_ context.Context, target string, t module.Text) error {
 	t.To = target

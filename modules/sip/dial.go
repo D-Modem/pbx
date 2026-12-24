@@ -81,6 +81,10 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		}
 	}
 
+	if opts.Hide {
+		hideCaller(req, t != nil)
+	}
+
 	// A phone of a local user can transfer; a trunk cannot.
 	by := guard.Caller{Authenticated: true, User: user}
 	if tn := tenantOfUser(user); t == nil && tn != "" {
@@ -126,6 +130,31 @@ func autoAnswer(req *sip.Request, host string) {
 	req.AppendHeader(sip.NewHeader("Answer-Mode", "Auto"))
 	req.AppendHeader(sip.NewHeader("Call-Info", "<sip:"+host+">;answer-after=0"))
 	req.AppendHeader(sip.NewHeader("Alert-Info", "<http://127.0.0.1/autoanswer>;info=alert-autoanswer;delay=0"))
+}
+
+// anonymousURI is the From address of a call with privacy (RFC 3323
+// section 4.1.1.3).
+var anonymousURI = sip.Uri{Scheme: "sip", User: "anonymous", Host: "anonymous.invalid"}
+
+// hideCaller hides the caller ID of an INVITE (RFC 3323 and RFC 3325).
+// From becomes anonymous, and "Privacy: id" asks the far end to show
+// no caller ID. A trunk gets the true caller ID in
+// P-Asserted-Identity, because carriers need it for emergency calls,
+// billing and traces.
+//
+//   - req: the INVITE with its From header.
+//   - trunk: the INVITE goes to a trunk.
+func hideCaller(req *sip.Request, trunk bool) {
+	fh := req.From()
+	if fh == nil {
+		return
+	}
+	if trunk && fh.Address.User != "anonymous" {
+		pai := sip.Uri{Scheme: fh.Address.Scheme, User: fh.Address.User, Host: fh.Address.Host}
+		req.AppendHeader(sip.NewHeader("P-Asserted-Identity", "<"+pai.String()+">"))
+	}
+	fh.DisplayName, fh.Address = "Anonymous", anonymousURI
+	req.AppendHeader(sip.NewHeader("Privacy", "id"))
 }
 
 // fromOrAnonymous returns the caller ID user, or "anonymous" if it is

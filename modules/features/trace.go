@@ -43,7 +43,7 @@ type Trace struct {
 
 // traceApp is app.trace with its configuration.
 type traceApp struct {
-	calls   module.CallTrace
+	calls   module.CallHistory
 	texter  module.Texter  // nil: no text messages
 	speaker module.Speaker // nil: a tone only
 	cfg     TraceConfig
@@ -53,7 +53,7 @@ type traceApp struct {
 
 // provisionTrace makes the run function of app.trace.
 func provisionTrace(host module.Host) (module.RunFunc, error) {
-	ct, ok := host.(module.CallTrace)
+	ct, ok := host.(module.CallHistory)
 	if !ok {
 		return nil, errors.New("app.trace: the host keeps no last calls")
 	}
@@ -80,7 +80,7 @@ func (a *traceApp) run(ctx context.Context, call module.Call, _ []string) error 
 	if !caller.Authenticated || caller.Trunk != "" {
 		return call.Hangup(ctx, causeNotAllowed)
 	}
-	rec, ok := a.calls.LastCall(caller.User)
+	rec, ok := a.calls.LastAnswered(caller.User)
 	if !ok {
 		s := &settings{speaker: a.speaker, log: a.log}
 		return s.confirm(ctx, call, "There is no call to trace.")

@@ -127,6 +127,12 @@ user of the caller.
 A static member cannot log out. D-PBX keeps the members that logged in
 in memory only: after a restart, they must log in again.
 
+The argument `logout` logs the caller out of all queues at one time,
+for example at the end of a shift. Thus, a queue cannot have the name
+`logout`.
+
+    "*46": { "app": "app.queue", "args": ["logout"] }
+
 ## Queue callback
 
 With `callback`, a waiting caller can hang up and keep the place in

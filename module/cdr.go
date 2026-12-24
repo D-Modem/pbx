@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 )
@@ -109,7 +110,16 @@ type Notes struct {
 	account   string
 	peerLeg   Leg
 	queue     QueueNote
+	rang      []string // the local users whose phones rang
+	noWait    bool     // call waiting is off for the caller during this call
+	privacy   int      // 0: the setting of the caller; privacyHide or privacyShow for this call
 }
+
+// The values of Notes.privacy.
+const (
+	privacyHide = 1
+	privacyShow = 2
+)
 
 // QueueNote is the wait of a call in a call queue.
 type QueueNote struct {
@@ -164,6 +174,69 @@ func (n *Notes) PeerQuality() MediaQuality {
 		return m.MediaQuality()
 	}
 	return MediaQuality{}
+}
+
+// AddRang records the local users whose phones rang for the call.
+func (n *Notes) AddRang(users ...string) {
+	if n != nil && len(users) > 0 {
+		n.mu.Lock()
+		n.rang = append(n.rang, users...)
+		n.mu.Unlock()
+	}
+}
+
+// Rang returns the local users whose phones rang for the call.
+func (n *Notes) Rang() []string {
+	if n == nil {
+		return nil
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.rang)
+}
+
+// SetNoWait turns call waiting off for the caller during the call
+// (feature code *70).
+func (n *Notes) SetNoWait() {
+	if n != nil {
+		n.mu.Lock()
+		n.noWait = true
+		n.mu.Unlock()
+	}
+}
+
+// NoWait tells if call waiting is off for the caller during the call.
+func (n *Notes) NoWait() bool {
+	if n == nil {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.noWait
+}
+
+// SetPrivacy hides or shows the caller ID of the caller for this call
+// (feature codes *67 and *82), in place of the setting of the caller.
+func (n *Notes) SetPrivacy(hide bool) {
+	if n != nil {
+		n.mu.Lock()
+		n.privacy = privacyShow
+		if hide {
+			n.privacy = privacyHide
+		}
+		n.mu.Unlock()
+	}
+}
+
+// Privacy returns the caller ID choice for this call. set is false if
+// the call has none.
+func (n *Notes) Privacy() (hide, set bool) {
+	if n == nil {
+		return false, false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.privacy == privacyHide, n.privacy != 0
 }
 
 // SetRecording records the file of the call recording.

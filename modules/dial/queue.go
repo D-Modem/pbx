@@ -455,6 +455,9 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	if len(rest) == 0 {
 		return errNoQueue
 	}
+	if rest[0] == "logout" {
+		return a.logoutAll(ctx, call)
+	}
 	q, ok := a.queues[rest[0]]
 	if !ok {
 		return errors.Join(errNoQueue, call.Hangup(ctx, 1))
@@ -622,6 +625,28 @@ func (a *App) queueExit(ctx context.Context, call module.Call, q *queue, opts op
 	return call.Hangup(ctx, causeNoAnswer)
 }
 
+// logoutAll logs the caller out of all queues where it logged in as an
+// agent (feature code *46). Two beeps tell "logged out". A member of
+// the configuration stays.
+func (a *App) logoutAll(ctx context.Context, call module.Call) error {
+	user := call.Caller().User
+	if user == "" {
+		return call.Hangup(ctx, causeRejected)
+	}
+	target, out := "sip:"+user, 0
+	for _, q := range a.queues {
+		q.mu.Lock()
+		if i := slices.IndexFunc(q.members, func(m *qmember) bool { return m.target == target }); i >= 0 && q.members[i].dynamic {
+			q.drop(i)
+			q.signal()
+			out++
+		}
+		q.mu.Unlock()
+	}
+	a.log.Info("dial: queue agent logged out of all queues", "user", user, "queues", out)
+	return a.agentTone(ctx, call, false)
+}
+
 // agent logs the caller in or out as a dynamic member of a queue.
 // Three short tones tell "logged in", two beeps tell "logged out".
 func (a *App) agent(ctx context.Context, call module.Call, q *queue) error {
@@ -631,6 +656,12 @@ func (a *App) agent(ctx context.Context, call module.Call, q *queue) error {
 	}
 	in := q.toggle("sip:" + user)
 	a.log.Info("dial: queue agent", "queue", q.name, "user", user, "in", in)
+	return a.agentTone(ctx, call, in)
+}
+
+// agentTone answers the call, plays three short tones for "logged in"
+// or two beeps for "logged out", and hangs up.
+func (a *App) agentTone(ctx context.Context, call module.Call, in bool) error {
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}

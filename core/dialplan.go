@@ -77,7 +77,7 @@ type Dialplan struct {
 	phonebook atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
 	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
 	hotDesks  atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
-	lastCalls lastCalls                           // the last answered call of each local user
+	lastCalls lastCalls                           // the last calls of each local user
 	usersOnce sync.Once                           // makes users at the first use
 	users     module.LocalUsers                   // the host that finds the local users; nil: none
 }
@@ -293,7 +293,7 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 		ctx, call = module.WithNotes(ctx, rc.notes), rc
 		defer func() {
 			rec := rc.record(ctx)
-			d.lastCalls.remember(rec, d.localUser)
+			d.lastCalls.remember(rec, rc.lastExten(), rc.notes.Rang(), d.localUser)
 			if r := d.recorder.Load(); r != nil {
 				(*r).RecordCall(rec)
 			}
@@ -371,7 +371,7 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, context, dest stri
 	d.mu.Unlock()
 
 	if rc, ok := module.As[*recordedCall](call); ok {
-		rc.route(context, t.App)
+		rc.route(context, t.App, dest)
 	}
 	info := CallInfo{
 		ID: call.ID(), From: caller.User, Trunk: caller.Trunk, Authenticated: caller.Authenticated,

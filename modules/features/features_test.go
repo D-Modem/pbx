@@ -79,7 +79,7 @@ func TestFeatures(t *testing.T) {
 		if !call.Answered {
 			t.Fatalf("%v: no confirmation", s.args)
 		}
-		if got, _ := f.UserFeatures(ctx, "201"); got != s.want {
+		if got, _ := f.UserFeatures(ctx, "201"); !got.Equal(s.want) {
 			t.Fatalf("%v: %+v; want %+v", s.args, got, s.want)
 		}
 	}

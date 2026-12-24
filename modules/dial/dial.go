@@ -194,6 +194,9 @@ type options struct {
 	// campon offers a call back when the one local user is busy or does
 	// not answer.
 	campon bool
+	// privacy hides or shows the caller ID (privacyHide, privacyShow);
+	// privacyUser for the setting of the caller.
+	privacy int
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -205,7 +208,8 @@ const ContextVoicemail = "voicemail"
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
 //     "vm=box", "record", "reckeys", "reckeys=caller", "reckeys=called",
-//     "intercom", "cid=name", "limit=name" and "campon".
+//     "intercom", "cid=name", "limit=name", "campon", "hide" and
+//     "show".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -230,6 +234,10 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.intercom = true
 		case a == "campon":
 			o.campon = true
+		case a == "hide":
+			o.privacy = privacyHide
+		case a == "show":
+			o.privacy = privacyShow
 		case a == "confirm" || strings.HasPrefix(a, "confirm="):
 			_, v, _ := strings.Cut(a, "=")
 			o.confirm = parseConfirm(v)
@@ -279,7 +287,9 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // caller ID "name" of CallerIDs in place of the number of the caller.
 // "limit=name" rings a target only if the call limit "name" of
 // CallLimits lets it. "campon" offers a call back when the one local
-// user is busy or does not answer.
+// user is busy or does not answer. "hide" sends the call with no caller
+// ID, and "show" with the caller ID, in place of the setting of the
+// caller.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is
@@ -300,6 +310,14 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	steps, opts, err := a.parse(args)
 	if err != nil {
 		return err
+	}
+	if a.info.ID == huntInfo.ID {
+		if steps = a.followMeTargets(ctx, steps); len(steps) == 0 {
+			return call.Hangup(ctx, causeBusy)
+		}
+	}
+	if c := call.Caller(); module.NotesFrom(ctx).NoWait() && c.Authenticated && c.User != "" {
+		defer holdNoWait(c.User)()
 	}
 	if opts.mode == media.ModeData {
 		if err := call.SetMode(opts.mode); err != nil {
@@ -328,8 +346,11 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 			return a.bridge(ctx, call, peer, opts)
 		}
 	}
-	// No target answered. The user's settings can send the call on.
+	// No target answered. The user's settings can send the call on,
+	// but not a call that the user refused.
 	switch {
+	case cause == causeRejected:
+		return call.Hangup(ctx, cause)
 	case cause == causeBusy && f.ForwardBusy != "":
 		return forward(call, user, f.ForwardBusy)
 	case noAnswer(cause) && f.ForwardNoAnswer != "":

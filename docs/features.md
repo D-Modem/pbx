@@ -44,6 +44,24 @@ to get the usual codes of North America:
       "*8":     { "app": "app.pickup" },
       "_**X.":  { "app": "app.pickup", "args": ["${EXTEN:2}"] },
       "*57":    { "app": "app.trace" },
+      "*69":    { "app": "app.features", "args": ["callreturn"] },
+      "*66":    { "app": "app.features", "args": ["redial"] },
+      "*60":    { "app": "app.features", "args": ["block-last"] },
+      "_*60X.": { "app": "app.features", "args": ["block", "${EXTEN:3}"] },
+      "_*61X.": { "app": "app.features", "args": ["unblock", "${EXTEN:3}"] },
+      "*61":    { "app": "app.features", "args": ["unblock-all"] },
+      "_*67X.": { "app": "app.features", "args": ["hide", "${EXTEN:3}"] },
+      "_*82X.": { "app": "app.features", "args": ["show", "${EXTEN:3}"] },
+      "*31":    { "app": "app.features", "args": ["privacy"] },
+      "*77":    { "app": "app.features", "args": ["anon-reject-on"] },
+      "*87":    { "app": "app.features", "args": ["anon-reject-off"] },
+      "*56":    { "app": "app.features", "args": ["callwaiting"] },
+      "_*70X.": { "app": "app.features", "args": ["nowait", "${EXTEN:3}"] },
+      "_*74X.": { "app": "app.features", "args": ["speed-set", "${EXTEN:3}"] },
+      "_*75X":  { "app": "app.features", "args": ["speed", "${EXTEN:3}"] },
+      "*21":    { "app": "app.features", "args": ["followme"] },
+      "*65":    { "app": "app.features", "args": ["whoami"] },
+      "*46":    { "app": "app.queue", "args": ["logout"] },
       "_70X":   { "app": "app.park" }
     }
 
@@ -60,6 +78,22 @@ to get the usual codes of North America:
 | `*8` | Pick up the call that has rung for the longest time |
 | `**` + user | Pick up the call that rings the user, for example `**201` |
 | `*57` | Trace the last call that you answered as a malicious call |
+| `*69` | Call return: call the last caller, also a call that you did not answer |
+| `*66` | Redial: dial the last number that you dialled |
+| `*60` | Block the last caller |
+| `*60` + number | Block the number |
+| `*61` + number / `*61` | Remove the number from your block list / Empty your block list |
+| `*67` + number | Call the number with no caller ID |
+| `*82` + number | Call the number with your caller ID, also when `*31` hides it |
+| `*31` | Hide your caller ID on all calls if it shows, and show it if it is hidden |
+| `*77` / `*87` | Reject calls with no caller ID on / off |
+| `*56` | Call waiting off if it is on, and on if it is off |
+| `*70` + number | Call the number with call waiting off for this call |
+| `*74` + key + number | Set a speed dial key, for example `*7425551230000` sets key 2. A key with no number becomes empty. |
+| `*75` + key | Dial the number of a speed dial key, for example `*752` |
+| `*21` | Follow-me off if it is on, and on if it is off |
+| `*65` | Say your number and name |
+| `*46` | Log out of all call queues ([queues.md](queues.md#members-that-log-in)) |
 | `700` to `709` | Parking spaces: park a call, or get the parked call |
 
 After a change, D-PBX plays a short tone and says the new setting. With
@@ -75,9 +109,55 @@ no text-to-speech engine, D-PBX plays only the tone.
 | `forward-busy` | the forward number | Calls go to the number when the phone is busy or has do not disturb |
 | `forward-noanswer` | the forward number | Calls go to the number when the phone does not answer in the ring time, or is not registered |
 | `forward-off` | | Stops all three forwards |
+| `anon-reject-on`, `anon-reject-off` | | Reject calls with no caller ID on or off |
+| `callwaiting` | | Call waiting off if it is on, and on if it is off |
+| `callwaiting-on`, `callwaiting-off` | | Call waiting on or off |
+| `followme` | | Follow-me off if it is on, and on if it is off |
+| `privacy` | | Hide the caller ID on all calls if it shows, and show it if it is hidden |
+| `block-last` | | Adds the caller ID of the last call that rang the phone to the block list |
+| `block` | a number | Adds the number to the block list |
+| `unblock` | a number | Removes the number from the block list |
+| `unblock-all` | | Empties the block list |
+| `speed-set` | key and number | Sets the number of a speed dial key 0 to 9. The first digit is the key. |
+
+These actions start a call or only speak. They do not change a
+setting:
+
+| Action | Number | Call |
+| --- | --- | --- |
+| `callreturn` | | Calls the caller ID of the last call that rang the phone |
+| `redial` | | Dials the last number that the user dialled with `app.dial`, `app.hunt` or `app.lcr` |
+| `speed` | a key | Dials the number of the speed dial key |
+| `hide` | a number | Dials the number with no caller ID |
+| `show` | a number | Dials the number with the caller ID |
+| `nowait` | a number | Dials the number. During this call, a new call to the user is busy. |
+| `whoami` | | Says the number and the name of the caller |
+
+A call action dials the number through the context of the caller, as
+if the user dialled it. Thus, the routes and the toll fraud policy of
+the user apply. If there is no number, for example no last caller,
+D-PBX says so.
 
 Only a caller that logged in can use `app.features` and `app.pickup`.
 The settings belong to the SIP user name of the caller.
+
+### How the settings work
+
+| Setting | What D-PBX does |
+| --- | --- |
+| Block list | A call from a number on the list gets cause 21 (call rejected). It does not go to a forward or to voicemail. The last 10 digits must match, so `+15555550100` blocks `5555550100`. At most 100 numbers. |
+| Reject calls with no caller ID | A call from outside with no number, or with "anonymous", gets cause 21. A user that logged in always has a caller ID. |
+| Call waiting off | While the user is in a call, a new call is busy: it goes to the busy forward or to voicemail. D-PBX knows the state of the line from the SIP calls of the phone. |
+| Follow-me off | A hunt list rings only the phones of local users. The owner of the list is its first local user. See [Follow-me](#follow-me). |
+| Hide the caller ID | The call has the From `Anonymous <sip:anonymous@anonymous.invalid>` and `Privacy: id`. A trunk also gets the true number in `P-Asserted-Identity`, because carriers need it for emergency calls and traces. The option `show` of `app.dial` and `*82` show the number for one call. |
+
+D-PBX keeps the last caller and the last dialled number of each user in
+memory: after a restart of `dpbx serve`, `*69`, `*66` and `*60` have
+no last call.
+
+The user portal shows the block list and sets the four on and off
+settings. With a database, D-PBX keeps the new settings in the table
+`pbx_features` after migration 13. Run `dpbx -migrate`.
 
 ## Trace a malicious call
 
@@ -198,10 +278,10 @@ a prefix before the number. The prefix selects the caller ID.
 
 2. Add a route for each prefix with the option `cid=name`:
 
-        "_*81NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=main"] },
-        "_*82NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=sales"] }
+        "_*83NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=main"] },
+        "_*84NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=sales"] }
 
-Then a user dials `*82 555 123 4567`, and the called person sees
+Then a user dials `*84 555 123 4567`, and the called person sees
 +15552224444.
 
 | Field | Meaning |
@@ -416,7 +496,7 @@ Use valet paging when the phones are near the caller: the speakers do
 not give feedback. Also, the caller does not wait for the phones to
 answer.
 
-    "*82": { "app": "app.page", "args": ["sip:201&sip:202&sip:203", "valet", "sound=/etc/dpbx/chime.wav"] }
+    "*85": { "app": "app.page", "args": ["sip:201&sip:202&sip:203", "valet", "sound=/etc/dpbx/chime.wav"] }
 
 ### Scheduled pages
 

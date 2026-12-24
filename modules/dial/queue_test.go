@@ -158,6 +158,18 @@ func TestQueueExit(t *testing.T) {
 		t.Fatal("log-out of a dynamic member, or no log-out of a static member")
 	}
 
+	// *46 logs the agent out of all queues; the static member stays.
+	q.toggle("sip:205")
+	out := newCall()
+	out.Call.From = &guard.Caller{Authenticated: true, User: "205"}
+	drainCall(out)
+	if err := wait(t, run(a, out, "logout")); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.members) != 1 || q.members[0].target != "sip:201" {
+		t.Fatalf("members after the log-out of all queues: %d", len(q.members))
+	}
+
 	// No members: the caller goes to the exit at once.
 	q.mu.Lock()
 	q.members = nil

@@ -248,6 +248,12 @@ var Migrations = []Migration{
 		{Name: "queue_result", Type: TypeString, Null: true}, // how the wait ended: answered, abandoned, timeout, full, callback
 		{Name: "queue_wait", Type: TypeInt, Null: true},      // the seconds of the wait
 	}}}},
+	{Version: 13, Name: "more user features", Add: []Addition{{"pbx_features", []Column{
+		// The settings of feature codes after migration 7, as JSON:
+		// reject anonymous calls, call waiting, follow-me, caller ID,
+		// speed dial and the block list (package features).
+		{Name: "extra", Type: TypeText, Null: true},
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

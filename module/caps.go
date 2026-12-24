@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -65,8 +66,12 @@ type DialOptions struct {
 	// KeepFrom tells that the route chose From (app.dial "cid="): a
 	// trunk sends it in place of its own fixed caller ID.
 	KeepFrom bool
-	Formats  []media.Format // the formats to offer, in order of preference
-	Mode     media.Mode     // the media mode of the leg
+	// Hide asks the far end to show no caller ID (privacy). A trunk
+	// still gets the caller ID in a separate header, for emergency
+	// calls and the trace of the carrier.
+	Hide    bool
+	Formats []media.Format // the formats to offer, in order of preference
+	Mode    media.Mode     // the media mode of the leg
 	// AutoAnswer asks the phone to answer at once, on its speaker, for
 	// paging and intercom. A trunk ignores it.
 	AutoAnswer bool
@@ -349,6 +354,75 @@ type UserFeatures struct {
 	ForwardAll      string // the number that gets all calls; empty for none
 	ForwardBusy     string // the number that gets calls when the user is busy; empty for none
 	ForwardNoAnswer string // the number that gets calls that the user does not answer; empty for none
+	// RejectAnonymous refuses calls with no caller ID.
+	RejectAnonymous bool
+	// CallWaitingOff makes the user busy for a new call while the user
+	// is in a call.
+	CallWaitingOff bool
+	// FollowMeOff rings only the phones of local users in a hunt list
+	// of the user (follow-me).
+	FollowMeOff bool
+	// HideCallerID sends the calls of the user with no caller ID. The
+	// option "show" of app.dial shows it for one call.
+	HideCallerID bool
+	// SpeedDial are the numbers of the speed dial keys 0 to 9; empty
+	// for none.
+	SpeedDial [10]string
+	// Blocked are the caller IDs that cannot call the user.
+	Blocked []string
+}
+
+// IsZero tells if the user has no settings.
+func (f UserFeatures) IsZero() bool {
+	return f.Equal(UserFeatures{})
+}
+
+// Equal tells if two sets of settings are the same.
+func (f UserFeatures) Equal(g UserFeatures) bool {
+	return f.DND == g.DND && f.ForwardAll == g.ForwardAll && f.ForwardBusy == g.ForwardBusy &&
+		f.ForwardNoAnswer == g.ForwardNoAnswer && f.RejectAnonymous == g.RejectAnonymous &&
+		f.CallWaitingOff == g.CallWaitingOff && f.FollowMeOff == g.FollowMeOff &&
+		f.HideCallerID == g.HideCallerID && f.SpeedDial == g.SpeedDial && slices.Equal(f.Blocked, g.Blocked)
+}
+
+// Blocks tells if the user blocked a caller ID. The last 10 digits
+// must be the same, so that "+15555550100" and "5555550100" match.
+//
+//   - number: the caller ID.
+func (f UserFeatures) Blocks(number string) bool {
+	n := lastDigits(number)
+	if n == "" {
+		return false
+	}
+	for _, b := range f.Blocked {
+		if lastDigits(b) == n {
+			return true
+		}
+	}
+	return false
+}
+
+// lastDigits returns the last 10 digits of a number, or "" if it has
+// no digits.
+func lastDigits(number string) string {
+	d := make([]byte, 0, len(number))
+	for i := 0; i < len(number); i++ {
+		if c := number[i]; c >= '0' && c <= '9' {
+			d = append(d, c)
+		}
+	}
+	if len(d) > 10 {
+		d = d[len(d)-10:]
+	}
+	return string(d)
+}
+
+// Anonymous tells if a caller ID shows no number: it is empty, it has
+// no digits, or it is "anonymous" or similar.
+//
+//   - number: the caller ID.
+func Anonymous(number string) bool {
+	return lastDigits(number) == ""
 }
 
 // Features keeps the UserFeatures of the users. The core gives a host
@@ -604,16 +678,28 @@ type LineState interface {
 	InCall(user string) bool
 }
 
-// CallTrace gives the last call that each local user answered. The
-// dialplan keeps it, and the core gives a host that implements it to
-// all apps. A user can trace a malicious call with it (app.trace).
-type CallTrace interface {
-	// LastCall returns the record of the last call that a user
+// CallHistory gives the last calls of each local user. The dialplan
+// keeps them in memory, and the core gives a host that implements it
+// to all apps. The feature codes use it: malicious call trace
+// (app.trace), call return, redial and block the last caller
+// (app.features).
+type CallHistory interface {
+	// LastAnswered returns the record of the last call that a user
 	// answered. ok is false if the user answered no call since the
 	// start.
 	//
 	//   - user: the local user, for example "201".
-	LastCall(user string) (rec CallRecord, ok bool)
+	LastAnswered(user string) (rec CallRecord, ok bool)
+	// LastCaller returns the record of the last call that rang the
+	// phone of a user, answered or not.
+	//
+	//   - user: the local user.
+	LastCaller(user string) (rec CallRecord, ok bool)
+	// LastDialled returns the last number that a user dialled with
+	// app.dial, app.hunt or app.lcr.
+	//
+	//   - user: the local user.
+	LastDialled(user string) (number string, ok bool)
 }
 
 // Networks gives the named networks of the configuration (usually

@@ -220,12 +220,22 @@ func (s *Server) phoneFeatures(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f := module.UserFeatures{
-		DND:             r.PostFormValue("dnd") == "1",
-		ForwardAll:      strings.TrimSpace(r.PostFormValue("forward_all")),
-		ForwardBusy:     strings.TrimSpace(r.PostFormValue("forward_busy")),
-		ForwardNoAnswer: strings.TrimSpace(r.PostFormValue("forward_noanswer")),
+	// The form changes some settings; the others, for example the
+	// speed dial and the block list, stay.
+	f, err := s.deps.Features.UserFeatures(r.Context(), e.Number)
+	if err != nil {
+		s.deps.Log.Error("web: user portal features", "user", e.Number, "err", err)
+		http.Redirect(w, r, "/phone?error="+url.QueryEscape("The settings are not saved: "+err.Error()), http.StatusSeeOther)
+		return
 	}
+	f.DND = r.PostFormValue("dnd") == "1"
+	f.ForwardAll = strings.TrimSpace(r.PostFormValue("forward_all"))
+	f.ForwardBusy = strings.TrimSpace(r.PostFormValue("forward_busy"))
+	f.ForwardNoAnswer = strings.TrimSpace(r.PostFormValue("forward_noanswer"))
+	f.RejectAnonymous = r.PostFormValue("reject_anonymous") == "1"
+	f.CallWaitingOff = r.PostFormValue("call_waiting") != "1"
+	f.FollowMeOff = r.PostFormValue("followme") != "1"
+	f.HideCallerID = r.PostFormValue("hide_callerid") == "1"
 	for _, n := range []string{f.ForwardAll, f.ForwardBusy, f.ForwardNoAnswer} {
 		if !validForward(n) {
 			http.Redirect(w, r, "/phone?error="+url.QueryEscape("A forward number can have only digits, +, * and #, at most 32."), http.StatusSeeOther)
