@@ -50,6 +50,9 @@ type page struct {
 	// Updates is the number of system updates, for the link in the
 	// menu; -1: no updates page.
 	Updates int
+	// SSO is the text of the single sign-on button of a log-in page;
+	// empty for none.
+	SSO string
 	// Addons are the installed add-ons, for the links in the menu.
 	Addons []*addon.Addon
 }
@@ -80,6 +83,7 @@ func (s *Server) routes() {
 	s.voicemailRoutes()
 	s.liveRoutes()
 	s.phoneRoutes()
+	s.ssoRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -99,6 +103,7 @@ func (s *Server) routes() {
 			keepSecret(was.SIPSecret, &e.SIPSecret)
 			keepSecret(was.PIN, &e.PIN)
 			keepSecret(was.TOTP, &e.TOTP)
+			e.ExternalID = was.ExternalID // only SCIM sets it
 		},
 	})
 	register(s, resource[store.Trunk]{
@@ -196,7 +201,7 @@ func clientIP(r *http.Request) string {
 
 // loginPage shows the login form.
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "login", page{Title: "Log in"})
+	s.render(w, r, "login", page{Title: "Log in", SSO: s.ssoLabel(false)})
 }
 
 // login checks the user name and password and starts a session. Five
@@ -205,7 +210,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	if s.ban.Banned(ip) {
 		w.WriteHeader(http.StatusTooManyRequests)
-		s.render(w, r, "login", page{Title: "Log in", Error: "Too many failed logins. Try again later."})
+		s.render(w, r, "login", page{Title: "Log in", SSO: s.ssoLabel(false), Error: "Too many failed logins. Try again later."})
 		return
 	}
 	user, pw := r.PostFormValue("user"), r.PostFormValue("password")
@@ -221,7 +226,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			s.deps.Log.Warn("web: banned after failed logins", "ip", ip)
 		}
 		w.WriteHeader(http.StatusUnauthorized)
-		s.render(w, r, "login", page{Title: "Log in", Error: "The user name or the password is not correct."})
+		s.render(w, r, "login", page{Title: "Log in", SSO: s.ssoLabel(false), Error: "The user name or the password is not correct."})
 		return
 	}
 	s.ban.Success(ip)
@@ -556,6 +561,7 @@ func parseExtension(r *http.Request) (store.Extension, error) {
 		Number: f.str("number", true), Name: f.str("name", false), SIPUser: f.str("sip_user", false),
 		SIPSecret: f.str("sip_secret", false), Profile: f.str("profile", false),
 		ModemSafe: f.check("modem_safe"), PIN: f.str("pin", false), Enabled: f.check("enabled"),
+		DirectoryUser: f.str("directory_user", false),
 	}
 	if e.SIPUser == "" {
 		e.SIPUser = e.Number

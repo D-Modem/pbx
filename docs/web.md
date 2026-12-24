@@ -38,6 +38,8 @@ On a new installation, the setup wizard does these steps for you
 | `network` | none | The network of the GUI, usually the management network. D-PBX uses the address of the network and the port of `addr`. See [networks.md](networks.md). |
 | `user` | `admin` | The administrator user name |
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
+| `sso` | none | Log in with the identity provider of your company. See [sso.md](sso.md). |
+| `scim` | none | The directory makes the extensions of its users. See [sso.md](sso.md#scim). |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
 | `acme` | false | Serve HTTPS with the certificate of `"acme"` ([certificates.md](certificates.md)). It sets `secure`. |
 | `tls_cert`, `tls_key` | none | PEM files: with them, the GUI serves HTTPS itself. It sets `secure`. |

@@ -21,7 +21,11 @@ type Extension struct {
 	ModemSafe bool   // the line passed the line probe
 	PIN       string // a fixed PIN to log in with app.auth; empty for none
 	TOTP      string // the base32 secret of a time-based PIN (package otp); empty for none
-	Enabled   bool
+	// DirectoryUser is the user at the identity provider, for single
+	// sign-on to the user portal and for SCIM; empty for none.
+	DirectoryUser string
+	ExternalID    string // the ID of the user in the directory (SCIM); empty for none
+	Enabled       bool
 }
 
 // Trunk is a row of pbx_trunks. Its fields are the fields of the trunk
@@ -149,7 +153,7 @@ func where(tenant int64, enabledOnly bool) (string, []any) {
 //   - enabledOnly: leave out the disabled extensions.
 func (s *Store) extensions(ctx context.Context, tenant int64, enabledOnly bool) ([]Extension, error) {
 	w, args := where(tenant, enabledOnly)
-	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe, pin, totp_secret, enabled
+	rows, err := s.Query(ctx, `SELECT id, number, name, sip_user, sip_secret, profile, modem_safe, pin, totp_secret, directory_user, external_id, enabled
 		FROM pbx_extensions`+w+` ORDER BY number`, args...)
 	if err != nil {
 		return nil, err
@@ -158,11 +162,12 @@ func (s *Store) extensions(ctx context.Context, tenant int64, enabledOnly bool) 
 	var out []Extension
 	for rows.Next() {
 		var e Extension
-		var pin, totp sql.NullString // the columns of migration 3 can be NULL
-		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe, &pin, &totp, &e.Enabled); err != nil {
+		var pin, totp, dirUser, extID sql.NullString // the columns of migrations 3 and 16 can be NULL
+		if err := rows.Scan(&e.ID, &e.Number, &e.Name, &e.SIPUser, &e.SIPSecret, &e.Profile, &e.ModemSafe, &pin, &totp,
+			&dirUser, &extID, &e.Enabled); err != nil {
 			return nil, err
 		}
-		e.PIN, e.TOTP = pin.String, totp.String
+		e.PIN, e.TOTP, e.DirectoryUser, e.ExternalID = pin.String, totp.String, dirUser.String, extID.String
 		out = append(out, e)
 	}
 	return out, rows.Err()

@@ -27,6 +27,8 @@ import (
 	"github.com/D-Modem/pbx/service/pin"
 	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
+	"github.com/D-Modem/pbx/system/scim"
+	"github.com/D-Modem/pbx/system/sso"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -46,6 +48,12 @@ type Config struct {
 	// HTTPS itself.
 	TLSCert string `json:"tls_cert"`
 	TLSKey  string `json:"tls_key"`
+	// SSO is the log-in with an OpenID Connect identity provider; nil
+	// for none.
+	SSO *sso.Config `json:"sso"`
+	// SCIM opens the SCIM API at /scim/v2, so that a directory makes
+	// the extensions of its users; nil for none.
+	SCIM *scim.Config `json:"scim"`
 	// ACME serves HTTPS with the certificate of "acme".
 	ACME bool `json:"acme"`
 	// GetCertificate gives the ACME certificate; dpbx sets it.
@@ -195,7 +203,9 @@ type Server struct {
 	pban  *guard.Banlist // failed user portal logins by IP address
 	pins  *pin.Checker   // the PIN check of the user portal, shared with the phones
 	mux   *http.ServeMux
-	tls   *tls.Config // nil for HTTP
+	tls   *tls.Config   // nil for HTTP
+	sso   *sso.Provider // nil without single sign-on
+	scim  http.Handler  // nil without SCIM
 }
 
 // New checks the configuration and makes the server.
@@ -237,6 +247,17 @@ func New(cfg Config, deps Deps) (*Server, error) {
 		pban:  guard.NewBanlist(5, 10*time.Minute, time.Hour, nil),
 		pins:  &pin.Default,
 		mux:   http.NewServeMux(),
+	}
+	if cfg.SSO != nil {
+		if s.sso, err = sso.New(*cfg.SSO); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.SCIM != nil {
+		if s.scim, err = scim.New(*cfg.SCIM, scim.Deps{Store: deps.Store, Tenant: deps.Tenant, Reload: deps.Reload,
+			Secret: randomSecret, Log: deps.Log}); err != nil {
+			return nil, err
+		}
 	}
 	s.routes()
 	return s, nil

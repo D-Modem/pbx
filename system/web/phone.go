@@ -133,7 +133,7 @@ func (s *Server) extension(ctx context.Context, number string) (store.Extension,
 
 // phoneLoginPage shows the log-in form of the user portal.
 func (s *Server) phoneLoginPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, "phone-login", page{Title: "Log in", Phone: true})
+	s.render(w, r, "phone-login", page{Title: "Log in", Phone: true, SSO: s.ssoLabel(true)})
 }
 
 // phoneLogin checks the extension number and its PIN, and starts a
@@ -144,7 +144,7 @@ func (s *Server) phoneLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	fail := func(code int, msg string) {
 		w.WriteHeader(code)
-		s.render(w, r, "phone-login", page{Title: "Log in", Phone: true, Error: msg})
+		s.render(w, r, "phone-login", page{Title: "Log in", Phone: true, SSO: s.ssoLabel(true), Error: msg})
 	}
 	if s.pban.Banned(ip) {
 		fail(http.StatusTooManyRequests, "Too many failed logins. Try again later.")
