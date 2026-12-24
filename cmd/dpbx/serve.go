@@ -27,6 +27,7 @@ import (
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
+	"github.com/D-Modem/pbx/modules/multicast"
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
@@ -98,6 +99,9 @@ type fileConfig struct {
 	// SMS are the SMS accounts at SIP trunk providers (Telnyx, Twilio);
 	// nil for none.
 	SMS *smsch.Config `json:"sms"`
+	// Multicast are the multicast paging groups, for the targets
+	// "multicast:<group>" (docs/features.md); nil for none.
+	Multicast *multicast.Config `json:"multicast"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -624,6 +628,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		}
 		sw.AddChannel(ch)
 		receivers = append(receivers, ch)
+	}
+	if cfg.Multicast != nil {
+		ch, err := multicast.New(*cfg.Multicast)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch) // it only sends: no receiver
 	}
 	if cfg.SMS != nil {
 		ch, err := smsch.New(*cfg.SMS, sw, log)
