@@ -1,6 +1,7 @@
 package sip
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,12 +16,17 @@ import (
 
 	"github.com/D-Modem/pbx/protocol/sdp"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/sipprov"
 )
 
 // TrunkConfig is the configuration of one SIP trunk. Any provider that
 // speaks SIP can be a trunk: with digest authentication, with
 // registration, or with IP authentication only.
 type TrunkConfig struct {
+	Provider   string   `json:"provider"`    // a preset of service/sipprov, for example "telnyx"; it gives the fields that are not set
+	Account    string   `json:"account"`     // for a provider: the {account} field of its host
+	Region     string   `json:"region"`      // for a provider: the {region} field of its host; default its first region
+	GIN        bool     `json:"gin"`         // register all numbers with one REGISTER (RFC 6140, SIPconnect 2.0)
 	Host       string   `json:"host"`        // host or host:port of the provider, for example "sip.example.net"
 	Transport  string   `json:"transport"`   // "udp", "tcp", "tls", or "auto" to select it with DNS; default "udp"
 	Proxy      string   `json:"proxy"`       // host:port to send requests to, if not Host (an outbound proxy)
@@ -68,10 +74,17 @@ const lookupTimeout = 5 * time.Second
 //   - tc: its configuration.
 //   - l: the DNS lookups.
 func newTrunk(name string, tc TrunkConfig, l locator) (*trunk, error) {
+	given := tc
+	if tc.Provider != "" {
+		var err error
+		if tc, err = withPreset(tc); err != nil {
+			return nil, fmt.Errorf("trunk %s: %w", name, err)
+		}
+	}
 	if tc.Host == "" {
 		return nil, fmt.Errorf("trunk %s: no host", name)
 	}
-	t := &trunk{name: name, given: tc, cfg: tc, host: tc.Host}
+	t := &trunk{name: name, given: given, cfg: tc, host: tc.Host}
 	var err error
 	if t.host, t.port, err = splitHostPort(tc.Host); err != nil {
 		return nil, fmt.Errorf("trunk %s: host: %w", name, err)
@@ -118,6 +131,33 @@ func newTrunk(name string, tc TrunkConfig, l locator) (*trunk, error) {
 		MaxCalls: tc.MaxCalls, MaxCallsHour: tc.MaxCallsHour, MaxSpendDay: tc.MaxSpendDay,
 	}, nil)
 	return t, nil
+}
+
+// withPreset fills the fields of a trunk that are not set from the
+// preset of its provider. Register comes from the preset only if the
+// trunk has no password: IP authentication cannot register.
+func withPreset(tc TrunkConfig) (TrunkConfig, error) {
+	p, ok := sipprov.Find(tc.Provider)
+	if !ok {
+		return tc, fmt.Errorf("no provider %q", tc.Provider)
+	}
+	if tc.Host == "" {
+		h, err := p.HostFor(tc.Account, tc.Region)
+		if err != nil {
+			return tc, err
+		}
+		tc.Host = h
+	}
+	tc.Proxy = cmp.Or(tc.Proxy, p.Proxy)
+	tc.Transport = cmp.Or(tc.Transport, p.Transport)
+	tc.SRTP = cmp.Or(tc.SRTP, p.SRTP)
+	if len(tc.Codecs) == 0 {
+		tc.Codecs = p.Codecs
+	}
+	if p.Register && tc.Password != "" {
+		tc.Register = true
+	}
+	return tc, nil
 }
 
 // splitHostPort splits "host" or "host:port". The port is 0 if there
@@ -287,10 +327,19 @@ func (c *Channel) registerHop(ctx context.Context, t *trunk, expires int) (int, 
 	req.AppendHeader(from)
 	ep := c.endpointNamed(t.cfg.Network)
 	local := ep.localAddr()
-	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.contactHost(), Port: int(local.Port())}
+	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.contactHost(), Port: int(local.Port()), UriParams: sip.NewParams()}
 	if t.cfg.Transport != "udp" {
-		contact.UriParams = sip.NewParams()
 		contact.UriParams.Add("transport", t.cfg.Transport)
+	}
+	if t.cfg.GIN {
+		// RFC 6140: a contact with no user and the "bnc" parameter
+		// registers all the numbers of the account. Incoming calls
+		// then have the called number in the request URI.
+		contact.User = ""
+		contact.UriParams.Add("bnc", "")
+		req.AppendHeader(sip.NewHeader("Require", "gin"))
+		req.AppendHeader(sip.NewHeader("Proxy-Require", "gin"))
+		req.AppendHeader(sip.NewHeader("Supported", "path"))
 	}
 	req.AppendHeader(&sip.ContactHeader{Address: contact})
 	req.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))

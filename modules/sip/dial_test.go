@@ -169,8 +169,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 		}
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
 			// D-PBX sends ACK and then BYE to a plain answer to an SRTP
-			// offer. The BYE handler can run before the ACK handler.
-			if !o.noSRTP {
+			// offer, and a test can hang up at once. The BYE handler
+			// can run before the ACK handler.
+			if !o.noSRTP && dlg.Context().Err() == nil {
 				t.Error(err)
 			}
 			return

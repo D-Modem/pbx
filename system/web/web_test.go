@@ -837,3 +837,44 @@ func TestUpdates(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// TestTrunkPresetAndTest fills a new trunk from a provider preset, then
+// tests the servers of a saved trunk.
+func TestTrunkPresetAndTest(t *testing.T) {
+	srv, s, tenant, _ := testGUIWith(t, func(d *Deps) {
+		d.TestTrunk = func(_ context.Context, name string) ([]TrunkProbe, error) {
+			return []TrunkProbe{{Server: "192.0.2.10:5060", Transport: "udp", RTT: 12 * time.Millisecond, Status: 200, Reason: "OK"}}, nil
+		}
+	})
+	ctx := context.Background()
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+
+	res, err := c.Get(srv.URL + "/trunks/new?provider=flowroute&region=us-west-or")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, res)
+	for _, want := range []string{`value="us-west-or.sip.flowroute.com"`, `value="flowroute"`, "Flowroute: the host is", `href="/trunks/new?provider=telnyx"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the new trunk form has no %s", want)
+		}
+	}
+	res, err = c.PostForm(srv.URL+"/trunks", url.Values{"csrf": {csrf}, "name": {"fr"}, "host": {"us-west-or.sip.flowroute.com"},
+		"transport": {"auto"}, "codecs": {"PCMU"}, "gin": {"on"}, "enabled": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	trunks, err := s.ListTrunks(ctx, tenant)
+	if err != nil || len(trunks) != 1 || trunks[0].Transport != "auto" || !trunks[0].GIN {
+		t.Fatalf("trunk %+v %v", trunks, err)
+	}
+	res, err = c.Get(srv.URL + "/trunks/" + itoa(trunks[0].ID) + "/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); res.StatusCode != http.StatusOK || !strings.Contains(page, "192.0.2.10:5060") || !strings.Contains(page, "12ms") {
+		t.Errorf("the test page: %s\n%s", res.Status, page)
+	}
+}

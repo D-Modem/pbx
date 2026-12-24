@@ -234,6 +234,11 @@ func readConfig(path string) (*fileConfig, error) {
 	return &cfg, nil
 }
 
+// trunkTester is a channel that can test the servers of a trunk.
+type trunkTester interface {
+	TestTrunk(ctx context.Context, name string) ([]sip.TrunkProbe, error)
+}
+
 // reconfigurer is a channel that can change its users and trunks while
 // it runs (channel.sip).
 type reconfigurer interface {
@@ -1024,6 +1029,19 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		deps.Registered = func(user string) (web.Registration, bool) {
 			b, ok := reg.Registered(user)
 			return web.Registration{Contact: b.Contact, Source: b.Source, Expires: b.Expires}, ok
+		}
+	}
+	if tt, ok := ch.(trunkTester); ok {
+		deps.TestTrunk = func(ctx context.Context, name string) ([]web.TrunkProbe, error) {
+			probes, err := tt.TestTrunk(ctx, name)
+			out := make([]web.TrunkProbe, len(probes))
+			for i, p := range probes {
+				out[i] = web.TrunkProbe{Server: p.Server.String(), Transport: p.Transport, RTT: p.RTT, Status: p.Status, Reason: p.Reason}
+				if p.Err != nil {
+					out[i].Reason = p.Err.Error()
+				}
+			}
+			return out, err
 		}
 	}
 	if team, ok := ch.(web.Team); ok {

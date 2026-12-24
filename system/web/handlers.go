@@ -18,6 +18,7 @@ import (
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/otp"
+	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 )
@@ -39,6 +40,8 @@ type page struct {
 	Fax     bool // the GUI has the fax page
 	Billing bool // the GUI has the billing page
 	Hotel   bool // the GUI has the hotel page
+	// TrunkTest: the trunk pages have the test of the servers.
+	TrunkTest bool
 	// The GUI has the call history, voicemail, queues and conferences
 	// pages.
 	History, Voicemail, Queues, Conferences bool
@@ -86,7 +89,7 @@ func (s *Server) routes() {
 		update: func(ctx context.Context, e store.Extension) error { return st.UpdateExtension(ctx, tenant, e) },
 		del:    func(ctx context.Context, id int64) error { return st.DeleteExtension(ctx, tenant, id) },
 		id:     func(e store.Extension) int64 { return e.ID },
-		blank:  func() store.Extension { return store.Extension{Enabled: true} },
+		blank:  func(*http.Request) store.Extension { return store.Extension{Enabled: true} },
 		parse:  parseExtension,
 		keep: func(old *store.Extension, e *store.Extension) {
 			var was store.Extension
@@ -105,7 +108,8 @@ func (s *Server) routes() {
 		update: func(ctx context.Context, t store.Trunk) error { return st.UpdateTrunk(ctx, tenant, t) },
 		del:    func(ctx context.Context, id int64) error { return st.DeleteTrunk(ctx, tenant, id) },
 		id:     func(t store.Trunk) int64 { return t.ID },
-		blank:  func() store.Trunk { return store.Trunk{Enabled: true, Codecs: []string{"PCMU", "PCMA"}} },
+		blank:  newTrunk,
+		notice: presetNote,
 		parse:  parseTrunk,
 		keep: func(old *store.Trunk, t *store.Trunk) {
 			if old != nil {
@@ -113,6 +117,9 @@ func (s *Server) routes() {
 			}
 		},
 	})
+	if s.deps.TestTrunk != nil {
+		s.mux.HandleFunc("GET /trunks/{id}/test", s.auth(s.testTrunk))
+	}
 	register(s, resource[store.Route]{
 		path: "routes", listPage: "routes", formPage: "route", title: "Routes",
 		list:   func(ctx context.Context) ([]store.Route, error) { return st.ListRoutes(ctx, tenant) },
@@ -120,7 +127,7 @@ func (s *Server) routes() {
 		update: func(ctx context.Context, r store.Route) error { return st.UpdateRoute(ctx, tenant, r) },
 		del:    func(ctx context.Context, id int64) error { return st.DeleteRoute(ctx, tenant, id) },
 		id:     func(r store.Route) int64 { return r.ID },
-		blank:  func() store.Route { return store.Route{Enabled: true, Direction: store.DirectionLocal} },
+		blank:  func(*http.Request) store.Route { return store.Route{Enabled: true, Direction: store.DirectionLocal} },
 		parse:  parseRoute,
 	})
 }
@@ -141,6 +148,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Clients = s.deps.Clients != nil
 	p.Devices = s.deps.Provision != nil
 	p.Fax = s.deps.SendFax != nil
+	p.TrunkTest = s.deps.TestTrunk != nil
 	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
 	p.Billing, p.Hotel = s.billing(), s.deps.Hotel != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
@@ -350,7 +358,8 @@ type resource[T any] struct {
 	update   func(ctx context.Context, v T) error
 	del      func(ctx context.Context, id int64) error
 	id       func(v T) int64
-	blank    func() T                         // the values of a new row
+	blank    func(r *http.Request) T          // the values of a new row; r is the request of the form
+	notice   func(r *http.Request) string     // a notice on the form of a new row; nil: none
 	parse    func(r *http.Request) (T, error) // reads the form
 	keep     func(old *T, v *T)               // keeps the secrets that the form left empty; old is nil for a new row; nil for none
 }
@@ -385,7 +394,11 @@ func register[T any](s *Server, res resource[T]) {
 		showList(w, r, page{Notice: notices[r.URL.Query().Get("done")]})
 	}))
 	s.mux.HandleFunc("GET "+base+"/new", s.auth(func(w http.ResponseWriter, r *http.Request) {
-		s.render(w, r, res.formPage, page{Title: res.title, Item: res.blank(), New: true})
+		p := page{Title: res.title, Item: res.blank(r), New: true}
+		if res.notice != nil {
+			p.Notice = res.notice(r)
+		}
+		s.render(w, r, res.formPage, p)
 	}))
 	s.mux.HandleFunc("GET "+base+"/{id}", s.auth(func(w http.ResponseWriter, r *http.Request) {
 		item, err := find(r, res)
@@ -562,6 +575,61 @@ func parseExtension(r *http.Request) (store.Extension, error) {
 	return e, f.err
 }
 
+// newTrunk returns the values of a new trunk. With "?provider=" and
+// optional "&region=", the values come from the preset of the
+// provider. A host that needs the account stays empty.
+func newTrunk(r *http.Request) store.Trunk {
+	t := store.Trunk{Enabled: true, Codecs: []string{"PCMU", "PCMA"}}
+	p, ok := sipprov.Find(r.URL.Query().Get("provider"))
+	if !ok {
+		return t
+	}
+	t.Name = p.Name
+	if !p.NeedsAccount() {
+		t.Host, _ = p.HostFor("", r.URL.Query().Get("region"))
+	}
+	t.Proxy, t.Transport, t.Register = p.Proxy, p.Transport, p.Register
+	if len(p.Codecs) > 0 {
+		t.Codecs = p.Codecs
+	}
+	return t
+}
+
+// presetNote returns the note of the provider of a new trunk.
+func presetNote(r *http.Request) string {
+	p, ok := sipprov.Find(r.URL.Query().Get("provider"))
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(p.Title + ": the host is " + p.Host + ". " + p.Note)
+}
+
+// testTrunk shows the answers of the servers of a trunk to OPTIONS.
+func (s *Server) testTrunk(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	trunks, err := s.deps.Store.ListTrunks(r.Context(), s.deps.Tenant)
+	i := slices.IndexFunc(trunks, func(t store.Trunk) bool { return t.ID == id })
+	if err != nil || i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	probes, err := s.deps.TestTrunk(ctx, trunks[i].Name)
+	p := page{Title: "Trunks", Item: struct {
+		Trunk  store.Trunk
+		Probes []TrunkProbe
+	}{trunks[i], probes}}
+	if err != nil {
+		p.Error = err.Error()
+	}
+	s.render(w, r, "trunk-test", p)
+}
+
 // parseTrunk reads the trunk form.
 func parseTrunk(r *http.Request) (store.Trunk, error) {
 	f := form{r: r}
@@ -572,13 +640,13 @@ func parseTrunk(r *http.Request) (store.Trunk, error) {
 		Register: f.check("register"), Expires: f.num("expires"),
 		Codecs: f.list("codecs"), Match: f.list("match"), Allow: f.list("allow"), Deny: f.list("deny"),
 		MaxCalls: f.num("max_calls"), MaxCallsHour: f.num("max_calls_hour"), MaxSpendDay: f.num64("max_spend_day"),
-		Context: f.str("context", false), ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+		Context: f.str("context", false), GIN: f.check("gin"), ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
 	}
 	if t.Context != "" && !contextName.MatchString(t.Context) && f.err == nil {
 		f.err = errors.New("a context name has 1 to 64 letters, digits, _ or -")
 	}
-	if !slices.Contains([]string{"", "udp", "tcp", "tls"}, t.Transport) && f.err == nil {
-		f.err = errors.New("transport must be udp, tcp or tls")
+	if !slices.Contains([]string{"", "udp", "tcp", "tls", "auto"}, t.Transport) && f.err == nil {
+		f.err = errors.New("transport must be udp, tcp, tls or auto")
 	}
 	if len(t.Codecs) == 0 && f.err == nil {
 		f.err = fmt.Errorf("codecs %w", errRequired)

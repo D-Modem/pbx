@@ -259,6 +259,9 @@ var Migrations = []Migration{
 		{Name: "summary", Type: TypeText, Null: true},            // the summary of the language model
 		{Name: "transcript_state", Type: TypeString, Null: true}, // NULL: to do; "done", "failed" or "skipped"
 	}}}},
+	{Version: 15, Name: "trunk registration modes", Add: []Addition{{"pbx_trunks", []Column{
+		{Name: "gin", Type: TypeBool, Null: true}, // register all numbers with one REGISTER (RFC 6140)
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

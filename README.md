@@ -93,6 +93,8 @@ exactly as it arrives. Fax can also go as T.38.
   public address, asks the router to forward its ports, and keeps a
   host name at it with Cloudflare, No-IP, DuckDNS, Dynu or your own name
   server.
+- Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,
+  VoIP.ms, Flowroute and sipgate, with a test of the trunk servers.
 - Free trusted certificates from Let's Encrypt or ZeroSSL for the web
   GUI, phone provisioning and browser phones, renewed with no work.
 - Each function is a module. Add only what you need.

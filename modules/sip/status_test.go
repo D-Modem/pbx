@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -238,15 +239,18 @@ func TestPortalChat(t *testing.T) {
 	if err := ch.Chat(ctx, "201", "Ann", "202", "direct"); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Ann: hello", "direct"} {
+	// The two messages can come in either order.
+	var bodies []string
+	for range 2 {
 		select {
 		case m := <-got:
-			if string(m.Body()) != want {
-				t.Fatalf("message %q, want %q", m.Body(), want)
-			}
+			bodies = append(bodies, string(m.Body()))
 		case <-time.After(5 * time.Second):
-			t.Fatalf("no message %q", want)
+			t.Fatalf("messages %q, want 2", bodies)
 		}
+	}
+	if slices.Sort(bodies); !slices.Equal(bodies, []string{"Ann: hello", "direct"}) {
+		t.Fatalf("messages %q", bodies)
 	}
 	if err := ch.Chat(ctx, "201", "", "999", "x"); err == nil {
 		t.Fatal("a message to no user went")

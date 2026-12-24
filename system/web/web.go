@@ -25,6 +25,7 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/pin"
+	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 )
@@ -69,6 +70,16 @@ type Config struct {
 }
 
 // Registration is the current address of a registered SIP user.
+// TrunkProbe is the answer of one server of a trunk to an OPTIONS
+// request.
+type TrunkProbe struct {
+	Server    string        // the address of the server
+	Transport string        // "udp", "tcp" or "tls"
+	RTT       time.Duration // the time to the response
+	Status    int           // the SIP status code; 0: no response
+	Reason    string        // the reason phrase, or why there is no response
+}
+
 type Registration struct {
 	Contact string
 	Source  string
@@ -88,6 +99,9 @@ type Deps struct {
 	// Registered returns the registration of a SIP user. nil: the
 	// status page shows no registrations.
 	Registered func(user string) (Registration, bool)
+	// TestTrunk sends an OPTIONS request to each server of a trunk.
+	// nil: the trunk pages have no test.
+	TestTrunk func(ctx context.Context, name string) ([]TrunkProbe, error)
 	// Calls returns the calls that run now. nil: no calls page.
 	Calls func() []Call
 	// EndCall stops a call by its ID and tells if it was found.
@@ -293,10 +307,12 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 func parsePages() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
-		"secs":  func(n int) string { return duration(time.Duration(n) * time.Second) },
-		"money": billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
+		"secs":    func(n int) string { return duration(time.Duration(n) * time.Second) },
+		"presets": func() []sipprov.Preset { return sipprov.Presets },
+		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
+		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

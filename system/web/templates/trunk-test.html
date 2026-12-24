@@ -1,0 +1,19 @@
+{{define "content"}}
+{{with .Item}}
+<h1>Test of trunk {{.Trunk.Name}}</h1>
+<p class="hint">D-PBX sent an OPTIONS request to each server of {{.Trunk.Host}}. Any answer tells that the server is up. 403 or 404 tells that the server is up but does not accept this address or account.</p>
+<table>
+  <thead><tr><th>Server</th><th>Transport</th><th>Answer</th><th>Time</th></tr></thead>
+  <tbody>
+  {{range .Probes}}
+    <tr><td class="mono">{{.Server}}</td><td>{{.Transport}}</td>
+      <td class="{{if .Status}}yes{{else}}no{{end}}">{{if .Status}}{{.Status}} {{end}}{{.Reason}}</td>
+      <td>{{if .Status}}{{ms .RTT}}{{end}}</td></tr>
+  {{else}}
+    <tr><td colspan="4">No servers.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<div class="buttons"><a href="/trunks/{{.Trunk.ID}}/test">Test again</a><a href="/trunks/{{.Trunk.ID}}">Back</a></div>
+{{end}}
+{{end}}

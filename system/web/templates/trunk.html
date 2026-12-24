@@ -1,7 +1,9 @@
 {{define "content"}}
 {{with .Item}}
 <h1>{{if $.New}}New trunk{{else}}Trunk {{.Name}}{{end}}</h1>
-<form class="grid" method="post" action="{{if $.New}}/trunks{{else}}/trunks/{{.ID}}{{end}}">
+{{if $.New}}<p class="hint">Start from a provider:{{range presets}} <a href="/trunks/new?provider={{.Name}}">{{.Title}}</a>{{end}}</p>
+{{else if $.TrunkTest}}<div class="actions"><a href="/trunks/{{.ID}}/test">Test the servers</a></div>
+{{end}}<form class="grid" method="post" action="{{if $.New}}/trunks{{else}}/trunks/{{.ID}}{{end}}">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   <label for="name">Name</label><input id="name" name="name" value="{{.Name}}" required>
   <p class="hint">Routes use it: sip:number@name.</p>
@@ -11,6 +13,7 @@
     <option value="udp" {{if or (eq .Transport "") (eq .Transport "udp")}}selected{{end}}>UDP</option>
     <option value="tcp" {{if eq .Transport "tcp"}}selected{{end}}>TCP</option>
     <option value="tls" {{if eq .Transport "tls"}}selected{{end}}>TLS</option>
+    <option value="auto" {{if eq .Transport "auto"}}selected{{end}}>Automatic (DNS)</option>
   </select>
   <label for="proxy">Outbound proxy</label><input id="proxy" name="proxy" value="{{.Proxy}}" placeholder="host:port">
   <label for="user">Account</label><input id="user" name="user" value="{{.User}}">
@@ -21,6 +24,8 @@
   <label for="from_user">Caller ID</label><input id="from_user" name="from_user" value="{{.FromUser}}" placeholder="+15550001111">
   <label for="from_domain">From domain</label><input id="from_domain" name="from_domain" value="{{.FromDomain}}">
   <label for="register">Register</label><input id="register" name="register" type="checkbox" {{if .Register}}checked{{end}}>
+  <label for="gin">Register all numbers</label><input id="gin" name="gin" type="checkbox" {{if .GIN}}checked{{end}}>
+  <p class="hint">SIPconnect 2.0 (RFC 6140): one registration for all numbers of the account. Use it only if the provider asks for it.</p>
   <label for="expires">Registration time (s)</label><input id="expires" name="expires" value="{{if .Expires}}{{.Expires}}{{end}}" inputmode="numeric" placeholder="600">
   <label for="codecs">Codecs</label><input id="codecs" name="codecs" value="{{join .Codecs ", "}}" required>
   <p class="hint">In order of preference: PCMU, PCMA, CLEARMODE.</p>
