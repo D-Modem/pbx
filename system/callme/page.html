@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; padding: 1.5rem; color: #1d2733; background: #fff; }
+main { max-width: 22rem; }
+h1 { font-size: 1.3rem; margin: 0 0 1rem; }
+label { display: block; font-size: .9rem; margin-bottom: .3rem; }
+input { width: 100%; box-sizing: border-box; font-size: 1.1rem; padding: .5rem; border: 1px solid #9aa5b1; border-radius: 4px; }
+button { margin-top: .8rem; font-size: 1rem; padding: .55rem 1.2rem; border: 0; border-radius: 4px; background: #1f5fbf; color: #fff; cursor: pointer; }
+p.msg { padding: .6rem; border-radius: 4px; background: #fdecea; }
+p.msg.ok { background: #e6f4ea; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{.Title}}</h1>
+{{if .Msg}}<p class="msg{{if .OK}} ok{{end}}" role="status">{{.Msg}}</p>{{end}}
+{{if not .OK}}
+<form method="post" action="call">
+<label for="number">Your phone number</label>
+<input id="number" name="number" type="tel" autocomplete="tel" required maxlength="32">
+<button type="submit">Call me</button>
+</form>
+{{end}}
+</main>
+</body>
+</html>

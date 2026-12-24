@@ -52,6 +52,7 @@ nav:
   - Least-cost routing: lcr.md
   - Clustering and failover: cluster.md
   - Control API: api.md
+  - Call me web form: callme.md
   - Device provisioning: provisioning.md
   - PPP: ppp.md
   - Clients: clients.md
