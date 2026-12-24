@@ -43,6 +43,8 @@ Each schedule has these fields:
 | `hours` | The open hours. See [Open hours](#open-hours). With no hours, the schedule is open on each day that is not a holiday. |
 | `holidays` | The closed days: `MM-DD` for each year, or `YYYY-MM-DD` for one day. A holiday closes the full day, from 00:00 to 24:00. |
 | `zone` | The time zone of this schedule. The default is `zone` of the app. |
+| `calendar` | A calendar of `"calendars"`. A busy event closes the schedule. See [calendars.md](calendars.md#schedules). |
+| `calendar_mode` | `closed` (default), or `open`: the schedule is open only during a busy event of the calendar. |
 
 A change to the schedules needs a restart of `dpbx serve`.
 

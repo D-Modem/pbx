@@ -35,6 +35,12 @@ type ScheduleConfig struct {
 	Hours    []string `json:"hours"`    // the open hours, for example "mon-fri 09:00-17:00"
 	Holidays []string `json:"holidays"` // the closed days, "MM-DD" or "YYYY-MM-DD"
 	Zone     string   `json:"zone"`     // the time zone of this schedule; default Config.Zone
+	// Calendar is the name of a calendar in "calendars" → "sources".
+	// Empty: none. A busy event of the calendar closes the schedule,
+	// or with CalendarMode "open", the schedule is open only during a
+	// busy event (and in its hours).
+	Calendar     string `json:"calendar"`
+	CalendarMode string `json:"calendar_mode"` // "closed" (default) or "open"
 }
 
 // Override is the state that a phone set for a schedule.
@@ -56,6 +62,8 @@ var errArgs = errors.New(`app.timecond: use ["schedule", "open number", "closed 
 // App is the time condition application.
 type App struct {
 	schedules map[string]*Schedule
+	cals      map[string]calendarRule // the calendar of each schedule that has one
+	calendars module.Calendars        // nil: no calendars
 	log       *slog.Logger
 	now       func() time.Time
 
@@ -66,11 +74,20 @@ type App struct {
 // ModuleInfo returns the registry entry of the module.
 func (*App) ModuleInfo() module.Info { return info }
 
+// calendarRule is the calendar of one schedule.
+type calendarRule struct {
+	name  string
+	opens bool // a busy event opens the schedule; else it closes it
+}
+
 // Provision reads and parses the schedules.
 func (a *App) Provision(host module.Host) error {
 	var cfg Config
 	if err := host.Decode(&cfg); err != nil {
 		return err
+	}
+	if c, ok := host.(module.Calendars); ok {
+		a.calendars = c
 	}
 	return a.load(cfg, host.Logger())
 }
@@ -82,7 +99,20 @@ func (a *App) load(cfg Config, log *slog.Logger) error {
 		return err
 	}
 	a.schedules, a.overrides, a.log, a.now = map[string]*Schedule{}, map[string]Override{}, log, time.Now
+	a.cals = map[string]calendarRule{}
 	for name, sc := range cfg.Schedules {
+		if sc.Calendar != "" {
+			if !slices.Contains([]string{"", "closed", "open"}, sc.CalendarMode) {
+				return fmt.Errorf("schedule %q: calendar_mode %q is not closed or open", name, sc.CalendarMode)
+			}
+			if a.calendars == nil {
+				return fmt.Errorf("schedule %q: calendar %q: no calendars", name, sc.Calendar)
+			}
+			if _, err := a.calendars.Busy(sc.Calendar, time.Now()); err != nil {
+				return fmt.Errorf("schedule %q: %w", name, err)
+			}
+			a.cals[name] = calendarRule{name: sc.Calendar, opens: sc.CalendarMode == "open"}
+		}
 		loc, err := loadZone(sc.Zone, zone)
 		if err != nil {
 			return fmt.Errorf("schedule %q: %w", name, err)
@@ -119,7 +149,24 @@ func (a *App) IsOpen(name string) (open, ok bool) {
 	case Closed:
 		return false, true
 	}
-	return s.Open(a.now()), true
+	return a.auto(name, s), true
+}
+
+// auto tells if a schedule is open now with no override: in its hours,
+// and with the state of its calendar.
+func (a *App) auto(name string, s *Schedule) bool {
+	now := a.now()
+	open := s.Open(now)
+	rule, ok := a.cals[name]
+	if !ok || !open {
+		return open
+	}
+	busy, err := a.calendars.Busy(rule.name, now)
+	if err != nil {
+		a.log.Warn("app.timecond: calendar", "schedule", name, "err", err)
+		return open
+	}
+	return busy == rule.opens
 }
 
 // State is the state of one schedule, for the control API.
@@ -165,7 +212,7 @@ func (a *App) Set(name, mode string) (Override, error) {
 		switch {
 		case a.overrides[name] != Auto:
 			o = Auto
-		case a.schedules[name].Open(a.now()):
+		case a.auto(name, a.schedules[name]):
 			o = Closed
 		default:
 			o = Open

@@ -3,7 +3,9 @@ package core
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/system/network"
@@ -55,4 +57,17 @@ func (h *host) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 		return (*c).GetCertificate(hello)
 	}
 	return nil, errors.New("no \"acme\" in the configuration")
+}
+
+// SetCalendars sets the calendars (module.Calendars). Call it before
+// the modules load.
+func (s *Switch) SetCalendars(c module.Calendars) { s.calendars.Store(&c) }
+
+// Busy tells if a calendar has a busy event at a time
+// (module.Calendars).
+func (h *host) Busy(name string, t time.Time) (bool, error) {
+	if c := h.sw.calendars.Load(); c != nil {
+		return (*c).Busy(name, t)
+	}
+	return false, fmt.Errorf("no calendar %q: no \"calendars\" in the configuration", name)
 }

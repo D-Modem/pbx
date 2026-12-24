@@ -1,4 +1,4 @@
-# Public address, port forwarding and dynamic DNS
+# Public address, port forwarding and DNS
 
 D-PBX can find its public IP address behind NAT, use it in SIP, ask the
 router to forward its ports, and keep a host name at that address
@@ -11,8 +11,9 @@ cable.
   the public address in Contact and in the SDP.
 - The `"port_forward"` object asks the router to forward the SIP port to
   D-PBX.
-- The `"dns"` object sets the DNS providers and the host names to keep
-  at the public address.
+- The `"dns"` object sets the DNS providers, the host names to keep
+  at the public address, and the SIP records of your SIP domains.
+- The `"mdns"` object announces D-PBX on the LAN.
 
 ## Example
 
@@ -150,3 +151,66 @@ longer times, up to 1 hour. If the provider refuses the update, for
 example for a bad password or an unknown name, D-PBX stops the updates
 of that name. The log shows the error. Correct the configuration and
 start D-PBX again. A reload does not read `"public_ip"` and `"dns"`.
+
+## SIP records of a domain
+
+Each entry of `"sip"` in `"dns"` sets the records that let phones and
+other SIP servers find D-PBX by a SIP domain (RFC 3263). A call to
+`sip:201@example.net` then reaches D-PBX with no host name in the
+address.
+
+```json
+"dns": {
+  "providers": {"cf": {"type": "cloudflare", "token": "<API token>"}},
+  "ddns": [{"name": "pbx.example.net", "provider": "cf"}],
+  "sip": [{"domain": "example.net", "host": "pbx.example.net", "provider": "cf"}]
+}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `domain` | none | The SIP domain, for example `example.net` |
+| `host` | none | The host name of D-PBX. Its A and AAAA records come from `"ddns"` or from you. |
+| `provider` | none | A provider in `"providers"` that can set SRV and NAPTR records: `cloudflare` or `rfc2136` |
+| `ports` | `{"udp": <SIP port>}` | The transports and their ports: `udp`, `tcp` and `tls` |
+| `no_naptr` | false | Set only the SRV records |
+| `ttl` | 300 | The time to live of the records in seconds |
+
+For the example, D-PBX sets these records:
+
+| Name | Type | Data |
+| --- | --- | --- |
+| `example.net` | NAPTR | `30 50 "s" "SIP+D2U" "" _sip._udp.example.net.` |
+| `_sip._udp.example.net` | SRV | `10 50 5060 pbx.example.net.` |
+
+With more than one transport, the NAPTR records put TLS first, then
+TCP, then UDP. D-PBX sets the records when it starts and once each
+day. Each update replaces all records of the same name and type. If
+an update fails, D-PBX tries again after 5 minutes. If the provider
+refuses the records, D-PBX stops and the log shows the error.
+
+The certificate of D-PBX for `_acme-challenge` records comes from
+`"acme"` ([certificates.md](certificates.md)).
+
+## The LAN (mDNS)
+
+With `"mdns": {"enabled": true}`, D-PBX answers multicast DNS questions
+on the LAN (RFC 6762 and RFC 6763). Phones and computers find D-PBX
+with no DNS server:
+
+| Name | What it is |
+| --- | --- |
+| `<host>.local` | The addresses of the machine |
+| `D-PBX._sip._udp.local` | The SIP service on the SIP port |
+| `D-PBX._http._tcp.local` or `D-PBX._https._tcp.local` | The web GUI, if `"web"` → `addr` is not a loopback address. HTTPS if the GUI has TLS. |
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | false | Answer mDNS questions |
+| `instance` | `D-PBX` | The name of the services |
+| `host` | the host name of the machine | The host label, without `.local` |
+
+D-PBX announces the records two times when it starts. It does not
+check if a different device has the same name. Give each D-PBX on a
+LAN its own `host`. A firewall on the machine must let UDP port 5353
+in.

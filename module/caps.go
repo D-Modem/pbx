@@ -769,6 +769,15 @@ type Certificate interface {
 	GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
 }
 
+// Calendars gives the busy times of the calendars of D-PBX
+// ("calendars" in the configuration). The core gives a host that
+// implements it to all modules.
+type Calendars interface {
+	// Busy tells if a calendar has a busy event at a time. It fails
+	// for a calendar that is not configured.
+	Busy(name string, t time.Time) (bool, error)
+}
+
 // NativeMedia is a leg whose network codec is not G.711, for example
 // G.722 or Opus. Media gives its audio as G.711, for the apps;
 // NativeMedia gives the packets in the network codec, for a bridge to

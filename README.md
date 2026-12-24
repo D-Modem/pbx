@@ -92,7 +92,10 @@ exactly as it arrives. Fax can also go as T.38.
 - Works behind NAT on a home or office connection: D-PBX finds its
   public address, asks the router to forward its ports, and keeps a
   host name at it with Cloudflare, No-IP, DuckDNS, Dynu or your own name
-  server.
+  server. D-PBX can also publish the SIP records of your domain, and
+  announce itself on the LAN so that phones find it.
+- Calendars from Microsoft 365, Google, CalDAV or iCal: presence shows
+  "In a meeting", and holiday calendars close the office hours.
 - Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,
   VoIP.ms, Flowroute and sipgate, with a test of the trunk servers.
 - Free trusted certificates from Let's Encrypt or ZeroSSL for the web

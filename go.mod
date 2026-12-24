@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/D-Modem/dmodem-go v0.0.0-20261223022139-a7ec3b8f7872
+	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10
 	github.com/emiago/sipgo v1.7.5
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-sql-driver/mysql v1.11.0
@@ -50,6 +51,7 @@ require (
 	github.com/pion/transport/v5 v5.1.6 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
+	github.com/teambition/rrule-go v1.8.2 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

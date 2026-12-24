@@ -18,7 +18,7 @@ gives the status:
 | No phone of the user is registered | `closed` | `Offline` |
 | The user is in a call | `open` | `On the phone` |
 | Do not disturb is on | `open` | `Do not disturb` |
-| The user published a status | as published | as published |
+| The user published a status, or a calendar set one ([calendars.md](calendars.md)) | as published | as published |
 | Any other condition | `open` | `Available` |
 
 A user sets a status with PUBLISH (RFC 3903), for example "In a
