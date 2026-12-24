@@ -1,6 +1,11 @@
 package core
 
-import "github.com/D-Modem/pbx/system/network"
+import (
+	"net/netip"
+
+	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/system/network"
+)
 
 // SetNetworks sets the named networks that the modules bind to. Call it
 // before the modules load.
@@ -14,4 +19,26 @@ func (h *host) Networks() network.Set {
 		return *p
 	}
 	return nil
+}
+
+// SetPublicIP sets the source of the public address of D-PBX behind NAT
+// (module.PublicIP). Call it before the modules load.
+func (s *Switch) SetPublicIP(p module.PublicIP) { s.publicIP.Store(&p) }
+
+// PublicIP returns the last public address (module.PublicIP). It is not
+// valid if there is no source.
+func (h *host) PublicIP() netip.Addr {
+	if p := h.sw.publicIP.Load(); p != nil {
+		return (*p).PublicIP()
+	}
+	return netip.Addr{}
+}
+
+// OnPublicIP calls f after each change of the public address
+// (module.PublicIP). With no source, f is never called.
+func (h *host) OnPublicIP(f func(netip.Addr)) (cancel func()) {
+	if p := h.sw.publicIP.Load(); p != nil {
+		return (*p).OnPublicIP(f)
+	}
+	return func() {}
 }

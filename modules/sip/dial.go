@@ -179,10 +179,10 @@ func (c *Channel) phoneInvite(b Binding, opts module.DialOptions) (*endpoint, *s
 		return nil, nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
 	}
 	ep := c.endpointNamed(b.Network)
-	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.client.Hostname()})
+	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.contactHost()})
 	req.SetDestination(b.Source)
 	if opts.AutoAnswer {
-		autoAnswer(req, ep.client.Hostname())
+		autoAnswer(req, ep.contactHost())
 	}
 	if opts.Hide {
 		hideCaller(req, false)

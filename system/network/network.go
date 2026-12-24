@@ -26,8 +26,12 @@ type Network struct {
 	Interface string `json:"interface"` // the interface, for example "eth0.20"; or set Address
 	Address   string `json:"address"`   // the local IP address; used when Interface is empty
 	VLAN      int    `json:"vlan"`      // the 802.1Q tag for device templates; 0 for untagged
-	Public    string `json:"public"`    // the address for Contact and SDP behind NAT; empty for Addr
+	Public    string `json:"public"`    // the address for Contact and SDP behind NAT; PublicAuto; empty for Addr
 }
+
+// PublicAuto is the Public value that follows the public address that
+// the "public_ip" service finds.
+const PublicAuto = "auto"
 
 // Set is the "networks" object: networks by name.
 type Set map[string]Network
@@ -70,7 +74,7 @@ func (s Set) Validate() error {
 				errs = append(errs, fmt.Errorf("networks.%s: address: %w", name, err))
 			}
 		}
-		if n.Public != "" {
+		if n.Public != "" && n.Public != PublicAuto {
 			if _, err := netip.ParseAddr(n.Public); err != nil {
 				errs = append(errs, fmt.Errorf("networks.%s: public: %w", name, err))
 			}
@@ -162,10 +166,18 @@ func (s Set) Of(addr netip.Addr) string {
 //
 //   - name: the network name.
 func (s Set) Advertise(name string) (netip.Addr, error) {
-	if n, ok := s[name]; ok && n.Public != "" {
+	if n, ok := s[name]; ok && n.Public != "" && n.Public != PublicAuto {
 		return netip.ParseAddr(n.Public)
 	}
 	return s.Addr(name)
+}
+
+// PublicAuto tells if the public address of a network is PublicAuto.
+// Then Advertise gives the local address, and the user of the network
+// must follow the public address.
+func (s Set) PublicAuto(name string) bool {
+	n, ok := s[name]
+	return ok && n.Public == PublicAuto
 }
 
 // Listen returns "address:port" on a network, for net.Listen. An empty

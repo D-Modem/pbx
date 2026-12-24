@@ -53,6 +53,8 @@ When `"listen"` has entries, D-PBX does not listen on `addr`. It uses
 only the port of `addr`. The `host` key of `"sip"` has no effect: each
 socket puts the `public` address of its network in Contact and in the
 SDP. If the network has no `public` address, it puts the local address.
+With `"public": "auto"`, the socket uses the public address that D-PBX
+finds, and changes it when the address changes ([dns.md](dns.md)).
 
 ### 3. Put each trunk on a network
 

@@ -43,6 +43,7 @@ import (
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/phonebook"
 	"github.com/D-Modem/pbx/service/provision"
+	"github.com/D-Modem/pbx/service/publicip"
 	"github.com/D-Modem/pbx/service/screen"
 	"github.com/D-Modem/pbx/service/sites"
 	"github.com/D-Modem/pbx/service/transcript"
@@ -179,6 +180,11 @@ type fileConfig struct {
 	// LDAP reads the users from a directory server ([ldapdir]); nil for
 	// none.
 	LDAP *ldapdir.Config `json:"ldap"`
+	// PublicIP finds the public address of D-PBX behind NAT. nil: the
+	// default STUN servers, if a setting needs the address.
+	PublicIP *publicip.Config `json:"public_ip"`
+	// DNS are the DNS providers and the dynamic DNS names; nil for none.
+	DNS *dnsConfig `json:"dns"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -233,6 +239,9 @@ type reconfigurer interface {
 //   - log: the root logger.
 func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	if err := cfg.Networks.Validate(); err != nil {
+		return err
+	}
+	if err := cfg.checkDNS(log); err != nil {
 		return err
 	}
 	if _, _, err := cfg.Console.setting(); err != nil {
@@ -399,7 +408,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
-	var siteSet *sites.Set       // nil for no sites
+	if err := startDNS(ctx, cfg, sw, log); err != nil {
+		return err
+	}
+	var siteSet *sites.Set // nil for no sites
 	if len(cfg.Sites) > 0 {
 		if siteSet, err = sites.New(cfg.Sites); err != nil {
 			return err

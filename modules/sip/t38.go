@@ -148,7 +148,7 @@ func (s *stream) startFax(remote netip.AddrPort, local *sdp.Session) {
 //   - p: the parameters of the other leg.
 func (s *stream) switchT38(ctx context.Context, p module.T38Params) (module.T38Params, error) {
 	s.mu.Lock()
-	fns, local, contact := s.dialog, s.local, s.ep.contact
+	fns, local, contact := s.dialog, s.local, s.ep.contactHeader()
 	s.mu.Unlock()
 	if fns.do == nil {
 		return module.T38Params{}, errNoT38

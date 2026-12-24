@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -39,11 +40,61 @@ type endpoint struct {
 	ua         *sipgo.UserAgent
 	srv        *sipgo.Server
 	client     *sipgo.Client
-	contact    sip.ContactHeader // the Contact of the responses in a dialog
+	contact    atomic.Pointer[sip.ContactHeader] // the Contact of the responses in a dialog
 	dialogs    *dialogCache
 	host       netip.Addr // the address for Contact and SDP; not valid: find it from each request
+	auto       bool       // host follows the public address (setPublic)
+	pub        atomic.Pointer[netip.Addr]
 	bind       netip.Addr // the address of the RTP sockets
 	noRegister bool
+}
+
+// advertised returns the address for Contact and SDP: host, or with
+// auto the last public address. It is not valid if there is none.
+func (ep *endpoint) advertised() netip.Addr {
+	if ep.auto {
+		if p := ep.pub.Load(); p != nil {
+			return *p
+		}
+	}
+	return ep.host
+}
+
+// contactHost returns the host for the Contact and From of the
+// requests of D-PBX: the advertised address, or else the address of
+// the client.
+func (ep *endpoint) contactHost() string {
+	if a := ep.advertised(); a.IsValid() {
+		return a.String()
+	}
+	return ep.client.Hostname()
+}
+
+// contactHeader returns the Contact of the responses in a dialog.
+func (ep *endpoint) contactHeader() *sip.ContactHeader { return ep.contact.Load().Clone() }
+
+// setContact makes the Contact of the endpoint with host, for the new
+// dialogs.
+func (ep *endpoint) setContact(host string) {
+	c := &sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: host, Port: int(ep.localAddr().Port())}}
+	if ep.webRTC() {
+		c.Address.UriParams = sip.NewParams()
+		c.Address.UriParams.Add("transport", ep.transport)
+	}
+	ep.contact.Store(c)
+	if ep.dialogs != nil {
+		ep.dialogs.setContact(*c)
+	}
+}
+
+// setPublic sets the public address of an auto endpoint. It changes
+// the Contact and the SDP of the new calls and registrations.
+func (ep *endpoint) setPublic(a netip.Addr) {
+	if !ep.auto || !a.IsValid() {
+		return
+	}
+	ep.pub.Store(&a)
+	ep.setContact(a.String())
 }
 
 // webRTC tells if the phones of the endpoint are browsers: SIP over
@@ -55,6 +106,7 @@ type endpointSpec struct {
 	name       string
 	addr       string     // the UDP listen address
 	host       netip.Addr // the advertised address; not valid for none
+	auto       bool       // the advertised address is the public address
 	noRegister bool
 	transport  string           // "" or "udp", "ws" or "wss"
 	cert       *tls.Certificate // the certificate of a "wss" endpoint
@@ -66,7 +118,7 @@ type endpointSpec struct {
 //   - nets: the networks of the configuration file.
 func (c *Channel) specs(nets network.Set) ([]endpointSpec, error) {
 	if len(c.cfg.Listen) == 0 {
-		return []endpointSpec{{addr: c.cfg.Addr, host: c.host}}, nil
+		return []endpointSpec{{addr: c.cfg.Addr, host: c.host, auto: c.cfg.Host == hostAuto}}, nil
 	}
 	_, defPort, err := net.SplitHostPort(c.cfg.Addr)
 	if err != nil {
@@ -94,7 +146,8 @@ func (c *Channel) specs(nets network.Set) ([]endpointSpec, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, endpointSpec{name: l.Network, addr: net.JoinHostPort(local.String(), port), host: adv, noRegister: l.NoRegister})
+		out = append(out, endpointSpec{name: l.Network, addr: net.JoinHostPort(local.String(), port), host: adv,
+			auto: nets.PublicAuto(l.Network), noRegister: l.NoRegister})
 	}
 	return out, nil
 }
@@ -102,7 +155,7 @@ func (c *Channel) specs(nets network.Set) ([]endpointSpec, error) {
 // newEndpoint opens the socket and the SIP stack of an endpoint, and
 // sets the handlers of the channel on it.
 func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, error) {
-	ep := &endpoint{name: s.name, host: s.host, noRegister: s.noRegister, transport: s.transport}
+	ep := &endpoint{name: s.name, host: s.host, auto: s.auto, noRegister: s.noRegister, transport: s.transport}
 	var err error
 	switch s.transport {
 	case "ws":
@@ -139,12 +192,8 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		sipgo.WithClientPort(int(local.Port()))); err != nil {
 		return fail(err)
 	}
-	ep.contact = sip.ContactHeader{Address: sip.Uri{User: "dpbx", Host: contactHost, Port: int(local.Port())}}
-	if ep.webRTC() {
-		ep.contact.Address.UriParams = sip.NewParams()
-		ep.contact.Address.UriParams.Add("transport", ep.transport)
-	}
-	ep.dialogs = newDialogCache(ep.client, ep.contact, ep.webRTC())
+	ep.setContact(contactHost)
+	ep.dialogs = newDialogCache(ep.client, *ep.contact.Load(), ep.webRTC())
 
 	// Each handler knows the endpoint of its request.
 	on := func(h func(*endpoint, *sip.Request, sip.ServerTransaction)) sipgo.RequestHandler {
@@ -218,8 +267,8 @@ func (ep *endpoint) close() error {
 // address of the endpoint, or else the address that the request came
 // to.
 func (ep *endpoint) mediaAddr(req *sip.Request) netip.Addr {
-	if ep.host.IsValid() {
-		return ep.host
+	if a := ep.advertised(); a.IsValid() {
+		return a
 	}
 	if ap, err := netip.ParseAddrPort(req.Destination()); err == nil && !ap.Addr().IsUnspecified() {
 		return ap.Addr().Unmap()
@@ -238,8 +287,8 @@ func (ep *endpoint) mediaAddr(req *sip.Request) netip.Addr {
 
 // offerAddr returns the address for the SDP offer of an outgoing call.
 func (ep *endpoint) offerAddr() netip.Addr {
-	if ep.host.IsValid() {
-		return ep.host
+	if a := ep.advertised(); a.IsValid() {
+		return a
 	}
 	a, _ := netip.ParseAddr(ep.client.Hostname())
 	return a

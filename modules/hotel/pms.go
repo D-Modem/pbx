@@ -1,7 +1,6 @@
 package hotel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -146,23 +145,6 @@ func openDriver(raw json.RawMessage, log *slog.Logger) (Driver, error) {
 		return nil, fmt.Errorf(`app.hotel: "pms" %s: %w`, head.Type, err)
 	}
 	return d, nil
-}
-
-// decodeDriver reads the configuration of a driver, and refuses an
-// unknown key, so that a mistyped setting is not lost. The "type" key
-// is allowed.
-//
-//   - v: a pointer to the configuration struct of the driver.
-func decodeDriver(raw json.RawMessage, v any) error {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return err
-	}
-	delete(m, "type")
-	b, _ := json.Marshal(m)
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	return d.Decode(v)
 }
 
 // boolPtr returns a pointer to b, for the fields of an Event.

@@ -220,6 +220,7 @@ func (t *trunk) sameBinding(o *trunk) bool {
 func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 	retry := 30 * time.Second
 	for {
+		changed := c.publicChanged() // before the REGISTER, so that no change is lost
 		expires, err := c.registerOnce(ctx, t, t.cfg.Expires)
 		wait := time.Duration(expires) * time.Second / 2
 		if err != nil {
@@ -237,6 +238,7 @@ func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 			}
 			return
 		case <-time.After(wait):
+		case <-changed: // register again with the new Contact
 		}
 	}
 }
@@ -285,7 +287,7 @@ func (c *Channel) registerHop(ctx context.Context, t *trunk, expires int) (int, 
 	req.AppendHeader(from)
 	ep := c.endpointNamed(t.cfg.Network)
 	local := ep.localAddr()
-	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.client.Hostname(), Port: int(local.Port())}
+	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.contactHost(), Port: int(local.Port())}
 	if t.cfg.Transport != "udp" {
 		contact.UriParams = sip.NewParams()
 		contact.UriParams.Add("transport", t.cfg.Transport)

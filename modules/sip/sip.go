@@ -42,7 +42,7 @@ func init() { module.Register(info) }
 // Config is the configuration of channel.sip.
 type Config struct {
 	Addr    string            `json:"addr"`    // the UDP address to listen on; default "0.0.0.0:5060"
-	Host    string            `json:"host"`    // the IP address for Contact and SDP; default: the address that the client sends to
+	Host    string            `json:"host"`    // the IP address for Contact and SDP, or "auto" for the public address; default: the address that the client sends to
 	Realm   string            `json:"realm"`   // the digest realm; default "dpbx"
 	Users   map[string]string `json:"users"`   // SIP user name to password
 	Trusted []string          `json:"trusted"` // IP prefixes that can call with no authentication, for example a trunk
@@ -161,6 +161,10 @@ type Channel struct {
 	prefer  []sdp.Codec
 	eps     []*endpoint // the SIP sockets; eps[0] is the default
 
+	pubMu      sync.Mutex
+	pubChanged chan struct{} // closed when the public address changes
+	stopPublic func()        // ends the subscription to the public address; nil if none
+
 	auth    *auth
 	reg     *registrar
 	users   atomic.Pointer[map[string]string] // SIP user name to password; "user@tenant" for a tenant
@@ -244,6 +248,11 @@ func (c *Channel) Provision(host module.Host) error {
 		}
 		c.eps = append(c.eps, ep)
 	}
+	c.pubChanged = make(chan struct{})
+	if pub, ok := host.(module.PublicIP); ok && c.followsPublic() {
+		c.setPublic(pub.PublicIP())
+		c.stopPublic = pub.OnPublicIP(c.setPublic)
+	}
 	if c.tenants, err = parseTenants(c.cfg.Tenants, c.cfg.Trunks); err != nil {
 		c.Close()
 		return err
@@ -268,7 +277,7 @@ func (c *Channel) comfortNoise() bool { return c.cfg.ComfortNoise == nil || *c.c
 // parseConfig checks the configuration and fills the parsed fields.
 func (c *Channel) parseConfig() error {
 	var err error
-	if c.cfg.Host != "" {
+	if c.cfg.Host != "" && c.cfg.Host != hostAuto {
 		if c.host, err = netip.ParseAddr(c.cfg.Host); err != nil {
 			return fmt.Errorf("host: %w", err)
 		}
@@ -548,12 +557,53 @@ func (c *Channel) Registrations() map[string]Binding { return c.reg.all() }
 
 // Close closes the socket and the SIP stack.
 func (c *Channel) Close() error {
+	if c.stopPublic != nil {
+		c.stopPublic()
+	}
 	var errs []error
 	for _, ep := range c.eps {
 		errs = append(errs, ep.close())
 	}
 	c.bg.Wait() // the held messages are saved before Close returns
 	return errors.Join(errs...)
+}
+
+// hostAuto is the Host value that follows the public address.
+const hostAuto = "auto"
+
+// followsPublic tells if an endpoint follows the public address.
+func (c *Channel) followsPublic() bool {
+	for _, ep := range c.eps {
+		if ep.auto {
+			return true
+		}
+	}
+	return false
+}
+
+// setPublic sets a new public address on the endpoints that follow it,
+// and tells the registrations of the trunks to register again with the
+// new Contact.
+func (c *Channel) setPublic(a netip.Addr) {
+	if !a.IsValid() {
+		return
+	}
+	for _, ep := range c.eps {
+		ep.setPublic(a)
+	}
+	c.pubMu.Lock()
+	close(c.pubChanged)
+	c.pubChanged = make(chan struct{})
+	c.pubMu.Unlock()
+	c.log.Info("sip: public address", "addr", a)
+}
+
+// publicChanged returns a channel that closes at the next change of the
+// public address.
+func (c *Channel) publicChanged() <-chan struct{} {
+	c.pubMu.Lock()
+	defer c.pubMu.Unlock()
+	return c.pubChanged
 }
 
 // sourceIP returns the IP address of the sender of a request, as a

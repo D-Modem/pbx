@@ -748,6 +748,18 @@ type Networks interface {
 	Networks() network.Set
 }
 
+// PublicIP gives the public IPv4 address of D-PBX behind NAT, as the
+// "public_ip" service finds it. The core gives a host that implements
+// it to all modules.
+type PublicIP interface {
+	// PublicIP returns the last public address. It is not valid if
+	// D-PBX does not know it.
+	PublicIP() netip.Addr
+	// OnPublicIP calls f after each change of the public address,
+	// until cancel is called. f must not block.
+	OnPublicIP(f func(netip.Addr)) (cancel func())
+}
+
 // NativeMedia is a leg whose network codec is not G.711, for example
 // G.722 or Opus. Media gives its audio as G.711, for the apps;
 // NativeMedia gives the packets in the network codec, for a bridge to

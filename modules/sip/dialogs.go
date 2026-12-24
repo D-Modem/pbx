@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -15,9 +16,9 @@ import (
 // browser gives a Contact with a host that cannot be reached, for
 // example "df7jal23ls0d.invalid" (RFC 7118 section 5).
 type dialogCache struct {
-	ua  sipgo.DialogUA
-	srv sync.Map // dialog ID to *sipgo.DialogServerSession
-	cli sync.Map // dialog ID to *sipgo.DialogClientSession
+	ua  atomic.Pointer[sipgo.DialogUA] // a new public address replaces it
+	srv sync.Map                       // dialog ID to *sipgo.DialogServerSession
+	cli sync.Map                       // dialog ID to *sipgo.DialogClientSession
 }
 
 // newDialogCache makes the dialog cache of an endpoint.
@@ -27,13 +28,23 @@ type dialogCache struct {
 //   - rewrite: send the requests in a dialog to the source address of
 //     the far end, not to its Contact.
 func newDialogCache(client *sipgo.Client, contact sip.ContactHeader, rewrite bool) *dialogCache {
-	return &dialogCache{ua: sipgo.DialogUA{Client: client, ContactHDR: contact, RewriteContact: rewrite}}
+	d := &dialogCache{}
+	d.ua.Store(&sipgo.DialogUA{Client: client, ContactHDR: contact, RewriteContact: rewrite})
+	return d
+}
+
+// setContact sets the Contact of the new dialogs, after the public
+// address changed. The dialogs that exist keep their Contact.
+func (d *dialogCache) setContact(contact sip.ContactHeader) {
+	ua := *d.ua.Load()
+	ua.ContactHDR = contact
+	d.ua.Store(&ua)
 }
 
 // ReadInvite makes the dialog of an incoming INVITE. The dialog leaves
 // the cache when it ends.
 func (d *dialogCache) ReadInvite(req *sip.Request, tx sip.ServerTransaction) (*sipgo.DialogServerSession, error) {
-	dlg, err := d.ua.ReadInvite(req, tx)
+	dlg, err := d.ua.Load().ReadInvite(req, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +57,7 @@ func (d *dialogCache) ReadInvite(req *sip.Request, tx sip.ServerTransaction) (*s
 // WriteInvite sends an INVITE. The dialog enters the cache when it is
 // established and leaves it when it ends.
 func (d *dialogCache) WriteInvite(ctx context.Context, req *sip.Request) (*sipgo.DialogClientSession, error) {
-	dlg, err := d.ua.WriteInvite(ctx, req)
+	dlg, err := d.ua.Load().WriteInvite(ctx, req)
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/D-Modem/pbx/internal/typed"
 )
 
 // Cloudbeds is the configuration of the link to Cloudbeds, through its
@@ -46,7 +48,7 @@ type cloudbedsDriver struct {
 func init() {
 	RegisterDriver("cloudbeds", func(raw json.RawMessage, log *slog.Logger) (Driver, error) {
 		var cfg Cloudbeds
-		if err := decodeDriver(raw, &cfg); err != nil {
+		if err := typed.Decode(raw, &cfg); err != nil {
 			return nil, err
 		}
 		return newCloudbedsDriver(cfg, log)

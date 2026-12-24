@@ -27,7 +27,7 @@ type WebSocketConfig struct {
 func (c *Channel) webSocketSpecs(nets network.Set) ([]endpointSpec, error) {
 	var out []endpointSpec
 	for i, w := range c.cfg.WebSocket {
-		sp := endpointSpec{name: fmt.Sprintf("websocket%d", i), addr: w.Addr, host: c.host, transport: "ws"}
+		sp := endpointSpec{name: fmt.Sprintf("websocket%d", i), addr: w.Addr, host: c.host, auto: c.cfg.Host == hostAuto, transport: "ws"}
 		if (w.TLSCert == "") != (w.TLSKey == "") {
 			return nil, fmt.Errorf("websocket[%d]: give tls_cert and tls_key together", i)
 		}
@@ -50,6 +50,7 @@ func (c *Channel) webSocketSpecs(nets network.Set) ([]endpointSpec, error) {
 			if sp.host, err = nets.Advertise(w.Network); err != nil {
 				return nil, fmt.Errorf("websocket[%d]: %w", i, err)
 			}
+			sp.auto = nets.PublicAuto(w.Network)
 			sp.addr = net.JoinHostPort(local.String(), port)
 		}
 		out = append(out, sp)
