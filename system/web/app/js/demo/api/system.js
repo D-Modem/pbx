@@ -1,6 +1,7 @@
 // system.js has the demo endpoints of the fax page, the system updates and
 // the setup wizard.
 import { ApiError } from "../../api/backend.js";
+import { secret } from "../secret.js";
 
 // The setup code of the demo. A real D-PBX shows its code on the console.
 export const SETUP_CODE = "DEMO";
@@ -23,7 +24,7 @@ function newSetup() {
     authorized: false, index: 0, done: false, output: "",
     r: { admin_user: "admin", echo_canceller: "", isdn: {}, database: "sqlite", dsn: "/var/lib/dpbx/dpbx.db", ldap: null, user: null },
     ldap: { url: "", starttls: false, bind_dn: "", bind_password: "", base_dn: "", login_attribute: "sAMAccountName", number_attribute: "telephoneNumber", admin_group: "", voicemail: false },
-    ldap_on: false, user_on: true, u: { number: "200", name: "", sip_secret: Math.random().toString(36).slice(2, 14), pin: "" },
+    ldap_on: false, user_on: true, u: { number: "200", name: "", sip_secret: secret(12), pin: "" },
   };
 }
 

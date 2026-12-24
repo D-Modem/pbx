@@ -2,6 +2,7 @@
 // devices, the unknown devices and the files of each device.
 import { ApiError } from "../../api/backend.js";
 import { PROFILES } from "../seed.js";
+import { secret } from "../secret.js";
 
 // The settings of each device, with their default (a part of the profile
 // settings of service/provision).
@@ -75,8 +76,8 @@ export function register(r, s) {
     check({ ...body, mac });
     if (s.config.devices.some((d) => d.mac === mac)) throw new ApiError(400, "A device has this MAC address.");
     const d = s.devices.add({ mac, profile: body.profile, model: body.model || profile(body.profile).models[0], name: body.name || "", ip: body.ip || "",
-      admin_user: body.admin_user || "admin", admin_secret: body.admin_secret || Math.random().toString(36).slice(2, 10), tftp_secrets: Boolean(body.tftp_secrets),
-      enabled: body.enabled ?? true, last_fetch: "", ports: {}, port_settings: {}, settings: {}, extra: "", token: Math.random().toString(16).slice(2, 8) });
+      admin_user: body.admin_user || "admin", admin_secret: body.admin_secret || secret(8), tftp_secrets: Boolean(body.tftp_secrets),
+      enabled: body.enabled ?? true, last_fetch: "", ports: {}, port_settings: {}, settings: {}, extra: "", token: secret(6, "0123456789abcdef") });
     s.config.pending = s.config.pending.filter((p) => p.mac !== mac);
     return view(d);
   });
@@ -88,7 +89,7 @@ export function register(r, s) {
   });
   r.on("DELETE", "/devices/:id", ({ params }) => s.devices.remove(params.id));
   r.on("POST", "/devices/:id/resync", ({ params }) => ((s.devices.find(params.id).last_fetch = new Date().toISOString()), null));
-  r.on("POST", "/devices/:id/token", ({ params }) => ((s.devices.find(params.id).token = Math.random().toString(16).slice(2, 8)), null));
+  r.on("POST", "/devices/:id/token", ({ params }) => ((s.devices.find(params.id).token = secret(6, "0123456789abcdef")), null));
   // Make extensions for the empty lines: line N gets first + N - 1.
   r.on("POST", "/devices/:id/extensions", ({ params, body }) => {
     const d = s.devices.find(params.id);
@@ -98,7 +99,7 @@ export function register(r, s) {
     for (let port = 1; port <= (profile(d.profile)?.ports || 0); port++) {
       if (d.ports[port]) continue;
       const e = s.extensions.add({ number: String(first + port - 1), name: `${d.name || d.mac} line ${port}`, sip_user: "", profile: d.profile,
-        sip_secret: Math.random().toString(36).slice(2, 14), pin: "", modem_safe: Boolean(body.modem_safe), enabled: true });
+        sip_secret: secret(12), pin: "", modem_safe: Boolean(body.modem_safe), enabled: true });
       d.ports[port] = e.id;
       made++;
     }
