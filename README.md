@@ -94,6 +94,10 @@ exactly as it arrives. Fax can also go as T.38.
   host name at it with Cloudflare, No-IP, DuckDNS, Dynu or your own name
   server. D-PBX can also publish the SIP records of your domain, and
   announce itself on the LAN so that phones find it.
+- Home Assistant and other automation through MQTT: call sensors, day
+  and night mode, door buttons and click-to-call.
+- Alerts in Slack, Teams, Discord and other chat rooms for missed
+  calls, new voicemail and emergency calls.
 - Calendars from Microsoft 365, Google, CalDAV or iCal: presence shows
   "In a meeting", and holiday calendars close the office hours.
 - Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,

@@ -56,6 +56,8 @@ import (
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/callme"
+	"github.com/D-Modem/pbx/system/chatalert"
+	"github.com/D-Modem/pbx/system/mqtt"
 	"github.com/D-Modem/pbx/system/network"
 	"github.com/D-Modem/pbx/system/sandbox"
 	"github.com/D-Modem/pbx/system/store"
@@ -164,6 +166,12 @@ type fileConfig struct {
 	CallMe *callme.Config `json:"callme"`
 	// Webhooks get the call events by HTTP POST (docs/api.md#webhooks).
 	Webhooks []webhook.Config `json:"webhooks"`
+	// ChatAlerts post alerts about calls to Slack, Teams, Discord and
+	// other chat rooms (docs/chat-alerts.md).
+	ChatAlerts []chatalert.Config `json:"chat_alerts"`
+	// MQTT connects D-PBX to an MQTT broker, for Home Assistant and
+	// other automation (docs/mqtt.md); nil for none.
+	MQTT *mqtt.Config `json:"mqtt"`
 	// Phonebook is the company phonebook: dial by name, the names of
 	// callers, and the phonebook files of the phones; nil for none.
 	Phonebook *phonebook.Config `json:"phonebook"`
@@ -267,6 +275,16 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if _, err := cfg.openCalendars(log); err != nil {
 		return err
+	}
+	for _, c := range cfg.ChatAlerts {
+		if err := c.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.MQTT != nil {
+		if err := cfg.MQTT.Validate(); err != nil { // it fills the defaults too
+			return err
+		}
 	}
 	if _, _, err := cfg.Console.setting(); err != nil {
 		return err
@@ -669,7 +687,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, records)
 	}
 	var hub *api.Hub
-	if cfg.API != nil || len(cfg.Webhooks) > 0 {
+	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || cfg.MQTT != nil {
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
@@ -684,6 +702,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		hookCtx, hookCancel := context.WithCancel(ctx)
 		_, wait := webhook.Start(hookCtx, hub, cfg.Webhooks, log)
 		defer func() { hookCancel(); wait() }()
+	}
+	if len(cfg.ChatAlerts) > 0 {
+		for _, c := range cfg.ChatAlerts {
+			if err := c.Validate(); err != nil {
+				return err
+			}
+		}
+		alertCtx, alertCancel := context.WithCancel(ctx)
+		wait := chatalert.Start(alertCtx, hub, cfg.ChatAlerts, log)
+		defer func() { alertCancel(); wait() }()
 	}
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
@@ -790,6 +818,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		defer func() { apiCancel(); err = errors.Join(err, stop()) }()
+	}
+
+	if cfg.MQTT != nil {
+		mqttCtx, mqttCancel := context.WithCancel(ctx)
+		wait, err := mqtt.Start(mqttCtx, *cfg.MQTT, apiDeps(sw, dp, m, node, vm, hub, doApply, pool, log), hub, log)
+		if err != nil {
+			mqttCancel()
+			return err
+		}
+		defer func() { mqttCancel(); wait() }()
 	}
 
 	if cfg.CallMe != nil {
@@ -899,6 +937,15 @@ func setScreen(dp *core.Dialplan, cfg *screen.Config, log *slog.Logger) error {
 	return nil
 }
 
+// emergencyEvent is the data of an "emergency.call" event.
+type emergencyEvent struct {
+	User     string `json:"user"`
+	Number   string `json:"number"`
+	Callback string `json:"callback"`
+	Location string `json:"location,omitempty"`
+	Text     string `json:"text"` // the alert as one line
+}
+
 // setEmergency applies the "emergency" object: nil turns it off. Each
 // emergency call from the site is logged as a warning, and its alert
 // goes as a text to each target in Notify.
@@ -909,6 +956,7 @@ func setEmergency(dp *core.Dialplan, sw *core.Switch, cfg *core.Emergency, log *
 	notify := slices.Clone(cfg.Notify)
 	return dp.SetEmergency(cfg, func(a core.EmergencyAlert) {
 		log.Warn("dpbx: emergency call", "user", a.Caller.User, "number", a.Number, "callback", a.Callback, "location", a.Location)
+		sw.Event("emergency.call", emergencyEvent{User: a.Caller.User, Number: a.Number, Callback: a.Callback, Location: a.Location, Text: a.Text()})
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		for _, to := range notify {

@@ -139,8 +139,24 @@ func wait(t *testing.T, done <-chan error) {
 }
 
 // TestLeave leaves a message with the caller ID of the caller.
+// events keeps the events of the switch.
+type events struct {
+	mu   sync.Mutex
+	list []string
+}
+
+func (e *events) Event(kind string, data any) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if m, ok := data.(MessageEvent); ok {
+		kind += " " + m.Mailbox + " " + m.From + " " + m.FromName
+	}
+	e.list = append(e.list, kind)
+}
+
 func TestLeave(t *testing.T) {
-	a, spool, sp := setup(t, "app.voicemail")
+	ev := new(events)
+	a, spool, sp := setup(t, "app.voicemail", func(sw *core.Switch) { sw.SetEvents(ev) })
 	c := moduletest.NewMediaCall()
 	c.From = &guard.Caller{User: "202", Name: "Bob"}
 	drain(c)
@@ -159,6 +175,11 @@ func TestLeave(t *testing.T) {
 	}
 	if c.Cause != 16 {
 		t.Fatalf("cause %d", c.Cause)
+	}
+	ev.mu.Lock()
+	defer ev.mu.Unlock()
+	if len(ev.list) != 1 || ev.list[0] != "voicemail.message 201 202 Bob" {
+		t.Errorf("events %q", ev.list)
 	}
 }
 

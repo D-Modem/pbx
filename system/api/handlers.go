@@ -12,8 +12,8 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 )
 
-// call is a call in the JSON of the API.
-type call struct {
+// Call is a call in the JSON of the API.
+type Call struct {
 	ID      string    `json:"id"`
 	From    string    `json:"from"`
 	Trunk   string    `json:"trunk,omitempty"`
@@ -29,9 +29,9 @@ func (s *Server) listCalls(w http.ResponseWriter, _ *http.Request) {
 		notImplemented(w)
 		return
 	}
-	out := []call{}
+	out := []Call{}
 	for _, c := range s.deps.Calls() {
-		out = append(out, call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start})
+		out = append(out, Call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
