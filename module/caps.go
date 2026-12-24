@@ -84,6 +84,9 @@ type DialOptions struct {
 	// of the call to its spend for today (guard.TrunkLimits). nil: the
 	// cost is not known.
 	Tariff *Tariff
+	// Parent is the ID of the call that the leg is for, for example the
+	// call that rings a phone; empty if none. The line events give it.
+	Parent string
 }
 
 // Tariff is the price of a call. The trunk bills the first Minimum
@@ -704,6 +707,31 @@ type LineState interface {
 	//
 	//   - user: the local user, for example "201".
 	InCall(user string) bool
+}
+
+// The states of a LineEvent.
+const (
+	LineRinging   = "ringing"   // the phone rings
+	LineConnected = "connected" // the call is connected, or the user dials out
+	LineEnded     = "ended"
+)
+
+// LineEvent is a change of a call on the phone of a local user.
+type LineEvent struct {
+	User     string // the local user, for example "201"
+	ID       string // the ID of the call on the phone, for example the SIP Call-ID
+	Parent   string // the ID of the call in the dialplan; the same as ID for a call that the user makes
+	Peer     string // the other party: the caller ID, or the dialled number
+	Incoming bool   // the user gets the call
+	State    string // LineRinging, LineConnected or LineEnded
+}
+
+// LineEvents is an optional interface of a channel that tracks the
+// calls of its users, for computer telephony (CTI).
+type LineEvents interface {
+	// WatchLines calls f for each LineEvent until stop. f must not
+	// block.
+	WatchLines(f func(LineEvent)) (stop func())
 }
 
 // CallHistory gives the last calls of each local user. The dialplan

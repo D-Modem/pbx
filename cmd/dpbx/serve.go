@@ -59,6 +59,7 @@ import (
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/callme"
 	"github.com/D-Modem/pbx/system/chatalert"
+	"github.com/D-Modem/pbx/system/csta"
 	"github.com/D-Modem/pbx/system/helpdesk"
 	"github.com/D-Modem/pbx/system/mqtt"
 	"github.com/D-Modem/pbx/system/network"
@@ -106,6 +107,9 @@ type fileConfig struct {
 	// ESPA are the ESPA 4.4.4 links to nurse call and paging systems
 	// (docs/espa.md).
 	ESPA *espach.Config `json:"espa"`
+	// CSTA is the CTI server: CSTA XML over TCP for CRMs and dialers
+	// (docs/cti.md).
+	CSTA *csta.Config `json:"csta"`
 	// Routes maps a dialled number to an app, for calls from users.
 	Routes map[string]core.Target `json:"routes"`
 	// Incoming maps a dialled number to an app, for calls from trunks
@@ -711,6 +715,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The collector counts every call for the wallboard and /metrics.
 	collector := newCollector(sw, dp, m, node, siteSet)
 	recorders := []module.CallRecorder{collector}
+	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, log); err != nil {
+		return err
+	}
 	if err := startMetrics(ctx, cfg, collector, log); err != nil {
 		return err
 	}

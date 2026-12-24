@@ -1,12 +1,15 @@
 package sip
 
 import (
+	"cmp"
 	"encoding/xml"
 	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/emiago/sipgo/sip"
+
+	"github.com/D-Modem/pbx/module"
 )
 
 // The states and directions of a dialog in a dialog-info document
@@ -20,16 +23,43 @@ const (
 	dirRecipient = "recipient" // the user was called
 )
 
-// dialogState is one call of a user, for the busy lamps.
+// dialogState is one call of a user, for the busy lamps and the line
+// events.
 type dialogState struct {
 	direction string
 	state     string
+	peer      string // the caller ID, or the dialled number
+	parent    string // the ID of the call in the dialplan
 }
 
 // presence keeps the calls of each local user.
 type presence struct {
-	mu    sync.Mutex
-	users map[string]map[string]dialogState // user, then Call-ID
+	mu       sync.Mutex
+	users    map[string]map[string]dialogState // user, then Call-ID
+	watchers map[int]func(module.LineEvent)    // the line watchers, by number
+	next     int                               // the number of the next watcher
+}
+
+// lineStates maps the dialog states to the states of a LineEvent.
+var lineStates = map[string]string{dlgEarly: module.LineRinging, dlgConfirmed: module.LineConnected, dlgTerminated: module.LineEnded}
+
+// WatchLines calls f for each change of a call of a local user
+// (module.LineEvents).
+func (c *Channel) WatchLines(f func(module.LineEvent)) (stop func()) {
+	p := &c.presence
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.watchers == nil {
+		p.watchers = map[int]func(module.LineEvent){}
+	}
+	n := p.next
+	p.next++
+	p.watchers[n] = f
+	return func() {
+		p.mu.Lock()
+		delete(p.watchers, n)
+		p.mu.Unlock()
+	}
 }
 
 // InCall tells if a user has a call that rings or is connected
@@ -46,15 +76,21 @@ func (c *Channel) InCall(user string) bool {
 //
 //   - user: the local user, for example "201" or "201@acme".
 //   - id: the Call-ID of the call.
-func (c *Channel) setDialog(user, id, direction, state string) {
+//   - d: the new state. With no peer and no parent, the call keeps the
+//     ones that it has.
+func (c *Channel) setDialog(user, id string, d dialogState) {
 	p := &c.presence
 	p.mu.Lock()
 	if p.users == nil {
 		p.users = map[string]map[string]dialogState{}
 	}
 	ds := p.users[user]
-	if state == dlgTerminated {
-		if _, ok := ds[id]; !ok {
+	old, had := ds[id]
+	if d.peer == "" && d.parent == "" {
+		d.peer, d.parent = old.peer, old.parent
+	}
+	if d.state == dlgTerminated {
+		if !had {
 			p.mu.Unlock()
 			return // already ended
 		}
@@ -67,11 +103,16 @@ func (c *Channel) setDialog(user, id, direction, state string) {
 			ds = map[string]dialogState{}
 			p.users[user] = ds
 		}
-		if old, ok := ds[id]; ok && old.state == state {
+		if had && old.state == d.state {
 			p.mu.Unlock()
 			return // no change
 		}
-		ds[id] = dialogState{direction: direction, state: state}
+		ds[id] = d
+	}
+	ev := module.LineEvent{User: user, ID: id, Parent: cmp.Or(d.parent, id), Peer: d.peer,
+		Incoming: d.direction == dirRecipient, State: lineStates[d.state]}
+	for _, f := range p.watchers {
+		f(ev)
 	}
 	p.mu.Unlock()
 	c.notifyWatchers(user)
