@@ -32,7 +32,7 @@ func TestBrandFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := []store.DeviceLine{
-		{Port: 1, Extension: store.Extension{Number: "201", Name: "Front <desk>", SIPUser: "201", SIPSecret: "s3cret\n201"}},
+		{Port: 1, Extension: store.Extension{Number: "201", Name: "Front <desk>", SIPUser: "201", SIPSecret: "s3cret\n201"}, Settings: map[string]string{"shared": "1"}},
 		{Port: 2, Extension: store.Extension{Number: "202", Name: "Modem & fax", SIPUser: "202", SIPSecret: "s3cret-202", ModemSafe: true}},
 	}
 	srv := Addresses{SIPHost: "10.20.0.1", SIPPort: 5060, Transport: "udp", NTP: "pool.ntp.org",

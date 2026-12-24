@@ -19,7 +19,7 @@ func (oneDesk) UserDesk(user string) (string, bool) { return "desk1", user == "2
 // TestDeskBinding checks that a call to a user at a desk rings the
 // desk, and that a user with no registered desk keeps its own phone.
 func TestDeskBinding(t *testing.T) {
-	c := &Channel{reg: newRegistrar(), desks: oneDesk{}}
+	c := &Channel{reg: newRegistrar(nil), desks: oneDesk{}}
 	c.reg.set("desk1", Binding{Contact: "sip:desk1@10.0.0.5"}, time.Minute)
 	c.reg.set("202", Binding{Contact: "sip:202@10.0.0.6"}, time.Minute)
 	if b, ok := c.binding("201"); !ok || b.Contact != "sip:desk1@10.0.0.5" {

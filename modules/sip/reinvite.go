@@ -226,6 +226,7 @@ func (c *Channel) onReinvite(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 		c.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
+	c.holdAppearance(req.CallID().Value(), offer)
 	res := sip.NewResponseFromRequest(req, 200, "OK", body)
 	res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	res.AppendHeader(ep.contact.Clone())

@@ -1,5 +1,5 @@
 {
   "extends": "yealink-base",
   "models": ["T46U", "T48U", "T43U", "T53W", "T54W", "T57W"],
-  "lines": {"kind": "account", "count": 12}
+  "lines": {"kind": "account", "count": 12, "settings": ["shared"]}
 }

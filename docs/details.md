@@ -86,6 +86,7 @@ The packages in each folder:
 | `modules/dial/lcr.go`, `service/lcr/` | `app.lcr`: least-cost routing. `lcr` reads the rate tables (longest prefix for each trunk) and sorts the trunks by rate; the app tries them in order and stops on a cause about the number. Each leg has a `module.Tariff`, and the SIP trunk adds the cost to its spend when the call ends ([lcr.md](lcr.md)). A choice with 5 trunks of 50,000 prefixes takes about 0.4 µs. |
 | `modules/dial/queue.go` | `app.queue`: call queues with strategies, wrap-up time and agent log-in ([queues.md](queues.md)) |
 | `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
+| `modules/sip/sca.go`, `modules/dial/retrieve.go` | Shared lines: the appearances of a line on many phones, line-seize, and the INVITE that takes a held call ([shared-lines.md](shared-lines.md)) |
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |
@@ -260,6 +261,7 @@ Other benchmarks:
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
 | Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
+| Call-Info header of a shared line with 12 keys and 3 calls, for each NOTIFY (`./modules/sip`) | 2.2 µs | 15 |
 | Control API token check of one request (`./api`) | 382 ns | 3 |
 | Webhook signature (HMAC-SHA256) of a 400-byte event (`./webhook`) | 1.3 µs | 10 |
 | MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |

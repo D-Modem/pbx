@@ -65,14 +65,8 @@ func (a *App) park(ctx context.Context, call module.Call, args []string) error {
 
 	// A call in the space: connect to it.
 	if l, ok := a.exchange.Take(id, ""); ok {
-		far := newSide(l.Leg, l.Release)
-		call.SetFormat(l.Leg.Media().Format()) // if the caller did not offer it, the bridge converts
-		if err := call.Answer(ctx); err != nil {
-			far.end(ctx)
-			return err
-		}
 		a.log.Info("dial: unpark", "space", space, "leg", l.Leg.ID(), "by", call.Caller().User)
-		return a.connect(ctx, newSide(call, nil), far, opts)
+		return a.connectLent(ctx, call, l, opts)
 	}
 
 	// A free space: park the call.

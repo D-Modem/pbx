@@ -3,7 +3,7 @@
   "oui": ["0004f2", "64167f"],
   "status": "untested",
   "models": ["VVX 450", "VVX 350", "VVX 250", "VVX 150"],
-  "lines": {"kind": "account", "count": 12},
+  "lines": {"kind": "account", "count": 12, "settings": ["shared"]},
   "identify": ["path-mac"],
   "transports": ["https", "http", "tftp"],
   "files": [

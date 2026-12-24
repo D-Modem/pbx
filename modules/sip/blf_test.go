@@ -121,7 +121,7 @@ func BenchmarkDialogInfo(b *testing.B) {
 }
 
 // mustClient makes a SIP client for a benchmark.
-func mustClient(b *testing.B) *sipgo.Client {
+func mustClient(b testing.TB) *sipgo.Client {
 	ua, _ := sipgo.NewUA()
 	cli, err := sipgo.NewClient(ua, sipgo.WithClientHostname("127.0.0.1"))
 	if err != nil {
