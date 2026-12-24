@@ -1,0 +1,18 @@
+{
+  "name": "dpbx-gui",
+  "private": true,
+  "description": "The single-page GUI of D-PBX and its static demo. The app needs no build; these packages are only for the tests.",
+  "type": "module",
+  "license": "SEE LICENSE IN ../../../LICENSE",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:unit": "node --test test/format.test.mjs test/demo.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

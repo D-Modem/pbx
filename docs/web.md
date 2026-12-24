@@ -4,6 +4,13 @@ The web GUI edits the extensions, the trunks and the routes in the
 database. D-PBX applies each change at once. The calls that run do not
 stop.
 
+Try the GUI in your browser, with no installation: the
+[D-PBX GUI demo](https://d-modem.github.io/pbx/demo/) runs the
+single-page version of the GUI with a simulated D-PBX. Log in as
+`admin` with the password `admin`. The single-page GUI and its API are
+in [system/web/app](../system/web/app/README.md)
+([technical details](../system/web/app/details.md)).
+
 ## Turn on the GUI
 
 On a new installation, the setup wizard does these steps for you

@@ -1,0 +1,135 @@
+// The browser test opens each page of the demo in Chromium. A page must
+// show its title with no error and no console error. It also does the main
+// actions of each role.
+//
+//   npm test        (needs Playwright with Chromium: npx playwright install chromium)
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { serve } from "../tools/serve.mjs";
+
+// The pages of each area, with the title that each one shows.
+const ADMIN = [
+  ["/", "Status"], ["/calls", "Calls"], ["/switchboard", "Switchboard"], ["/wallboard", "Wallboard"], ["/history", "Call history"],
+  ["/history/1/transcript", "Transcript"], ["/hotel", "Hotel"], ["/billing", "Billing"], ["/billing/invoice?account=201", "Invoice for 201"],
+  ["/voicemail", "Voicemail"], ["/voicemail/201", "Voicemail box 201"], ["/queues", "Queues"], ["/queues/report", "Queue reports"],
+  ["/conferences", "Conferences"], ["/extensions", "Extensions"], ["/extensions/new", "New extension"], ["/extensions/1", "Extension 201"],
+  ["/trunks", "Trunks"], ["/trunks/1", "Trunk pstn"], ["/routes", "Routes"], ["/routes/2", "Route _1NXXNXXXXXX"], ["/fax", "Fax"],
+  ["/devices", "Devices"], ["/devices/1", "Device Front desk base"], ["/devices/new", "New device"], ["/clients", "Clients"],
+  ["/clients/nightowl", "nightowl"], ["/online", "Online"], ["/addons/login", "dmodem-login"], ["/addons/bbs", "BBS"],
+  ["/addons/bbs/folders/text", "Text and pictures"], ["/addons/bbs/folders/text/edit?file=motd.asc", "motd.asc"], ["/updates", "Updates"],
+];
+const PHONE = [["/phone", "Workshop (202)"], ["/phone/dial", "Call a number"], ["/phone/team", "Team"], ["/phone/meet/850", "Meeting 850"]];
+
+let server, browser, base;
+
+before(async () => {
+  server = serve(0);
+  await new Promise((ok) => server.once("listening", ok));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+// open returns a new page that records its errors in page.errors.
+async function open() {
+  const page = await browser.newPage();
+  page.errors = [];
+  page.on("console", (m) => m.type() === "error" && page.errors.push(m.text()));
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  return page;
+}
+
+// logIn fills a log-in form.
+//   - page: the page; path: the log-in page; user, password: the log-in.
+async function logIn(page, path, user, password) {
+  await page.goto(base + "#" + path);
+  await page.fill("#user", user);
+  await page.fill("#password", password);
+  await page.click("form button.primary");
+  await page.waitForFunction((p) => !location.hash.includes(p), path);
+}
+
+// visit opens each page and checks its title and its errors.
+//   - page: the page; pages: [path, title] pairs.
+async function visit(page, pages) {
+  for (const [path, title] of pages) {
+    page.errors.length = 0;
+    await page.goto(base + "#" + path);
+    await page.locator("main h1", { hasText: title }).first().waitFor({ timeout: 5000 });
+    assert.equal(await page.locator("main .error").count(), 0, `${path}: ${await page.locator("main .error").allTextContents()}`);
+    assert.deepEqual(page.errors, [], path);
+  }
+}
+
+test("each administrator page opens", async () => {
+  const page = await open();
+  await logIn(page, "/login", "root", "root");
+  await visit(page, ADMIN);
+  await page.close();
+});
+
+test("the portals open", async () => {
+  const page = await open();
+  await logIn(page, "/me/login", "demo", "demo");
+  await visit(page, [["/me", "nightowl"]]);
+  await logIn(page, "/phone/login", "user", "user");
+  await visit(page, PHONE);
+  await page.close();
+});
+
+test("admin adds an extension, and the list shows it", async () => {
+  const page = await open();
+  await logIn(page, "/login", "admin", "admin");
+  await page.goto(base + "#/extensions/new");
+  await page.fill("#number", "260");
+  await page.fill("#name", "Test bench");
+  await page.fill("#sip_secret", "a-long-secret");
+  await page.click("form button.primary");
+  await page.locator(".notice", { hasText: "The extension is saved." }).waitFor();
+  await page.locator("td", { hasText: "Test bench" }).waitFor();
+  await page.close();
+});
+
+test("the demo role sees no buttons that change data", async () => {
+  const page = await open();
+  await logIn(page, "/login", "demo", "demo");
+  await page.goto(base + "#/extensions");
+  await page.locator("main h1", { hasText: "Extensions" }).waitFor();
+  assert.equal(await page.locator("main button").count(), 0);
+  await page.goto(base + "#/calls");
+  await page.locator("td.mono").first().waitFor();
+  assert.equal(await page.locator("main button", { hasText: "End call" }).count(), 0);
+  await page.goto(base + "#/extensions/1");
+  assert.equal(await page.locator("#name").isDisabled(), true);
+  await page.close();
+});
+
+test("the operator moves a call on the switchboard", async () => {
+  const page = await open();
+  await logIn(page, "/login", "user", "user");
+  await page.goto(base + "#/switchboard");
+  const row = page.locator("tr.call", { hasText: "app.clock" });
+  await row.locator("input").fill("700");
+  await row.locator("button", { hasText: "Move" }).click();
+  await page.locator(".notice", { hasText: "The call went to 700." }).waitFor();
+  await page.close();
+});
+
+test("the setup wizard goes to the end", async () => {
+  const page = await open();
+  await page.goto(base + "#/setup");
+  await page.fill("#code", "demo");
+  await page.click("button.primary");
+  await page.fill("#password", "0123456789");
+  await page.fill("#password2", "0123456789");
+  await page.click("button.primary");
+  for (let i = 0; i < 4; i++) await page.click("button.primary");
+  await page.locator(".notice", { hasText: "The setup is complete." }).waitFor();
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
