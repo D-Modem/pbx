@@ -88,6 +88,7 @@ The packages in each folder:
 | `modules/sip/blf.go`, `modules/sip/message.go` | Busy lamps (RFC 4235 dialog events) and text messages (RFC 3428) ([sip.md](sip.md#busy-lamps-and-text-messages)) |
 | `modules/sip/status.go`, `modules/sip/held.go` | Presence (PUBLISH and the presence event), the messages that wait for an offline phone, and chat rooms ([presence.md](presence.md)) |
 | `modules/sip/sca.go`, `modules/dial/retrieve.go` | Shared lines: the appearances of a line on many phones, line-seize, and the INVITE that takes a held call ([shared-lines.md](shared-lines.md)) |
+| `service/sites`, `modules/sip/sites.go` | The bandwidth limits of the branch offices: the site of a phone, the cost of a codec, and the budget of each WAN link ([sites.md](sites.md)) |
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |

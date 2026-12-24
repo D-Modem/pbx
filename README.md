@@ -33,6 +33,8 @@ exactly as it arrives. Fax can also go as T.38.
   the text messages of a usual phone.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
   the callback number.
+- Bandwidth limits for branch offices: a call that would fill the WAN
+  link gets a smaller codec or a recorded message.
 
 ### Connects to what you have
 

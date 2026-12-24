@@ -12,13 +12,15 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/sites"
 )
 
 // newCollector makes the call counter of the wallboard and /metrics.
 // It reads the calls, the queues and the rooms of dp, the hot desks of
 // sw, the registrations of the SIP channel ch, and the nodes of the
-// cluster node (nil for no cluster).
-func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node) *metrics.Collector {
+// cluster node (nil for no cluster), and the bandwidth of the sites
+// (nil for none).
+func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node, st *sites.Set) *metrics.Collector {
 	src := metrics.Sources{
 		Calls:    dp.Calls,
 		HotDesks: func() int { return len(sw.HotDesks()) },
@@ -55,6 +57,15 @@ func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cl
 	}
 	if node != nil {
 		src.Cluster = clusterMetrics(node)
+	}
+	if st != nil {
+		src.Sites = func() []metrics.Site {
+			var out []metrics.Site
+			for _, u := range st.Usage() {
+				out = append(out, metrics.Site(u))
+			}
+			return out
+		}
 	}
 	if s, ok := ch.(*sip.Channel); ok {
 		src.Registrations = func() int { return len(s.Registrations()) }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -911,4 +912,29 @@ type MailboxEmail interface {
 	Email(box string) string
 	// BoxOfEmail returns the box that has an address, ignoring case.
 	BoxOfEmail(addr string) (string, bool)
+}
+
+// Grant is the bandwidth that one call leg takes at a site
+// (Admission). The zero Grant tells that the site has no limit.
+type Grant struct {
+	// Format is the format that the leg must use. The zero Format: the
+	// leg can use any of its formats.
+	Format media.Format
+	// Release gives the bandwidth back at the end of the leg. nil for
+	// none. It is safe to call more than once.
+	Release func()
+}
+
+// Admission is the bandwidth budget of the sites: the call admission
+// control (service/sites). The host gives it.
+type Admission interface {
+	// Site returns the site of a phone; "" for the main site.
+	Site(user string, addr netip.Addr) string
+	// Admit takes the bandwidth of one leg at a site, in the first
+	// offered format or in a smaller codec of the site. It returns an
+	// error when the site has no bandwidth for the leg.
+	Admit(site string, offered []media.Format) (Grant, error)
+	// OverLimit returns the dial plan target for a call that its site
+	// has no bandwidth for; "" for none.
+	OverLimit(site string) string
 }

@@ -44,6 +44,7 @@ import (
 	"github.com/D-Modem/pbx/service/phonebook"
 	"github.com/D-Modem/pbx/service/provision"
 	"github.com/D-Modem/pbx/service/screen"
+	"github.com/D-Modem/pbx/service/sites"
 	"github.com/D-Modem/pbx/service/transcript"
 	"github.com/D-Modem/pbx/service/voicemail"
 	"github.com/D-Modem/pbx/system/addon"
@@ -144,6 +145,9 @@ type fileConfig struct {
 	// Networks are the named networks (usually VLANs) that the servers
 	// bind to: management, voice and internet. nil for none.
 	Networks network.Set `json:"networks"`
+	// Sites are the branch offices and the bandwidth of their WAN links
+	// (docs/sites.md); nil for none.
+	Sites map[string]sites.Config `json:"sites"`
 	// Provision is the device provisioning server; nil for none. It
 	// needs Store.
 	Provision *provision.Config `json:"provision"`
@@ -395,6 +399,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
+	var siteSet *sites.Set       // nil for no sites
+	if len(cfg.Sites) > 0 {
+		if siteSet, err = sites.New(cfg.Sites); err != nil {
+			return err
+		}
+		sw.SetSites(siteSet) // the bandwidth of the branch offices
+	}
 	sw.SetDirectory(directory(cfg.Logins))
 	// The AI servers, for example servers with a GPU.
 	var pool *ai.Pool
@@ -598,7 +609,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The call records go to the CDR writer and to the event stream of
 	// the control API.
 	// The collector counts every call for the wallboard and /metrics.
-	collector := newCollector(sw, dp, m, node)
+	collector := newCollector(sw, dp, m, node, siteSet)
 	recorders := []module.CallRecorder{collector}
 	if err := startMetrics(ctx, cfg, collector, log); err != nil {
 		return err

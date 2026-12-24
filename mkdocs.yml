@@ -24,6 +24,7 @@ nav:
   - Mobile network trunks: gsm.md
   - IAX2: iax.md
   - Networks and VLANs: networks.md
+  - Bandwidth limits per site: sites.md
   - Tenants: tenants.md
   - Dialplan: dialplan.md
   - Phone features: features.md

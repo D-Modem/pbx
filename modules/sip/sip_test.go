@@ -67,8 +67,18 @@ func startPBXContexts(t *testing.T, cfg Config, contexts map[string]core.Context
 // switch, for example a fake text trunk.
 func startPBXChannels(t *testing.T, cfg Config, contexts map[string]core.Context, more ...module.Channel) *Channel {
 	t.Helper()
+	return startPBXSwitch(t, cfg, contexts, nil, more...)
+}
+
+// startPBXSwitch is startPBXChannels with a function that sets up the
+// switch before the channel loads; nil for none.
+func startPBXSwitch(t *testing.T, cfg Config, contexts map[string]core.Context, prep func(*core.Switch), more ...module.Channel) *Channel {
+	t.Helper()
 	cfg.Addr = "127.0.0.1:0"
 	sw := core.NewSwitch(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if prep != nil {
+		prep(sw)
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", testHost{cfg}.Decode))
 	if err != nil {
 		t.Fatal(err)

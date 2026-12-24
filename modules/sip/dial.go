@@ -308,15 +308,30 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if t != nil && t.prefer != nil {
 		prefer = t.prefer
 	}
+	// A phone takes the bandwidth of its site; trunks are at the main
+	// site. With a limit, the offer has only the admitted codec.
+	var grant module.Grant
+	if t == nil {
+		var err error
+		if grant, _, err = c.admitLeg(ref.by.User, req.Destination(), legFormats(opts, prefer, ptimeOf(opts))); err != nil {
+			return nil, &module.DialError{Cause: causeNoCircuit, Text: err.Error()}
+		}
+		if f := grant.Format; f.Codec != media.CodecUnknown {
+			opts.Formats, prefer = []media.Format{f}, []sdp.Codec{sdp.CodecOf(f.Codec)}
+		}
+	}
+	started := false
+	defer func() {
+		if !started && grant.Release != nil {
+			grant.Release()
+		}
+	}()
 	codecs := offerCodecs(opts, prefer, c.comfortNoise())
 	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
 	}
-	ptime := 20 * time.Millisecond
-	if len(opts.Formats) > 0 && opts.Formats[0].Ptime > 0 {
-		ptime = opts.Formats[0].Ptime
-	}
+	ptime := ptimeOf(opts)
 	local := ep.offerAddr()
 	offer := &sdp.Session{
 		Origin: "dpbx", ID: uint64(time.Now().Unix()), Addr: netip.AddrPortFrom(local, sess.LocalAddr().Port()),
@@ -395,7 +410,8 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	sess.Configure(format, answer.Codecs[0].PT, ptOf(answer.Codecs, sdp.TelephoneEvent), ptOf(answer.Codecs, sdp.CN), remoteAddr(answer))
 
-	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref, tariff: opts.Tariff, answer: time.Now()}
+	l := &leg{ch: c, dlg: dlg, rtp: sess, narrow: codec.Narrow(sess, media.CodecPCMU), trunk: t, ref: ref, tariff: opts.Tariff, answer: time.Now(), release: grant.Release}
+	started = true // end gives the bandwidth back
 	if cont := dlg.InviteResponse.Contact(); cont != nil {
 		ref.contact, ref.dest, ref.send = cont.Address, dlg.InviteResponse.Source(), dlg.Do
 	}
@@ -424,6 +440,15 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	// media.ErrClosed and stops.
 	l.stop = context.AfterFunc(dlg.Context(), func() { l.end() })
 	return l, nil
+}
+
+// ptimeOf returns the packet time of the first format of opts; 20 ms
+// if it has none.
+func ptimeOf(opts module.DialOptions) time.Duration {
+	if len(opts.Formats) > 0 && opts.Formats[0].Ptime > 0 {
+		return opts.Formats[0].Ptime
+	}
+	return 20 * time.Millisecond
 }
 
 // offerCodecs returns the codecs to offer.
@@ -494,6 +519,7 @@ type leg struct {
 	// lamps; empty for a trunk.
 	blfUser, blfID string
 	sca            scaRef // the appearance of a call to a shared line; zero for none
+	release        func() // gives the bandwidth of the site back; nil for none
 }
 
 // Transfers returns the transfer requests of the phone
@@ -551,6 +577,9 @@ func (l *leg) end() {
 			l.ch.setDialog(l.blfUser, l.blfID, dirRecipient, dlgTerminated)
 		}
 		l.ch.setAppearance(l.sca, scaIdle, "", "")
+		if l.release != nil {
+			l.release()
+		}
 	})
 }
 

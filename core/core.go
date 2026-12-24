@@ -34,6 +34,7 @@ type Switch struct {
 	router    atomic.Pointer[module.Router]
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]
+	sites     atomic.Pointer[module.Admission]
 	inboxes   inboxes // the text inboxes of the apps
 	events    atomic.Pointer[module.EventSink]
 }
