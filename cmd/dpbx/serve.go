@@ -42,6 +42,7 @@ import (
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/phonebook"
+	"github.com/D-Modem/pbx/service/portmap"
 	"github.com/D-Modem/pbx/service/provision"
 	"github.com/D-Modem/pbx/service/publicip"
 	"github.com/D-Modem/pbx/service/screen"
@@ -185,6 +186,9 @@ type fileConfig struct {
 	PublicIP *publicip.Config `json:"public_ip"`
 	// DNS are the DNS providers and the dynamic DNS names; nil for none.
 	DNS *dnsConfig `json:"dns"`
+	// PortForward asks the router to forward ports to D-PBX (PCP,
+	// NAT-PMP or UPnP); nil for none.
+	PortForward *portmap.Config `json:"port_forward"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -408,7 +412,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
-	if err := startDNS(ctx, cfg, sw, log); err != nil {
+	waitDNS, err := startDNS(ctx, cfg, sw, log)
+	defer waitDNS()
+	if err != nil {
 		return err
 	}
 	var siteSet *sites.Set // nil for no sites
