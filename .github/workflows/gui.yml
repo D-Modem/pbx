@@ -1,0 +1,52 @@
+# GUI: the tests of the single-page GUI and its demo (system/web/app).
+#
+# The workflow runs only when the GUI, its style sheet or this file
+# changes. The app has no build step, so the job installs only the test
+# packages (npm cache) and Chromium (Playwright cache), then runs the unit
+# tests and the browser test. A push to main runs the same full suite: it
+# takes less than a minute.
+name: GUI
+
+on:
+  push:
+    branches: [main]
+    paths: ['system/web/app/**', 'system/web/static/style.css', '.github/workflows/gui.yml']
+  pull_request:
+    paths: ['system/web/app/**', 'system/web/static/style.css', '.github/workflows/gui.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: system/web/app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: system/web/app/package-lock.json
+      - run: npm ci
+      # The Chromium of Playwright, by the version of Playwright.
+      - id: pw
+        run: echo "version=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - run: npm test
