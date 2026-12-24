@@ -70,6 +70,24 @@ type fakeChannel struct {
 	auto    []bool           // DialOptions.AutoAnswer of each Dial
 	tariffs []*module.Tariff // DialOptions.Tariff of each Dial
 	froms   []string         // DialOptions.From of each Dial, with "!" for KeepFrom
+	inCall  map[string]bool  // the users in a call (module.LineState)
+}
+
+// InCall tells if a user is in a call (module.LineState).
+func (c *fakeChannel) InCall(user string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.inCall[user]
+}
+
+// setInCall sets the line state of a user.
+func (c *fakeChannel) setInCall(user string, on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inCall == nil {
+		c.inCall = map[string]bool{}
+	}
+	c.inCall[user] = on
 }
 
 var fakeInfo = module.Info{ID: "channel.fake", New: func() module.Module { return new(fakeChannel) }}

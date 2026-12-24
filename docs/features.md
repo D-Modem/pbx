@@ -180,6 +180,38 @@ The caller ID replaces `from_user` of the SIP trunk. ISDN, SS7 and IAX2
 trunks send it as the calling number. The provider must accept the
 number: most providers accept only the numbers of your account.
 
+## Call back when busy
+
+With the option `campon` of `app.dial`, a user that calls a busy
+extension can ask for a call back. D-PBX calls the user when the
+extension is free, and then rings the extension.
+
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20", "campon", "vm"] }
+
+1. User 201 calls 202. The phone of 202 is busy.
+2. User 201 hears "The extension 2 0 2 is busy. To get a call back
+   when it is free, press 1." User 201 presses `1` and hangs up.
+3. When 202 hangs up, and 201 is not in a call, the phone of 201
+   rings. User 201 answers and hears "The extension 2 0 2 is free
+   now." Then 202 rings, as if 201 dialled it.
+
+If the extension does not answer, the user gets the same offer. Then
+D-PBX calls back after the next call of the extension ends.
+
+| Rule | Value |
+| --- | --- |
+| Who gets the offer | Only a user that logged in, not a call from a trunk, and only for a call to one extension |
+| Longest wait | 30 minutes. Then the call back is canceled. |
+| Call backs of one user | At most 3 at a time, one for each extension |
+| Ring time of the call back | 30 seconds. If the user does not answer, D-PBX tries again when both lines are free. |
+
+A user that does not press `1` goes on to the next step of the route,
+for example voicemail with `vm`. The forwards of the extension come
+first.
+
+D-PBX knows the state of the line from the SIP calls of the phone. A
+restart of `dpbx serve` cancels the call backs.
+
 ## Limit the calls to one number
 
 A call limit stops a route when it calls one number too many times in

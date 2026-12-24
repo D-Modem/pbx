@@ -47,7 +47,7 @@ func (a *App) valetPage(ctx context.Context, call module.Call, targets []string,
 	if intro != nil {
 		src = tone.Concat(intro, src)
 	}
-	a.running.Go(func() { a.broadcast(a.pageCtx, targets, ring, caller, src) })
+	a.running.Go(func() { a.broadcast(a.base, targets, ring, caller, src) })
 	if ctx.Err() == nil {
 		p.Play(ctx, tone.Concat(tone.Beep.Source(), tone.Silence(100*time.Millisecond), tone.Beep.Source()), 0)
 		return call.Hangup(ctx, 16)
@@ -144,17 +144,15 @@ func (sp *ScheduledPage) next(t time.Time) time.Time {
 var pageCaller = guard.Caller{Authenticated: true, User: "page"}
 
 // provisionPages checks the scheduled pages and starts their
-// scheduler. The context of the scheduler also runs the valet pages.
+// scheduler.
 func (a *App) provisionPages() error {
 	for i := range a.cfg.Pages {
 		if err := a.cfg.Pages[i].check(); err != nil {
 			return fmt.Errorf("app.page: %w", err)
 		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	a.pageCtx, a.stopPages = ctx, cancel
 	if len(a.cfg.Pages) > 0 {
-		a.running.Go(func() { a.schedulePages(ctx, time.Now) })
+		a.running.Go(func() { a.schedulePages(a.base, time.Now) })
 	}
 	return nil
 }

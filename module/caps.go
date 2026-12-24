@@ -590,6 +590,16 @@ type LocalUsers interface {
 	LocalUser(target string) (user string, ok bool)
 }
 
+// LineState tells if the phone of a local user is in a call. A channel
+// that tracks the calls of its users implements it, and the core gives
+// a host that implements it to all apps.
+type LineState interface {
+	// InCall tells if a user has a call that rings or is connected.
+	//
+	//   - user: the local user, for example "201".
+	InCall(user string) bool
+}
+
 // Networks gives the named networks of the configuration (usually
 // VLANs). The core gives a host that implements it to all modules; with
 // no networks configured, the set is empty.
