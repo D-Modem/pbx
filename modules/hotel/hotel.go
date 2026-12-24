@@ -1,6 +1,7 @@
 // Package hotel is app.hotel: the phones of hotel rooms. A guest
 // checks in and out from the web GUI, the control API or the hotel
-// software (the PMS) through FIAS. Each room has a class of service
+// software (the PMS) through a driver (pms.go): FIAS or the API of a
+// cloud PMS. Each room has a class of service
 // that selects the context of its calls, a maid status that the
 // housekeeping staff sets from the room phone, and minibar charges.
 // The PMS gets the maid status, the charges of the calls and the
@@ -10,6 +11,7 @@ package hotel
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,6 +27,8 @@ import (
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/wakeup"
+	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/system/store"
 )
 
 // info is the registry entry of app.hotel. init sets it.
@@ -74,9 +78,28 @@ type Config struct {
 	Currency string `json:"currency"`
 	// Minibar maps an article number to its item.
 	Minibar map[string]Item `json:"minibar"`
-	// FIAS is the link to the hotel software; nil for none.
+	// PMS is the link to the hotel software: an object with "type"
+	// (a driver, for example "fias" or "mews") and the settings of
+	// the driver. Empty for none.
+	PMS json.RawMessage `json:"pms"`
+	// FIAS is the old form of "pms" with the type "fias"; nil for none.
 	FIAS *FIAS `json:"fias"`
+	// Calls selects the charges of the outside calls of a guest:
+	// CallsPMS sends the number and the talk time and the PMS sets the
+	// price, CallsPBX prices the call with Rates, and empty keeps the
+	// calls in D-PBX only.
+	Calls string `json:"calls"`
+	// Rates are the prices of the calls for CallsPBX, as in billing:
+	// the rates by prefix, the minimum, the increment and the connect
+	// fee. Its currency is Currency.
+	Rates *billing.Config `json:"rates"`
 }
+
+// The values of Config.Calls.
+const (
+	CallsPMS = "pms" // the PMS sets the price of each call
+	CallsPBX = "pbx" // D-PBX sets the price with Config.Rates
+)
 
 // Item is one article of the minibar.
 type Item struct {
@@ -138,10 +161,12 @@ type state struct {
 
 // posting is a charge that waits for the PMS.
 type posting struct {
-	Room   string            `json:"room"`
-	Charge time.Time         `json:"charge"` // the time of the charge in Room.Charges
-	Fields map[string]string `json:"fields"`
-	Order  []string          `json:"order"`
+	Room    string    `json:"room"`
+	Charge  time.Time `json:"charge"` // the time of the charge in Room.Charges
+	Posting Posting   `json:"posting"`
+	// Fields is the FIAS record of a posting that an older version
+	// kept; Provision makes Posting from it.
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 // Waker is the wake-up calls of app.wakeup.
@@ -160,7 +185,9 @@ type App struct {
 	events   module.EventSink
 	log      *slog.Logger
 	now      func() time.Time
-	link     *link // nil with no FIAS
+	pms      Driver          // nil with no link to the PMS
+	biller   *billing.Biller // the prices of the calls; nil unless Calls is CallsPBX
+	posted   chan struct{}   // a new posting waits, or the link became active
 	stop     context.CancelFunc
 	done     sync.WaitGroup
 
@@ -196,20 +223,55 @@ func (a *App) Provision(host module.Host) error {
 	if a.st.Rooms == nil {
 		a.st.Rooms = map[string]*Room{}
 	}
+	for i, p := range a.st.Postings {
+		if p.Fields != nil {
+			a.st.Postings[i].Posting, a.st.Postings[i].Fields = fieldsPosting(p.Fields, p.Room, p.Charge), nil
+		}
+	}
 	for _, n := range a.cfg.Rooms {
 		if a.st.Rooms[n] == nil {
 			a.st.Rooms[n] = &Room{Number: n, COS: a.cfg.Vacant}
 		}
 	}
+	if a.cfg.Calls == CallsPBX {
+		rates := *a.cfg.Rates
+		rates.Currency = a.cfg.Currency
+		var err error
+		if a.biller, err = billing.New(rates); err != nil {
+			return fmt.Errorf("app.hotel: rates: %w", err)
+		}
+	}
+	if a.pms == nil {
+		var err error
+		if a.pms, err = a.cfg.driver(a.log); err != nil {
+			return err
+		}
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	a.stop = stop
-	if a.cfg.FIAS != nil {
-		a.link = newLink(*a.cfg.FIAS, "1.0", a.fromPMS, a.log)
+	a.posted = make(chan struct{}, 1)
+	if a.pms != nil {
 		a.done.Add(2)
-		go func() { defer a.done.Done(); a.link.run(ctx) }()
+		go func() { defer a.done.Done(); a.pms.Run(ctx, a.onEvent) }()
 		go func() { defer a.done.Done(); a.poster(ctx) }()
 	}
 	return nil
+}
+
+// driver makes the driver of "pms", or of the old "fias"; nil for
+// none.
+func (c *Config) driver(log *slog.Logger) (Driver, error) {
+	switch {
+	case len(c.PMS) > 0 && string(c.PMS) != "null":
+		return openDriver(c.PMS, log)
+	case c.FIAS != nil:
+		d, err := newFIASDriver(*c.FIAS, log)
+		if err != nil {
+			return nil, fmt.Errorf(`app.hotel: "fias": %w`, err)
+		}
+		return d, nil
+	}
+	return nil, nil
 }
 
 // defaults checks the configuration and sets the defaults.
@@ -231,8 +293,17 @@ func (c *Config) defaults() error {
 			return fmt.Errorf("app.hotel: class of service %q is not 0, 1, 2 or 3", cos)
 		}
 	}
-	if c.FIAS != nil && c.FIAS.Addr == "" {
-		return errors.New(`app.hotel: "fias" needs "addr"`)
+	if c.FIAS != nil && c.FIAS.Charges && c.Calls == "" {
+		c.Calls = CallsPMS
+	}
+	switch c.Calls {
+	case "", CallsPMS:
+	case CallsPBX:
+		if c.Rates == nil {
+			return errors.New(`app.hotel: "calls": "pbx" needs "rates"`)
+		}
+	default:
+		return fmt.Errorf(`app.hotel: "calls" is %q, not "pms" or "pbx"`, c.Calls)
 	}
 	return nil
 }
@@ -268,8 +339,8 @@ func (a *App) HasWaker() bool {
 // Currency returns the currency of the charges.
 func (a *App) Currency() string { return a.cfg.Currency }
 
-// Linked tells if the link to the PMS is active; false with no FIAS.
-func (a *App) Linked() bool { return a.link != nil && a.link.Alive() }
+// Linked tells if the link to the PMS is active; false with no PMS.
+func (a *App) Linked() bool { return a.pms != nil && a.pms.Alive() }
 
 // Rooms returns a copy of the rooms, in the order of their numbers.
 func (a *App) Rooms() []Room {
@@ -437,12 +508,8 @@ func (a *App) SetMaid(number string, status int, by string) error {
 	if err := a.change(number, false, func(r *Room) { r.Maid = status }); err != nil {
 		return err
 	}
-	if a.link != nil {
-		re := newRecord("RE", "RN", number, "RS", strconv.Itoa(status))
-		if by != "" {
-			re.set("ID", by)
-		}
-		if err := a.link.send(re); err != nil {
+	if a.pms != nil {
+		if err := a.pms.Maid(context.Background(), number, status, by); err != nil {
 			a.log.Warn("app.hotel: the maid status did not go to the PMS", "room", number, "err", err)
 		}
 	}
@@ -463,16 +530,15 @@ func (a *App) AddMinibar(number, article string, count int) error {
 	}
 	c := Charge{Time: a.now(), Kind: ChargeMinibar, Text: cmp.Or(item.Name, article), Count: count,
 		Amount: int64(item.Price*1000+0.5) * int64(count)}
-	return a.charge(number, c, "PT", "M", "MA", article, "M#", strconv.Itoa(count))
+	return a.charge(number, c, Posting{Article: article, Count: count}, true)
 }
 
-// charge adds a charge to an occupied room and, with a link to the PMS,
-// queues its posting.
+// charge adds a charge to an occupied room and, with a link to the PMS
+// and post true, queues its posting.
 //
-//   - pairs: the fields of the posting after RN and before DA, TI and
-//     P#.
-func (a *App) charge(number string, c Charge, pairs ...string) error {
-	post := a.link != nil
+//   - p: the fields of the posting that are not in the charge.
+func (a *App) charge(number string, c Charge, p Posting, post bool) error {
+	post = post && a.pms != nil
 	var occupied bool
 	err := a.change(number, false, func(r *Room) {
 		if occupied = r.Occupied(); !occupied {
@@ -483,23 +549,30 @@ func (a *App) charge(number string, c Charge, pairs ...string) error {
 			return
 		}
 		a.st.Seq = a.st.Seq%9999 + 1
-		da, ti := stamp(c.Time)
-		p := newRecord("PS", append(append([]string{"RN", number}, pairs...), "DA", da, "TI", ti, "P#", strconv.Itoa(a.st.Seq))...)
-		a.st.Postings = append(a.st.Postings, posting{Room: number, Charge: c.Time, Fields: p.Fields, Order: p.order})
+		p.Seq, p.Room, p.Reservation, p.Time, p.Kind, p.Text, p.Talk, p.Amount, p.Currency =
+			a.st.Seq, number, r.Reservation, c.Time, c.Kind, c.Text, c.Talk, c.Amount, a.cfg.Currency
+		a.st.Postings = append(a.st.Postings, posting{Room: number, Charge: c.Time, Posting: p})
 	})
 	if err == nil && !occupied {
 		return fmt.Errorf("app.hotel: room %s has no guest", number)
 	}
 	if err == nil && post {
-		a.link.notify()
+		a.notify()
 	}
 	return err
 }
 
+// notify wakes the poster.
+func (a *App) notify() {
+	select {
+	case a.posted <- struct{}{}:
+	default:
+	}
+}
+
 // RecordCall adds the charge of an answered outside call from an
-// occupied room (module.CallRecorder). With "charges" in the FIAS
-// configuration, the PMS gets the number and the duration, and sets
-// the price.
+// occupied room (module.CallRecorder). Config.Calls selects if the PMS
+// gets it, and who sets the price.
 func (a *App) RecordCall(rec module.CallRecord) {
 	if !rec.Authenticated || rec.Trunk != "" || rec.Answered.IsZero() {
 		return
@@ -518,14 +591,15 @@ func (a *App) RecordCall(rec module.CallRecord) {
 	}
 	talk := rec.Billable()
 	c := Charge{Time: rec.Started, Kind: ChargeCall, Text: number, Talk: talk}
-	digits := strings.TrimPrefix(number, "+")
-	if a.cfg.FIAS == nil || !a.cfg.FIAS.Charges {
-		a.change(rec.Src, false, func(r *Room) { r.Charges = append(r.Charges, c) })
-		return
+	if a.biller != nil {
+		line, billed := a.biller.Rate(store.BillCall{Started: rec.Started, Answered: rec.Answered, Ended: rec.Answered.Add(talk), Src: rec.Src, Peer: rec.Peer})
+		if !billed {
+			return // a trunk that Rates leaves out
+		}
+		c.Amount = line.Cost
 	}
-	secs := int(talk.Round(time.Second) / time.Second)
-	du := fmt.Sprintf("%02d%02d%02d", secs/3600, secs/60%60, secs%60)
-	if err := a.charge(rec.Src, c, "PT", "T", "DD", digits, "DU", du); err != nil {
+	p := Posting{Number: strings.TrimPrefix(number, "+")}
+	if err := a.charge(rec.Src, c, p, a.cfg.Calls != ""); err != nil {
 		a.log.Warn("app.hotel: the call charge is not kept", "room", rec.Src, "err", err)
 	}
 }
@@ -537,20 +611,21 @@ func (a *App) poster(ctx context.Context) {
 		a.mu.Lock()
 		var p *posting
 		if len(a.st.Postings) > 0 {
-			p = &a.st.Postings[0]
+			c := a.st.Postings[0]
+			p = &c
 		}
 		a.mu.Unlock()
-		if p == nil || !a.link.Alive() {
+		if p == nil || !a.pms.Alive() {
 			select {
 			case <-ctx.Done():
 				return
-			case <-a.link.wake:
+			case <-a.posted:
 			case <-time.After(time.Minute):
 			}
 			continue
 		}
-		status, err := a.link.post(ctx, record{ID: "PS", Fields: p.Fields, order: p.Order})
-		if err != nil {
+		err := a.pms.Post(ctx, p.Posting)
+		if err != nil && !errors.Is(err, ErrRefused) {
 			if ctx.Err() != nil {
 				return
 			}
@@ -562,14 +637,14 @@ func (a *App) poster(ctx context.Context) {
 			}
 			continue
 		}
-		if status != "OK" {
-			a.log.Warn("app.hotel: the PMS refused a posting", "room", p.Room, "status", status, "posting", p.Fields["P#"])
+		if err != nil {
+			a.log.Warn("app.hotel: the PMS refused a posting", "room", p.Room, "posting", p.Posting.Seq, "err", err)
 		}
 		room, at := p.Room, p.Charge
 		a.change(room, true, func(r *Room) {
 			// The guest can have checked out: then the charge is gone.
 			for i := range r.Charges {
-				if status == "OK" && r.Charges[i].Time.Equal(at) {
+				if err == nil && r.Charges[i].Time.Equal(at) {
 					r.Charges[i].Posted = true
 				}
 			}
@@ -578,68 +653,90 @@ func (a *App) poster(ctx context.Context) {
 	}
 }
 
-// fromPMS handles a data record from the PMS.
-func (a *App) fromPMS(r record) {
+// onEvent handles a change from the PMS (Driver.Run).
+func (a *App) onEvent(e Event) {
 	ctx := context.Background()
-	room := r.Fields["RN"]
+	if e.Kind == EventLink {
+		a.notify()
+		return
+	}
+	room := e.Room
 	if room == "" {
 		return
 	}
 	var err error
-	switch r.ID {
-	case "GI":
-		err = a.CheckIn(ctx, room, Guest{Name: r.Fields["GN"], Reservation: r.Fields["G#"], Language: r.Fields["GL"], COS: r.Fields["CS"]}, true)
-	case "GO":
+	switch e.Kind {
+	case EventCheckIn:
+		if a.hasReservation(room, e.Guest.Reservation) {
+			// The guest is in already, for example after a resync or a
+			// restart of a driver that polls: keep the charges.
+			e.Kind = EventChange
+			a.onEvent(e)
+			return
+		}
+		err = a.CheckIn(ctx, room, e.Guest, true)
+	case EventCheckOut:
+		if e.Guest.Reservation != "" && !a.hasReservation(room, e.Guest.Reservation) {
+			return // another guest is in the room now, or nobody
+		}
 		_, err = a.CheckOut(ctx, room)
-	case "GC":
-		if old := r.Fields["RO"]; old != "" && old != room {
-			err = a.Move(ctx, old, room)
+	case EventChange:
+		if e.From != "" && e.From != room {
+			err = a.Move(ctx, e.From, room)
 		}
 		if err == nil {
 			err = a.change(room, true, func(rm *Room) {
-				rm.Guest = cmp.Or(r.Fields["GN"], rm.Guest)
-				rm.Language = cmp.Or(r.Fields["GL"], rm.Language)
-				rm.Reservation = cmp.Or(r.Fields["G#"], rm.Reservation)
-				if cos := r.Fields["CS"]; validCOS(cos) {
-					rm.COS = cos
+				rm.Guest = cmp.Or(e.Guest.Name, rm.Guest)
+				rm.Language = cmp.Or(e.Guest.Language, rm.Language)
+				rm.Reservation = cmp.Or(e.Guest.Reservation, rm.Reservation)
+				if validCOS(e.Guest.COS) {
+					rm.COS = e.Guest.COS
 				}
 			})
 		}
-	case "RE":
+	case EventRoom:
 		err = a.change(room, false, func(rm *Room) {
-			if cos := r.Fields["CS"]; validCOS(cos) {
-				rm.COS = cos
+			if validCOS(e.COS) {
+				rm.COS = e.COS
 			}
-			if r.has("DN") {
-				rm.DND = r.Fields["DN"] == "Y"
+			if e.DND != nil {
+				rm.DND = *e.DND
 			}
-			if r.has("ML") {
-				rm.Message = r.Fields["ML"] == "Y"
+			if e.Lamp != nil {
+				rm.Message = *e.Lamp
 			}
 		})
-		if err == nil && r.has("DN") && a.features != nil {
+		if err == nil && e.DND != nil && a.features != nil {
 			f, _ := a.features.UserFeatures(ctx, room)
-			f.DND = r.Fields["DN"] == "Y"
+			f.DND = *e.DND
 			err = a.features.SetUserFeatures(ctx, room, f)
 		}
-	case "WR":
-		err = a.setWake(room, r)
-	case "WC":
-		a.clearWake(room, r)
+	case EventWakeSet:
+		err = a.setWake(room, e.Wake)
+	case EventWakeClear:
+		a.clearWake(room, e.Wake)
 	}
 	if err != nil {
-		a.log.Warn("app.hotel: a record from the PMS failed", "record", r.ID, "room", room, "err", err)
+		a.log.Warn("app.hotel: a change from the PMS failed", "event", e.Kind, "room", room, "err", err)
 	}
 }
 
-// setWake adds a wake-up call for a WR record.
-func (a *App) setWake(room string, r record) error {
+// hasReservation tells if a room has the guest of a reservation. An
+// empty reservation is never there.
+func (a *App) hasReservation(room, reservation string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.st.Rooms[room]
+	return reservation != "" && r != nil && r.Reservation == reservation
+}
+
+// setWake adds a wake-up call that the PMS set.
+func (a *App) setWake(room string, at time.Time) error {
 	a.mu.Lock()
 	w := a.waker
 	a.mu.Unlock()
-	at, ok := parseStamp(r, time.Local)
-	if w == nil || !ok {
-		return errors.New("no wake-up calls (app.wakeup), or a bad time")
+	if w == nil || at.IsZero() {
+		return errors.New("no wake-up calls (app.wakeup), or no time")
 	}
 	id, err := w.Add(wakeup.Call{User: room, At: at, Tag: "hotel"})
 	if err == nil {
@@ -650,21 +747,20 @@ func (a *App) setWake(room string, r record) error {
 	return err
 }
 
-// clearWake removes the wake-up calls of a WC record: the call at its
-// time, or all calls of the room with no time.
-func (a *App) clearWake(room string, r record) {
+// clearWake removes the wake-up calls that the PMS set: the call at a
+// time, or all calls of the room for a zero time.
+func (a *App) clearWake(room string, at time.Time) {
 	a.mu.Lock()
 	w := a.waker
 	a.mu.Unlock()
 	if w == nil {
 		return
 	}
-	at, timed := parseStamp(r, time.Local)
 	for _, c := range w.Calls() {
 		a.mu.Lock()
 		wake, ours := a.wakes[c.ID]
 		a.mu.Unlock()
-		if c.User == room && c.Tag == "hotel" && ours && (!timed || wake.Equal(at)) {
+		if c.User == room && c.Tag == "hotel" && ours && (at.IsZero() || wake.Equal(at)) {
 			w.Remove(c.ID)
 			a.mu.Lock()
 			delete(a.wakes, c.ID)
@@ -674,8 +770,8 @@ func (a *App) clearWake(room string, r record) {
 }
 
 // wakeResult sends the result of a wake-up call from the PMS back to
-// the PMS (WA). Only the first result of a call goes: a snooze is not
-// a new result.
+// the PMS. Only the first result of a call goes: a snooze is not a new
+// result.
 func (a *App) wakeResult(res wakeup.Result) {
 	if res.Tag != "hotel" {
 		return
@@ -684,15 +780,10 @@ func (a *App) wakeResult(res wakeup.Result) {
 	at, ok := a.wakes[res.ID]
 	delete(a.wakes, res.ID)
 	a.mu.Unlock()
-	if !ok || a.link == nil {
+	if !ok || a.pms == nil {
 		return
 	}
-	status := "OK"
-	if res.Result == wakeup.ResultNoAnswer {
-		status = "NR"
-	}
-	da, ti := stamp(at)
-	if err := a.link.send(newRecord("WA", "RN", res.User, "DA", da, "TI", ti, "AS", status)); err != nil {
+	if err := a.pms.WakeResult(context.Background(), res.User, at, res.Result != wakeup.ResultNoAnswer); err != nil {
 		a.log.Warn("app.hotel: the wake-up result did not go to the PMS", "room", res.User, "err", err)
 	}
 }

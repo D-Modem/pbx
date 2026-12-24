@@ -20,9 +20,10 @@
   each stay. The PMS can get them as postings to the bill of the guest.
 - **Wake-up calls from the PMS.** The PMS sets and clears wake-up calls,
   and gets the result of each call.
-- **Link to the hotel software.** D-PBX connects to Oracle OPERA, Suite8
-  and other software that uses the FIAS protocol, through the Oracle
-  IFC8 interface.
+- **Link to the hotel software.** D-PBX connects to Oracle OPERA, Suite8,
+  Hilton OnQ and other software that uses the FIAS protocol. It
+  also connects to the cloud PMS Mews, Cloudbeds and Apaleo through
+  their APIs.
 
 The rooms are extensions: the room number is the number of the
 extension and its SIP user name. D-PBX keeps the rooms in a file, so a
@@ -45,7 +46,8 @@ The configuration is in `apps`, under `app.hotel`:
           "1460": {"name": "Soda", "price": 3.00}
         },
         "currency": "USD",
-        "fias": {"addr": "10.0.0.5:5010", "charges": true}
+        "pms": {"type": "fias", "addr": "10.0.0.5:5010"},
+        "calls": "pms"
       }
     }
 
@@ -58,7 +60,10 @@ The configuration is in `apps`, under `app.hotel`:
 | `guest` | `"3"` | The class of service at check-in, when the check-in does not give one |
 | `minibar` | none | The minibar articles by article number: `name`, and `price` for one article. A price of 0 lets the PMS set the price. |
 | `currency` | `USD` | The currency of the minibar prices |
-| `fias` | none | The link to the PMS. See [Link to the hotel software](#link-to-the-hotel-software). |
+| `pms` | none | The link to the PMS: `type` and the settings of that type. See [Link to the hotel software](#link-to-the-hotel-software). |
+| `calls` | none | The charges of the outside calls of a guest. `pms`: the PMS gets the number and the talk time, and sets the price. `pbx`: D-PBX sets the price with `rates`. None: the calls stay in D-PBX only. See [Call charges](#call-charges). |
+| `rates` | none | The prices of the calls for `"calls": "pbx"`: `rates`, `file`, `minimum`, `increment` and `connect`, as in billing ([billing.md](billing.md)). The currency is `currency`. |
+| `fias` | none | The old form of `"pms": {"type": "fias", ...}`. It still works. |
 
 The classes of service are those of FIAS:
 
@@ -129,15 +134,51 @@ check-out on the **Hotel** page does not go to the PMS.
 
 ## Link to the hotel software
 
+`pms` selects the link. Its `type` is one of these:
+
+| Type | PMS | How D-PBX connects |
+| --- | --- | --- |
+| `fias` | Oracle OPERA, Suite8, Hilton OnQ, and other FIAS software | TCP to the FIAS interface ([FIAS](#fias)) |
+| `mews` | Mews | The Connector API ([Mews](#mews)) |
+| `cloudbeds` | Cloudbeds | The Cloudbeds API ([Cloudbeds](#cloudbeds)) |
+| `apaleo` | Apaleo | The Apaleo API ([Apaleo](#apaleo)) |
+
+A setting that the type does not know is an error, so that a mistyped
+key does not stop the link with no message.
+
+### Call charges
+
+`calls` selects who sets the price of an outside call of a guest:
+
+- `"pms"`: D-PBX sends the dialled number and the talk time. The PMS
+  sets the price. Only FIAS can do this (a posting with `PT` `T`).
+- `"pbx"`: D-PBX sets the price with `rates`, and sends the total. FIAS
+  gets a direct charge (`PT` `C`, the total in cents in `TA`). The cloud
+  PMS get a charge with the price.
+
+The cloud PMS need a price for each charge. With them, use
+`"calls": "pbx"`, and give a price to each minibar article. A charge
+with no price stays in D-PBX, and the log tells why.
+
+    "rates": {"rates": [{"prefix": "1", "rate": 0.10}, {"prefix": "44", "rate": 0.35}], "minimum": 60, "increment": 60}
+
+### FIAS
+
 D-PBX connects to the FIAS interface of the PMS (Oracle IFC8) as a TCP
 client. Ask the hotel for the address and the port of the interface,
 and set the interface type to PBX.
 
+    "pms": {"type": "fias", "addr": "10.0.0.5:5010"}
+
 | Key | Default | Description |
 | --- | --- | --- |
 | `addr` | none | The host and the port of the interface, for example `10.0.0.5:5010` |
-| `charges` | `false` | Send each outside call of a guest to the PMS, with the dialled digits and the duration. The PMS sets the price of the call. |
 | `resync` | `false` | Ask the PMS for all rooms after each link start. Use this only when the rooms are not in sync: it puts a large load on the PMS. |
+| `charges` | `false` | The old form of `"calls": "pms"` |
+
+Hilton OnQ uses FIAS. Ask Hilton for the address and the port of the
+OnQ interface, and use the type `fias`. D-PBX sends a link check (`LS`)
+every 5 minutes, as OnQ expects.
 
 D-PBX gets these records from the PMS:
 
@@ -155,7 +196,8 @@ D-PBX sends these records to the PMS:
 | --- | --- |
 | `RE` with `RS` | The maid status of a room changes |
 | `PS` with `PT` `M` | A minibar charge: the article (`MA`) and the count (`M#`). The PMS sets the price. |
-| `PS` with `PT` `T` | An outside call of a guest, with `charges`: the dialled digits (`DD`) and the duration (`DU`) |
+| `PS` with `PT` `T` | An outside call of a guest, with `"calls": "pms"`: the dialled digits (`DD`) and the duration (`DU`) |
+| `PS` with `PT` `C` | An outside call of a guest, with `"calls": "pbx"`: the total in cents (`TA`), the dialled digits and the duration |
 | `WA` | The result of a wake-up call from the PMS: `OK`, or `NR` (no answer) after all tries |
 
 D-PBX sends the postings one at a time, and waits for the answer (`PA`)
@@ -165,6 +207,80 @@ postings the PMS accepted.
 
 The wake-up calls from the PMS need `app.wakeup` in a route
 ([wakeup.md](wakeup.md)).
+
+### Cloud PMS
+
+D-PBX asks the cloud PMS for the reservations that changed, every 30
+seconds (`poll`). The room number in D-PBX must be the room name in
+the PMS.
+
+- A reservation that is checked in, with a room, checks the guest in.
+  A new room moves the guest and the charges.
+- A reservation that is checked out or cancelled checks out its room,
+  if the room still has that reservation.
+- After a start, D-PBX asks for the changes of the last day. A guest
+  that is in a room already keeps the charges.
+- The maid status that the staff set on the room phone goes to the PMS
+  as dirty, clean or inspected.
+- The charges go to the bill of the guest. If the PMS does not answer,
+  the charges wait in the file. If the PMS refuses a charge, D-PBX
+  does not send it again, and the log tells why.
+- The cloud PMS do not send wake-up calls. The guest sets them with
+  the feature code of `app.wakeup`.
+
+#### Mews
+
+    "pms": {"type": "mews", "client_token": "...", "access_token": "...", "service_id": "...", "tax_code": "US-DC-G"}
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | `https://api.mews.com` | The platform address. The demo is `https://api.mews-demo.com`. |
+| `client_token` | none | The token of the integration, from Mews |
+| `access_token` | none | The token of the property, from the Mews marketplace |
+| `service_id` | none | The service that gets the charges, for example an additional service "Telephone" |
+| `tax_code` | none | The tax rate code of the charges, for example `US-DC-G` |
+| `poll` | 30 | The seconds between two polls |
+
+D-PBX finds if the property has gross or net prices, and sends the
+price in the correct field. The maid status sets the room state:
+`Dirty`, `Clean` or `Inspected`.
+
+#### Cloudbeds
+
+    "pms": {"type": "cloudbeds", "api_key": "cbat_...", "property_id": "12345"}
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | `https://api.cloudbeds.com/api/v1.3` | The API address |
+| `api_key` | none | The API key of the property |
+| `property_id` | none | The property; empty for the property of the key |
+| `poll` | 30 | The seconds between two polls |
+
+Each room of a reservation is one stay. A charge goes to the room of
+its guest as a custom item, with a reference that stops a second post
+of the same charge. The maid status sets the room condition: `dirty`,
+`clean` or `inspected`. Cloudbeds takes `inspected` only when the
+property uses inspections.
+
+#### Apaleo
+
+    "pms": {"type": "apaleo", "client_id": "...", "client_secret": "...", "property_id": "MUC"}
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | `https://api.apaleo.com` | The API address |
+| `token_url` | `https://identity.apaleo.com/connect/token` | The OAuth token address |
+| `client_id`, `client_secret` | none | The OAuth client. It needs the scopes `reservations.read`, `folios.read`, `charges.create` and `units.manage`. |
+| `property_id` | none | The property, for example `MUC` |
+| `service_type` | `Other` | The service type of the charges |
+| `vat_type` | `Normal` | The VAT type of the charges |
+| `sub_account_id` | none | The revenue sub-account of the charges |
+| `poll` | 30 | The seconds between two polls |
+
+A charge goes to the first guest folio of the reservation that takes
+charges, with an idempotency key that stops a second post. The maid
+status sets the unit condition: `Dirty`, `CleanToBeInspected` for
+clean, or `Clean` for inspected.
 
 ## Control API
 
