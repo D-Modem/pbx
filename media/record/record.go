@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -37,6 +38,9 @@ type Recorder struct {
 	base  int64            // the sample of buf[0:2]
 	buf   []int16          // the samples from base that are not in the file yet, interleaved
 	err   error            // the first write error
+	// paused makes the recorder write silence in place of the audio,
+	// for example while a caller says a card number.
+	paused atomic.Bool
 }
 
 // window is how long, in seconds, a late side can still add audio
@@ -109,7 +113,7 @@ func (r *Recorder) add(side int, f *media.Frame) {
 	if need := 2 * (idx + n); need > len(r.buf) {
 		r.buf = append(r.buf, make([]int16, need-len(r.buf))...)
 	}
-	if !f.CN {
+	if !f.CN && !r.paused.Load() {
 		decode := linear(f.Format.Codec)
 		for i, b := range f.Payload {
 			if j := idx + i; j >= 0 && decode != nil {
@@ -171,6 +175,15 @@ func (r *Recorder) Close() error {
 	}
 	return err
 }
+
+// Pause makes the recorder write silence in place of the audio, or
+// write the audio again. The two channels stay in step.
+//
+//   - on: true pauses, false resumes.
+func (r *Recorder) Pause(on bool) { r.paused.Store(on) }
+
+// Paused tells if the recorder writes silence now.
+func (r *Recorder) Paused() bool { return r.paused.Load() }
 
 // Name returns the file name.
 func (r *Recorder) Name() string { return r.f.Name() }

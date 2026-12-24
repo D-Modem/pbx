@@ -16,6 +16,7 @@ var csvHeader = []string{
 	"call_id", "started", "answered", "ended", "duration", "billsec", "src", "dst",
 	"context", "app", "peer", "trunk", "disposition", "cause", "mode", "recording",
 	"mos", "jitter_ms", "loss_pct", "peer_mos", "peer_jitter_ms", "peer_loss_pct",
+	"account",
 }
 
 // CSVSink appends records to a CSV file, one line for each call. The
@@ -62,7 +63,8 @@ func csvRow(r module.CallRecord) []string {
 		secs(r.Duration()), secs(r.Billable()), r.Src, r.Dst,
 		r.Context, r.App, r.Peer, r.Trunk, r.Disposition, strconv.Itoa(r.Cause), r.Mode, r.Recording,
 	}
-	return append(row, append(qualityFields(r.Quality), qualityFields(r.PeerQuality)...)...)
+	row = append(row, append(qualityFields(r.Quality), qualityFields(r.PeerQuality)...)...)
+	return append(row, r.Account)
 }
 
 // qualityFields returns the CSV fields of the quality of one leg: MOS

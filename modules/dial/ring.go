@@ -77,10 +77,19 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
 		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
 	}
+	// A leg that accepts with a key can take longer than the ring
+	// time: its check ends only when another leg wins or the caller
+	// hangs up.
+	cctx, stopConfirm := context.WithCancel(ctx)
+	defer stopConfirm()
 	results := make(chan dialResult, len(dial))
 	for _, t := range dial {
 		go func() {
 			leg, err := a.sw.Dial(rctx, t, dopts)
+			if err == nil && a.needsConfirm(t, opts) && !a.confirm(cctx, leg) {
+				leg.Hangup(context.WithoutCancel(ctx), 16)
+				leg, err = nil, &module.DialError{Cause: causeNoAnswer, Text: "not accepted"}
+			}
 			results <- dialResult{leg, err, t}
 		}()
 	}
@@ -101,6 +110,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 				module.NotesFrom(ctx).SetPeer(r.target)
 				module.NotesFrom(ctx).SetPeerLeg(r.leg)
 				cancel()
+				stopConfirm()
 			case r.err == nil:
 				r.leg.Hangup(context.WithoutCancel(ctx), 16) // another target was first
 			default:
@@ -123,6 +133,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 			}
 			won = p
 			cancel()
+			stopConfirm()
 		}
 	}
 	switch {

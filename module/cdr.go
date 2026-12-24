@@ -28,6 +28,7 @@ type CallRecord struct {
 	Disposition   string // DispAnswered, DispBusy, DispNoAnswer or DispFailed
 	Cause         int    // the Q.850 cause of the hangup; 16 for a normal end
 	Recording     string // the file of the call recording; empty if none
+	Account       string // the account code of the call (app.pinset); empty if none
 	// Quality is what D-PBX got from the caller, and PeerQuality is what
 	// it got from the peer that answered. The zero value is not known.
 	Quality, PeerQuality MediaQuality
@@ -90,6 +91,7 @@ type Notes struct {
 	mu        sync.Mutex
 	peer      string
 	recording string
+	account   string
 	peerLeg   Leg
 }
 
@@ -148,6 +150,26 @@ func (n *Notes) SetRecording(path string) {
 		n.recording = path
 		n.mu.Unlock()
 	}
+}
+
+// SetAccount records the account code of the call, for example from
+// a PIN of app.pinset.
+func (n *Notes) SetAccount(code string) {
+	if n != nil {
+		n.mu.Lock()
+		n.account = code
+		n.mu.Unlock()
+	}
+}
+
+// Account returns the account code of the call; empty if none.
+func (n *Notes) Account() string {
+	if n == nil {
+		return ""
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.account
 }
 
 // Get returns the peer and the recording.

@@ -67,6 +67,9 @@ type Config struct {
 	// RecordDir is the folder of the call recordings (option
 	// "record"); default /var/spool/dpbx/recordings.
 	RecordDir string `json:"record_dir"`
+	// RecordKeys is the key sequence that starts, pauses and resumes a
+	// recording during a call (option "reckeys"); default "*1".
+	RecordKeys string `json:"record_keys"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
 	// Campaigns are the outbound campaigns of app.queue, by name.
@@ -102,6 +105,12 @@ func (a *App) Provision(host module.Host) error {
 	if a.cfg.RecordDir == "" {
 		a.cfg.RecordDir = "/var/spool/dpbx/recordings"
 	}
+	if a.cfg.RecordKeys == "" {
+		a.cfg.RecordKeys = defaultRecordKeys
+	}
+	if strings.Trim(a.cfg.RecordKeys, "0123456789*#") != "" {
+		return fmt.Errorf("%s: record_keys %q has a character that is not a key", a.info.ID, a.cfg.RecordKeys)
+	}
 	if err := a.cfg.Fax.check(); err != nil {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
@@ -134,8 +143,14 @@ type options struct {
 	vm    bool   // send a busy or unanswered call to voicemail
 	vmBox string // the voicemail box; "" is the box of the user
 	rec   bool   // record the bridge to a WAV file
+	// recKeys is the sides that start, pause and resume the recording
+	// with the record keys (recKeysCaller, recKeysCalled).
+	recKeys int
 	// intercom asks the phones to answer at once, on the speaker
 	intercom bool
+	// confirm is the legs that must accept the call with a key
+	// (confirmTrunk, confirmAll); confirmNone for none.
+	confirm int
 	// tariff is the price of the call on a trunk (app.lcr); nil if not
 	// known.
 	tariff *module.Tariff
@@ -151,7 +166,8 @@ const ContextVoicemail = "voicemail"
 // parseOptions reads the options from the arguments.
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
-//     "vm=box", "record" and "intercom".
+//     "vm=box", "record", "reckeys", "reckeys=caller", "reckeys=called"
+//     and "intercom".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -169,8 +185,14 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.vm = true
 		case a == "record":
 			o.rec = true
+		case a == "reckeys" || strings.HasPrefix(a, "reckeys="):
+			_, v, _ := strings.Cut(a, "=")
+			o.recKeys = parseRecKeys(v)
 		case a == "intercom":
 			o.intercom = true
+		case a == "confirm" || strings.HasPrefix(a, "confirm="):
+			_, v, _ := strings.Cut(a, "=")
+			o.confirm = parseConfirm(v)
 		case strings.HasPrefix(a, "vm="):
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "moh="):
@@ -205,7 +227,10 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // "vm" sends a busy or unanswered call to the voicemail box of the one
 // phone that rang, and "vm=box" to that box (route "box" of the
 // context "voicemail"). The forwards of the user come first. "record"
-// records the bridge to a stereo WAV file in RecordDir. "intercom" asks
+// records the bridge to a stereo WAV file in RecordDir. "reckeys" lets
+// the users start, pause and resume the recording with RecordKeys
+// during the call; "reckeys=caller" or "reckeys=called" limits it to
+// one side. "intercom" asks
 // the phones to answer at once, on the speaker.
 //
 //   - call: the incoming call. It is answered only when a target

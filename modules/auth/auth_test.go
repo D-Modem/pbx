@@ -28,8 +28,13 @@ func (h testHost) Credentials(user string) (module.Credentials, bool) {
 // caller keys the digits. It returns the error of Run and the call.
 func run(t *testing.T, a *App, keys string) (error, *moduletest.MediaCall) {
 	t.Helper()
+	return runArgs(context.Background(), a, keys, "local", "600")
+}
+
+// runArgs is run with a context and the arguments of the app.
+func runArgs(parent context.Context, a *App, keys string, args ...string) (error, *moduletest.MediaCall) {
 	c := moduletest.NewMediaCall()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	go func() {
 		f, err := c.M.Out.ReadFrame(ctx)
@@ -52,7 +57,7 @@ func run(t *testing.T, a *App, keys string) (error, *moduletest.MediaCall) {
 			f.Release()
 		}
 	}()
-	return a.Run(ctx, c, []string{"local", "600"}), c
+	return a.Run(ctx, c, args), c
 }
 
 // newApp makes an app with short waits and its own checker.

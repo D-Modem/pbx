@@ -13,13 +13,14 @@ import (
 )
 
 // Version is the lowest migration of the store that StoreSink needs.
-const Version = 10
+const Version = 11
 
 // storeColumns are the columns that StoreSink writes in pbx_cdr.
 var storeColumns = []string{
 	"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "trunk_id",
 	"disposition", "cause", "mode", "bytes_in", "bytes_out", "context", "app", "peer", "recording",
 	"rtp_received", "rtp_lost", "jitter_ms", "mos", "peer_rtp_received", "peer_rtp_lost", "peer_jitter_ms", "peer_mos",
+	"account",
 }
 
 // StoreSink writes records to the table pbx_cdr.
@@ -89,7 +90,8 @@ func (s *StoreSink) args(ctx context.Context, r module.CallRecord) []any {
 		r.Disposition, r.Cause, r.Mode, int64(0), int64(0),
 		nullString(r.Context), nullString(r.App), nullString(r.Peer), nullString(r.Recording),
 	}
-	return append(a, append(qualityArgs(r.Quality), qualityArgs(r.PeerQuality)...)...)
+	a = append(a, append(qualityArgs(r.Quality), qualityArgs(r.PeerQuality)...)...)
+	return append(a, nullString(r.Account))
 }
 
 // qualityArgs returns the values of the quality columns of one leg:
