@@ -105,7 +105,9 @@ See [api.md](api.md).
 
 ## Video
 
-A room forwards the video of the video phones in it. Each caller sees
+A room forwards the video of the video phones and the browsers in it.
+The meeting page of the user portal opens a room in the browser
+([web.md](web.md#meeting-page)). Each caller sees
 the person who speaks. The person who speaks sees the person who spoke
 before. When the first video call comes in, its first video codec
 becomes the codec of the room. A later call with that codec gets

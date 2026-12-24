@@ -522,7 +522,7 @@ func staticCodec(pt uint8) Codec {
 //
 // It returns the first offered codec that is in prefer (RFC 3264: the
 // answer keeps the offer's payload type), followed by telephone-event
-// if both sides have it. Comfort noise follows if both sides have it
+// at the clock of that codec if both sides have it. Comfort noise follows if both sides have it
 // and prefer has CN: put CN in prefer only for a voice call.
 func Answer(offer *Session, prefer []Codec) ([]Codec, error) {
 	var out []Codec
@@ -543,8 +543,10 @@ func Answer(offer *Session, prefer []Codec) ([]Codec, error) {
 	if len(out) == 0 {
 		return nil, fmt.Errorf("sdp: no common codec")
 	}
+	// The clock of telephone-event must be the clock of the codec
+	// (RFC 4733 section 2.1): a browser offers it at 48000 and 8000.
 	for _, c := range offer.Codecs {
-		if strings.EqualFold(c.Name, TelephoneEvent.Name) {
+		if strings.EqualFold(c.Name, TelephoneEvent.Name) && c.Rate == out[0].Rate {
 			out = append(out, c)
 			break
 		}

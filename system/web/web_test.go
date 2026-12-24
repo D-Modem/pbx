@@ -43,6 +43,14 @@ func testGUI(t *testing.T) (*httptest.Server, *store.Store, int64, *int) {
 // before the GUI starts; nil changes nothing.
 func testGUIWith(t *testing.T, change func(*Deps)) (*httptest.Server, *store.Store, int64, *int) {
 	t.Helper()
+	return testGUIConfig(t, change, nil)
+}
+
+// testGUIConfig is testGUIWith that can also change the configuration.
+//
+//   - config: changes the configuration; nil for no change.
+func testGUIConfig(t *testing.T, change func(*Deps), config func(*Config)) (*httptest.Server, *store.Store, int64, *int) {
+	t.Helper()
 	ctx := context.Background()
 	s, err := store.Open(ctx, "sqlite", "file:"+t.Name()+"?mode=memory&cache=shared")
 	if err != nil {
@@ -118,7 +126,11 @@ func testGUIWith(t *testing.T, change func(*Deps)) (*httptest.Server, *store.Sto
 	if change != nil {
 		change(&deps)
 	}
-	gui, err := New(Config{PasswordHash: string(hash), Portal: true, UserPortal: true, WallboardKey: "tv-key"}, deps)
+	cfg := Config{PasswordHash: string(hash), Portal: true, UserPortal: true, WallboardKey: "tv-key"}
+	if config != nil {
+		config(&cfg)
+	}
+	gui, err := New(cfg, deps)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,6 +87,9 @@ D-PBX accepts the video on the same socket as the audio:
 When the other side has no video, the video of the offer is refused
 (port 0), and the BUNDLE group has the audio only.
 
+The meeting page of the user portal is a browser client for video
+meetings ([web.md](web.md#meeting-page)).
+
 ## NAT and firewalls
 
 D-PBX is an ICE-lite agent: it gives one host candidate, the address
@@ -98,7 +101,10 @@ and to the RTP ports (`rtp_min` to `rtp_max`):
 - Open the WebSocket port (TCP) and the RTP ports (UDP) in the
   firewall.
 
-D-PBX does not use TURN.
+D-PBX is not a TURN server. A browser behind a firewall that blocks UDP
+can relay its media through a TURN server, for example coturn. The
+meeting page gives its TURN servers to the browser
+([web.md](web.md#meeting-page)).
 
 ## Codecs
 

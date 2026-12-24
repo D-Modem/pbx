@@ -53,6 +53,17 @@ func TestAnswer(t *testing.T) {
 	if _, err := Answer(s, []Codec{Clearmode}); err == nil {
 		t.Fatal("no common codec: no error")
 	}
+
+	// A browser offers telephone-event at 48000 (for Opus) first.
+	te48 := Codec{PT: 110, Name: "telephone-event", Rate: 48000}
+	te8 := Codec{PT: 126, Name: "telephone-event", Rate: 8000}
+	browser := &Session{Codecs: []Codec{Opus, PCMU, te48, te8}}
+	if got, _ := Answer(browser, []Codec{PCMU}); !slices.Equal(got, []Codec{PCMU, te8}) {
+		t.Errorf("PCMU: %v, want telephone-event at 8000", got)
+	}
+	if got, _ := Answer(browser, []Codec{Opus}); !slices.Equal(got, []Codec{Opus, te48}) {
+		t.Errorf("Opus: %v, want telephone-event at 48000", got)
+	}
 }
 
 // TestAnswerCN checks comfort noise in the answer: only when prefer has

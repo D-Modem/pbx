@@ -23,7 +23,10 @@ type auth struct {
 	realm string
 	key   [32]byte // the HMAC key; new at each start
 	users func(user string) (password string, ok bool)
-	now   func() time.Time
+	// pass checks a one-time password of a user for an INVITE, with
+	// the function that checks the response for a password. nil: none.
+	pass func(user string, match func(password string) bool) bool
+	now  func() time.Time
 }
 
 // newAuth makes an auth with a random key.
@@ -97,21 +100,23 @@ func (a *auth) check(header, method, src, tenant string) (string, authResult) {
 	if !hmac.Equal(raw[8:], a.sign(t, src)) {
 		return name, authBad
 	}
-	password, ok := a.users(name)
-	if !ok {
-		return name, authBad
-	}
-
-	// Make the expected response from the same parameters.
+	// match makes the expected response from the same parameters.
 	chal := digest.Challenge{Realm: a.realm, Nonce: cred.Nonce, Algorithm: cred.Algorithm}
 	if cred.QOP != "" {
 		chal.QOP = []string{cred.QOP}
 	}
-	want, err := digest.Digest(&chal, digest.Options{
-		Method: method, URI: cred.URI, Username: cred.Username, Password: password,
-		Count: cred.Nc, Cnonce: cred.Cnonce,
-	})
-	if err != nil || subtle.ConstantTimeCompare([]byte(want.Response), []byte(cred.Response)) != 1 {
+	match := func(password string) bool {
+		want, err := digest.Digest(&chal, digest.Options{
+			Method: method, URI: cred.URI, Username: cred.Username, Password: password,
+			Count: cred.Nc, Cnonce: cred.Cnonce,
+		})
+		return err == nil && subtle.ConstantTimeCompare([]byte(want.Response), []byte(cred.Response)) == 1
+	}
+	password, ok := a.users(name)
+	if !ok {
+		return name, authBad
+	}
+	if !match(password) && (method != "INVITE" || a.pass == nil || !a.pass(name, match)) {
 		return name, authBad
 	}
 	if age := a.now().Unix() - int64(t); age < 0 || age > int64(nonceLife/time.Second) {

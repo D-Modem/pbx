@@ -74,7 +74,11 @@ func TestVideoRoom(t *testing.T) {
 	a := newApp(Config{Rooms: map[string]RoomConfig{"r": {Quiet: true}}})
 	calls := []*videoCall{newVideoCall(vp8), newVideoCall(h264, module.VideoCodec{PT: 97, Name: "vp8", Rate: 90000}), newVideoCall(vp8)}
 	for i, c := range calls {
-		go a.Run(ctx, c, []string{"r"})
+		var call module.Call = c
+		if i == 2 {
+			call = wrapped{c} // as the record of a call wraps it
+		}
+		go a.Run(ctx, call, []string{"r"})
 		waitMembers(t, a, "r", i+1)
 	}
 	h := newVideoCall(h264)
@@ -119,3 +123,9 @@ func TestVideoRoom(t *testing.T) {
 		}
 	}
 }
+
+// wrapped is a call in a wrapper (module.Wrapper).
+type wrapped struct{ module.Call }
+
+// Unwrap returns the call in the wrapper.
+func (w wrapped) Unwrap() module.Call { return w.Call }

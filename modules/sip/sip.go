@@ -172,6 +172,7 @@ type Channel struct {
 	onReg   atomic.Pointer[func(user string, b Binding)] // gets each REGISTER, for a cluster
 	bg      sync.WaitGroup                               // the work after a REGISTER, for Close
 	idle    atomic.Bool                                  // a branch node that does not serve its site (branch.go)
+	passes  sync.Map                                     // user name to the *meetPass of the meeting page (meet.go)
 	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
 	limiter *guard.Limiter
 	ban     *guard.Banlist
@@ -253,6 +254,7 @@ func (c *Channel) Provision(host module.Host) error {
 	}
 
 	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := (*c.users.Load())[u]; return p, ok })
+	c.auth.pass = c.usePass
 	c.reg = newRegistrar(c.isShared)
 	c.limiter = guard.NewLimiter(c.cfg.RatePerMinute, c.cfg.Burst, nil)
 	c.ban = guard.NewBanlist(c.cfg.BanFailures, time.Duration(c.cfg.BanWindow)*time.Second,
