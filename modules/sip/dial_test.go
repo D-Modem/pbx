@@ -382,3 +382,23 @@ func TestOfferCodecs(t *testing.T) {
 		t.Errorf("comfort_noise false: %v", off)
 	}
 }
+
+// TestTrunkFrom checks the caller ID of a trunk call: from_user, unless
+// the route chose the caller ID.
+func TestTrunkFrom(t *testing.T) {
+	fixed := &trunk{cfg: TrunkConfig{FromUser: "+15550001111"}}
+	open := &trunk{}
+	for _, tc := range []struct {
+		t    *trunk
+		opts module.DialOptions
+		want string
+	}{
+		{fixed, module.DialOptions{From: "201"}, "+15550001111"},
+		{fixed, module.DialOptions{From: "+15552223333", KeepFrom: true}, "+15552223333"},
+		{open, module.DialOptions{From: "201"}, "201"},
+	} {
+		if got := tc.t.callerID(tc.opts); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.opts, got, tc.want)
+		}
+	}
+}

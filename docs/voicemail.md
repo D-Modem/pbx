@@ -7,6 +7,8 @@ D-PBX has voicemail boxes:
 - The user listens to the messages from the phone, and records a
   greeting.
 - D-PBX can send each new message by email, with the audio attached.
+- D-PBX can call a phone, for example a mobile phone, when a message
+  comes. The user keys a PIN and listens to the message.
 
 D-PBX keeps the messages as WAV files in a folder. Voicemail does not
 need a database.
@@ -47,6 +49,7 @@ Each box has these fields. All are optional.
 | `email` | The address that gets each new message |
 | `noAttach` | Send the email with no audio file |
 | `deleteAfterEmail` | Remove the message after the email is sent |
+| `notify` | Call a phone at each new message. See [Notify calls](#notify-calls). |
 
 A change to the `voicemail` object needs a restart of `dpbx serve`.
 
@@ -94,7 +97,8 @@ greeting, D-PBX says the extension number.
 `app.vmmain` opens the box of the caller. Only a phone that logged in
 as the box user can open the box. To open a box from another phone or
 from a trunk, send the caller to `app.auth` first (see
-[dialplan.md](dialplan.md#log-in-from-the-jail)).
+[dialplan.md](dialplan.md#log-in-from-the-jail)). A notify call asks
+for the PIN itself ([Notify calls](#notify-calls)).
 
 D-PBX tells the number of new and old messages, then plays the new
 messages first. Before each message, D-PBX says the caller and the
@@ -146,6 +150,56 @@ The subject has the caller ID. The WAV file is attached, unless
 
 If the server does not accept the email, the log tells the reason, and
 the message stays in the box.
+
+## Notify calls
+
+With `notify`, D-PBX calls a phone when the box gets a new message.
+The user answers, keys the PIN, and listens to the messages. The user
+does not have to call the voicemail.
+
+    "boxes": {
+      "201": { "notify": { "target": "sip:+15551234567@pstn", "delay": 30 } }
+    }
+
+| `notify` field | Default | Meaning |
+| --- | --- | --- |
+| `target` | none | What D-PBX dials, for example a number on a trunk |
+| `context` | `vmnotify` | The dialplan context of the answered call |
+| `delay` | 0 | The seconds from the message to the first call. Messages in this time give one call. |
+| `tries` | 3 | How many times D-PBX calls when the phone does not answer |
+| `retry` | 10 | The minutes between two tries |
+| `ring` | 45 | The seconds that the phone rings for one try |
+
+When the phone answers, D-PBX routes the call to the box number in
+`context`. Add a route that sends it to `app.vmmain` with the argument
+`notify`:
+
+    "contexts": {
+      "vmnotify": {
+        "routes": { "_X.": { "app": "app.vmmain", "args": ["notify"] } }
+      }
+    }
+
+Then the user hears "This is the voicemail of box 201. You have 1 new
+message. To listen, enter your PIN, then press pound." The PIN is the
+log-in of the box user in `"logins"` or in the database, as for
+`app.auth` ([dialplan.md](dialplan.md#log-in-from-the-jail)). After 3
+wrong PINs, D-PBX hangs up. Wrong PINs count for the same lockout as
+`app.auth`. If the box user has no PIN, D-PBX does not open the box.
+
+The calls come from the user `vmnotify`. The toll fraud policy checks
+this user as all other users. Thus, let `vmnotify` call the numbers of
+`target`.
+
+The calls stop when one of these occurs:
+
+- The phone answers.
+- The box has no new messages, because the user listened to them from
+  another phone.
+- All tries are done.
+
+A message that comes during the tries does not start more calls. A
+restart of `dpbx serve` stops the tries.
 
 ## Transcripts
 

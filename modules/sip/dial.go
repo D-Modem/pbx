@@ -57,11 +57,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := t.limits.Start(); err != nil {
 			return nil, &module.DialError{Cause: 34, Text: err.Error()}
 		}
-		from := t.cfg.FromUser
-		if from == "" {
-			from = opts.From
-		}
-		req = c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(from)))
+		req = c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(t.callerID(opts))))
 		t.route(req)
 		ep = c.endpointNamed(t.cfg.Network)
 		latch, trusted = false, true
@@ -108,6 +104,16 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		c.setDialog(user, id, dirRecipient, dlgConfirmed)
 	}
 	return leg, err
+}
+
+// callerID returns the caller ID that a trunk sends: the fixed from_user
+// of the trunk, unless the route chose the caller ID (KeepFrom) or the
+// trunk has none.
+func (t *trunk) callerID(opts module.DialOptions) string {
+	if t.cfg.FromUser == "" || opts.KeepFrom {
+		return opts.From
+	}
+	return t.cfg.FromUser
 }
 
 // autoAnswer adds the headers that ask a phone to answer at once.

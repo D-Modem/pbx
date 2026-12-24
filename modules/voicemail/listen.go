@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -28,8 +29,12 @@ const menuWait = 8 * time.Second
 // Keys: 4 previous, 5 repeat, 6 next, 7 delete, 9 save, 0 record the
 // greeting, # hang up. A message counts as heard after it is played.
 //
-//   - args: the box (optional; the default is the user of the caller).
+//   - args: the box (optional; the default is the user of the caller),
+//     or "notify" for a notify call (unlock).
 func listen(a *app, s *session, args []string) error {
+	if len(args) > 0 && args[0] == argNotify {
+		return unlock(a, s, module.Dialled(s.ctx))
+	}
 	c := s.call.Caller()
 	box := c.User
 	if len(args) > 0 && args[0] != "" {
@@ -45,16 +50,82 @@ func listen(a *app, s *session, args []string) error {
 	if err := s.start(); err != nil {
 		return err
 	}
+	return s.openBox(box)
+}
+
+// openBox runs the menu of an open box, then says goodbye and hangs
+// up. The call is answered.
+func (s *session) openBox(box string) error {
 	defer s.stop()
 	err := s.mailbox(box)
 	if err != nil && s.ctx.Err() == nil {
-		a.log.Warn("voicemail: mailbox", "box", box, "err", err)
+		s.a.log.Warn("voicemail: mailbox", "box", box, "err", err)
 	}
 	if s.ctx.Err() != nil {
 		return nil // the caller hung up
 	}
 	s.say("Goodbye.")
 	return s.call.Hangup(s.ctx, causeNormal)
+}
+
+// argNotify is the argument of app.vmmain on the route of a notify
+// call.
+const argNotify = "notify"
+
+// The texts of a notify call.
+const (
+	textNotify   = "This is the voicemail of box %s. You have %s. To listen, enter your PIN, then press pound."
+	textBadPIN   = "That PIN is not correct."
+	textNotFound = "This box has no PIN. Call your voicemail from your phone. Goodbye."
+)
+
+// unlock is app.vmmain on a notify call (service/voicemail Notify): the
+// call is not from the phone of the box user, so the user keys the PIN
+// of the box user first. Three wrong PINs end the call. The lockout of
+// the PIN check is the same as for app.auth.
+//
+//   - box: the box, which is the dialled number of the notify call.
+func unlock(a *app, s *session, box string) error {
+	if !a.vm.HasMailbox(box) {
+		return s.call.Hangup(s.ctx, causeUnallocated)
+	}
+	if err := s.start(); err != nil {
+		return err
+	}
+	var creds module.Credentials
+	known := false
+	if a.dir != nil {
+		creds, known = a.dir.Credentials(box)
+	}
+	if !known || (creds.PIN == "" && creds.TOTP == "") {
+		defer s.stop()
+		a.log.Warn("voicemail: notify: the box user has no PIN", "box", box)
+		s.say(textNotFound)
+		return s.call.Hangup(s.ctx, causeRejected)
+	}
+	n, _ := a.vm.Counts(box)
+	text := fmt.Sprintf(textNotify, spokenNumber(box), plural(n, "new"))
+	for range 3 {
+		src, err := s.speech(text)
+		if err != nil {
+			s.stop()
+			return nil
+		}
+		entry, err := prompt.Ask(s.ctx, s.p, s.keys, src, prompt.Entry{Max: 32, End: '#', Wait: 10 * time.Second, Between: 5 * time.Second})
+		if s.ctx.Err() != nil {
+			s.stop()
+			return nil // the user hung up
+		}
+		if err == nil && a.pin.Check(box, creds, entry, time.Now()) {
+			a.log.Info("voicemail: notify: box opened", "box", box)
+			return s.openBox(box)
+		}
+		text = textBadPIN + " " + fmt.Sprintf(textNotify, spokenNumber(box), plural(n, "new"))
+	}
+	defer s.stop()
+	a.log.Info("voicemail: notify: wrong PIN", "box", box)
+	s.say("Goodbye.")
+	return s.call.Hangup(s.ctx, causeRejected)
 }
 
 // mailbox runs the menu of a box until the caller quits.

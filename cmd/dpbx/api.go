@@ -19,6 +19,7 @@ import (
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/system/api"
+	"github.com/D-Modem/pbx/system/callme"
 )
 
 // startAPI starts the control API of the "api" object.
@@ -228,6 +229,29 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	}
 	var l net.Listener
 	if l, err = srv.Listen(); err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx, l) }()
+	return func() error { return <-done }, nil
+}
+
+// startCallMe starts the "call me" web form of the "callme" object.
+// It returns the function that waits for the end of the server.
+func startCallMe(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, log *slog.Logger) (func() error, error) {
+	dial := func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
+		return sw.Originate(dp, target, dest, c, ring)
+	}
+	srv, err := callme.New(*cfg.CallMe, dial, log)
+	if err != nil {
+		return nil, err
+	}
+	addr, err := onNetwork(cfg.Networks, cfg.CallMe.Network, srv.Addr(), ":8095")
+	if err != nil {
+		return nil, err
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
 		return nil, err
 	}
 	done := make(chan error, 1)

@@ -145,6 +145,70 @@ hears ringing until a person accepts.
 ring while a person listens to the text. The first person to accept
 gets the call. The time to accept does not count in the ring time.
 
+## Choose the caller ID
+
+A user can call out with another caller ID, for example the main
+number of the company or the number of the sales team. The user dials
+a prefix before the number. The prefix selects the caller ID.
+
+1. Add the caller IDs to `"app.dial"` in `"apps"`:
+
+        "app.dial": {
+          "caller_ids": {
+            "main":  { "number": "+15552223333" },
+            "sales": { "number": "+15552224444", "users": ["201", "202"] }
+          }
+        }
+
+2. Add a route for each prefix with the option `cid=name`:
+
+        "_*81NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=main"] },
+        "_*82NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:3}@pstn", "cid=sales"] }
+
+Then a user dials `*82 555 123 4567`, and the called person sees
++15552224444.
+
+| Field | Meaning |
+| --- | --- |
+| `number` | The caller ID to send. Only digits, with an optional `+` at the start. |
+| `users` | The users that can send it. Leave it out for all users. |
+
+A user that is not in `users` gets cause 21 (call rejected). A call
+from a trunk cannot send a caller ID that has `users`.
+
+The caller ID replaces `from_user` of the SIP trunk. ISDN, SS7 and IAX2
+trunks send it as the calling number. The provider must accept the
+number: most providers accept only the numbers of your account.
+
+## Limit the calls to one number
+
+A call limit stops a route when it calls one number too many times in
+a period. For example, a sales team must not call one customer more
+than 3 times in a day, or a fault must not call a number in a loop.
+
+1. Add the limits to `"app.dial"` in `"apps"`:
+
+        "app.dial": {
+          "call_limits": {
+            "customers": { "calls": 3, "minutes": 1440 }
+          }
+        }
+
+2. Add the option `limit=name` to the route:
+
+        "_9NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:1}@pstn", "limit=customers"] }
+
+| Field | Meaning |
+| --- | --- |
+| `calls` | The most calls to one number in the period |
+| `minutes` | The period in minutes |
+
+Each try counts, also a try that gets no answer. The limit counts the
+calls of all users together. When the limit stops a call, the caller
+gets cause 21 (call rejected), and the log tells the number and the
+limit. The counts are in memory: a restart of `dpbx serve` sets them
+to 0.
+
 ## Call pickup
 
 While `app.dial` or `app.hunt` rings phones, a user can dial `*8` or

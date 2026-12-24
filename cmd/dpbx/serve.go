@@ -34,6 +34,7 @@ import (
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/otp"
@@ -44,6 +45,7 @@ import (
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/backup"
+	"github.com/D-Modem/pbx/system/callme"
 	"github.com/D-Modem/pbx/system/network"
 	"github.com/D-Modem/pbx/system/sandbox"
 	"github.com/D-Modem/pbx/system/store"
@@ -130,6 +132,8 @@ type fileConfig struct {
 	CDR *cdr.Config `json:"cdr"`
 	// API is the control API; nil for none.
 	API *api.Config `json:"api"`
+	// CallMe is the public "call me" web form; nil for none.
+	CallMe *callme.Config `json:"callme"`
 	// Webhooks get the call events by HTTP POST (docs/api.md#webhooks).
 	Webhooks []webhook.Config `json:"webhooks"`
 	// Phonebook is the company phonebook: dial by name, the names of
@@ -523,6 +527,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	if spool != nil {
+		// The notify calls of the boxes. They stop before the dialplan.
+		spool.SetOriginator(func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
+			return sw.Originate(dp, target, dest, c, ring)
+		})
+		defer func() { err = errors.Join(err, spool.Close()) }()
+	}
 	if err := setScreen(dp, cfg.Screen, log); err != nil {
 		return err
 	}
@@ -651,6 +662,16 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		defer func() { apiCancel(); err = errors.Join(err, stop()) }()
+	}
+
+	if cfg.CallMe != nil {
+		cmCtx, cmCancel := context.WithCancel(ctx)
+		stop, err := startCallMe(cmCtx, cfg, sw, dp, log)
+		if err != nil {
+			cmCancel()
+			return err
+		}
+		defer func() { cmCancel(); err = errors.Join(err, stop()) }()
 	}
 
 	log.Info("dpbx: ready", "routes", len(cfg.Routes), "incoming", len(cfg.Incoming), "contexts", len(cfg.Contexts))

@@ -69,6 +69,7 @@ type fakeChannel struct {
 	dialled []string
 	auto    []bool           // DialOptions.AutoAnswer of each Dial
 	tariffs []*module.Tariff // DialOptions.Tariff of each Dial
+	froms   []string         // DialOptions.From of each Dial, with "!" for KeepFrom
 }
 
 var fakeInfo = module.Info{ID: "channel.fake", New: func() module.Module { return new(fakeChannel) }}
@@ -80,6 +81,11 @@ func (c *fakeChannel) Dial(ctx context.Context, target string, o module.DialOpti
 	c.dialled = append(c.dialled, target)
 	c.auto = append(c.auto, o.AutoAnswer)
 	c.tariffs = append(c.tariffs, o.Tariff)
+	from := o.From
+	if o.KeepFrom {
+		from = "!" + from
+	}
+	c.froms = append(c.froms, from)
 	b := c.targets[target]
 	c.mu.Unlock()
 	if b == nil {

@@ -171,3 +171,25 @@ func BenchmarkPolicy(b *testing.B) {
 		p.Check(c, "+1 555 010 0000")
 	}
 }
+
+// TestWindow checks the sliding window: max events in the period, an
+// event back when the oldest one leaves, and Prune.
+func TestWindow(t *testing.T) {
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	w := NewWindow(2, time.Hour, func() time.Time { return now })
+	if !w.Allow("a") || !w.Allow("a") || w.Allow("a") {
+		t.Fatal("the window did not stop the third event")
+	}
+	if !w.Allow("b") {
+		t.Fatal("one key stopped another key")
+	}
+	now = now.Add(time.Hour + time.Second)
+	if !w.Allow("a") {
+		t.Fatal("no event after the period")
+	}
+	now = now.Add(2 * time.Hour)
+	w.Prune()
+	if n := w.t.size(); n != 0 {
+		t.Fatalf("%d keys after Prune, want 0", n)
+	}
+}
