@@ -1,13 +1,16 @@
-# Public address and dynamic DNS
+# Public address, port forwarding and dynamic DNS
 
-D-PBX can find its public IP address behind NAT, use it in SIP, and keep
-a host name at that address (dynamic DNS). This is for a D-PBX on an
+D-PBX can find its public IP address behind NAT, use it in SIP, ask the
+router to forward its ports, and keep a host name at that address
+(dynamic DNS). This is for a D-PBX on an
 internet connection with an address that changes, for example DSL or
 cable.
 
 - The `"public_ip"` object sets how D-PBX finds the public address.
 - `"host": "auto"` in `"sip"`, or `"public": "auto"` on a network, puts
   the public address in Contact and in the SDP.
+- The `"port_forward"` object asks the router to forward the SIP port to
+  D-PBX.
 - The `"dns"` object sets the DNS providers and the host names to keep
   at the public address.
 
@@ -54,6 +57,8 @@ dynamic DNS name needs the address.
 | `stun:host:port` | `stun:stun.cloudflare.com:3478` | Sends a STUN binding request (RFC 8489) from a UDP socket. The server sends back the address that it sees. |
 | An HTTP or HTTPS URL | `https://api.ipify.org` | Gets the page. The page must have only the address as text. For IPv6, use a host name that has only AAAA records. |
 | `interface:name` | `interface:ppp0` | Uses the public address of a local interface, for example a PPPoE link on the same machine |
+| `upnp:` | `upnp:` | Asks the router with UPnP (GetExternalIPAddress) |
+| `natpmp:` or `natpmp:gateway` | `natpmp:192.168.1.1` | Asks the router with NAT-PMP. With no address, D-PBX uses the default gateway. |
 
 If no source gives an address, D-PBX keeps the last address. If the
 address is in a private range or in `100.64.0.0/10`, the log shows a
@@ -64,6 +69,37 @@ address.
 With `"public": "auto"` on a network, the sockets of that network use
 the public address. Before D-PBX knows the address, they use the
 local address.
+
+## Port forwarding
+
+With `"port_forward"`, D-PBX asks the router to forward ports to it. The
+router must have UPnP, NAT-PMP or PCP on. D-PBX renews each mapping at
+half of its lifetime, and removes the mappings when it stops.
+
+```json
+"port_forward": {"ports": ["udp:5060"]}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `method` | `auto` | `auto` tries PCP (RFC 6887), then NAT-PMP (RFC 6886), then UPnP IGD. Or set `pcp`, `natpmp` or `upnp`. |
+| `ports` | the UDP port of `sip.addr` | The ports to forward: `udp:5060`, `tcp:5061`, or a range such as `udp:10000-10019`. 64 ports at most. |
+| `lifetime` | 3600 | The seconds that a mapping lasts |
+| `gateway` | the default gateway of the system | The IP address of the router, for PCP and NAT-PMP. UPnP finds the router with SSDP. |
+
+Most trunk providers send RTP to the address that the RTP of D-PBX comes
+from (symmetric RTP). Then the RTP ports need no forwarding. If a
+provider needs them, forward a small range and set `rtp_min` and
+`rtp_max` of `"sip"` to the same range. Routers keep a short table of
+mappings, so D-PBX does not forward the full range of 10,000 ports.
+
+Some routers take only UPnP mappings with no end. D-PBX then adds a
+mapping with no lifetime. If D-PBX stops with no time to remove it, the
+mapping stays on the router until you remove it there.
+
+If the router answers none of the methods, the log shows a warning and
+D-PBX tries again each 5 minutes. Then forward the ports by hand on the
+router.
 
 ## DNS providers
 

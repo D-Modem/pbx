@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/service/ddns"
 	"github.com/D-Modem/pbx/service/dnsprov"
+	"github.com/D-Modem/pbx/service/portmap"
 	"github.com/D-Modem/pbx/service/publicip"
 )
 
@@ -43,11 +45,36 @@ func (cfg *fileConfig) needsPublicIP() bool {
 	return false
 }
 
-// checkDNS checks the "public_ip" and "dns" objects, before serve
-// starts anything.
+// checkDNS checks the "public_ip", "dns" and "port_forward" objects,
+// before serve starts anything.
 func (cfg *fileConfig) checkDNS(log *slog.Logger) error {
-	_, _, err := cfg.openDNS(log)
+	if _, _, err := cfg.openDNS(log); err != nil {
+		return err
+	}
+	_, err := cfg.openPortForward(log)
 	return err
+}
+
+// sipPort returns the UDP port of "sip.addr"; default 5060.
+func (cfg *fileConfig) sipPort() string {
+	var s struct {
+		Addr string `json:"addr"`
+	}
+	if json.Unmarshal(cfg.SIP, &s) == nil && s.Addr != "" {
+		if _, port, err := net.SplitHostPort(s.Addr); err == nil {
+			return port
+		}
+	}
+	return "5060"
+}
+
+// openPortForward makes the port mapper of "port_forward"; nil if the
+// configuration has none. The default port is the SIP port.
+func (cfg *fileConfig) openPortForward(log *slog.Logger) (*portmap.Mapper, error) {
+	if cfg.PortForward == nil {
+		return nil, nil
+	}
+	return portmap.New(*cfg.PortForward, []string{"udp:" + cfg.sipPort()}, log)
 }
 
 // openDNS makes the public address watcher and the dynamic DNS updater
@@ -84,12 +111,29 @@ func (cfg *fileConfig) openDNS(log *slog.Logger) (*publicip.Watcher, *ddns.Updat
 	return w, u, nil
 }
 
-// startDNS starts the public address watcher and the dynamic DNS until
-// ctx ends, and gives the public address to the modules.
-func startDNS(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.Logger) error {
+// startDNS starts the port mapper, the public address watcher and the
+// dynamic DNS until ctx ends, and gives the public address to the
+// modules. The returned function waits until the port mapper removed
+// its mappings after ctx ended.
+func startDNS(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.Logger) (wait func(), err error) {
+	wait = func() {}
+	pm, err := cfg.openPortForward(log)
+	if err != nil {
+		return wait, err
+	}
+	if pm != nil {
+		done := make(chan struct{})
+		go func() { pm.Run(ctx); close(done) }() // it removes the mappings when ctx ends
+		wait = func() {
+			select {
+			case <-done:
+			case <-time.After(6 * time.Second):
+			}
+		}
+	}
 	w, u, err := cfg.openDNS(log)
 	if err != nil || w == nil {
-		return err
+		return wait, err
 	}
 	// The first check runs now, so that the SIP sockets start with the
 	// public address. With no internet, it waits 5 seconds at most.
@@ -101,5 +145,5 @@ func startDNS(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.L
 	if u != nil {
 		go u.Run(ctx, w)
 	}
-	return nil
+	return wait, nil
 }
