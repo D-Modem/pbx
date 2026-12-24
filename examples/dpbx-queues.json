@@ -17,7 +17,8 @@
           "ring": 15,
           "wrapup": 10,
           "wait": 300,
-          "exit": "699"
+          "exit": "699",
+          "announce": { "every": 60, "first": 20 }
         },
         "sales": {
           "members": ["sip:203"],

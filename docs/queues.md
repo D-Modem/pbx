@@ -10,6 +10,8 @@ puts a call in a queue.
 - A member can have a rest time after each call (wrap-up time).
 - A member can log in and out from their phone with a feature code.
 - The queue can send a caller to another number after a time.
+- The queue can tell each caller the place in the queue and the
+  expected wait.
 
 ## Set up
 
@@ -114,6 +116,39 @@ caller and the wait continues.
 While D-PBX calls a caller back, the callers after it can take the
 free members. Thus a caller that does not answer does not stop the
 queue.
+
+## Announcements
+
+With `announce`, a waiting caller hears the place in the queue and the
+expected wait at an interval. The music stops for the announcement and
+then starts again.
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "announce": { "every": 60, "first": 20 }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `every` | none | The seconds of music between two announcements. It is necessary. |
+| `first` | `every` | The seconds of music before the first announcement |
+| `say` | `["position", "wait"]` | The parts of the announcement. `position` is the place in the queue. `wait` is the expected wait. |
+
+The caller hears, for example: "You are caller number 3 in the queue.
+The expected wait is about 4 minutes." The first caller hears "You are
+the next caller."
+
+D-PBX calculates the expected wait from the average talk time of the
+queue calls. It multiplies the average by the place of the caller, and
+divides it by the number of members. The newest call has a weight of
+1/4 in the average. Before the first queue call ends, the queue has no
+average, and the caller hears only the place.
+
+The texts go through the text-to-speech engine ([ivr.md](ivr.md)).
+With no engine, the caller hears a beep.
+
+A caller that waits for a callback is in the queue. Thus the place of
+a caller counts the callbacks before it.
 
 ## Outbound campaigns
 
