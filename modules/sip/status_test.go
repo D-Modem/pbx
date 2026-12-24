@@ -215,3 +215,48 @@ func BenchmarkPresenceDoc(b *testing.B) {
 		ch.presenceDoc("201")
 	}
 }
+
+// TestPortalChat checks the methods of the user portal: the rooms of a
+// user, a message to a room and to a user, a message to no user, and a
+// status that the portal sets.
+func TestPortalChat(t *testing.T) {
+	cfg := Config{Users: map[string]string{"201": "a", "202": "b"}, ChatRooms: map[string][]string{"sales": {"201", "202"}, "ops": {"202"}}}
+	ch := startPBX(t, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got := make(chan *sip.Request, 2)
+	p202 := newPhone(t, "202", &answerOpts{code: 486, gotMsg: got})
+	if res, err := p202.register(ctx, ch, "b"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("register: %v %v", res, err)
+	}
+	if rooms := ch.Rooms("201"); len(rooms) != 1 || rooms[0] != "sales" {
+		t.Fatalf("rooms of 201: %v", rooms)
+	}
+	if err := ch.Chat(ctx, "201", "Ann", "sales", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Chat(ctx, "201", "Ann", "202", "direct"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Ann: hello", "direct"} {
+		select {
+		case m := <-got:
+			if string(m.Body()) != want {
+				t.Fatalf("message %q, want %q", m.Body(), want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no message %q", want)
+		}
+	}
+	if err := ch.Chat(ctx, "201", "", "999", "x"); err == nil {
+		t.Fatal("a message to no user went")
+	}
+	ch.SetStatus("202", basicOpen, "Lunch", time.Hour)
+	if _, note := ch.Status("202"); note != "Lunch" {
+		t.Fatalf("status: %q", note)
+	}
+	ch.SetStatus("202", basicOpen, "", time.Hour)
+	if _, note := ch.Status("202"); note != noteAvailable {
+		t.Fatalf("status after a removal: %q", note)
+	}
+}

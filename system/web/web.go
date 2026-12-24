@@ -123,6 +123,9 @@ type Deps struct {
 	Billing *billing.Biller
 	// Hotel is the rooms of app.hotel. nil: no hotel page.
 	Hotel Hotel
+	// Team is presence and team chat for the user portal. nil: no team
+	// page.
+	Team Team
 	// Dial rings the phone of a user and, when it answers, calls the
 	// number (click to call in the user portal). nil: no click to call.
 	Dial func(user, number string) error
@@ -244,7 +247,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money": billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "addon", "addon-folder", "addon-edit"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

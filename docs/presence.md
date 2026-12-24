@@ -76,3 +76,22 @@ goes to the room.
 - For a tenant, use the full user names, for example `"sales@acme":
   ["201@acme", "202@acme"]`.
 - The room name must not be the number of a user.
+
+## Team page in the user portal
+
+The user portal has a team page at `/phone/team`. The page shows when
+the SIP channel is on. A user that logs in to the portal can do these
+tasks on the page:
+
+- See the status of each colleague. The lamps use the same colors as
+  the switchboard.
+- Set a status, for example "In a meeting", for 1 to 12 hours. An empty
+  status shows "Available". A PUBLISH from the phone of the user
+  replaces the status.
+- Send a text message to a colleague or to a chat room of the user.
+  The message goes to the phones as a SIP MESSAGE. If a phone is not
+  registered, D-PBX holds the message until the phone registers.
+
+The page does not show messages that come in. The phone of the user
+shows them. The page does not use SIP over WebSocket.
+

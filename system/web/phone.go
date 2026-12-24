@@ -68,6 +68,7 @@ func (s *Server) phoneRoutes() {
 		s.mux.HandleFunc("POST /phone/voicemail/{id}/delete", s.phoneAuth(s.phoneMessage("deleted")))
 	}
 	s.phoneRoomRoutes()
+	s.teamRoutes()
 }
 
 // phoneKey is the context key of the extension of a portal request.
@@ -184,6 +185,7 @@ type phoneView struct {
 	Messages  []module.VoicemailMessage
 	History   bool // the portal shows the calls
 	Dial      bool // the portal has click to call
+	Team      bool // the portal has the team page
 	Calls     []store.CallRow
 	Poor      float64
 	Rooms     []OwnedRoom // the conference rooms of the user
@@ -195,7 +197,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	ctx, e := r.Context(), phoneUser(r)
 	q := r.URL.Query()
 	p := page{Title: "Your phone", Phone: true, Notice: phoneNotices[q.Get("done")], Error: q.Get("error")}
-	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil}
+	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil, Team: s.deps.Team != nil}
 	var errs []error
 	if v.Settings = s.deps.Features != nil; v.Settings {
 		f, err := s.deps.Features.UserFeatures(ctx, e.Number)

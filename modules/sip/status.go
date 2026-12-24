@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+
+	"github.com/D-Modem/pbx/module"
 )
 
 // Presence (RFC 3856): a phone or a softphone subscribes to the
@@ -255,4 +258,78 @@ func (c *Channel) watched(user, event string) bool {
 		}
 	}
 	return false
+}
+
+// Status returns the presence of a user, as a watcher sees it: the
+// basic state ("open" or "closed") and the note.
+func (c *Channel) Status(user string) (basic, note string) { return c.statusOf(user) }
+
+// SetStatus sets the published status of a user, as a PUBLISH does,
+// for example from the user portal.
+//
+//   - basic: basicOpen or basicClosed.
+//   - note: the text of the status; "" removes the status.
+//   - d: how long the status lasts. A PUBLISH of the phone can
+//     replace it before the end.
+func (c *Channel) SetStatus(user, basic, note string, d time.Duration) {
+	c.status.mu.Lock()
+	if c.status.by == nil {
+		c.status.by = map[string]published{}
+	}
+	if note == "" || d <= 0 {
+		delete(c.status.by, user)
+	} else {
+		c.status.by[user] = published{basic: basic, note: note, etag: sip.GenerateTagN(12), expires: time.Now().Add(d)}
+	}
+	c.status.mu.Unlock()
+	c.notifyEvent(user, evPresence)
+	if d > 0 {
+		time.AfterFunc(d+time.Second, func() { c.notifyEvent(user, evPresence) })
+	}
+}
+
+// Rooms returns the chat rooms that a user is a member of, sorted.
+func (c *Channel) Rooms(user string) []string {
+	var out []string
+	for room, members := range c.cfg.ChatRooms {
+		if slices.Contains(members, user) {
+			out = append(out, room)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Chat sends a text message from a local user to another user of its
+// tenant or to a chat room, for example from the user portal. The
+// message goes to the phone, or waits in the message store.
+//
+//   - from, name: the sender and its display name.
+//   - to: the number of a user or the name of a room, without the
+//     tenant.
+//
+// It returns an error if the message did not go and does not wait.
+func (c *Channel) Chat(ctx context.Context, from, name, to, text string) error {
+	if len(text) > maxMessage {
+		return fmt.Errorf("sip: the message has %d bytes; the limit is %d", len(text), maxMessage)
+	}
+	target := qualify(to, tenantOfUser(from))
+	ctx, cancel := context.WithTimeout(ctx, textTimeout)
+	defer cancel()
+	var code int
+	var reason string
+	switch members, room := c.cfg.ChatRooms[target]; {
+	case room:
+		code, reason = c.toRoom(ctx, from, name, target, "", members, []byte(text))
+	default:
+		if _, known := (*c.users.Load())[target]; !known {
+			return fmt.Errorf("%w: no user %q", module.ErrNoText, to)
+		}
+		code, reason = c.relayOrHold(ctx, from, name, target, "", []byte(text))
+	}
+	c.log.Info("sip: message from the portal", "from", from, "to", target, "status", code)
+	if code/100 != 2 {
+		return fmt.Errorf("sip: %d %s", code, reason)
+	}
+	return nil
 }
