@@ -44,7 +44,7 @@ export const History = {
   </select>
   <div class="buttons"><button class="primary">Show</button> <a href="#" @click.prevent="clear">Clear</a></div>
 </form>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Started</th><th>From</th><th>Number</th><th>Peer</th><th>Result</th><th>Talk time</th><th>MOS</th><th>Recording</th></tr></thead>
   <tbody>
     <tr v-for="c in data.calls" :key="c.id">
@@ -59,7 +59,7 @@ export const History = {
     </tr>
     <tr v-if="!data.calls.length"><td colspan="8">No calls.</td></tr>
   </tbody>
-</table>
+</table></div>
 <p class="hint">MOS is the estimated voice quality of the caller, then of the peer. Under {{ data.poor }} is poor.</p>
 <p v-if="data.next"><a href="#" @click.prevent="older">Older calls</a></p>
 </template>`,
@@ -103,7 +103,7 @@ export const Hotel = {
   template: html`<h1>Hotel</h1>
 <template v-if="data">
 <p class="hint">Link to the hotel software: <span v-if="data.linked" class="yes">active</span><span v-else class="no">not active</span>. Class of service: 0 calls in the hotel only, 1 local, 2 national, 3 all calls.</p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Room</th><th>Guest</th><th>Check-in</th><th>Class of service and maid status</th><th>Charges</th><th></th></tr></thead>
   <tbody>
     <tr v-for="r in data.rooms" :key="r.number">
@@ -126,7 +126,7 @@ export const Hotel = {
     </tr>
     <tr v-if="!data.rooms.length"><td colspan="6">No rooms. Add the room numbers to "rooms" in the configuration of app.hotel.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>`,
 };
 
@@ -136,7 +136,7 @@ export const Folio = {
   template: html`<template v-if="folio">
 <h1>Charges of room {{ folio.room }}</h1>
 <p><router-link class="noprint" to="/hotel">Back to the rooms</router-link></p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Time</th><th>Charge</th><th>Talk time or count</th><th>Sent to the hotel software</th><th>Amount ({{ folio.currency }})</th></tr></thead>
   <tbody>
     <tr v-for="c in folio.charges" :key="c.time">
@@ -149,7 +149,7 @@ export const Folio = {
     <tr v-if="!folio.charges.length"><td colspan="5">No charges.</td></tr>
   </tbody>
   <tfoot v-if="folio.total"><tr><th colspan="4">Total of the minibar</th><th class="mono">{{ f.money(folio.total) }}</th></tr></tfoot>
-</table>
+</table></div>
 </template>
 <p v-else>No check-out to show. <router-link to="/hotel">Back to the rooms</router-link></p>`,
 };
@@ -168,7 +168,7 @@ export const Billing = {
   <label for="month">Month</label> <input id="month" v-model="form.month" type="month"> <button class="primary">Show</button>
   <FileLink :path="'/billing/calls.csv?month=' + data.month" :name="'calls-' + data.month + '.csv'">Download the calls (CSV)</FileLink>
 </form>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Account</th><th>Calls</th><th>Talk time</th><th>Calls with no rate</th><th>Total ({{ data.currency }})</th><th></th></tr></thead>
   <tbody>
     <tr v-for="i in data.invoices" :key="i.account">
@@ -181,7 +181,7 @@ export const Billing = {
     <tr v-if="!data.invoices.length"><td colspan="6">No billed calls in this month.</td></tr>
   </tbody>
   <tfoot v-if="data.invoices.length"><tr><th colspan="4">All invoices</th><th class="mono">{{ f.money(data.total) }}</th><th></th></tr></tfoot>
-</table>
+</table></div>
 </template>`,
 };
 
@@ -196,7 +196,7 @@ export const Invoice = {
   template: html`<template v-if="data">
 <h1>Invoice<template v-if="data.account"> for {{ data.account }}</template></h1>
 <p>Calls from {{ long(data.from) }} to {{ last(data.to) }}. <router-link class="noprint" :to="{ path: '/billing', query: { month: data.from.slice(0, 7) } }">Back to billing</router-link></p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Started</th><th>Caller</th><th>Number</th><th>Talk time</th><th>Rate per minute</th><th>Cost ({{ data.currency }})</th></tr></thead>
   <tbody>
     <tr v-for="l in data.lines" :key="l.started + l.number">
@@ -210,7 +210,7 @@ export const Invoice = {
     <tr><th colspan="5">Tax</th><th class="mono">{{ f.money(data.tax) }}</th></tr>
     <tr><th colspan="5">Total</th><th class="mono">{{ f.money(data.total) }}</th></tr>
   </tfoot>
-</table>
+</table></div>
 </template>
 <p v-else-if="error" class="error">{{ error }}</p>`,
 };
@@ -219,13 +219,13 @@ export const Invoice = {
 export const Voicemail = {
   setup: () => ({ data: useLoad((api) => api.get("/voicemail")).data }),
   template: html`<h1>Voicemail</h1>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Box</th><th>New</th><th>Old</th><th>Email</th></tr></thead>
   <tbody>
     <tr v-for="b in data || []" :key="b.name"><td class="mono"><router-link :to="'/voicemail/' + b.name">{{ b.name }}</router-link></td><td>{{ b.new }}</td><td>{{ b.old }}</td><td>{{ b.email }}</td></tr>
     <tr v-if="data && !data.length"><td colspan="4">No voicemail boxes.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Messages is the table of voicemail messages, of the Mailbox page and of
@@ -242,7 +242,7 @@ export const Messages = {
     const remove = (m) => act(() => api.del(`${props.base}/${m.id}`), "The message is deleted.").then(props.changed);
     return { heard, remove, f: Fmt };
   },
-  template: html`<table>
+  template: html`<div class="scroll"><table>
   <thead><tr><th>From</th><th>Time</th><th>Length</th><th>Message</th><th></th></tr></thead>
   <tbody>
     <tr v-for="m in messages" :key="m.id">
@@ -254,7 +254,7 @@ export const Messages = {
     </tr>
     <tr v-if="!messages.length"><td colspan="5">No messages.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Mailbox shows the messages of one voicemail box.

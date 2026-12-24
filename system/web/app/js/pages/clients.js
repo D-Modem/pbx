@@ -33,7 +33,7 @@ export const Clients = {
   <router-link v-if="data.pending" to="/clients">Show all clients</router-link>
   <router-link v-else :to="{ path: '/clients', query: { show: 'pending' } }">Show locked accounts ({{ data.waiting }})</router-link>
 </p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Name</th><th>Account</th><th>Level</th><th>Last log-in</th><th>Log-ins</th><th>Phone numbers</th><th></th></tr></thead>
   <tbody>
     <tr v-for="c in data.clients" :key="c.name">
@@ -48,7 +48,7 @@ export const Clients = {
     </tr>
     <tr v-if="!data.clients.length"><td colspan="7">No clients.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>`,
 };
 
@@ -61,7 +61,7 @@ export const Client = {
   template: html`<p><router-link to="/clients">All clients</router-link></p>
 <template v-if="data">
 <h1>{{ data.client.name }}<template v-if="data.client.sysop"> (sysop)</template></h1>
-<table>
+<div class="scroll"><table>
   <tbody>
     <tr><th>Account</th><td>{{ accountText(data.client) }}</td></tr>
     <tr><th>Level</th><td>{{ data.client.level }}</td></tr>
@@ -70,7 +70,7 @@ export const Client = {
     <tr><th>Last log-in to the BBS</th><td>{{ data.client.last_login ? f.minute(data.client.last_login) : 'Never' }}</td></tr>
     <tr><th>Phone numbers</th><td class="mono">{{ data.client.numbers.join(' ') || 'None' }}</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>The last 30 days</h2>
 <p>{{ data.month.sessions }} sessions, {{ f.dur(data.month.time) }}, {{ f.bytes(data.month.bytes_in) }} from the client, {{ f.bytes(data.month.bytes_out) }} to the client.</p>
 <UsageLimits :now="data.now" />
@@ -90,7 +90,7 @@ export const Online = {
   },
   template: html`<h1>Online</h1>
 <LiveHint :live="live">The dial-up sessions in progress. Each <span class="mono">dpbx -ppp</span> process updates its row every 5 seconds.</LiveHint>
-<table v-if="data">
+<div class="scroll" v-if="data"><div class="scroll"><table>
   <thead><tr><th>Client</th><th>Caller ID</th><th>Address</th><th>Line</th><th>Time</th><th>From the client</th><th>To the client</th><th>Process</th><th></th></tr></thead>
   <tbody>
     <tr v-for="s in data.sessions" :key="s.id">
@@ -103,7 +103,7 @@ export const Online = {
     </tr>
     <tr v-if="!data.sessions.length"><td colspan="9">No sessions in progress.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Addon is the page of an add-on: the service, the main settings, the
@@ -176,7 +176,7 @@ export const AddonFolder = {
 <p class="notice" role="status">The settings do not use this folder yet: <span class="mono">[{{ data.folder.setting.section }}] {{ data.folder.setting.key }}</span> does not name it.</p>
 <button v-if="can('configure')" class="primary" @click="enable">Use this folder</button>
 </template>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>File</th><th>Size</th><th>Changed</th><th>Used by</th><th></th></tr></thead>
   <tbody>
     <tr v-for="e in data.entries" :key="e.name">
@@ -193,7 +193,7 @@ export const AddonFolder = {
     </tr>
     <tr v-if="!data.entries.length"><td colspan="5">The folder has no files.</td></tr>
   </tbody>
-</table>
+</table></div>
 <p v-if="data.addon.file_settings.length" class="hint">"Use" sets the chosen setting to the file, and the program checks the settings. To clear a setting, edit the settings file on the <router-link :to="'/addons/' + data.addon.name">{{ data.addon.title }}</router-link> page. A file that a setting uses cannot be deleted.</p>
 <template v-if="can('configure')">
 <h2>Upload files</h2>

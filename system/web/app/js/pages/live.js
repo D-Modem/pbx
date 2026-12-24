@@ -17,7 +17,7 @@ export const Status = {
 <p v-if="data.updates > 0" class="notice" role="status">{{ data.updates }} system updates are available. <router-link to="/updates">Show the updates</router-link>.</p>
 <div v-if="can('system')" class="actions"><button @click="reload">Apply the database now</button></div>
 <h2>Extensions</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Number</th><th>Name</th><th>SIP user</th><th>Registered</th><th>From</th><th>Until</th></tr></thead>
   <tbody>
     <tr v-for="e in data.extensions" :key="e.id">
@@ -28,16 +28,16 @@ export const Status = {
     </tr>
     <tr v-if="!data.extensions.length"><td colspan="6">No extensions. <router-link to="/extensions/new">Add one</router-link>.</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Trunks</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Name</th><th>Host</th><th>Transport</th><th>Register</th><th>Enabled</th></tr></thead>
   <tbody>
     <tr v-for="t in data.trunks" :key="t.id"><td>{{ t.name }}</td><td class="mono">{{ t.host }}</td><td>{{ t.transport || 'udp' }}</td>
       <td>{{ f.yesNo(t.register) }}</td><td :class="f.yesNo(t.enabled)">{{ f.yesNo(t.enabled) }}</td></tr>
     <tr v-if="!data.trunks.length"><td colspan="5">No trunks. <router-link to="/trunks/new">Add one</router-link>.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>
 <p v-else-if="error" class="error">{{ error }}</p>`,
 };
@@ -52,7 +52,7 @@ export const Calls = {
   },
   template: html`<h1>Calls</h1>
 <LiveHint :live="live" />
-<table>
+<div class="scroll"><table>
   <thead><tr><th>From</th><th>Number</th><th>App</th><th>Time</th><th>Call ID</th><th></th></tr></thead>
   <tbody>
     <tr v-for="c in data || []" :key="c.id">
@@ -63,7 +63,7 @@ export const Calls = {
     </tr>
     <tr v-if="data && !data.length"><td colspan="6">No calls now.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Switchboard is the operator panel: a lamp for each extension and the
@@ -89,7 +89,7 @@ export const Switchboard = {
 <template v-if="data">
 <Lamps :lamps="data.lamps" :drop="data.move && can('operate') ? (exten, id) => { dragging = false; move(id, exten); } : null" />
 <h2>Calls</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>From</th><th>Number</th><th>App</th><th>Time</th><th></th></tr></thead>
   <tbody>
     <tr v-for="c in data.calls" :key="c.id" :class="{ call: data.move && can('operate') }" :draggable="data.move && can('operate')" @dragstart="start($event, c.id)" @dragend="dragging = false">
@@ -104,7 +104,7 @@ export const Switchboard = {
     </tr>
     <tr v-if="!data.calls.length"><td colspan="5">No calls now.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>`,
 };
 
@@ -131,24 +131,24 @@ export const Wallboard = {
 </div>
 <template v-if="data.queues.length">
 <h2>Queues</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Queue</th><th>Waiting</th><th>Longest wait</th><th>Agents free</th><th>Agents on a call</th></tr></thead>
   <tbody><tr v-for="q in data.queues" :key="q.name"><td>{{ q.name }}</td><td>{{ q.waiting }}</td><td :class="{ bad: q.longest >= data.alert }">{{ f.dur(q.longest) }}</td><td>{{ q.members - q.busy }}</td><td>{{ q.busy }}</td></tr></tbody>
-</table>
+</table></div>
 </template>
 <template v-if="data.sites.length">
 <h2>Sites</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Site</th><th>Calls on the link</th><th>Bandwidth in kbit/s</th><th>Limit in kbit/s</th></tr></thead>
   <tbody><tr v-for="s in data.sites" :key="s.name"><td>{{ s.name }}</td><td>{{ s.legs }}</td><td :class="{ bad: s.limit && s.kbps >= s.limit }">{{ s.kbps }}</td><td>{{ s.limit || 'No limit' }}</td></tr></tbody>
-</table>
+</table></div>
 </template>
 <template v-if="data.conferences.length">
 <h2>Conferences</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Room</th><th>Members</th></tr></thead>
   <tbody><tr v-for="c in data.conferences" :key="c.name"><td>{{ c.name }}</td><td>{{ c.members }}</td></tr></tbody>
-</table>
+</table></div>
 </template>
 </template>`,
 };

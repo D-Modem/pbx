@@ -20,13 +20,13 @@ export const Portal = {
   },
   template: html`<template v-if="data">
 <h1>{{ data.client.name }}</h1>
-<table>
+<div class="scroll"><table>
   <tbody>
     <tr><th>Level</th><td>{{ data.client.level }}</td></tr>
     <tr><th>Member since</th><td>{{ f.day(data.client.created) }}</td></tr>
     <tr><th>Last log-in to the BBS</th><td>{{ data.client.last_login ? f.minute(data.client.last_login) : 'Never' }}</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Phone numbers</h2>
 <p class="hint">A call from one of these numbers is a call from you. Ask the sysop to add a number.</p>
 <ul>
@@ -124,7 +124,7 @@ export const Phone = {
 </template>
 <template v-if="data.history">
 <h2>Your last calls</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Started</th><th>From</th><th>Number</th><th>Result</th><th>Talk time</th><th>Recording</th></tr></thead>
   <tbody>
     <tr v-for="c in data.calls" :key="c.id">
@@ -135,7 +135,7 @@ export const Phone = {
     </tr>
     <tr v-if="!data.calls.length"><td colspan="6">No calls.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>
 </template>`,
 };

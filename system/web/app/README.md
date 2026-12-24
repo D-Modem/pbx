@@ -12,6 +12,10 @@ second. You can change the extensions, trunks, routes, devices and the
 other settings. The browser keeps your changes until you push "Reset the
 demo".
 
+The GUI works on a phone. The menu slides out from the left, and wide
+tables scroll to the side. The demo bar at the top hides after a few
+seconds; the "Demo" button at the bottom opens it again.
+
 ## Log in to the demo
 
 Each user name and password works on each log-in page.
