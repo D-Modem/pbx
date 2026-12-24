@@ -15,12 +15,14 @@ import (
 
 // Event is one call event of the stream.
 type Event struct {
-	Type string    `json:"type"` // "call.start" or "call.end"
+	Type string    `json:"type"` // "call.start", "call.end" or the type of an app event, for example "reminder.result"
 	Time time.Time `json:"time"`
 	// Call is set on "call.start".
 	Call *call `json:"call,omitempty"`
 	// Record is set on "call.end": the call record.
 	Record *record `json:"record,omitempty"`
+	// Data is set on an app event (module.EventSink).
+	Data any `json:"data,omitempty"`
 }
 
 // record is a call record in the JSON of the API.
@@ -86,6 +88,11 @@ func (h *Hub) RecordCall(r module.CallRecord) {
 		rec.Answered = &a
 	}
 	h.send(Event{Type: "call.end", Time: r.Ended, Record: rec})
+}
+
+// Event sends an event of an app (module.EventSink).
+func (h *Hub) Event(kind string, data any) {
+	h.send(Event{Type: kind, Time: time.Now(), Data: data})
 }
 
 // send gives an event to each client that has room for it.

@@ -238,6 +238,7 @@ the Queues page of the web GUI, or with the control API.
 | `hours` | any time | The times of the day for calls, for example `09:00-20:00` |
 | `zone` | the zone of the server | The time zone of `hours` (IANA name) |
 | `greeting` | none | A text that the person hears before the member |
+| `amd` | off | Answering machine detection. See [Answering machine detection](#answering-machine-detection). |
 
 How D-PBX selects the count of calls:
 
@@ -261,6 +262,48 @@ Each number has a state:
 | `abandoned` | The person answered, but no member took the call |
 | `failed` | No more tries, or the number does not exist (cause 1, 3, 22 or 28) |
 | `blocked` | The number is on the do-not-call list. D-PBX does not call it. |
+| `machine` | An answering machine answered. D-PBX left the message, if any. No more tries. |
+
+### Answering machine detection
+
+With `amd`, D-PBX listens to the first seconds of each answered call
+before it gives the call to a member. A person usually says a short
+word, for example "Hello?", and then waits. A machine plays a long
+greeting with many words. Thus the members talk only to people.
+
+    "renewals": {
+      "queue": "sales",
+      "caller": "sales",
+      "amd": {"message": "This is Acme. Please call us back at 5 5 5 0 1 0 0."}
+    }
+
+On a machine, D-PBX waits for the end of the greeting and the beep: one
+second of silence, at most 30 seconds. Then it says `message` or plays
+`sound`, and hangs up. Without `message` and `sound`, D-PBX hangs up at
+once. The number gets the state `machine`.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `message` | none | A text that D-PBX says on a machine, after its beep |
+| `sound` | none | A WAV file to play on a machine in place of `message` |
+| `notsure` | `human` | What a call with no decision counts as: `human` or `machine` |
+| `initial_silence` | 2500 | The longest silence before the first word. More is a machine. |
+| `greeting` | 1500 | The longest greeting of a person. More is a machine. |
+| `after_greeting` | 800 | The silence after a short greeting that shows a person |
+| `total` | 5000 | The longest analysis |
+| `min_word` | 100 | The shortest sound that is a word |
+| `between_words` | 50 | The shortest silence between two words |
+| `max_words` | 3 | The most words of a person. More is a machine. |
+| `threshold` | 256 | The mean amplitude (of 32767) under which the audio is silence |
+
+The times are in milliseconds.
+
+The person hears silence for less than one second after "Hello?",
+while D-PBX decides. No detection is always correct: a person with a
+long greeting ("Hello, this is the Smith family, who is calling?") can
+count as a machine, and a machine with a short greeting as a person.
+Obey the law about calls with a recorded message.
+
 
 ### Do-not-call list
 

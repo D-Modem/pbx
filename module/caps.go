@@ -702,6 +702,18 @@ type CallHistory interface {
 	LastDialled(user string) (number string, ok bool)
 }
 
+// EventSink sends the events of apps to the event stream and the
+// webhooks of the control API, for example the result of a reminder
+// call. The core gives a host that implements it to all apps; with no
+// stream, the events go nowhere.
+type EventSink interface {
+	// Event sends an event.
+	//
+	//   - kind: the event type, for example "reminder.result".
+	//   - data: the data of the event; it must encode as JSON.
+	Event(kind string, data any)
+}
+
 // Networks gives the named networks of the configuration (usually
 // VLANs). The core gives a host that implements it to all modules; with
 // no networks configured, the set is empty.

@@ -71,12 +71,25 @@ func (c *channel) Dial(ctx context.Context, target string, _ module.DialOptions)
 // setup loads app.wakeup with its file in a new folder.
 func setup(t *testing.T, cfg Config) (*App, *channel) {
 	t.Helper()
+	return setupWith(t, cfg, nil)
+}
+
+// setupWith is setup with a function that prepares the switch before
+// the load, for example to set a router.
+func setupWith(t *testing.T, cfg Config, prepare func(*core.Switch)) (*App, *channel) {
+	t.Helper()
 	if cfg.File == "" {
 		cfg.File = filepath.Join(t.TempDir(), "wakeup.json")
+	}
+	if cfg.Results == "" {
+		cfg.Results = filepath.Join(filepath.Dir(cfg.File), "results.json")
 	}
 	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
 	ch := &channel{answers: make(chan *phone, 4)}
 	sw.AddChannel(ch)
+	if prepare != nil {
+		prepare(sw)
+	}
 	raw, _ := json.Marshal(cfg)
 	m, err := module.Load("app.wakeup", sw.Host("app.wakeup", func(v any) error { return json.Unmarshal(raw, v) }))
 	if err != nil {

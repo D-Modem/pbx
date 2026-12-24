@@ -138,7 +138,7 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		}
 		var out []api.Reminder
 		for _, c := range w.Calls() {
-			out = append(out, api.Reminder{ID: c.ID, User: c.User, Target: c.Target, At: c.At, Daily: c.Daily, Text: c.Text})
+			out = append(out, api.Reminder{ID: c.ID, User: c.User, Target: c.Target, At: c.At, Daily: c.Daily, Text: c.Text, Appointment: c.Appointment})
 		}
 		return out
 	}
@@ -147,7 +147,18 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		if !ok {
 			return "", errors.New("no route uses app.wakeup")
 		}
-		return w.Add(wakeup.Call{User: r.User, Target: r.Target, At: r.At, Daily: r.Daily, Text: r.Text})
+		return w.Add(wakeup.Call{User: r.User, Target: r.Target, At: r.At, Daily: r.Daily, Text: r.Text, Appointment: r.Appointment})
+	}
+	deps.ReminderResults = func() []api.ReminderResult {
+		w, ok := wakeApp()
+		if !ok {
+			return nil
+		}
+		var out []api.ReminderResult
+		for _, r := range w.Results() {
+			out = append(out, api.ReminderResult(r))
+		}
+		return out
 	}
 	deps.DeleteReminder = func(id string) bool {
 		w, ok := wakeApp()

@@ -51,6 +51,7 @@ The packages in each folder:
 | `protocol/pcap/` | The per-call packet capture writer |
 | `service/guard/` | Toll fraud protection: rate limits, bans, outbound policy, trunk limits ([security.md](security.md)) |
 | `media/` | Formats, frames, the frame pool, the `Endpoint` interface, `Pipe` and `Relay` |
+| `media/amd/` | Answering machine detection: tells a person from a machine by the energy of the first seconds of a call |
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |

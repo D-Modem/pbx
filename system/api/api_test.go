@@ -64,7 +64,10 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			return "r2", nil
 		},
 		DeleteReminder: func(id string) bool { return id == "r1" },
-		Campaigns:      func() []Campaign { return []Campaign{{Name: "renewals", Queue: "sales", Pending: 2}} },
+		ReminderResults: func() []ReminderResult {
+			return []ReminderResult{{ID: "r0", User: "+15555550100", Appointment: true, Result: "confirmed", Tries: 1}}
+		},
+		Campaigns: func() []Campaign { return []Campaign{{Name: "renewals", Queue: "sales", Pending: 2}} },
 		CampaignNumbers: func(string) ([]CampaignNumber, error) {
 			return []CampaignNumber{{Number: "+15551234567", State: "connected", Tries: 1, Agent: "sip:201"}}, nil
 		},
@@ -245,6 +248,9 @@ func TestReminders(t *testing.T) {
 		if code, _ := do(t, ts, "POST", "/api/v1/reminders", bad); code != 400 {
 			t.Errorf("%s: %d", bad, code)
 		}
+	}
+	if code, body := do(t, ts, "GET", "/api/v1/reminders/results", ""); code != 200 || !strings.Contains(body, `"result":"confirmed"`) {
+		t.Errorf("results: %d %s", code, body)
 	}
 	if code, _ := do(t, ts, "DELETE", "/api/v1/reminders/r1", ""); code != 204 {
 		t.Errorf("delete: %d", code)

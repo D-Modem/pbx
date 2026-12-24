@@ -44,6 +44,17 @@ func (s *Switch) Originate(d *Dialplan, target, dest string, caller guard.Caller
 	return leg.ID(), done, nil
 }
 
+// AnsweredCall returns a call for an outgoing leg that answered, so
+// that the dialplan can route it as if the leg called a number. For
+// example, a reminder call sends the person to a desk.
+//
+//   - leg: the answered leg.
+//   - caller: the caller of the route; its Context selects the
+//     context.
+func AnsweredCall(leg module.Leg, caller guard.Caller) module.Call {
+	return &legCall{Leg: leg, caller: caller}
+}
+
 // legCall is an outgoing leg that the dialplan routes as a call. It is
 // answered already.
 type legCall struct {

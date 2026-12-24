@@ -34,6 +34,7 @@ type Switch struct {
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]
 	inboxes   inboxes // the text inboxes of the apps
+	events    atomic.Pointer[module.EventSink]
 }
 
 // NewSwitch makes a switch with no channels.
