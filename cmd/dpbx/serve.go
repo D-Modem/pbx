@@ -400,6 +400,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		if pool.Config().LLMModel != "" {
 			sw.SetAssistant(pool) // for app.receptionist
 		}
+		if !cfg.AI.NoPull {
+			pool.Pull(ctx) // the servers download the models in the background
+		}
 	}
 	if sp := speaker(cfg.TTS, pool, log); sp != nil {
 		sw.SetSpeaker(sp)
