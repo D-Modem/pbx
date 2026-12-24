@@ -241,7 +241,7 @@ func BenchmarkQueueTake(b *testing.B) {
 	for i := range 50 {
 		q.add("sip:"+string(rune('a'+i)), false)
 	}
-	w := q.join()
+	w := q.join(0)
 	b.ReportAllocs()
 	for b.Loop() {
 		ms, _, _ := q.take(w)

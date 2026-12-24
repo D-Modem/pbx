@@ -12,6 +12,7 @@ puts a call in a queue.
 - The queue can send a caller to another number after a time.
 - The queue can tell each caller the place in the queue and the
   expected wait.
+- Some callers can have a higher priority, and some members a penalty.
 
 ## Set up
 
@@ -50,10 +51,13 @@ Each queue has these fields. All are optional.
 | `maxlen` | 0 | The most waiting callers. 0 is no limit. A caller to a full queue gets cause 34 (no circuit available). |
 | `exit` | none | The number that gets the caller when `wait` is over, or when the queue has no members. With no `exit`, D-PBX ends the call with cause 18 (no answer). The number is in the same context. |
 | `music` | the default class | The class of the music on hold. See [moh.md](moh.md). |
+| `penalties` | none | The penalty of some members, for example `{"sip:203": 2}`. See [Penalties](#penalties). |
+| `announce` | none | Tells the callers their place and the expected wait. See [Announcements](#announcements). |
 
 The route can add the options of `app.dial` after the queue name:
 `record` records the call, `moh=class` sets the music, and `nocn`
-turns off comfort noise.
+turns off comfort noise. The route can also change the queue for its
+own callers ([Virtual queues](#virtual-queues)).
 
 A change to the queues needs a restart of `dpbx serve`.
 
@@ -72,6 +76,44 @@ A member is free when it is not in a queue call, does not ring for
 another caller, and its wrap-up time is over. A member with do not
 disturb on does not ring. A busy phone (for example in a call that is
 not from the queue) counts as no answer for that try.
+
+## Penalties
+
+A member with a penalty rings only when no free member has a lower
+penalty. Use penalties for a second team that helps when the first
+team is busy:
+
+    "support": {
+      "members": ["sip:201", "sip:202", "sip:203"],
+      "penalties": { "sip:203": 2 }
+    }
+
+Here 203 rings only when 201 and 202 are both busy, in their wrap-up
+time, or ringing for a different caller. A member that is not in
+`penalties` has the penalty 0. The strategy selects from the free
+members with the lowest penalty. A member that logs in with the
+feature code gets its penalty from `penalties` too.
+
+## Priority and virtual queues
+
+A route can give its callers a priority, and change the queue for its
+callers. The members stay the same. This is a virtual queue: one team,
+with different rules for different numbers.
+
+    "routes": {
+      "600": { "app": "app.queue", "args": ["support"] },
+      "601": { "app": "app.queue", "args": ["support", "prio=5", "wait=120", "exit=699"] }
+    }
+
+| Option | Description |
+| --- | --- |
+| `prio=N` | The priority of the caller. A caller waits before all callers with a lower priority, and after the callers with the same priority. The default is 0. A negative priority waits after the usual callers. |
+| `wait=seconds` | The longest wait for the callers of this route, in place of `wait` of the queue. 0 is no limit. |
+| `exit=number` | The number after the wait, in place of `exit` of the queue |
+
+For example, a VIP number or the callers of a support contract get
+`prio=5`. The place in the announcements counts the callers before the
+caller, thus a VIP caller hears a lower place.
 
 ## Members that log in
 
