@@ -26,7 +26,9 @@ D-PBX keeps the calls in a file. A restart or a reload keeps them.
   the time cancels the wake-up calls of the caller.
 - `*63`: cancels the wake-up calls of the caller.
 - `*64105`: the front desk of a hotel sets a wake-up call for room 105.
-  Put this route only in the context of the front desk.
+  Put this route only in the context of the front desk. The hotel
+  software can also set wake-up calls through `app.hotel`
+  ([hotel.md](hotel.md)).
 
 | Argument | Description |
 | --- | --- |

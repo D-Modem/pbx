@@ -70,17 +70,18 @@ type Dialplan struct {
 	apps map[string]module.App // one loaded instance for each app ID; it only grows
 	host func(id string) module.Host
 
-	calls     callTable                           // the calls that run now
-	recorder  atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
-	observer  atomic.Pointer[Observer]            // gets the start of each route; nil: none
-	screener  atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
-	phonebook atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
-	names     atomic.Pointer[CallerLookup]        // the caller names from a CRM; nil: none
-	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
-	hotDesks  atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
-	lastCalls lastCalls                           // the last calls of each local user
-	usersOnce sync.Once                           // makes users at the first use
-	users     module.LocalUsers                   // the host that finds the local users; nil: none
+	calls      callTable                           // the calls that run now
+	recorder   atomic.Pointer[module.CallRecorder] // gets a record of each call; nil: no records
+	observer   atomic.Pointer[Observer]            // gets the start of each route; nil: none
+	screener   atomic.Pointer[Screener]            // checks the calls from trunks; nil: none
+	phonebook  atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
+	names      atomic.Pointer[CallerLookup]        // the caller names from a CRM; nil: none
+	emergency  atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
+	hotDesks   atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
+	restrictor atomic.Pointer[Restrictor]          // the contexts of some local users; nil: none
+	lastCalls  lastCalls                           // the last calls of each local user
+	usersOnce  sync.Once                           // makes users at the first use
+	users      module.LocalUsers                   // the host that finds the local users; nil: none
 }
 
 // table is one set of routes.
@@ -303,6 +304,9 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	if c, ok := d.atDesk(call.Caller()); ok {
 		// A call from a shared phone is a call from the user that is
 		// logged in at it.
+		call = &asCaller{Call: call, caller: c}
+	}
+	if c, ok := d.restrict(call.Caller()); ok {
 		call = &asCaller{Call: call, caller: c}
 	}
 	name := contextOf(call.Caller())

@@ -27,6 +27,7 @@
     <a href="/switchboard" {{if eq .Title "Switchboard"}}aria-current="page"{{end}}>Switchboard</a>
     <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>
     {{if .History}}<a href="/history" {{if eq .Title "History"}}aria-current="page"{{end}}>History</a>{{end}}
+    {{if .Hotel}}<a href="/hotel" {{if eq .Title "Hotel"}}aria-current="page"{{end}}>Hotel</a>{{end}}
     {{if .Billing}}<a href="/billing" {{if eq .Title "Billing"}}aria-current="page"{{end}}>Billing</a>{{end}}
     {{if .Voicemail}}<a href="/voicemail" {{if eq .Title "Voicemail"}}aria-current="page"{{end}}>Voicemail</a>{{end}}
     {{if .Queues}}<a href="/queues" {{if eq .Title "Queues"}}aria-current="page"{{end}}>Queues</a>{{end}}

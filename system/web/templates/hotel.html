@@ -1,0 +1,37 @@
+{{define "content"}}
+<h1>Hotel</h1>
+{{with .Status}}
+<p class="hint">Link to the hotel software: {{if .Linked}}<span class="yes">active</span>{{else}}<span class="no">not active</span>{{end}}. Class of service: 0 calls in the hotel only, 1 local, 2 national, 3 all calls.</p>
+<table>
+  <thead><tr><th>Room</th><th>Guest</th><th>Check-in</th><th>Class of service and maid status</th><th>Charges</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := $.CSRF}}{{$v := .}}
+  {{range .Rooms}}
+    <tr>
+      <td class="mono">{{.Number}}{{if .DND}} <span class="small">DND</span>{{end}}{{if .Message}} <span class="small">message</span>{{end}}</td>
+      <td>{{if .Occupied}}{{.Guest}}{{if .Language}} ({{.Language}}){{end}}{{if .Reservation}} <span class="small">#{{.Reservation}}</span>{{end}}{{else}}<span class="no">Vacant</span>{{end}}</td>
+      <td class="nowrap">{{when .Since}}</td>
+      <td class="nowrap">
+        <form class="inline" method="post" action="/hotel/room"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="room" value="{{.Number}}">
+          {{$cos := .COS}}<select name="cos" aria-label="Class of service">{{range $v.COS}}<option{{if eq . $cos}} selected{{end}}>{{.}}</option>{{end}}</select>
+          {{$m := .Maid}}<select name="maid" aria-label="Maid status"><option value="0">Maid status</option>{{range $v.Maid}}<option value="{{.}}"{{if eq . $m}} selected{{end}}>{{maid .}}</option>{{end}}</select>
+          <button>Save</button></form>
+      </td>
+      <td>{{len .Charges}}</td>
+      <td class="nowrap">
+        {{if .Occupied}}
+        <form class="inline" method="post" action="/hotel/checkout"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="room" value="{{.Number}}"><button class="danger">Check out</button></form>
+        {{else}}
+        <form class="inline" method="post" action="/hotel/checkin"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="room" value="{{.Number}}">
+          <input name="name" size="14" placeholder="Guest name" aria-label="Guest name" required> <input name="language" size="3" placeholder="EN" aria-label="Language">
+          <button class="primary">Check in</button></form>
+        {{end}}
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">No rooms. Add the room numbers to "rooms" in the configuration of app.hotel.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{end}}

@@ -44,6 +44,7 @@ On a new installation, the setup wizard does these steps for you
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
+| Hotel | The rooms of a hotel: check-in, check-out with the charges of the stay, the class of service and the maid status ([hotel.md](hotel.md)). The page is there only when a route uses `app.hotel`. |
 | Billing | The invoices of each month, an invoice to print, and the calls as CSV ([billing.md](billing.md)). The page is there only with a `"billing"` object. |
 | Switchboard | The operator panel: a lamp for each extension, and the calls that run now. Drag a call onto a lamp to move it ([Switchboard](#switchboard)). |
 | Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
