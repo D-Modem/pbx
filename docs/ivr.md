@@ -27,6 +27,9 @@ The program can write any sample rate. D-PBX changes it to 8000 Hz
 with a low-pass filter. D-PBX keeps the speech of the last 256 texts
 in memory, so a menu runs the program only one time for each text.
 
+For better voices, send the text to a GPU server with the `ai` object
+([ai.md](ai.md)). Then the program is the fallback.
+
 ## Apps
 
 | App | Arguments | Function |

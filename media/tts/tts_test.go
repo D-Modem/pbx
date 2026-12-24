@@ -103,3 +103,50 @@ func TestCacheSize(t *testing.T) {
 		t.Errorf("%d texts; the oldest is there: %v", len(e.cache), ok)
 	}
 }
+
+// remote is a fake Remote: it returns 10 ms at 24000 Hz for each
+// character, or err when set.
+type remote struct {
+	mu    sync.Mutex
+	err   error
+	calls int
+}
+
+func (r *remote) Speak(_ context.Context, text string) ([]byte, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls++
+	if r.err != nil {
+		return nil, r.err
+	}
+	var b strings.Builder
+	wav.Encode(&b, make([]int16, 240*len(text)), 24000)
+	return []byte(b.String()), nil
+}
+
+// TestRemote: the remote servers make the speech and the cache keeps
+// it. When they fail, the program makes it, and the cache does not
+// keep it, so that the next request asks the servers again.
+func TestRemote(t *testing.T) {
+	e, log := fake(t, "{out}")
+	r := &remote{}
+	e.remote = r
+	a, err := e.Speak(context.Background(), "abc")
+	if err != nil || len(a) != 240 { // 30 ms at 8000 Hz
+		t.Fatalf("remote: %d samples, %v", len(a), err)
+	}
+	e.Speak(context.Background(), "abc")
+	if r.calls != 1 || len(runs(t, log)) != 0 {
+		t.Errorf("cache: %d calls, runs %v", r.calls, runs(t, log))
+	}
+	r.err = context.DeadlineExceeded
+	a, err = e.Speak(context.Background(), "xyz")
+	if err != nil || len(a) != 150 { // 300 samples at 16000 Hz
+		t.Fatalf("fallback: %d samples, %v", len(a), err)
+	}
+	r.err = nil
+	e.Speak(context.Background(), "xyz")
+	if r.calls != 3 || len(runs(t, log)) != 1 {
+		t.Errorf("no cache of the fallback: %d calls, runs %v", r.calls, runs(t, log))
+	}
+}

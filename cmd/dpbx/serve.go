@@ -31,6 +31,7 @@ import (
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/protocol/ss7"
+	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
@@ -106,8 +107,12 @@ type fileConfig struct {
 	// flite if it is in PATH, or no speech.
 	TTS *tts.Config `json:"tts"`
 	// ASR is the speech recognition engine of the voice apps and the
-	// voicemail transcripts; nil for none.
+	// voicemail transcripts; nil for none. With AI, it is the fallback.
 	ASR *asr.Config `json:"asr"`
+	// AI are the AI servers, for example servers with a GPU. They do
+	// the speech recognition and the text to speech; "tts" and "asr"
+	// are the fallback when all servers are down. nil for none.
+	AI *ai.Config `json:"ai"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -335,10 +340,17 @@ func (d directory) Credentials(user string) (module.Credentials, bool) {
 	return c, ok
 }
 
-// speaker returns the speech engine of the configuration: the program
-// of cfg, or flite if cfg is nil and flite is in PATH. It returns nil
-// for no engine; then the voice apps beep in place of speech.
-func speaker(cfg *tts.Config, log *slog.Logger) module.Speaker {
+// speaker returns the speech engine of the configuration: the AI
+// servers of pool with the program as the fallback, or the program of
+// cfg, or flite if cfg is nil and flite is in PATH. It returns nil for
+// no engine; then the voice apps beep in place of speech.
+func speaker(cfg *tts.Config, pool *ai.Pool, log *slog.Logger) module.Speaker {
+	if pool != nil {
+		if cfg == nil {
+			cfg = &tts.Config{}
+		}
+		return tts.NewRemote(pool, *cfg)
+	}
 	if cfg == nil {
 		if _, err := exec.LookPath(tts.DefaultCommand[0]); err != nil {
 			log.Info("dpbx: no text-to-speech; install flite or set \"tts\"")
@@ -370,15 +382,27 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	sw.SetDirectory(directory(cfg.Logins))
-	if sp := speaker(cfg.TTS, log); sp != nil {
+	// The AI servers, for example servers with a GPU.
+	var pool *ai.Pool
+	if cfg.AI != nil {
+		if pool, err = ai.New(*cfg.AI, log); err != nil {
+			return err
+		}
+	}
+	if sp := speaker(cfg.TTS, pool, log); sp != nil {
 		sw.SetSpeaker(sp)
 	}
 	if p := prompts(cfg.Prompts, log); p != nil {
 		sw.SetPrompts(p)
 	}
 	var recognizer module.Recognizer // also for the voicemail transcripts
-	if cfg.ASR != nil {
-		e, err := asr.New(*cfg.ASR)
+	if cfg.ASR != nil || pool != nil {
+		var e *asr.Engine
+		if pool != nil {
+			e, err = asr.NewRemote(pool, cfg.ASR)
+		} else {
+			e, err = asr.New(*cfg.ASR)
+		}
 		if err != nil {
 			return err
 		}
@@ -657,7 +681,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.API != nil {
 		apiCtx, apiCancel := context.WithCancel(ctx)
-		stop, err := startAPI(apiCtx, cfg, sw, dp, m, node, vm, hub, doApply, log)
+		stop, err := startAPI(apiCtx, cfg, sw, dp, m, node, vm, hub, doApply, pool, log)
 		if err != nil {
 			apiCancel()
 			return err

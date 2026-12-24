@@ -2,7 +2,9 @@
 // for the voice apps. It sends the audio to a program, for example
 // whisper.cpp or vosk, or to an HTTP server with the speech-to-text
 // API of OpenAI (POST /v1/audio/transcriptions), which many local
-// servers also have.
+// servers also have. With a Remote, for example the pool of AI
+// servers, the remote servers do the work first, and the program or
+// URL is the fallback.
 package asr
 
 import (
@@ -11,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -54,11 +57,20 @@ type Config struct {
 	Language string `json:"language,omitempty"`
 }
 
+// Remote is a set of servers that change speech to text, for example
+// the pool of AI servers (service/ai).
+type Remote interface {
+	// Transcribe returns the text of a WAV file. lang is a language
+	// tag or "".
+	Transcribe(ctx context.Context, wavFile []byte, lang string) (string, error)
+}
+
 // Engine runs the program or sends the requests. It is safe for
 // concurrent use.
 type Engine struct {
 	cfg    Config
 	client *http.Client
+	remote Remote // nil: only the local engine
 }
 
 // New makes an engine.
@@ -78,6 +90,25 @@ func New(cfg Config) (*Engine, error) {
 	}
 	return &Engine{cfg: cfg, client: &http.Client{Timeout: runTimeout}}, nil
 }
+
+// NewRemote makes an engine that sends the audio to remote first.
+//
+//   - remote: the servers.
+//   - local: the fallback when remote fails; nil for none.
+func NewRemote(remote Remote, local *Config) (*Engine, error) {
+	e := &Engine{remote: remote, client: &http.Client{Timeout: runTimeout}}
+	if local != nil {
+		var err error
+		if e, err = New(*local); err != nil {
+			return nil, err
+		}
+		e.remote = remote
+	}
+	return e, nil
+}
+
+// hasLocal tells if the engine has a program or a URL.
+func (e *Engine) hasLocal() bool { return len(e.cfg.Command) > 0 || e.cfg.URL != "" }
 
 // Recognize returns the text of the speech in audio.
 //
@@ -102,6 +133,13 @@ func (e *Engine) Recognize(ctx context.Context, audio []int16, lang string) (str
 	}
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
+	if e.remote != nil {
+		text, err := e.remote.Transcribe(ctx, buf.Bytes(), lang)
+		if err == nil || !e.hasLocal() || ctx.Err() != nil {
+			return clean(text), err
+		}
+		slog.Warn("asr: the AI servers failed; the local engine does the work", "err", err)
+	}
 	var text string
 	var err error
 	if e.cfg.URL != "" {

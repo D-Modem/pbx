@@ -1,15 +1,18 @@
 // Package tts makes speech for prompts with a text-to-speech program,
 // for example flite or espeak-ng. The program runs once for each new
 // text; the result stays in a cache, because menus say the same text
-// many times.
+// many times. With a Remote, for example the pool of AI servers, the
+// remote servers make the speech first, and the program is the
+// fallback.
 package tts
 
 import (
 	"bytes"
 	"container/list"
 	"context"
-	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,10 +47,18 @@ type Config struct {
 	Command []string `json:"command"`
 }
 
+// Remote is a set of servers that change text to speech, for example
+// the pool of AI servers (service/ai).
+type Remote interface {
+	// Speak returns the speech of a text as a WAV file.
+	Speak(ctx context.Context, text string) ([]byte, error)
+}
+
 // Engine runs the program and keeps the results. It is safe for
 // concurrent use.
 type Engine struct {
-	cmd []string
+	cmd    []string
+	remote Remote // nil: only the program
 
 	mu    sync.Mutex
 	cache map[string]*list.Element // the text to its entry in order
@@ -66,6 +77,7 @@ type entry struct {
 type run struct {
 	done  chan struct{}
 	audio []int16
+	keep  bool // the cache can keep the audio
 	err   error
 }
 
@@ -78,6 +90,15 @@ func New(cfg Config) *Engine {
 		cmd = DefaultCommand
 	}
 	return &Engine{cmd: cmd, cache: make(map[string]*list.Element), order: list.New(), runs: make(map[string]*run)}
+}
+
+// NewRemote makes an engine that asks remote first. When remote fails,
+// the program of cfg makes the speech, and the cache does not keep it,
+// so that the next request asks remote again.
+func NewRemote(remote Remote, cfg Config) *Engine {
+	e := New(cfg)
+	e.remote = remote
+	return e
 }
 
 // Speak returns the speech of a text: 16-bit samples at Rate. Do not
@@ -108,10 +129,10 @@ func (e *Engine) Speak(ctx context.Context, text string) ([]int16, error) {
 	if !running {
 		// The run does not stop when this caller hangs up: other
 		// callers can wait for it, and the cache keeps the result.
-		r.audio, r.err = e.render(context.WithoutCancel(ctx), text)
+		r.audio, r.keep, r.err = e.make(context.WithoutCancel(ctx), text)
 		e.mu.Lock()
 		delete(e.runs, text)
-		if r.err == nil {
+		if r.err == nil && r.keep {
 			e.add(text, r.audio)
 		}
 		e.mu.Unlock()
@@ -144,6 +165,40 @@ func clean(text string) string {
 		}
 		return r
 	}, text))
+}
+
+// make returns the speech of one text at Rate, from remote or the
+// program. keep tells that the cache can keep it: false for the
+// fallback speech of the program.
+func (e *Engine) make(ctx context.Context, text string) (audio []int16, keep bool, err error) {
+	if e.remote == nil {
+		audio, err = e.render(ctx, text)
+		return audio, true, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	b, err := e.remote.Speak(rctx, text)
+	if err == nil {
+		if audio, err = decode(bytes.NewReader(b), "the AI server"); err == nil {
+			return audio, true, nil
+		}
+	}
+	slog.Warn("tts: the AI servers failed; the program makes the speech", "err", err)
+	audio, err = e.render(ctx, text)
+	return audio, false, err
+}
+
+// decode reads a WAV file and returns its speech at Rate. from names
+// the source in errors.
+func decode(r io.Reader, from string) ([]int16, error) {
+	samples, rate, err := wav.Decode(r)
+	if err != nil {
+		return nil, fmt.Errorf("tts: %s: %w", from, err)
+	}
+	if len(samples) == 0 {
+		return nil, fmt.Errorf("tts: %s made no speech", from)
+	}
+	return wav.Resample(samples, rate, Rate), nil
 }
 
 // render runs the program for one text and returns its speech at Rate.
@@ -180,12 +235,5 @@ func (e *Engine) render(ctx context.Context, text string) ([]int16, error) {
 		}
 		src = bytes.NewBuffer(b)
 	}
-	samples, rate, err := wav.Decode(src)
-	if err != nil {
-		return nil, fmt.Errorf("tts: %s: %w", args[0], err)
-	}
-	if len(samples) == 0 {
-		return nil, errors.New("tts: the program made no speech")
-	}
-	return wav.Resample(samples, rate, Rate), nil
+	return decode(src, args[0])
 }
