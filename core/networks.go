@@ -1,6 +1,8 @@
 package core
 
 import (
+	"crypto/tls"
+	"errors"
 	"net/netip"
 
 	"github.com/D-Modem/pbx/module"
@@ -41,4 +43,16 @@ func (h *host) OnPublicIP(f func(netip.Addr)) (cancel func()) {
 		return (*p).OnPublicIP(f)
 	}
 	return func() {}
+}
+
+// SetCertificate sets the source of the ACME certificate
+// (module.Certificate). Call it before the modules load.
+func (s *Switch) SetCertificate(c module.Certificate) { s.cert.Store(&c) }
+
+// GetCertificate returns the ACME certificate (module.Certificate).
+func (h *host) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if c := h.sw.cert.Load(); c != nil {
+		return (*c).GetCertificate(hello)
+	}
+	return nil, errors.New("no \"acme\" in the configuration")
 }

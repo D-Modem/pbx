@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ddns"
 	"github.com/D-Modem/pbx/service/dnsprov"
 	"github.com/D-Modem/pbx/system/network"
@@ -17,8 +18,8 @@ func TestOpenDNS(t *testing.T) {
 		t.Error("an empty configuration needs the public address")
 	}
 	auto := &fileConfig{SIP: json.RawMessage(`{"host": "auto"}`)}
-	if w, u, err := auto.openDNS(log); err != nil || w == nil || u != nil {
-		t.Errorf(`"host": "auto": %v %v %v`, w, u, err)
+	if ns, err := auto.openNet(log); err != nil || ns.watcher == nil || ns.ddns != nil {
+		t.Errorf(`"host": "auto": %+v %v`, ns, err)
 	}
 	nets := &fileConfig{Networks: network.Set{"wan": {Role: network.RoleInternet, Address: "192.0.2.1", Public: "auto"}}}
 	if !nets.needsPublicIP() {
@@ -28,9 +29,18 @@ func TestOpenDNS(t *testing.T) {
 		Providers: dnsprov.Config{"cf": json.RawMessage(`{"type": "cloudflare", "token": "t"}`)},
 		DDNS:      []ddns.Name{{Name: "pbx.example.net", Provider: "cf"}},
 	}}
-	if w, u, err := cfg.openDNS(log); err != nil || w == nil || u == nil {
-		t.Errorf("ddns: %v %v %v", w, u, err)
+	if ns, err := cfg.openNet(log); err != nil || ns.watcher == nil || ns.ddns == nil {
+		t.Errorf("ddns: %+v %v", ns, err)
 	}
+	cfg.ACME = &acme.Config{Names: []string{"pbx.example.net"}, Challenge: "dns", DNSProvider: "cf", Dir: t.TempDir()}
+	if ns, err := cfg.openNet(log); err != nil || ns.acme == nil || ns.getCertificate() == nil {
+		t.Errorf("acme: %+v %v", ns, err)
+	}
+	cfg.ACME.DNSProvider = "none"
+	if err := cfg.checkDNS(log); err == nil {
+		t.Error("acme with an unknown provider: no error")
+	}
+	cfg.ACME = nil
 	cfg.DNS.DDNS[0].Provider = "none"
 	if err := cfg.checkDNS(log); err == nil {
 		t.Error("an unknown provider: no error")

@@ -6,6 +6,7 @@ package web
 
 import (
 	"context"
+	"crypto/tls"
 	"embed"
 	"errors"
 	"fmt"
@@ -40,6 +41,14 @@ type Config struct {
 	User         string `json:"user"`          // the administrator user name; default "admin"
 	PasswordHash string `json:"password_hash"` // the bcrypt hash of the password (dpbx -hash-password)
 	Secure       bool   `json:"secure"`        // the GUI is behind HTTPS: set the Secure flag on the cookie
+	// TLSCert and TLSKey are PEM files: with them, the GUI serves
+	// HTTPS itself.
+	TLSCert string `json:"tls_cert"`
+	TLSKey  string `json:"tls_key"`
+	// ACME serves HTTPS with the certificate of "acme".
+	ACME bool `json:"acme"`
+	// GetCertificate gives the ACME certificate; dpbx sets it.
+	GetCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error) `json:"-"`
 	// Portal opens the client portal at /me: the clients log in with
 	// the password of the BBS and see their own account and usage.
 	// It needs the users table of the BBS.
@@ -172,6 +181,7 @@ type Server struct {
 	pban  *guard.Banlist // failed user portal logins by IP address
 	pins  *pin.Checker   // the PIN check of the user portal, shared with the phones
 	mux   *http.ServeMux
+	tls   *tls.Config // nil for HTTP
 }
 
 // New checks the configuration and makes the server.
@@ -195,7 +205,15 @@ func New(cfg Config, deps Deps) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	tc, err := tlsConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if tc != nil {
+		cfg.Secure = true // the cookies go only over HTTPS
+	}
 	s := &Server{
+		tls: tc,
 		cfg: cfg, deps: deps, pages: pages,
 		sess:  newSessions(cfg.Secure, sessionCookie, "/"),
 		csess: newSessions(cfg.Secure, clientCookie, "/me"),
@@ -226,7 +244,34 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Listen opens the listen address of the configuration.
-func (s *Server) Listen() (net.Listener, error) { return net.Listen("tcp", s.cfg.Addr) }
+func (s *Server) Listen() (net.Listener, error) {
+	ln, err := net.Listen("tcp", s.cfg.Addr)
+	if err != nil || s.tls == nil {
+		return ln, err
+	}
+	return tls.NewListener(ln, s.tls), nil
+}
+
+// tlsConfig returns the HTTPS configuration of the GUI, or nil for
+// HTTP.
+func tlsConfig(cfg Config) (*tls.Config, error) {
+	switch {
+	case cfg.ACME && cfg.TLSCert != "":
+		return nil, errors.New("web: give acme or tls_cert, not both")
+	case cfg.ACME:
+		if cfg.GetCertificate == nil {
+			return nil, errors.New(`web: acme needs "acme" in the configuration`)
+		}
+		return &tls.Config{GetCertificate: cfg.GetCertificate, MinVersion: tls.VersionTLS12}, nil
+	case cfg.TLSCert != "" || cfg.TLSKey != "":
+		cert, err := tls.LoadX509KeyPair(cfg.TLSCert, cfg.TLSKey)
+		if err != nil {
+			return nil, fmt.Errorf("web: %w", err)
+		}
+		return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+	}
+	return nil, nil
+}
 
 // Serve serves the GUI on l until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {

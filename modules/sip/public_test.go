@@ -1,6 +1,8 @@
 package sip
 
 import (
+	"bytes"
+	"crypto/tls"
 	"net/netip"
 	"sync"
 	"testing"
@@ -71,5 +73,31 @@ func TestPublicAuto(t *testing.T) {
 	}
 	if h := ch.eps[0].contactHeader().Address.Host; h != "203.0.113.6" {
 		t.Errorf("dialog Contact host %q", h)
+	}
+}
+
+// fakeCert gives one certificate (module.Certificate).
+type fakeCert struct{ c *tls.Certificate }
+
+func (f fakeCert) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) { return f.c, nil }
+
+// TestWebSocketACME opens a secure WebSocket with "acme": true. The
+// socket serves the certificate of the host.
+func TestWebSocketACME(t *testing.T) {
+	cert, _ := selfSigned(t)
+	cfg := Config{WebSocket: []WebSocketConfig{{Addr: "127.0.0.1:0", ACME: true}}}
+	ch := startPBXSwitch(t, cfg, map[string]core.Context{core.ContextLocal: {Routes: testRoutes}},
+		func(sw *core.Switch) { sw.SetCertificate(fakeCert{cert}) })
+	ep := ch.eps[len(ch.eps)-1]
+	if ep.transport != "wss" {
+		t.Fatalf("transport %q, want wss", ep.transport)
+	}
+	conn, err := tls.Dial("tcp", ep.localAddr().String(), &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if got := conn.ConnectionState().PeerCertificates[0].Raw; !bytes.Equal(got, cert.Certificate[0]) {
+		t.Error("the socket does not serve the certificate of the host")
 	}
 }
