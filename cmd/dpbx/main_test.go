@@ -382,3 +382,27 @@ func TestPhonebook(t *testing.T) {
 		t.Error("the phonebook stays after it was removed")
 	}
 }
+
+// TestConsoleSetting checks the "console" object: the look, the dim
+// time and the errors.
+func TestConsoleSetting(t *testing.T) {
+	var f *consoleFile
+	if h, d, err := f.setting(); err != nil || d != 0 || h.Title != "" {
+		t.Fatalf("no console object: %+v %v %v", h, d, err)
+	}
+	half, zero, neg := 0.5, 0.0, -1.0
+	f = &consoleFile{Title: "ISP", Color: "blue", Hide: []string{"web"}, DimMinutes: &half}
+	h, d, err := f.setting()
+	if err != nil || h.Title != "ISP" || d != 30*time.Second {
+		t.Fatalf("got %+v %v %v", h, d, err)
+	}
+	f.DimMinutes = &zero
+	if _, d, _ := f.setting(); d >= 0 {
+		t.Errorf("dim_minutes 0 gives %v, want never", d)
+	}
+	for _, bad := range []*consoleFile{{DimMinutes: &neg}, {Color: "pink"}, {Hide: []string{"clock"}}} {
+		if _, _, err := bad.setting(); err == nil {
+			t.Errorf("%+v is accepted", bad)
+		}
+	}
+}

@@ -125,6 +125,14 @@ func (c *Canvas) Row(y int) string {
 	return string(rs)
 }
 
+// Dim turns the whole canvas gray on black, the dim screen of an idle
+// console on a terminal that cannot dim its palette. The text stays.
+func (c *Canvas) Dim() {
+	for i := range c.cells {
+		c.cells[i].s = Style{FG: Black, BG: Black, Bold: true}
+	}
+}
+
 // Render writes the whole canvas to a terminal with ANSI sequences: the
 // cursor goes home, then each row follows. A style sequence is sent
 // only where the style changes.

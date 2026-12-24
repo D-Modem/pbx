@@ -39,6 +39,48 @@ cannot follow the log.
 
 The console reads the status again every 2 seconds.
 
+## Customize the status screen
+
+The `console` object of the configuration file changes the status
+screen. All keys are optional.
+
+```json
+"console": {
+  "title": "Example ISP - Dial-up",
+  "lines": ["Support: 555-0100", "Rack 4, unit 12"],
+  "color": "blue",
+  "hide": ["hardware"],
+  "dim_minutes": 1
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `title` | The first line. The default is `D-PBX` and the version. |
+| `lines` | More lines of text under the uptime, for example a support number or a location. The top half shows as many as fit. |
+| `color` | The background of the top half: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`. The default is `magenta`, the purple of D-PBX. On `yellow`, `cyan` and `white`, the text is black. |
+| `hide` | The items that the screen does not show: `asset_tag`, `hostname`, `hardware`, `uptime`, `status` (the state of D-PBX and of the cluster node) and `web` (the addresses of the web GUI). |
+| `dim_minutes` | The time with no key, in minutes, after which the screen dims. The default is 1. `0` turns dimming off. A fraction is permitted, for example `0.5`. |
+
+D-PBX checks the object when it starts. A wrong color or item stops
+it with an error. The console reads the object when it starts, thus
+restart the console after a change: `pkill -f "dpbx -console"`.
+`/etc/inittab` starts it again.
+
+## Dim the screen
+
+After `dim_minutes` with no key (1 minute by default), the screen dims.
+On the Linux console, D-PBX sets the 16 colors of the palette to a
+quarter of their brightness, so the screen keeps its look. On another
+terminal, for example over SSH, the console shows the text in gray on
+black.
+
+The first key after the screen dims only makes it bright again. It does
+nothing else, so that a key to wake the screen cannot open the menu or
+the power box. The status, the graphs and the clock continue while the
+screen is dim. When the console stops, it sets the bright palette
+again.
+
 ## The monitor
 
 F3 opens the System Monitor. It needs no log-in, because it changes
