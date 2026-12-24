@@ -79,7 +79,7 @@ export const UsageLimits = {
   props: { now: Object },
   setup: () => ({ f: Fmt }),
   template: html`<h2>Use and limits</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th></th><th>Used</th><th>Limit</th><th>Left</th></tr></thead>
   <tbody>
     <tr><th>Sessions today</th><td>{{ now.today.sessions }}</td>
@@ -89,7 +89,7 @@ export const UsageLimits = {
     <tr><th>Data this month</th><td>{{ f.bytes(now.month_bytes) }}</td>
       <template v-if="now.limit.mb_month"><td>{{ now.limit.mb_month }} MB</td><td>{{ f.bytes(now.bytes_left) }}</td></template><td v-else colspan="2">No limit</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // SessionsTable shows the past sessions of a client (the "sessions"
@@ -98,7 +98,7 @@ export const UsageLimits = {
 export const SessionsTable = {
   props: { sessions: Array },
   setup: () => ({ f: Fmt, utc: (t) => t.slice(0, 16).replace("T", " ") }),
-  template: html`<table>
+  template: html`<div class="scroll"><table>
   <thead><tr><th>Start (UTC)</th><th>Time</th><th>Type</th><th>Caller</th><th>Line</th><th>Address</th><th>From the client</th><th>To the client</th></tr></thead>
   <tbody>
     <tr v-for="s in sessions" :key="s.started">
@@ -109,7 +109,7 @@ export const SessionsTable = {
     </tr>
     <tr v-if="!sessions.length"><td colspan="8">No sessions.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // LiveHint is the line above a live page: the stream state, as the server

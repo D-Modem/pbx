@@ -18,7 +18,7 @@ export const Devices = {
 <p class="hint">Phones, ATAs and gateways that get their configuration from D-PBX.</p>
 <template v-if="data">
 <div v-if="can('configure')" class="actions"><router-link to="/devices/new">Add a device</router-link></div>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Name</th><th>MAC address</th><th>Profile</th><th>Address</th><th>Last fetch</th><th>Enabled</th><th></th></tr></thead>
   <tbody>
     <tr v-for="d in data.devices" :key="d.id">
@@ -30,10 +30,10 @@ export const Devices = {
     </tr>
     <tr v-if="!data.devices.length"><td colspan="7">No devices.</td></tr>
   </tbody>
-</table>
+</table></div>
 <h2>Unknown devices</h2>
 <p class="hint">Devices that asked for a file but are not in the list above. Adopt a device to add it.</p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>MAC address</th><th>Address</th><th>File</th><th>User agent</th><th>Last request</th><th></th></tr></thead>
   <tbody>
     <tr v-for="p in data.pending" :key="p.mac">
@@ -49,7 +49,7 @@ export const Devices = {
     </tr>
     <tr v-if="!data.pending.length"><td colspan="6">No unknown devices.</td></tr>
   </tbody>
-</table>
+</table></div>
 </template>`,
 };
 
@@ -140,14 +140,14 @@ export const Device = {
   <button class="danger" @click="token">Change the token</button>
 </div>
 <h2>Files</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>File</th><th></th></tr></thead>
   <tbody>
     <tr v-for="(name, n) in data.files" :key="name"><td class="mono"><a href="#" @click.prevent="view(n, false)">{{ name }}</a></td>
       <td><template v-if="can('configure')"><a href="#" @click.prevent="view(n, true)">With passwords</a> · <FileLink :path="'/devices/' + id() + '/files/' + n + '?reveal=1'" :name="name" /></template></td></tr>
     <tr v-if="!data.files.length"><td colspan="2">No files.</td></tr>
   </tbody>
-</table>
+</table></div>
 <template v-if="can('configure')">
 <h2>Make extensions</h2>
 <form class="inline" @submit.prevent="extensions">
@@ -182,7 +182,7 @@ export const Fax = {
   <div class="buttons"><button class="primary">Send fax</button></div>
 </form>
 <h2>Last faxes</h2>
-<table v-if="data">
+<div class="scroll" v-if="data"><div class="scroll"><table>
   <thead><tr><th>Number</th><th>State</th><th>Pages</th><th>Tries</th><th>From</th><th>Queued</th><th>Problem</th></tr></thead>
   <tbody>
     <tr v-for="x in data.faxes" :key="x.created + x.number">
@@ -191,7 +191,7 @@ export const Fax = {
     </tr>
     <tr v-if="!data.faxes.length"><td colspan="7">No faxes since D-PBX started.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Updates shows the system updates: check now, and install them.
@@ -213,13 +213,13 @@ export const Updates = {
   <button :disabled="data.running" @click="check">Check now</button>
   <button v-if="data.packages.length" class="primary" :disabled="data.running" @click="install">Install {{ data.packages.length }} updates</button>
 </div>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Package</th><th>Installed</th><th>Available</th></tr></thead>
   <tbody>
     <tr v-for="p in data.packages" :key="p.name"><td class="mono">{{ p.name }}</td><td class="mono">{{ p.installed }}</td><td class="mono">{{ p.available }}</td></tr>
     <tr v-if="!data.packages.length"><td colspan="3">The system is up to date.</td></tr>
   </tbody>
-</table>
+</table></div>
 <p class="hint">An update of D-PBX restarts D-PBX. Calls in progress end.</p>
 <template v-if="data.output"><h2>Output of the last install</h2><pre class="output">{{ data.output }}</pre></template>
 </template>`,

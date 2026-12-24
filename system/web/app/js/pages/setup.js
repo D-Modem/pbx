@@ -83,7 +83,7 @@ export const Setup = {
 <template v-else-if="w.step === 'hardware'">
   <p v-if="!w.spans.length" class="wide">D-PBX found no telephony cards (DAHDI). If this machine has no cards, push Next. If it has cards, download the firmware or load the drivers, then push Rescan.</p>
   <template v-else>
-  <table class="wide">
+  <div class="scroll wide"><table class="wide">
     <tr><th>Span</th><th>Card</th><th>Type</th><th>Channels</th><th>Alarms</th><th>ISDN line</th><th>Side</th></tr>
     <tr v-for="sp in w.spans" :key="sp.number">
       <td class="mono">{{ sp.number }}</td><td>{{ sp.description }}</td>
@@ -99,7 +99,7 @@ export const Setup = {
       </template>
       <td v-else colspan="2" class="small">Analog ports are not used by D-PBX yet.</td>
     </tr>
-  </table>
+  </table></div>
   <label for="echo">Echo canceller</label>
   <select id="echo" v-model="form.echo">
     <option value="oslec">OSLEC (software, recommended)</option><option value="mg2">MG2 (software)</option><option value="none">None</option>

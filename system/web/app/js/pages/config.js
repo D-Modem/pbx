@@ -68,7 +68,7 @@ export const Extensions = listPage({
   path: "extensions", noun: "extension", label: (e) => e.number,
   body: html`<h1>Extensions</h1>
 <div v-if="can('configure')" class="actions"><router-link to="/extensions/new">Add an extension</router-link></div>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Number</th><th>Name</th><th>SIP user</th><th>Profile</th><th>Modem safe</th><th>Enabled</th><th></th></tr></thead>
   <tbody>
     <tr v-for="e in items || []" :key="e.id">
@@ -78,7 +78,7 @@ export const Extensions = listPage({
     </tr>
     <tr v-if="items && !items.length"><td colspan="7">No extensions.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 });
 
 export const Extension = formPage({
@@ -117,7 +117,7 @@ export const Trunks = listPage({
   path: "trunks", noun: "trunk", label: (t) => t.name,
   body: html`<h1>Trunks</h1>
 <div v-if="can('configure')" class="actions"><router-link to="/trunks/new">Add a trunk</router-link></div>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Name</th><th>Host</th><th>Transport</th><th>Register</th><th>Codecs</th><th>Limits</th><th>Enabled</th><th></th></tr></thead>
   <tbody>
     <tr v-for="t in items || []" :key="t.id">
@@ -129,7 +129,7 @@ export const Trunks = listPage({
     </tr>
     <tr v-if="items && !items.length"><td colspan="8">No trunks.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 });
 
 // The number fields of a trunk: empty in the form for 0 (no limit).
@@ -191,7 +191,7 @@ export const Routes = listPage({
   path: "routes", noun: "route", label: (r) => r.pattern,
   body: html`<h1>Routes</h1>
 <div v-if="can('configure')" class="actions"><router-link to="/routes/new">Add a route</router-link></div>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Context</th><th>Number</th><th>Priority</th><th>App</th><th>Arguments</th><th>Enabled</th><th></th></tr></thead>
   <tbody>
     <tr v-for="r in items || []" :key="r.id">
@@ -203,7 +203,7 @@ export const Routes = listPage({
     </tr>
     <tr v-if="items && !items.length"><td colspan="7">No routes.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 });
 
 export const Route = formPage({

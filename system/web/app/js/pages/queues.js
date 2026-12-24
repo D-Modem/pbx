@@ -27,7 +27,7 @@ export const Queues = {
 <template v-for="qu in data.queues" :key="qu.name">
 <h2>{{ qu.name }}</h2>
 <p>Callers waiting: {{ qu.waiting }}<template v-if="qu.waiting">. Longest wait: {{ f.dur(qu.longest) }}</template></p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Member</th><th>Kind</th><th>State</th><th>Calls taken</th><th></th></tr></thead>
   <tbody>
     <tr v-for="m in qu.members" :key="m.target">
@@ -37,7 +37,7 @@ export const Queues = {
     </tr>
     <tr v-if="!qu.members.length"><td colspan="5">No members.</td></tr>
   </tbody>
-</table>
+</table></div>
 <form v-if="can('operate')" class="inline" @submit.prevent="logIn(qu.name)">
   <label :for="'target-' + qu.name">Log in an agent</label> <input :id="'target-' + qu.name" v-model="typing.agent[qu.name]" placeholder="sip:201" required> <button>Log in</button>
 </form>
@@ -46,7 +46,7 @@ export const Queues = {
 <template v-if="data.campaigns.length">
 <h2>Campaigns</h2>
 <p class="hint">A campaign calls its numbers and gives each person that answers to a free member of its queue.</p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Campaign</th><th>Queue</th><th>State</th><th>Pending</th><th>Calling</th><th>Connected</th><th>Abandoned</th><th>Failed</th><th>Do not call</th><th></th></tr></thead>
   <tbody>
     <tr v-for="c in data.campaigns" :key="c.name">
@@ -55,7 +55,7 @@ export const Queues = {
       <td><button v-if="can('operate')" @click="run(c)">{{ c.running ? 'Stop' : 'Start' }}</button></td>
     </tr>
   </tbody>
-</table>
+</table></div>
 <form v-for="c in can('operate') ? data.campaigns : []" :key="c.name" @submit.prevent="add(c)">
   <label :for="'numbers-' + c.name">Add numbers to {{ c.name }}</label>
   <textarea :id="'numbers-' + c.name" v-model="typing.numbers[c.name]" rows="3" placeholder="+15551234567, one or more on each line" required></textarea>
@@ -83,7 +83,7 @@ export const QueueReport = {
   <div class="buttons"><button class="primary">Show</button> <a href="#" @click.prevent="clear">Today</a></div>
 </form>
 <p class="hint">The demo has queue calls on the last 40 days, but not today. Set a period to see them.</p>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Queue</th><th>Calls</th><th>Answered</th><th>Abandoned</th><th>Timeout</th><th>Full</th><th>Callback</th><th>Answered in {{ data.level }} s</th><th>Average wait</th><th>Longest wait</th><th>Average talk</th></tr></thead>
   <tbody>
     <tr v-for="s in data.stats" :key="s.queue">
@@ -92,14 +92,14 @@ export const QueueReport = {
     </tr>
     <tr v-if="!data.stats.length"><td colspan="11">No queue calls in this period.</td></tr>
   </tbody>
-</table>
+</table></div>
 <template v-for="s in data.stats" :key="'m' + s.queue">
 <template v-if="s.agents.length">
 <h2>Members of {{ s.queue }}</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Member</th><th>Calls answered</th><th>Talk time</th><th>Average talk</th></tr></thead>
   <tbody><tr v-for="a in s.agents" :key="a.member"><td class="mono">{{ a.member }}</td><td>{{ a.calls }}</td><td>{{ f.dur(a.talk) }}</td><td>{{ f.dur(a.avg_talk) }}</td></tr></tbody>
-</table>
+</table></div>
 </template>
 </template>
 <p class="hint">"Answered in {{ data.level }} s" is the calls that a member answered in {{ data.level }} seconds or less, in percent of all calls except callbacks.</p>
@@ -120,7 +120,7 @@ export const RoomMembers = {
     const kick = (m) => act(() => api.del(`${props.base}/${m.id}`), `${m.who} is removed.`);
     return { mute, kick, now: useNow(), f: Fmt };
   },
-  template: html`<table>
+  template: html`<div class="scroll"><table>
   <thead><tr><th>Member</th><th>{{ since ? 'Joined' : 'In since' }}</th><th v-if="since">Audio</th><th></th></tr></thead>
   <tbody>
     <tr v-for="m in members" :key="m.id">
@@ -132,7 +132,7 @@ export const RoomMembers = {
     </tr>
     <tr v-if="!members.length"><td :colspan="since ? 4 : 3">No callers in the room.</td></tr>
   </tbody>
-</table>`,
+</table></div>`,
 };
 
 // Conferences shows the rooms that have members.

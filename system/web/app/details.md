@@ -283,6 +283,33 @@ the client portal or the user portal is as the user log-in.
 D-PBX has one administrator now. To use the roles, the server needs a
 list of GUI users with a role, or a role for each LDAP group.
 
+## Phone screens
+
+A screen that is 48em (768 px at the default font size) or less wide is a
+phone screen. `app.css` and `js/components/shell.js` change the layout for
+it. The server pages (`static/style.css`) do not change.
+
+- The menu is a drawer at the left. The "Menu" button opens it. A new
+  page, the Escape key or a tap outside the drawer closes it. While the
+  drawer is closed, it has the `inert` attribute, so its links cannot get
+  the focus.
+- The header stays at the top of the screen when the page scrolls.
+- Each table is in a `div.scroll`. A wide table scrolls to the side in
+  this box, and the page does not. The cells do not wrap. A cell with the
+  class `wrap` wraps its text.
+- A form that is not a `form.grid` puts its fields on one line and wraps
+  them. A field takes the free width.
+- A `form.grid` has one column.
+
+The demo bar shows for 6 seconds on the first page, then it hides. It
+stays open while the pointer or the focus is in it. The "×" button hides
+it at once. The "Demo" button at the bottom right opens it again. The
+`dpbx-demo-bar-hidden` key in sessionStorage keeps it hidden on the next
+pages. This applies to all screen sizes.
+
+The test "on a phone, no page is wider than the screen" opens each page
+on a 390 px screen.
+
 ## The demo backend
 
 `DemoBackend` (`js/demo/backend.js`) answers the same paths as the REST
