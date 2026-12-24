@@ -4,9 +4,11 @@ go 1.26.0
 
 require (
 	github.com/D-Modem/dmodem-go v0.0.0-20261223022139-a7ec3b8f7872
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/eclipse/paho.golang v0.24.0
 	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10
 	github.com/emiago/sipgo v1.7.5
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/gobwas/ws v1.3.2
@@ -26,6 +28,7 @@ require (
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.59.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0

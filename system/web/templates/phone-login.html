@@ -10,5 +10,6 @@
   <p class="hint">With a time-based PIN, type the fixed PIN and then the 6 digits of the app.</p>
   <div class="buttons"><button class="primary">Log in</button></div>
 </form>
+{{if .SSO}}<p class="buttons"><a class="button" href="/phone/login/sso">{{.SSO}}</a></p>{{end}}
 </div>
 {{end}}

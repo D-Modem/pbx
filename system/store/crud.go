@@ -13,12 +13,13 @@ var ErrNotFound = errors.New("store: not found")
 
 // The columns that AddExtension and UpdateExtension write, in the order
 // of extensionArgs.
-var extensionCols = []string{"number", "name", "sip_user", "sip_secret", "profile", "modem_safe", "pin", "totp_secret", "enabled"}
+var extensionCols = []string{"number", "name", "sip_user", "sip_secret", "profile", "modem_safe", "pin", "totp_secret", "directory_user", "external_id", "enabled"}
 
 // extensionArgs returns the values of extensionCols. An empty PIN or
 // secret is NULL.
 func extensionArgs(e Extension) []any {
-	return []any{e.Number, e.Name, e.SIPUser, e.SIPSecret, e.Profile, e.ModemSafe, nullString(e.PIN), nullString(e.TOTP), e.Enabled}
+	return []any{e.Number, e.Name, e.SIPUser, e.SIPSecret, e.Profile, e.ModemSafe, nullString(e.PIN), nullString(e.TOTP),
+		nullString(e.DirectoryUser), nullString(e.ExternalID), e.Enabled}
 }
 
 // The columns that AddTrunk and UpdateTrunk write, in the order of

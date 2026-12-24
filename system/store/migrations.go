@@ -262,6 +262,10 @@ var Migrations = []Migration{
 	{Version: 15, Name: "trunk registration modes", Add: []Addition{{"pbx_trunks", []Column{
 		{Name: "gin", Type: TypeBool, Null: true}, // register all numbers with one REGISTER (RFC 6140)
 	}}}},
+	{Version: 16, Name: "directory users", Add: []Addition{{"pbx_extensions", []Column{
+		{Name: "directory_user", Type: TypeString, Null: true}, // the user at the identity provider (SSO and SCIM)
+		{Name: "external_id", Type: TypeString, Null: true},    // the ID of the user in the directory (SCIM externalId)
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

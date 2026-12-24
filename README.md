@@ -46,7 +46,9 @@ exactly as it arrives. Fax can also go as T.38.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the
   phones.
 - Wideband audio, video, and encrypted calls (SRTP).
-- Users from LDAP or Active Directory. SQLite, MariaDB, MySQL,
+- Users from LDAP or Active Directory. Single sign-on with Microsoft,
+  Google or Okta, and new extensions from the directory (SCIM).
+  SQLite, MariaDB, MySQL,
   PostgreSQL or SQL Server for the database.
 
 ### Stays up

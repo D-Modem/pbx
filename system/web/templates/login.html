@@ -8,5 +8,6 @@
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <div class="buttons"><button class="primary">Log in</button></div>
 </form>
+{{if .SSO}}<p class="buttons"><a class="button" href="/login/sso">{{.SSO}}</a></p>{{end}}
 </div>
 {{end}}
