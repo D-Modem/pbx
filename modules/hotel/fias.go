@@ -3,10 +3,13 @@ package hotel
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,8 +154,8 @@ type FIAS struct {
 	// (database resync). Use it only when the rooms are not in sync:
 	// it is a large load on the PMS.
 	Resync bool `json:"resync"`
-	// Charges sends a posting with the number and the duration of each
-	// outside call of a guest, and the PMS gives it a price.
+	// Charges is the old form of the app setting "calls": "pms". It
+	// is kept for old configurations.
 	Charges bool `json:"charges"`
 }
 
@@ -183,21 +186,21 @@ type link struct {
 	cfg     FIAS
 	version string           // the version of D-PBX for the LD record
 	handle  func(r record)   // gets each data record from the PMS
+	up      func()           // called when the link becomes active; nil for none
 	now     func() time.Time // time.Now; tests change it
 	dial    func(ctx context.Context) (net.Conn, error)
 	log     *slog.Logger
 
 	mu     sync.Mutex
 	conn   net.Conn
-	alive  bool          // the PMS sent LA after our LD/LR/LA
-	answer chan record   // the PA records, for the posting that waits
-	wake   chan struct{} // a new posting is in the queue
+	alive  bool        // the PMS sent LA after our LD/LR/LA
+	answer chan record // the PA records, for the posting that waits
 }
 
 // newLink makes a link. run starts it.
 func newLink(cfg FIAS, version string, handle func(record), log *slog.Logger) *link {
 	l := &link{cfg: cfg, version: version, handle: handle, now: time.Now, log: log,
-		answer: make(chan record, 1), wake: make(chan struct{}, 1)}
+		answer: make(chan record, 1)}
 	l.dial = func(ctx context.Context) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "tcp", cfg.Addr)
@@ -324,7 +327,9 @@ func (l *link) receive(r record) {
 		l.mu.Unlock()
 		if !was {
 			l.log.Info("hotel: the link to the PMS is active")
-			l.notify()
+			if l.up != nil {
+				l.up()
+			}
 			if l.cfg.Resync {
 				l.send(l.stamped("DR"))
 			}
@@ -359,14 +364,6 @@ func (l *link) start() {
 	l.send(l.stamped("LA"))
 }
 
-// notify tells post that it can send.
-func (l *link) notify() {
-	select {
-	case l.wake <- struct{}{}:
-	default:
-	}
-}
-
 // post sends one posting and waits for its answer. It returns the
 // answer status, for example "OK", or an error if the link is down or
 // the PMS did not answer.
@@ -397,4 +394,145 @@ func (l *link) post(ctx context.Context, p record) (string, error) {
 			return "", ctx.Err()
 		}
 	}
+}
+
+// fiasDriver is the FIAS link as a Driver.
+type fiasDriver struct {
+	link   *link
+	handle func(Event) // set by Run before the link starts
+}
+
+func init() {
+	RegisterDriver("fias", func(raw json.RawMessage, log *slog.Logger) (Driver, error) {
+		var cfg FIAS
+		if err := decodeDriver(raw, &cfg); err != nil {
+			return nil, err
+		}
+		return newFIASDriver(cfg, log)
+	})
+}
+
+// newFIASDriver makes the FIAS driver of a configuration.
+func newFIASDriver(cfg FIAS, log *slog.Logger) (*fiasDriver, error) {
+	if cfg.Addr == "" {
+		return nil, errors.New(`"addr" is not set`)
+	}
+	d := &fiasDriver{}
+	d.link = newLink(cfg, "1.0", d.receive, log)
+	return d, nil
+}
+
+// Run keeps the link until ctx ends (Driver).
+func (d *fiasDriver) Run(ctx context.Context, handle func(Event)) {
+	d.handle = handle
+	d.link.up = func() { handle(Event{Kind: EventLink}) }
+	d.link.run(ctx)
+}
+
+// Alive tells if the PMS answered the link start (Driver).
+func (d *fiasDriver) Alive() bool { return d.link.Alive() }
+
+// receive turns a data record from the PMS into an event.
+func (d *fiasDriver) receive(r record) {
+	room := r.Fields["RN"]
+	if room == "" {
+		return
+	}
+	f := r.Fields
+	guest := Guest{Name: f["GN"], Reservation: f["G#"], Language: f["GL"], COS: f["CS"]}
+	switch r.ID {
+	case "GI":
+		d.handle(Event{Kind: EventCheckIn, Room: room, Guest: guest})
+	case "GO":
+		d.handle(Event{Kind: EventCheckOut, Room: room})
+	case "GC":
+		d.handle(Event{Kind: EventChange, Room: room, From: f["RO"], Guest: guest})
+	case "RE":
+		e := Event{Kind: EventRoom, Room: room, COS: f["CS"]}
+		if r.has("DN") {
+			e.DND = boolPtr(f["DN"] == "Y")
+		}
+		if r.has("ML") {
+			e.Lamp = boolPtr(f["ML"] == "Y")
+		}
+		d.handle(e)
+	case "WR", "WC":
+		at, ok := parseStamp(r, time.Local)
+		if r.ID == "WR" && !ok {
+			return
+		}
+		kind := map[string]string{"WR": EventWakeSet, "WC": EventWakeClear}[r.ID]
+		d.handle(Event{Kind: kind, Room: room, Wake: at})
+	}
+}
+
+// Post sends a PS record and waits for its PA (Driver). A call with an
+// amount is a direct charge (PT C) with the total in cents (TA); a call
+// with no amount gives the number and the duration (PT T), and the PMS
+// sets the price.
+func (d *fiasDriver) Post(ctx context.Context, p Posting) error {
+	status, err := d.link.post(ctx, postingRecord(p))
+	if err != nil {
+		return err
+	}
+	if status != "OK" {
+		return fmt.Errorf("%w: answer %q to P# %d", ErrRefused, status, p.Seq)
+	}
+	return nil
+}
+
+// postingRecord returns the PS record of a posting.
+func postingRecord(p Posting) record {
+	pairs := []string{"RN", p.Room}
+	switch p.Kind {
+	case ChargeMinibar:
+		pairs = append(pairs, "PT", "M", "MA", p.Article, "M#", strconv.Itoa(p.Count))
+	default:
+		secs := int(p.Talk.Round(time.Second) / time.Second)
+		du := fmt.Sprintf("%02d%02d%02d", secs/3600, secs/60%60, secs%60)
+		if p.Amount > 0 {
+			pairs = append(pairs, "PT", "C", "TA", strconv.FormatInt((p.Amount+5)/10, 10), "DD", p.Number, "DU", du)
+		} else {
+			pairs = append(pairs, "PT", "T", "DD", p.Number, "DU", du)
+		}
+	}
+	da, ti := stamp(p.Time)
+	return newRecord("PS", append(pairs, "DA", da, "TI", ti, "P#", strconv.Itoa(p.Seq))...)
+}
+
+// fieldsPosting reads a posting that an older version kept as the
+// fields of its PS record.
+func fieldsPosting(f map[string]string, room string, at time.Time) Posting {
+	seq, _ := strconv.Atoi(f["P#"])
+	p := Posting{Seq: seq, Room: room, Time: at, Kind: ChargeCall, Number: f["DD"], Text: f["DD"]}
+	if f["PT"] == "M" {
+		p.Kind, p.Article, p.Text = ChargeMinibar, f["MA"], f["MA"]
+		p.Count, _ = strconv.Atoi(f["M#"])
+	}
+	if du := f["DU"]; len(du) == 6 {
+		h, _ := strconv.Atoi(du[:2])
+		m, _ := strconv.Atoi(du[2:4])
+		s, _ := strconv.Atoi(du[4:])
+		p.Talk = time.Duration(h*3600+m*60+s) * time.Second
+	}
+	return p
+}
+
+// Maid sends an RE record with the room status (Driver).
+func (d *fiasDriver) Maid(_ context.Context, room string, status int, by string) error {
+	re := newRecord("RE", "RN", room, "RS", strconv.Itoa(status))
+	if by != "" {
+		re.set("ID", by)
+	}
+	return d.link.send(re)
+}
+
+// WakeResult sends a WA record (Driver).
+func (d *fiasDriver) WakeResult(_ context.Context, room string, at time.Time, answered bool) error {
+	status := "OK"
+	if !answered {
+		status = "NR"
+	}
+	da, ti := stamp(at)
+	return d.link.send(newRecord("WA", "RN", room, "DA", da, "TI", ti, "AS", status))
 }
