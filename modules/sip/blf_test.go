@@ -3,6 +3,7 @@ package sip
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,7 +115,7 @@ func BenchmarkDialogInfo(b *testing.B) {
 	ch := &Channel{}
 	ch.eps = []*endpoint{{client: mustClient(b)}}
 	ch.presence.users = map[string]map[string]dialogState{"201": {
-		"a1b2c3": {dirRecipient, dlgEarly}, "d4e5f6": {dirInitiator, dlgConfirmed},
+		"a1b2c3": {direction: dirRecipient, state: dlgEarly}, "d4e5f6": {direction: dirInitiator, state: dlgConfirmed},
 	}}
 	b.ReportAllocs()
 	for b.Loop() {
@@ -139,14 +140,37 @@ func TestInCall(t *testing.T) {
 	if c.InCall("201") {
 		t.Fatal("in a call with no dialog")
 	}
-	c.setDialog("201", "a", dirRecipient, dlgEarly)
-	c.setDialog("201", "b", dirInitiator, dlgConfirmed)
-	c.setDialog("201", "a", dirRecipient, dlgTerminated)
+	c.setDialog("201", "a", dialogState{direction: dirRecipient, state: dlgEarly})
+	c.setDialog("201", "b", dialogState{direction: dirInitiator, state: dlgConfirmed})
+	c.setDialog("201", "a", dialogState{direction: dirRecipient, state: dlgTerminated})
 	if !c.InCall("201") || c.InCall("202") {
 		t.Fatal("the line state is wrong with one call")
 	}
-	c.setDialog("201", "b", dirInitiator, dlgTerminated)
+	c.setDialog("201", "b", dialogState{direction: dirInitiator, state: dlgTerminated})
 	if c.InCall("201") {
 		t.Fatal("in a call after the end")
+	}
+}
+
+// TestWatchLines checks the line events: the peer and the parent stay
+// with the call until its end, and stop ends the events.
+func TestWatchLines(t *testing.T) {
+	c := &Channel{}
+	var got []module.LineEvent
+	stop := c.WatchLines(func(e module.LineEvent) { got = append(got, e) })
+	c.setDialog("201", "leg1", dialogState{direction: dirRecipient, state: dlgEarly, peer: "+15551234", parent: "call1"})
+	c.setDialog("201", "leg1", dialogState{direction: dirRecipient, state: dlgConfirmed})
+	c.setDialog("201", "leg1", dialogState{direction: dirRecipient, state: dlgTerminated})
+	c.setDialog("202", "out1", dialogState{direction: dirInitiator, state: dlgConfirmed, peer: "600"})
+	stop()
+	c.setDialog("202", "out1", dialogState{direction: dirInitiator, state: dlgTerminated})
+	want := []module.LineEvent{
+		{User: "201", ID: "leg1", Parent: "call1", Peer: "+15551234", Incoming: true, State: module.LineRinging},
+		{User: "201", ID: "leg1", Parent: "call1", Peer: "+15551234", Incoming: true, State: module.LineConnected},
+		{User: "201", ID: "leg1", Parent: "call1", Peer: "+15551234", Incoming: true, State: module.LineEnded},
+		{User: "202", ID: "out1", Parent: "out1", Peer: "600", State: module.LineConnected},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%+v", got)
 	}
 }

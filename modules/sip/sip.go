@@ -954,8 +954,8 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	if caller.Authenticated && caller.Trunk == "" {
 		// The lamp of the user shows that it is in a call.
 		id := callID(req)
-		c.setDialog(caller.User, id, dirInitiator, dlgConfirmed)
-		defer c.setDialog(caller.User, id, dirInitiator, dlgTerminated)
+		c.setDialog(caller.User, id, dialogState{direction: dirInitiator, state: dlgConfirmed, peer: dest, parent: id})
+		defer c.setDialog(caller.User, id, dialogState{direction: dirInitiator, state: dlgTerminated})
 	}
 	err = c.router.Route(ctx, call, dest)
 	call.finish(err)

@@ -88,7 +88,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	if t == nil {
 		// The lamp of the user blinks while the phone rings.
 		id = callID(req)
-		c.setDialog(user, id, dirRecipient, dlgEarly)
+		c.setDialog(user, id, dialogState{direction: dirRecipient, state: dlgEarly, peer: opts.From, parent: opts.Parent})
 	}
 	leg, err := c.invite(ctx, ep, req, t, opts, latch, trusted, ref)
 	// A trunk server that does not answer: try the next servers of the
@@ -110,13 +110,13 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 	case err != nil && t != nil:
 		t.limits.Finish(0)
 	case err != nil:
-		c.setDialog(user, id, dirRecipient, dlgTerminated)
+		c.setDialog(user, id, dialogState{direction: dirRecipient, state: dlgTerminated})
 	case t == nil:
 		if !leg.whileOpen(func() {
 			leg.blfUser, leg.blfID = user, id
-			c.setDialog(user, id, dirRecipient, dlgConfirmed)
+			c.setDialog(user, id, dialogState{direction: dirRecipient, state: dlgConfirmed, peer: opts.From, parent: opts.Parent})
 		}) {
-			c.setDialog(user, id, dirRecipient, dlgTerminated) // the call ended at once
+			c.setDialog(user, id, dialogState{direction: dirRecipient, state: dlgTerminated}) // the call ended at once
 		}
 	}
 	return leg, err
@@ -218,7 +218,7 @@ func (c *Channel) dialShared(ctx context.Context, user string, opts module.DialO
 	if !ok {
 		return nil, &module.DialError{Cause: 17, Text: user + " has no free appearance"}
 	}
-	c.setDialog(user, token, dirRecipient, dlgEarly)
+	c.setDialog(user, token, dialogState{direction: dirRecipient, state: dlgEarly, peer: opts.From, parent: opts.Parent})
 	results := make(chan forkResult, len(phones))
 	for _, b := range phones {
 		fctx, cancel := context.WithCancel(ctx)
@@ -252,8 +252,8 @@ func (c *Channel) dialShared(ctx context.Context, user string, opts module.DialO
 		go c.cancelForks(ctx, results, len(phones)-1)
 		break
 	}
-	c.setDialog(user, token, dirRecipient, dlgTerminated)
 	if win == nil {
+		c.setDialog(user, token, dialogState{direction: dirRecipient, state: dlgTerminated})
 		c.setAppearance(app, scaIdle, "", "")
 		return nil, last
 	}
@@ -264,12 +264,15 @@ func (c *Channel) dialShared(ctx context.Context, user string, opts module.DialO
 	if !win.whileOpen(func() {
 		win.sca = c.setAppearance(app, scaActive, owner, win.ID())
 		win.blfUser, win.blfID = user, win.ID()
-		c.setDialog(user, win.ID(), dirRecipient, dlgConfirmed)
+		c.setDialog(user, win.ID(), dialogState{direction: dirRecipient, state: dlgConfirmed, peer: opts.From, parent: opts.Parent})
 	}) {
 		// The call ended at once.
 		c.setAppearance(app, scaIdle, "", "")
-		c.setDialog(user, win.ID(), dirRecipient, dlgTerminated)
+		c.setDialog(user, win.ID(), dialogState{direction: dirRecipient, state: dlgTerminated})
 	}
+	// The ring token ends after the answer, so that the call does not
+	// seem to end for a moment.
+	c.setDialog(user, token, dialogState{direction: dirRecipient, state: dlgTerminated})
 	return win, nil
 }
 
@@ -666,7 +669,7 @@ func (l *leg) end() {
 		blfUser, blfID, sca := l.blfUser, l.blfID, l.sca
 		l.mu.Unlock()
 		if blfUser != "" {
-			l.ch.setDialog(blfUser, blfID, dirRecipient, dlgTerminated)
+			l.ch.setDialog(blfUser, blfID, dialogState{direction: dirRecipient, state: dlgTerminated})
 		}
 		l.ch.setAppearance(sca, scaIdle, "", "")
 		if l.release != nil {

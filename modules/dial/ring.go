@@ -97,7 +97,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 		a.log.Warn(a.info.ID+": caller ID refused", "user", caller.User, "cid", opts.cid, "err", err)
 		return nil, causeRejected
 	}
-	dopts := module.DialOptions{Caller: caller, From: cmp.Or(from, caller.User), KeepFrom: from != "", Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom, Tariff: opts.tariff, Hide: a.hides(ctx, caller, opts)}
+	dopts := module.DialOptions{Caller: caller, From: cmp.Or(from, caller.User), KeepFrom: from != "", Formats: call.Offered(), Mode: opts.mode, AutoAnswer: opts.intercom, Tariff: opts.tariff, Hide: a.hides(ctx, caller, opts), Parent: call.ID()}
 	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
 		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
 	}
