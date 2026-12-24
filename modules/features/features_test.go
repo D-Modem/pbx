@@ -2,6 +2,7 @@ package features
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 	"time"
@@ -129,5 +130,64 @@ func TestPickupApp(t *testing.T) {
 		if want := map[error]int{nil: 0, module.ErrNotPicked: causeNothing}[release]; call.Cause != want {
 			t.Fatalf("release %v: cause %d; want %d", release, call.Cause, want)
 		}
+	}
+}
+
+// TestPickupGroups checks that a user picks up only the calls of its
+// own groups, that "group=" picks up the calls of another group, and
+// that a user in no group picks up nothing.
+func TestPickupGroups(t *testing.T) {
+	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	raw := []byte(`{"groups": {"sales": ["201", "202"], "support": ["301", "302"]}}`)
+	m, err := module.Load("app.pickup", sw.Host("app.pickup", func(v any) error { return json.Unmarshal(raw, v) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := m.(module.App)
+	support, doneSupport := sw.Ringing("302")
+	defer doneSupport()
+	sales, doneSales := sw.Ringing("202")
+	defer doneSales()
+
+	// pick runs app.pickup for a user, releases the pick, and returns
+	// the cause of the call.
+	pick := func(user string, args ...string) int {
+		call := &testCall{moduletest.Call{From: &guard.Caller{Authenticated: true, User: user}}}
+		result := make(chan error, 1)
+		go func() { result <- app.Run(context.Background(), call, args) }()
+		select {
+		case h := <-sales:
+			h.Release(nil)
+		case h := <-support:
+			h.Release(nil)
+		case err := <-result:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return call.Cause
+		case <-time.After(2 * time.Second):
+			t.Fatal("app.pickup did not return")
+		}
+		if err := <-result; err != nil {
+			t.Fatal(err)
+		}
+		return call.Cause
+	}
+	if c := pick("201"); c != 0 {
+		t.Errorf("sales user: cause %d", c)
+	}
+	if c := pick("999"); c != causeNothing {
+		t.Errorf("user in no group: cause %d", c)
+	}
+	if c := pick("201", "group=support"); c != 0 {
+		t.Errorf("other group: cause %d", c)
+	}
+	if c := pick("201", "group=nobody"); c != causeNothing {
+		t.Errorf("unknown group: cause %d", c)
+	}
+
+	bad := []byte(`{"groups": {"empty": []}}`)
+	if _, err := module.Load("app.pickup", sw.Host("app.pickup", func(v any) error { return json.Unmarshal(bad, v) })); err == nil {
+		t.Error("an empty group passed")
 	}
 }

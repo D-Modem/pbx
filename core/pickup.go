@@ -44,11 +44,30 @@ func (s *Switch) Ringing(users ...string) (<-chan module.Handoff, func()) {
 //   - user: the user; "" takes the oldest ringing call of all.
 //   - h: the call that picks up.
 func (s *Switch) Pick(user string, h module.Handoff) bool {
+	if user == "" {
+		return s.pick(func(*ringing) bool { return true }, h)
+	}
+	return s.PickAny([]string{user}, h)
+}
+
+// PickAny gives a call to the oldest call that rings one of some users
+// (module.Pickup). It tells if a ringing call took it.
+//
+//   - users: the users, for example the members of a pickup group.
+//   - h: the call that picks up.
+func (s *Switch) PickAny(users []string, h module.Handoff) bool {
+	return s.pick(func(r *ringing) bool {
+		return slices.ContainsFunc(r.users, func(u string) bool { return slices.Contains(users, u) })
+	}, h)
+}
+
+// pick gives a call to the oldest ringing call that match accepts.
+func (s *Switch) pick(match func(*ringing) bool, h module.Handoff) bool {
 	p := &s.pickups
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, r := range p.list {
-		if user != "" && !slices.Contains(r.users, user) {
+		if !match(r) {
 			continue
 		}
 		select {

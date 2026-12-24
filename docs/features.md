@@ -124,8 +124,37 @@ While `app.dial` or `app.hunt` rings phones, a user can dial `*8` or
 user, and the other phones stop ringing. The two calls must have a
 codec in common; G.711 phones always do.
 
-`*8` picks up any ringing call to a phone of D-PBX. There are no
-pickup groups yet.
+With no pickup groups, `*8` picks up any ringing call to a phone of
+D-PBX.
+
+### Pickup groups
+
+A pickup group is a list of users. With groups, `*8` picks up only the
+calls that ring a user of a group of the caller:
+
+    "apps": {
+      "app.pickup": {
+        "groups": {
+          "sales":   ["201", "202", "203"],
+          "support": ["204", "205"]
+        }
+      }
+    }
+
+A user can be in more than one group. Then `*8` picks up the call that
+has rung for the longest time in all the groups of the user. A user in
+no group cannot pick up with `*8`. Directed pickup (`**` + user) works
+for all users, with or without groups.
+
+To pick up a call of another group, give the argument `group=name`:
+
+    "_*8X.": { "app": "app.pickup", "args": ["group=${EXTEN:2}"] }
+
+| Argument | The call that the user picks up |
+| --- | --- |
+| None | The call that has rung for the longest time. With groups, only in the groups of the caller. |
+| `group=name` | The call that has rung for the longest time in the group `name` |
+| A user, for example `${EXTEN:2}` | The call that rings that user (directed pickup) |
 
 ## Call transfer
 

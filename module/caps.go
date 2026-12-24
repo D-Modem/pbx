@@ -386,6 +386,13 @@ type Pickup interface {
 	//     for the longest time.
 	//   - h: the call that picks up.
 	Pick(user string, h Handoff) bool
+	// PickAny gives a call to the call that has rung for the longest
+	// time and that rings one of some users. It tells if a ringing
+	// call took it.
+	//
+	//   - users: the users, for example the members of a pickup group.
+	//   - h: the call that picks up.
+	PickAny(users []string, h Handoff) bool
 }
 
 // ErrNotPicked tells a call that picks up that the ringing call
