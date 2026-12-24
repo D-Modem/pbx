@@ -34,6 +34,7 @@ On a new installation, the setup wizard does these steps for you
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
 | `portal` | false | Open the client portal at `/me` ([clients.md](clients.md#client-portal)). It needs the `users` table of the BBS. |
 | `user_portal` | false | Open the user portal at `/phone`: each user sets call forwarding and do not disturb, and sees the own voicemail and calls ([User portal](#user-portal)) |
+| `meet` | none | The meeting page of the user portal: `websocket` (the SIP WebSocket URL for the browser) and `turn` (the TURN servers) ([Meeting page](#meeting-page)) |
 | `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
 
 ## Pages
@@ -217,10 +218,44 @@ or an extension that is not enabled, cannot log in.
 | Your last calls | The last 20 calls from or to the extension, with the recordings, and the summaries of the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)). The part is there only with the call history ([Call history](#call-history)). |
 | Call a number | Click to call at `/phone/dial`: the phone of the user rings, and then D-PBX calls the number. A CRM can link to `/phone/dial?number=...` ([crm.md](crm.md#click-to-call)). |
 | Team | The status of colleagues, a status of the user, and text messages to colleagues and chat rooms at `/phone/team` ([presence.md](presence.md#team-page-in-the-user-portal)). |
+| Video meeting | A form that opens the meeting page of a room ([Meeting page](#meeting-page)). The part is there only with the `meet` setting. |
 
 The PIN check is the check of the phone: five wrong PINs in 15 minutes
 lock the extension for 15 minutes, on the phone and on the web. The
 portal also has its own list of failed logins by address.
+
+### Meeting page
+
+The meeting page at `/phone/meet/<room>` is a video meeting in the
+browser. `<room>` is the number that the browser calls, for example
+the number of a conference room in the routes. The browser sends its
+camera and microphone, and shows the person who speaks
+([conference.md](conference.md#video)). Callers on a phone can join
+the same room by number, with audio or with video.
+
+The browser calls with SIP over WebSocket and WebRTC
+([webrtc.md](webrtc.md)). So D-PBX must have a `websocket` socket in
+`"sip"`. The page needs no SIP password: when the user clicks Join,
+the portal gives the browser a password that is good for one call in
+one minute.
+
+```json
+"web": {
+  "user_portal": true,
+  "meet": {
+    "websocket": "wss://pbx.example.com:8089",
+    "turn": [{"urls": ["turn:turn.example.com:3478"], "username": "dpbx", "credential": "change-me"}]
+  }
+}
+```
+
+| Setting | Default | Function |
+| --- | --- | --- |
+| `websocket` | none | The URL of the SIP WebSocket socket, as the browser sees it. Use `wss://` when the GUI is on HTTPS. Without it, there is no meeting page. |
+| `turn` | none | The STUN and TURN servers of the browser, as `RTCIceServer` of the WebRTC API: `urls`, `username`, `credential`. Use a TURN server, for example coturn, when browsers cannot send UDP to D-PBX ([webrtc.md](webrtc.md#nat-and-firewalls)). |
+
+The browser asks for the camera and the microphone only on HTTPS or on
+`localhost`.
 
 ## Security
 

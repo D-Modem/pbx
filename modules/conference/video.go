@@ -55,7 +55,7 @@ func (a *App) roomCodec(name string, offer []module.VideoCodec) (module.VideoCod
 // acceptVideo makes Answer accept the video of a call in the codec of
 // the room. It returns false for a call without video.
 func (a *App) acceptVideo(name string, call module.Call) bool {
-	vc, ok := call.(module.VideoCall)
+	vc, ok := module.As[module.VideoCall](call)
 	if !ok || !a.videoOn(name) {
 		return false
 	}
@@ -76,7 +76,7 @@ func (a *App) videoOn(name string) bool {
 //   - r: the room of the member.
 //   - m: the member of the call.
 func joinVideo(ctx context.Context, r *room, m *member, call module.Call) func() {
-	v, ok := call.(module.Video)
+	v, ok := module.As[module.Video](call)
 	if !ok {
 		return func() {}
 	}

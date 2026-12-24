@@ -999,6 +999,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	if team, ok := ch.(web.Team); ok {
 		deps.Team = team // presence and team chat in the user portal
 	}
+	if meet, ok := ch.(web.Meet); ok {
+		deps.Meet = meet // the meeting page of the user portal
+	}
 	wcfg := *cfg.Web
 	if wcfg.Addr, err = onNetwork(cfg.Networks, wcfg.Network, wcfg.Addr, "127.0.0.1:8080"); err != nil {
 		return nil, errors.Join(err, s.Close())

@@ -1,0 +1,20 @@
+{{define "content"}}
+{{with .Item}}
+<h1>Meeting {{.Room}}</h1>
+<p><a href="/phone">Back to your phone</a></p>
+<div id="meet" data-room="{{.Room}}" data-ws="{{.WebSocket}}" data-domain="{{.Domain}}" data-ice="{{.ICE}}" data-csrf="{{$.CSRF}}">
+  <div class="meet-videos">
+    <figure><video id="remote" autoplay playsinline></video><figcaption>The person who speaks</figcaption></figure>
+    <figure><video id="local" autoplay playsinline muted></video><figcaption>You</figcaption></figure>
+  </div>
+  <p id="status" role="status">Click Join to start. The browser asks for your camera and microphone.</p>
+  <div class="buttons">
+    <button id="join" class="primary">Join</button>
+    <button id="mute" disabled>Mute</button>
+    <button id="camera" disabled>Stop the camera</button>
+    <button id="leave" disabled>Leave</button>
+  </div>
+</div>
+<script src="/static/meet.js" defer></script>
+{{end}}
+{{end}}

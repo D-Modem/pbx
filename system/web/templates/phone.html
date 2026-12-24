@@ -47,6 +47,14 @@
   </tbody>
 </table>
 {{end}}
+{{if .Meet}}
+<h2>Video meeting</h2>
+<form class="inline" method="get" action="/phone/meet">
+  <label for="meet-room">Room number</label> <input id="meet-room" name="room" maxlength="32" required pattern="[0-9A-Za-z*#+._\-]+">
+  <button class="primary">Join</button>
+</form>
+<p class="hint">The meeting opens in the browser with your camera and microphone. Callers on a phone can join the same room by number, with audio.</p>
+{{end}}
 {{range .Rooms}}
 {{$room := .Name}}
 <h2>Conference room {{.Name}}</h2>

@@ -55,6 +55,8 @@ type Config struct {
 	// WallboardKey lets a screen show the wallboard with no log-in, at
 	// /wallboard?key=KEY. Empty: only a logged-in administrator.
 	WallboardKey string `json:"wallboard_key"`
+	// Meet opens the meeting page of the user portal (meet.go).
+	Meet MeetConfig `json:"meet"`
 }
 
 // Registration is the current address of a registered SIP user.
@@ -126,6 +128,9 @@ type Deps struct {
 	// Team is presence and team chat for the user portal. nil: no team
 	// page.
 	Team Team
+	// Meet makes the passwords of the meeting page. nil: no meeting
+	// page.
+	Meet Meet
 	// Dial rings the phone of a user and, when it answers, calls the
 	// number (click to call in the user portal). nil: no click to call.
 	Dial func(user, number string) error
@@ -247,7 +252,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money": billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "addon", "addon-folder", "addon-edit"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)
