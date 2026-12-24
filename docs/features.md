@@ -43,6 +43,7 @@ to get the usual codes of North America:
       "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
       "*8":     { "app": "app.pickup" },
       "_**X.":  { "app": "app.pickup", "args": ["${EXTEN:2}"] },
+      "*57":    { "app": "app.trace" },
       "_70X":   { "app": "app.park" }
     }
 
@@ -58,6 +59,7 @@ to get the usual codes of North America:
 | `*73` | Turn off all forwarding |
 | `*8` | Pick up the call that has rung for the longest time |
 | `**` + user | Pick up the call that rings the user, for example `**201` |
+| `*57` | Trace the last call that you answered as a malicious call |
 | `700` to `709` | Parking spaces: park a call, or get the parked call |
 
 After a change, D-PBX plays a short tone and says the new setting. With
@@ -76,6 +78,40 @@ no text-to-speech engine, D-PBX plays only the tone.
 
 Only a caller that logged in can use `app.features` and `app.pickup`.
 The settings belong to the SIP user name of the caller.
+
+## Trace a malicious call
+
+After a call with threats or abuse, the user hangs up and dials `*57`.
+D-PBX marks the last call that the user answered:
+
+- It adds one JSON line to the trace file, with the user, the caller
+  ID, the trunk, the dialled number, the call ID and the times of the
+  call. Use the call ID to find the call in the call records and in
+  the logs of the trunk.
+- It writes a warning `trace: malicious call` to the log.
+- It sends a text message to each `notify` target, for example the
+  phone of security.
+- It says "The call from 5 5 5 0 1 0 0 is traced." If the user answered
+  no call since the start of `dpbx serve`, it says "There is no call to
+  trace."
+
+    "apps": {
+      "app.trace": {
+        "file": "/var/spool/dpbx/trace.jsonl",
+        "notify": ["sip:200"]
+      }
+    }
+
+| Setting | Meaning |
+| --- | --- |
+| `file` | The trace file. Default `/var/spool/dpbx/trace.jsonl`. |
+| `notify` | The targets that get a text message for each trace. Default none. |
+
+D-PBX keeps only the last answered call of each user, in memory. A
+call that the user did not answer, or that went to voicemail, has no
+trace. Give the trace file and the call ID to the phone company or
+the police: the phone company can find the true number of a caller
+that hides its caller ID.
 
 ## How the settings apply
 

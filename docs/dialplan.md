@@ -281,6 +281,7 @@ D-PBX finds the route in this order:
 | `app.hunt` | targets, one step for each argument; the options of `app.dial` | Rings the steps one after the other, each for `ring=` seconds (default 20) ([hunt lists](features.md#ring-groups-and-hunt-lists)) |
 | `app.features` | action, number (optional) | Sets do not disturb or call forwarding of the caller ([features.md](features.md)) |
 | `app.pickup` | user or `group=name` (optional) | Answers a call that rings another phone ([features.md](features.md#call-pickup)) |
+| `app.trace` | | Marks the last call that the caller answered as a malicious call ([features.md](features.md#trace-a-malicious-call)) |
 | `app.conference` | room | The caller goes in a conference room ([conference.md](conference.md)) |
 | `app.page` | targets, `ring=seconds` | One-way page to phones that answer at once on the speaker ([features.md](features.md#paging-and-intercom)) |
 | `app.queue` | queue, `agent` (optional) | The caller waits in a call queue, or a member logs in or out ([queues.md](queues.md)) |

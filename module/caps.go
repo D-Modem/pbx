@@ -604,6 +604,18 @@ type LineState interface {
 	InCall(user string) bool
 }
 
+// CallTrace gives the last call that each local user answered. The
+// dialplan keeps it, and the core gives a host that implements it to
+// all apps. A user can trace a malicious call with it (app.trace).
+type CallTrace interface {
+	// LastCall returns the record of the last call that a user
+	// answered. ok is false if the user answered no call since the
+	// start.
+	//
+	//   - user: the local user, for example "201".
+	LastCall(user string) (rec CallRecord, ok bool)
+}
+
 // Networks gives the named networks of the configuration (usually
 // VLANs). The core gives a host that implements it to all modules; with
 // no networks configured, the set is empty.

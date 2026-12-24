@@ -108,7 +108,7 @@ The packages in each folder:
 | `service/phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV ([phonebook.md](phonebook.md)) |
 | `service/mailer/` | The SMTP client of voicemail to email and fax to email |
 | `service/voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
-| `modules/features/` | `app.features` and `app.pickup`: the feature codes for do not disturb, call forwarding and call pickup |
+| `modules/features/` | `app.features`, `app.pickup` and `app.trace`: the feature codes for do not disturb, call forwarding, call pickup and malicious call trace |
 | `service/features/` | Keeps the settings of the users: in memory, or in the table `pbx_features` |
 | `media/cn/` | Comfort noise and the hold filter: the G.711 noise generator and the filter that fills the gaps of a voice bridge and plays the music on hold ([sip.md](sip.md#comfort-noise)) |
 | `media/moh/` | Music on hold: the classes, their sources (WAV files, `ffmpeg` streams, programs) and the shared player ([moh.md](moh.md)) |
