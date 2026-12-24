@@ -60,6 +60,8 @@ type App struct {
 
 	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
 	stopCampaigns func()               // stops the pacers; nil if none run
+	pageCtx       context.Context      // app.page: the context of the scheduled and valet pages
+	stopPages     func()               // app.page: ends pageCtx
 	running       sync.WaitGroup       // the pacers of the campaigns
 }
 
@@ -87,6 +89,8 @@ type Config struct {
 	// CallLimits limit the calls to one number in a period (option
 	// "limit=name"), by name.
 	CallLimits map[string]CallLimit `json:"call_limits"`
+	// Pages are the pages that app.page sends at a time of day.
+	Pages []ScheduledPage `json:"pages"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -143,6 +147,8 @@ func (a *App) Provision(host module.Host) error {
 		return a.provisionCampaigns()
 	case lcrInfo.ID:
 		return a.provisionLCR()
+	case pageInfo.ID:
+		return a.provisionPages()
 	}
 	return nil
 }
