@@ -15,7 +15,9 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 	"github.com/D-Modem/pbx/modules/wakeup"
+	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/lcr"
 )
 
 // host is a module.Host with a configuration and the settings of the
@@ -364,4 +366,75 @@ func TestFIAS(t *testing.T) {
 	}
 	p.send("GO|RN101|G#555|")
 	waitFor(t, "the check-out", func() bool { return !room(a, "101").Occupied() })
+}
+
+// TestPMSConfig checks the "pms" setting: the type selects the driver,
+// and a wrong type or an unknown key is an error.
+func TestPMSConfig(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	for _, bad := range []string{`{"type":"nope"}`, `{"type":"fias"}`, `{"type":"fias","addr":"x:1","adr":"y"}`, `[1]`} {
+		if _, err := (&Config{PMS: json.RawMessage(bad)}).driver(log); err == nil {
+			t.Errorf("%s: no error", bad)
+		}
+	}
+	d, err := (&Config{PMS: json.RawMessage(`{"type":"fias","addr":"10.0.0.5:5010"}`)}).driver(log)
+	if _, ok := d.(*fiasDriver); !ok || err != nil {
+		t.Errorf("fias: %T %v", d, err)
+	}
+	if err := (&Config{Calls: "pbx"}).defaults(); err == nil {
+		t.Error(`"calls": "pbx" with no rates: no error`)
+	}
+}
+
+// TestDirectCharge prices a call with the rates of the app, and checks
+// the direct charge (PT C) with the total in cents.
+func TestDirectCharge(t *testing.T) {
+	p, addr := newPMS(t)
+	rates := &billing.Config{Rates: []lcr.Rate{{Prefix: "1", Rate: 0.10}}, Minimum: 60, Increment: 60}
+	a, _ := newApp(t, Config{Rooms: []string{"101"}, PMS: json.RawMessage(`{"type":"fias","addr":"` + addr + `"}`), Calls: CallsPBX, Rates: rates})
+	p.send("LS|")
+	p.expect("LA")
+	p.send("LA|")
+	waitFor(t, "the link is active", a.Linked)
+	a.CheckIn(context.Background(), "101", Guest{Name: "Lee"}, false)
+	now := time.Now()
+	a.RecordCall(module.CallRecord{Src: "101", Authenticated: true, Peer: "sip:+15551234567@pstn", Started: now, Answered: now, Ended: now.Add(150 * time.Second)})
+	ps := p.expect("PS")
+	if ps.Fields["PT"] != "C" || ps.Fields["TA"] != "30" || ps.Fields["DD"] != "15551234567" || ps.Fields["DU"] != "000230" {
+		t.Errorf("PS %+v, want 3 minutes at 0.10: TA 30", ps)
+	}
+	if c := room(a, "101").Charges; len(c) != 1 || c[0].Amount != 300 {
+		t.Errorf("charges %+v", c)
+	}
+}
+
+// TestOldPostings reads a posting that an older version kept as FIAS
+// fields.
+func TestOldPostings(t *testing.T) {
+	at := time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+	got := fieldsPosting(map[string]string{"RN": "101", "PT": "T", "DD": "15551234567", "DU": "000345", "P#": "7"}, "101", at)
+	want := Posting{Seq: 7, Room: "101", Time: at, Kind: ChargeCall, Number: "15551234567", Text: "15551234567", Talk: 225 * time.Second}
+	if got != want {
+		t.Errorf("call %+v", got)
+	}
+	if r := postingRecord(got); r.Fields["PT"] != "T" || r.Fields["DU"] != "000345" || r.Fields["P#"] != "7" {
+		t.Errorf("record again %+v", r)
+	}
+}
+
+// TestCheckInAgain checks that a second check-in of the same
+// reservation, as after a resync, keeps the charges.
+func TestCheckInAgain(t *testing.T) {
+	a, _ := newApp(t, Config{Rooms: []string{"101"}})
+	a.onEvent(Event{Kind: EventCheckIn, Room: "101", Guest: Guest{Name: "Lee", Reservation: "R1"}})
+	now := time.Now()
+	a.RecordCall(module.CallRecord{Src: "101", Authenticated: true, Peer: "sip:+15551234567@pstn", Started: now, Answered: now, Ended: now.Add(time.Minute)})
+	a.onEvent(Event{Kind: EventCheckIn, Room: "101", Guest: Guest{Name: "Lee Smith", Reservation: "R1"}})
+	if r := room(a, "101"); len(r.Charges) != 1 || r.Guest != "Lee Smith" {
+		t.Errorf("room %+v", r)
+	}
+	a.onEvent(Event{Kind: EventCheckIn, Room: "101", Guest: Guest{Name: "Kim", Reservation: "R2"}})
+	if r := room(a, "101"); len(r.Charges) != 0 || r.Guest != "Kim" {
+		t.Errorf("a new guest: %+v", r)
+	}
 }
