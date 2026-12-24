@@ -136,3 +136,95 @@ func TestDTLSRefused(t *testing.T) {
 		t.Error("a new certificate was accepted")
 	}
 }
+
+// TestBundledVideoCall calls a video phone from a browser. The browser
+// sends its video on the transport of its audio, encrypted with
+// DTLS-SRTP. The phone gets plain RTP video, and its video goes back to
+// the browser on the same transport.
+func TestBundledVideoCall(t *testing.T) {
+	far := udpSocket(t)
+	dlgs := make(chan *sipgo.DialogServerSession, 1)
+	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 200, gotDlg: dlgs, video: far, videoPT: 102})
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: media.G711u20, PT: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	_, fp, err := dtlssrtp.Certificate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds := ice.NewCredentials()
+	offer := offerFrom(m, "sendrecv")
+	offer.Proto, offer.Fingerprint, offer.Setup = "UDP/TLS/RTP/SAVPF", fp, "actpass"
+	offer.ICEUfrag, offer.ICEPwd, offer.RTCPMux = creds.Ufrag, creds.Pwd, true
+	offer.MID, offer.Bundle, offer.Codecs = "0", true, offer.Codecs[:1]
+	// A short offer: a SIP request on UDP must fit in one packet.
+	offer.Video = &sdp.Video{Index: 1, Addr: m.LocalAddr(), Proto: "UDP/TLS/RTP/SAVPF", RTCPMux: true, MID: "1", Bundled: true,
+		Codecs: []sdp.VideoCodec{{PT: 96, Name: "H264", Rate: 90000}}}
+	dlg, err := p1.dialogs.Invite(ctx, uri(ch, "202"), offer.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlg.Bye(context.Background())
+	if err := dlg.WaitAnswer(ctx, sipgo.AnswerOptions{Username: "201", Password: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	dlg.Ack(ctx)
+	<-dlgs
+	body := string(dlg.InviteResponse.Body())
+	ans, err := sdp.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "a=group:BUNDLE 0 1\r\n") || ans.Video == nil || ans.Video.Addr != ans.Addr || ans.Video.Proto != "UDP/TLS/RTP/SAVPF" {
+		t.Fatalf("the answer has no bundled video:\n%s", body)
+	}
+
+	// The browser: the DTLS handshake, then video in the bundle.
+	m.SetRemote(ans.Addr)
+	cli := dtlssrtp.New(ans.Fingerprint, dtlssrtp.Client, m.WritePacket)
+	m.SetCipher(cli)
+	m.SetDTLS(cli)
+	video := m.Bundle([]uint8{96})
+	go func() {
+		for {
+			f, err := m.ReadFrame(ctx)
+			if err != nil {
+				return
+			}
+			f.Release()
+		}
+	}()
+	cli.Start(ans.Addr)
+	select {
+	case <-cli.Done():
+		if err := cli.Err(); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("no DTLS handshake")
+	}
+
+	// Browser to phone: PT 96 becomes 102, as plain RTP.
+	if err := video.WriteDatagram(ctx, rtpPacket(96, 1)); err != nil {
+		t.Fatal(err)
+	}
+	far.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 1500)
+	n, legAddr, err := far.ReadFromUDPAddrPort(buf)
+	if err != nil || n != 20 || buf[1] != 0x80|102 || buf[19] != 1 {
+		t.Fatalf("the phone got %x %v", buf[:n], err)
+	}
+	// Phone to browser: PT 102 becomes 96, encrypted.
+	if _, err := far.WriteToUDPAddrPort(rtpPacket(102, 2), legAddr); err != nil {
+		t.Fatal(err)
+	}
+	n, err = video.ReadDatagram(ctx, buf)
+	if err != nil || n != 20 || buf[1] != 0x80|96 || buf[19] != 2 {
+		t.Fatalf("the browser got %x %v", buf[:n], err)
+	}
+}

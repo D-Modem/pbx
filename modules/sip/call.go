@@ -54,6 +54,7 @@ type call struct {
 	// Video (video.go).
 	videoCodecs []sdp.VideoCodec // the codecs that AcceptVideo chose, then the answered codecs
 	video       *rtp.Session     // the video socket; nil without video
+	bundled     *rtp.Bundle      // the video of a browser, on the socket of the audio; nil for none
 }
 
 // Replaces returns the Call-ID of the dialog that the call replaces,
@@ -238,7 +239,7 @@ func (c *call) Answer(ctx context.Context) error {
 	if agent != nil {
 		setICE(answer, iceCreds, c.offer)
 	}
-	if err := c.answerVideo(answer); err != nil {
+	if err := c.answerVideo(answer, sess); err != nil {
 		sess.Close()
 		c.reject(500, "Server Internal Error")
 		return err

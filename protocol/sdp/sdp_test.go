@@ -180,6 +180,10 @@ func TestOtherMediaAndDTLS(t *testing.T) {
 	if len(s.Other) != 2 || s.Other[0].MID != "1" || s.Other[0].Index != 0 || s.Other[1].Media != "application" || s.Other[1].Fmt != "webrtc-datachannel" {
 		t.Fatalf("other: %+v", s.Other)
 	}
+	if s.Video == nil || s.Video.MID != "1" || s.Video.Proto != "UDP/TLS/RTP/SAVPF" {
+		t.Fatalf("the video of a browser: %+v", s.Video)
+	}
+	s.Video = nil // an answer that refuses the video
 	out := string(s.Marshal())
 	v, a, d := strings.Index(out, "m=video 0 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n"), strings.Index(out, "m=audio 4000"), strings.Index(out, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2")
 	if v < 0 || a < v || d < a {
@@ -248,5 +252,32 @@ func TestVideo(t *testing.T) {
 	back, err := Parse([]byte(out))
 	if err != nil || back.Video == nil || back.Video.Codecs[0].Fmtp != v.Codecs[0].Fmtp || len(back.Video.Codecs[0].FB) != 2 {
 		t.Fatalf("round trip %+v %v", back.Video, err)
+	}
+}
+
+// TestBundledVideo checks the answer to a browser that accepts its
+// video on the transport of the audio: the BUNDLE group has both MIDs,
+// and the video section repeats the ICE and DTLS attributes.
+func TestBundledVideo(t *testing.T) {
+	ans := &Session{Addr: netip.MustParseAddrPort("192.0.2.1:4000"), Codecs: []Codec{Opus}, Proto: "UDP/TLS/RTP/SAVPF",
+		ICELite: true, ICEUfrag: "wxyz", ICEPwd: "abcdefghijklmnopqrstuv", RTCPMux: true, MID: "0", Bundle: true,
+		Fingerprint: "sha-256 AB:CD", Setup: "passive", Index: 0,
+		Video: &Video{Index: 1, Addr: netip.MustParseAddrPort("192.0.2.1:4000"), Proto: "UDP/TLS/RTP/SAVPF",
+			Codecs: []VideoCodec{{PT: 96, Name: "VP8", Rate: 90000, FB: []string{"nack pli"}}}, RTCPMux: true, MID: "1", Bundled: true}}
+	out := string(ans.Marshal())
+	for _, want := range []string{"a=group:BUNDLE 0 1\r\n", "m=video 4000 UDP/TLS/RTP/SAVPF 96\r\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	video := out[strings.Index(out, "m=video"):]
+	for _, want := range []string{"a=mid:1\r\n", "a=ice-ufrag:wxyz\r\n", "a=fingerprint:sha-256 AB:CD\r\na=setup:passive\r\n", "a=rtcp-fb:96 nack pli\r\n"} {
+		if !strings.Contains(video, want) {
+			t.Errorf("the video section has no %q:\n%s", want, video)
+		}
+	}
+	again, err := Parse([]byte(out))
+	if err != nil || again.Video == nil || again.Video.MID != "1" || again.Video.Addr.Port() != 4000 {
+		t.Fatalf("parse again: %v %+v", err, again.Video)
 	}
 }

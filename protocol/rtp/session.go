@@ -38,6 +38,7 @@ type Session struct {
 	cipher  atomic.Pointer[Cipher]
 	checker atomic.Pointer[Checker]
 	dtls    atomic.Pointer[DTLSHandler]
+	bundle  atomic.Pointer[Bundle] // the bundled video; nil for none (bundle.go)
 
 	// Reader state. readMu is held for all of a read.
 	readMu  sync.Mutex
@@ -322,6 +323,9 @@ func (s *Session) ReadFrame(ctx context.Context) (*media.Frame, error) {
 			}
 			continue
 		}
+		if b := s.bundle.Load(); b != nil && b.take(pkt) {
+			continue // video or RTCP of the bundle
+		}
 		if c := s.cipher.Load(); c != nil {
 			// A packet that is not authentic is dropped before the
 			// session latches to its address.
@@ -487,6 +491,9 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 // Close closes the socket, and the DTLS handler if it has a Close
 // method.
 func (s *Session) Close() error {
+	if b := s.bundle.Load(); b != nil {
+		b.close()
+	}
 	if h := s.dtls.Load(); h != nil {
 		if c, ok := (*h).(io.Closer); ok {
 			c.Close()

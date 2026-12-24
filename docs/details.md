@@ -45,7 +45,7 @@ The packages in each folder:
 | `protocol/bus/` | The media bus protocol between the core and worker processes |
 | `system/store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
 | `system/store/<driver>/` | One package for each database driver |
-| `protocol/rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)) and `Session`, the UDP RTP endpoint |
+| `protocol/rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)), `Session`, the UDP RTP endpoint, and `Bundle`, the video on the socket of the audio ([webrtc.md](webrtc.md#video)) |
 | `protocol/sdp/` | SDP parse, offer/answer codec selection and output (RFC 3264) |
 | `core/` | The dialplan ([dialplan.md](dialplan.md)) and the switch, which sends dial targets to channel drivers. The switch also keeps the hot-desk log-ins (`core/hotdesk.go`), and the dialplan changes the caller of a call from a desk to its user. |
 | `protocol/pcap/` | The per-call packet capture writer |

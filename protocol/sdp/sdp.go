@@ -149,6 +149,11 @@ type Video struct {
 	SendRecv string         // the direction; empty is "sendrecv"
 	RTCPMux  bool           // RTCP goes on the RTP port (RFC 5761)
 	MID      string         // the a=mid, or empty
+	// Bundled puts the video on the transport of the audio (BUNDLE, RFC
+	// 9143), as a browser does: Marshal adds MID to the BUNDLE group and
+	// writes the ICE and DTLS attributes of the audio in the video
+	// section too.
+	Bundled bool
 }
 
 // VideoCodec is one video payload type with its parameters.
@@ -576,7 +581,11 @@ func (s *Session) Marshal() []byte {
 		b.WriteString("a=ice-lite\r\n") // a session attribute (RFC 8839 section 5.3)
 	}
 	if s.Bundle && s.MID != "" {
-		b.WriteString("a=group:BUNDLE " + s.MID + "\r\n")
+		b.WriteString("a=group:BUNDLE " + s.MID)
+		if s.Video != nil && s.Video.Bundled && s.Video.MID != "" {
+			b.WriteString(" " + s.Video.MID)
+		}
+		b.WriteString("\r\n")
 	}
 	// The m= lines in the order of their index: the audio stream (if
 	// it has codecs or there is no T.38 stream), the T.38 stream, and
@@ -593,7 +602,7 @@ func (s *Session) Marshal() []byte {
 		secs = append(secs, section{s.Image.Index, func() { s.Image.marshal(&b) }})
 	}
 	if s.Video != nil {
-		secs = append(secs, section{s.Video.Index, func() { s.Video.marshal(&b) }})
+		secs = append(secs, section{s.Video.Index, func() { s.Video.marshal(&b, s) }})
 	}
 	for _, o := range s.Other {
 		if s.Video != nil && o.Index == s.Video.Index {
@@ -674,13 +683,17 @@ func (s *Session) marshalAudio(b *strings.Builder) {
 	}
 }
 
+// videoProtos are the transports of a video stream that Parse reads:
+// plain RTP, and the DTLS-SRTP of a browser (WebRTC).
+var videoProtos = []string{AVP, "RTP/AVPF", "UDP/TLS/RTP/SAVPF"}
+
 // parseVideoLine returns the video stream of an m= line, or nil if the
-// line is not a video stream on RTP/AVP or RTP/AVPF with a port.
+// line is not a video stream on one of videoProtos with a port.
 //
 //   - f: the fields of the m= line.
 //   - index: the position of the line.
 func parseVideoLine(f []string, index int) *Video {
-	if len(f) < 4 || f[0] != "video" || f[1] == "0" || (f[2] != AVP && f[2] != "RTP/AVPF") {
+	if len(f) < 4 || f[0] != "video" || f[1] == "0" || !slices.Contains(videoProtos, f[2]) {
 		return nil
 	}
 	port, err := strconv.ParseUint(f[1], 10, 16)
@@ -736,7 +749,9 @@ func (v *Video) attr(name, arg string) {
 }
 
 // marshal writes the video m= line and its attributes.
-func (v *Video) marshal(b *strings.Builder) {
+//
+//   - s: the session, for the transport attributes of a bundled video.
+func (v *Video) marshal(b *strings.Builder, s *Session) {
 	proto := v.Proto
 	if proto == "" {
 		proto = AVP
@@ -772,5 +787,14 @@ func (v *Video) marshal(b *strings.Builder) {
 	}
 	if v.MID != "" {
 		b.WriteString("a=mid:" + v.MID + "\r\n")
+	}
+	if v.Bundled {
+		// The same transport as the audio (RFC 9143 section 7.1).
+		if s.ICEUfrag != "" {
+			fmt.Fprintf(b, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n", s.ICEUfrag, s.ICEPwd)
+		}
+		if s.Fingerprint != "" {
+			fmt.Fprintf(b, "a=fingerprint:%s\r\na=setup:%s\r\n", s.Fingerprint, s.Setup)
+		}
 	}
 }

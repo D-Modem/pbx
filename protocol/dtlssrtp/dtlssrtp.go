@@ -279,6 +279,24 @@ func (t *Transport) Decrypt(dst, pkt []byte) ([]byte, error) {
 	return nil, errNotReady
 }
 
+// EncryptRTCP encrypts an RTCP packet after the handshake
+// (rtp.RTCPCipher).
+func (t *Transport) EncryptRTCP(dst, pkt []byte) ([]byte, error) {
+	if c := t.cipher.Load(); c != nil {
+		return c.EncryptRTCP(dst, pkt)
+	}
+	return nil, errNotReady
+}
+
+// DecryptRTCP decrypts an SRTCP packet after the handshake
+// (rtp.RTCPCipher).
+func (t *Transport) DecryptRTCP(dst, pkt []byte) ([]byte, error) {
+	if c := t.cipher.Load(); c != nil {
+		return c.DecryptRTCP(dst, pkt)
+	}
+	return nil, errNotReady
+}
+
 // Close stops the handshake and closes the DTLS connection.
 func (t *Transport) Close() error {
 	t.cancel()
