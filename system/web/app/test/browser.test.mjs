@@ -35,9 +35,14 @@ after(async () => {
   server?.close();
 });
 
+// The screen of a phone, for the mobile tests.
+const PHONE_SCREEN = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
 // open returns a new page that records its errors in page.errors.
-async function open() {
-  const page = await browser.newPage();
+//   - options: optional; the options of the browser context, for example
+//     PHONE_SCREEN.
+async function open(options) {
+  const page = options ? await (await browser.newContext(options)).newPage() : await browser.newPage();
   page.errors = [];
   page.on("console", (m) => m.type() === "error" && page.errors.push(m.text()));
   page.on("pageerror", (e) => page.errors.push(e.message));
@@ -79,6 +84,68 @@ test("the portals open", async () => {
   await visit(page, [["/me", "nightowl"]]);
   await logIn(page, "/phone/login", "user", "user");
   await visit(page, PHONE);
+  await page.close();
+});
+
+// noOverflow checks that a page is not wider than the screen. A wide table
+// scrolls in its own box.
+//   - page: the page; pages: [path, title] pairs.
+async function noOverflow(page, pages) {
+  for (const [path, title] of pages) {
+    await page.goto(base + "#" + path);
+    await page.locator("main h1", { hasText: title }).first().waitFor({ timeout: 5000 });
+    const [wide, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, screen.width]);
+    assert.ok(wide <= screen, `${path} is ${wide} px wide on a ${screen} px screen`);
+  }
+}
+
+test("on a phone, no page is wider than the screen", async () => {
+  const page = await open(PHONE_SCREEN);
+  await logIn(page, "/login", "root", "root");
+  await noOverflow(page, ADMIN);
+  await logIn(page, "/me/login", "demo", "demo");
+  await noOverflow(page, [["/me", "nightowl"]]);
+  await logIn(page, "/phone/login", "user", "user");
+  await noOverflow(page, PHONE);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("on a phone, the menu slides out and closes after a choice", async () => {
+  const page = await open(PHONE_SCREEN);
+  await logIn(page, "/login", "operator", "operator");
+  const drawer = page.locator("#drawer");
+  const left = () => drawer.evaluate((d) => d.getBoundingClientRect().right);
+  // The drawer is off the screen, and its links cannot get the focus.
+  assert.ok((await left()) <= 0);
+  assert.notEqual(await drawer.getAttribute("inert"), null);
+  await page.click(".menu-toggle");
+  await page.waitForFunction(() => document.querySelector("#drawer").getBoundingClientRect().left >= 0);
+  assert.equal(await page.locator(".menu-toggle").getAttribute("aria-expanded"), "true");
+  await drawer.locator("a", { hasText: "Hotel" }).click();
+  await page.locator("main h1", { hasText: "Hotel" }).waitFor();
+  await page.waitForFunction(() => document.querySelector("#drawer").getBoundingClientRect().right <= 0);
+  // The Escape key and the shade outside the drawer also close it.
+  await page.click(".menu-toggle");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".menu-toggle").getAttribute("aria-expanded"), "false");
+  await page.click(".menu-toggle");
+  await page.mouse.click(380, 400);
+  assert.equal(await page.locator(".scrim").count(), 0);
+  await page.context().close();
+});
+
+test("the demo bar hides, and the demo tab opens it again", async () => {
+  const page = await open();
+  await page.goto(base + "#/login");
+  await page.click(".demo-bar .close");
+  await page.locator(".demo-bar").waitFor({ state: "detached" });
+  // The bar stays small on the next page load.
+  await page.reload();
+  await page.locator(".demo-tab").waitFor();
+  assert.equal(await page.locator(".demo-bar").count(), 0);
+  await page.click(".demo-tab");
+  await page.locator(".demo-bar").waitFor();
   await page.close();
 });
 
