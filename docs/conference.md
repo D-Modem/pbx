@@ -49,6 +49,7 @@ Each room has these fields. All are optional.
 | `muted` | `false` | Callers come in muted, for example for a lecture. Each caller can unmute with `*`. |
 | `quiet` | `false` | No tone when a caller comes in or goes out |
 | `owner` | none | The user that manages the room in the user portal. See [Room owners](#room-owners). |
+| `no_video` | `false` | The room has audio only. See [Video](#video). |
 
 The argument of the app is the room name. The argument can use the
 dialled number, for example `"args": ["${EXTEN}"]` with `"open": true`
@@ -101,6 +102,40 @@ and restart `dpbx serve`.
     [{"name": "staff", "members": 3}]
 
 See [api.md](api.md).
+
+## Video
+
+A room forwards the video of the video phones in it. Each caller sees
+the person who speaks. The person who speaks sees the person who spoke
+before. When the first video call comes in, its first video codec
+becomes the codec of the room. A later call with that codec gets
+video. A call without it stays in the room with audio only, because
+D-PBX does not convert video.
+
+D-PBX does not decode the video. It is a selective forwarding unit: it
+copies the video packets of the person who speaks to the other callers,
+and changes the RTP header of each packet so that each caller gets one
+continuous stream. When the person who speaks changes, D-PBX asks the
+new speaker for a key frame (RTCP PLI). It sends a key frame request or
+a lost-packet report (PLI, FIR or NACK) of a caller to the source of
+the stream of that caller.
+
+The person who speaks is the caller with the highest voice level over
+about one second, if the level is clearly higher than the level of the
+current speaker. A caller that is muted does not become the speaker.
+
+Limits:
+
+- Each caller sees one other person: the speaker. A grid of all people
+  comes later.
+- The video phone must use `a=rtcp-mux`, else D-PBX does not get its
+  key frame requests ([video.md](video.md#limits)).
+- Browser phones (WebRTC) have no video yet.
+- A recording of the room has the audio only.
+
+To forward one video packet to 11 callers takes about 0.46 µs, with no
+allocations, before the socket writes. The socket writes cost much
+more than the forwarding.
 
 ## How it works
 

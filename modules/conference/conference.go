@@ -41,6 +41,9 @@ type RoomConfig struct {
 	Max   int    `json:"max"`   // the most members; 0 uses Config.Max
 	Muted bool   `json:"muted"` // members join muted, for example for a lecture
 	Quiet bool   `json:"quiet"` // no beep when a member joins or leaves
+	// NoVideo makes the room audio only. Without it, the room forwards
+	// the video of the calls that have video (docs/conference.md).
+	NoVideo bool `json:"no_video"`
 	// Owner is the user that manages the room in the user portal: the
 	// PIN, the lock and the members. Empty for none.
 	Owner string `json:"owner"`
@@ -275,6 +278,7 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if locked {
 		return errors.Join(errLocked, call.Hangup(ctx, causeRejected))
 	}
+	video := a.acceptVideo(name, call)
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}
@@ -306,6 +310,9 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return errors.Join(err, call.Hangup(ctx, causeBusy))
 	}
 	keys.Tap(m.push)
+	if video {
+		defer joinVideo(ctx, r, m, call)()
+	}
 	if !rc.Quiet {
 		m.play(joinTone)
 		r.broadcast(joinTone, m)
