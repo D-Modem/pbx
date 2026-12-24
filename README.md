@@ -103,7 +103,10 @@ The [technical details](docs/details.md) and the guides in
 | --- | --- | --- | --- |
 | ![Calls](docs/images/gui-calls.png) | ![Wallboard](docs/images/gui-wallboard.png) | ![Online](docs/images/gui-online.png) | ![Portal](docs/images/gui-portal.png) |
 
-More screenshots are in [the web GUI guide](docs/web.md).
+More screenshots are in [the web GUI guide](docs/web.md). To try the
+GUI in your browser with example data, open the
+[D-PBX GUI demo](https://d-modem.github.io/pbx/demo/) and log in as
+`admin` with the password `admin`.
 
 A new installation starts with a setup wizard in the web GUI: the
 administrator, the telephony cards, the database or directory, and the

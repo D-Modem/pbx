@@ -1,0 +1,15 @@
+/* The parts of the single-page GUI that the server pages do not have. The
+   colours come from static/style.css. */
+.demo-bar { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; padding: 0.35rem 1.2rem; background: var(--accent); color: var(--bg); font-size: 0.9rem; }
+.demo-bar a, .demo-bar button { color: var(--bg); }
+.demo-bar button { background: transparent; border-color: var(--bg); padding: 0.1rem 0.5rem; }
+.demo-bar .portals { display: flex; gap: 0.8rem; margin-left: auto; }
+.login .demo-hint { border-left: 4px solid var(--accent); padding: 0.4rem 0.7rem; background: var(--panel); }
+.live { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--ok); margin-right: 0.3rem; vertical-align: middle; }
+.live.off { background: var(--muted); }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--accent); max-width: 46rem; width: 90vw; }
+dialog::backdrop { background: rgb(0 0 0 / 60%); }
+pre.file { white-space: pre-wrap; background: var(--bg); padding: 0.6rem; font-family: var(--mono); font-size: 0.85rem; max-height: 60vh; overflow: auto; }
+nav { flex-wrap: wrap; }
+/* A fieldset that keeps the grid of its form. */
+fieldset.contents { display: contents; }
