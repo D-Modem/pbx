@@ -84,8 +84,8 @@ exactly as it arrives. Fax can also go as T.38.
 - A setup wizard for a new installation, a web GUI, and a full-screen
   console on the machine.
 - Hotel phones: check-in and check-out, room status, minibar charges,
-  wake-up calls, and a link to Oracle OPERA, Mews, Cloudbeds, Apaleo and
-  other hotel software.
+  wake-up calls, and a link to Oracle OPERA, Mews, Cloudbeds, Apaleo,
+  hotel software made for Mitel phone systems, and other hotel software.
 - Call billing: a price for each call, and an invoice each month for
   each user, account code or company.
 - A switchboard for the operator: see who is busy, and move calls with

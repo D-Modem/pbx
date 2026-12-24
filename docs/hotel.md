@@ -139,6 +139,7 @@ check-out on the **Hotel** page does not go to the PMS.
 | Type | PMS | How D-PBX connects |
 | --- | --- | --- |
 | `fias` | Oracle OPERA, Suite8, Hilton OnQ, and other FIAS software | TCP to the FIAS interface ([FIAS](#fias)) |
+| `mitel` | Hotel software with a link to a Mitel phone system | The PMS connects to D-PBX as to a Mitel system ([Mitel](#mitel)) |
 | `mews` | Mews | The Connector API ([Mews](#mews)) |
 | `cloudbeds` | Cloudbeds | The Cloudbeds API ([Cloudbeds](#cloudbeds)) |
 | `apaleo` | Apaleo | The Apaleo API ([Apaleo](#apaleo)) |
@@ -207,6 +208,61 @@ postings the PMS accepted.
 
 The wake-up calls from the PMS need `app.wakeup` in a route
 ([wakeup.md](wakeup.md)).
+
+### Mitel
+
+Many hotel systems have a link to Mitel phone systems. With the type
+`mitel`, D-PBX acts as a Mitel MiVoice Business system on the
+hotel/motel PMS connection. The protocol is in the "Property Management
+System" chapter of the [MiVoice Business Data Interface
+Specifications](https://www.mitel.com/sites/default/files/s3_imports/Business%20Phone%20Systems/MiVoice%20Business/MiVoice%20Business/10.4/en/mivoice_business_data_interface_specification.pdf).
+The PMS connects to D-PBX on TCP port 15374. In the PMS, set the
+address of the Mitel system to the address of D-PBX.
+
+    "pms": {"type": "mitel", "allow": ["10.0.0.5/32"]}
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `listen` | `:15374` | The address where the PMS connects |
+| `allow` | the private networks | The networks of the PMS. The protocol has no password, so set the address of the PMS here. |
+| `ext_len` | `5` | The length of the extension number in the messages: 5, 6 or 7. Use the length that the PMS sends. |
+| `units` | `calls` | What a call charge counts: `calls` (1 for each outside call) or `cents` (the price of the call in cents, with `"calls": "pbx"`) |
+| `restrictions` | `{"0": "0", "1": "1", "2": "3"}` | The class of service for each status code of a Station Restriction message: 0 internal, 1 local, 2 long distance, 3 to 5 the options of the site |
+
+Each side starts a transmission with ENQ. The other side answers ACK,
+then the message goes as STX, the text and ETX, and the other side
+answers ACK or NAK in 3 seconds. D-PBX accepts one PMS at a time: a new
+connection takes the place of the old one.
+
+D-PBX gets these messages from the PMS:
+
+| Message | What D-PBX does |
+| --- | --- |
+| `CHK` (check in or out) | Checks the room in or out. The protocol has no reservation number, so the room shows the reservation `mitel`. A second check-in of an occupied room keeps its charges. |
+| `NAM` (name) | Sets the name of the guest. `LASTNAME,FIRSTNAME` becomes `Firstname Lastname`. A name transfer (`NAM4`) puts the name on the new room. A deletion keeps the name until the check-out. |
+| `MW` (message waiting) | Turns the message flag of the room on or off |
+| `DND` | Turns do not disturb on or off |
+| `RST` (station restriction) | Sets the class of service from `restrictions` |
+| `WKP` (wake-up) | Sets a wake-up call at the next such time, or clears the wake-up calls of the room (four spaces) |
+| `LNG` (language) | Sets the language of the guest |
+| `GRS`, `END` (general reset) | Accepted. The check-ins and check-outs between them change the rooms at once. |
+| `AREYUTHERE` | Accepted, as the link check |
+| `DPT`, `LOC`, `VIP`, `LMT`, `STE` | Accepted, with no change: D-PBX has no departments, locations, VIP flag, credit limits or suites |
+
+D-PBX sends these messages to the PMS:
+
+| Message | When |
+| --- | --- |
+| `RQINZ` (request to initialize) | Once after the start of D-PBX, when the PMS connects: the PMS then sends a general reset |
+| `MR` (message registration) | An outside call of a guest, with the count from `units` |
+| `STS` (maid status) | The maid status of a room changes: 6 occupied and clean, 7 occupied and not clean, 8 vacant and clean, 9 vacant and not clean |
+
+The protocol has no minibar charges and no wake-up results. A minibar
+charge stays in D-PBX, and the check-out page shows it. D-PBX does not
+send the message lamp of its voicemail to the PMS.
+
+The link was tested against a simulated PMS that follows the
+specification, not against a real hotel system.
 
 ### Cloud PMS
 
