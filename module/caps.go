@@ -968,3 +968,36 @@ type Admission interface {
 	// has no bandwidth for; "" for none.
 	OverLimit(site string) string
 }
+
+// SessionRecorder sends the audio of a call to a recording server
+// (SIPREC, RFC 7866). The core gives a host that implements it to all
+// modules; a channel that implements it does the work.
+type SessionRecorder interface {
+	// RecordSession starts a recording session for one call. It
+	// returns ErrNoRecorder if no recording server is configured.
+	RecordSession(ctx context.Context, m RecordingMeta) (RecordingSession, error)
+}
+
+// ErrNoRecorder tells that no recording server is configured.
+var ErrNoRecorder = errors.New("module: no recording server")
+
+// RecordingMeta describes the call of a recording session, for the
+// metadata that the recording server gets.
+type RecordingMeta struct {
+	CallID   string    // the ID of the call
+	From     string    // the caller ID
+	FromName string    // the caller name; empty if not known
+	To       string    // the dialled number
+	Start    time.Time // when the call started
+}
+
+// RecordingSession is one call that a recording server records.
+type RecordingSession interface {
+	// Tap returns an endpoint that sends a copy of each frame that ep
+	// reads to the recording server.
+	//
+	//   - side: 0 for the caller, 1 for the called party.
+	Tap(ep media.Endpoint, side int) media.Endpoint
+	// Close ends the recording session.
+	Close()
+}

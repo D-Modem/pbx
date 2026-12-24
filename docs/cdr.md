@@ -178,6 +178,44 @@ D-PBX places the audio of each side by the time that it came. When a
 side sends no audio, for example on hold or with comfort noise, the
 file has silence on that channel. Thus, the two channels stay in step.
 
+### Send the calls to a recording server (SIPREC)
+
+D-PBX can send the audio of a call to a recording server with SIPREC
+(RFC 7866), for example for compliance recording or for quality
+management. Many recording products take SIPREC, for example
+NICE, Verint, Oreka, Dubber and Red Box. D-PBX sends one stream for
+each side of the call, and the metadata: the call ID, the caller, the
+number and the start time (RFC 7865).
+
+1. Add the recording server to `channel.sip`:
+
+        "channels": {
+          "channel.sip": {
+            "siprec": {"server": "sip:srs@10.0.0.20:5060"}
+          }
+        }
+
+2. Add the option `siprec` to the routes of the calls to record, or
+   set `"siprec": true` in the configuration of `app.dial` to record
+   all bridged calls:
+
+        "_1NXXNXXXXXX": {"app": "app.dial", "args": ["sip:${EXTEN}@pstn", "siprec"]}
+
+| Key of `"siprec"` | Default | Description |
+| --- | --- | --- |
+| `server` | none | The SIP URI of the recording server. Add `;transport=tls` for TLS. |
+| `network` | the first network | The network that sends the INVITE and the audio ([networks.md](networks.md)) |
+| `timeout` | 5 | The seconds that the server has to answer |
+
+- The INVITE goes by TCP, because the metadata makes it too large for
+  UDP. The recording server must take SIP on TCP or TLS.
+- The audio is G.711 (PCMU or PCMA, as the server answers), as with
+  `record`. Telephone events and comfort noise do not go to the server.
+- If the server does not answer, the call continues with no recording,
+  and the log tells it.
+- `record` and `siprec` can be used together: D-PBX then makes the
+  file and sends the audio to the server.
+
 ### Legal notice
 
 In many places, the law requires that you tell the callers that you

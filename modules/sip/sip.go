@@ -99,7 +99,11 @@ type Config struct {
 	// send it with the API of a trunk provider (docs/sms.md). Empty:
 	// such a MESSAGE gets 404. See docs/gsm.md.
 	TextTrunk string `json:"text_trunk"`
-	TLSCA     string `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// SIPREC sends the audio of the recorded calls to a recording
+	// server (RFC 7866); nil for none. app.dial records a call with
+	// the "siprec" option or its "siprec" setting.
+	SIPREC *SIPRECConfig `json:"siprec"`
+	TLSCA  string        `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
 	// SharedLines are the users that are a line on more than one
 	// phone (shared call appearances), by user. See docs/shared-lines.md.
 	SharedLines map[string]SharedLine `json:"shared_lines"`
