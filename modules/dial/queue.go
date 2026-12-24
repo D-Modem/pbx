@@ -37,6 +37,9 @@ type QueueConfig struct {
 	// Callback lets a waiting caller hang up and get a call back when
 	// a member is free; nil for none.
 	Callback *CallbackConfig `json:"callback"`
+	// Announce tells each waiting caller the place in the queue and
+	// the expected wait, at an interval; nil for none.
+	Announce *AnnounceConfig `json:"announce"`
 }
 
 // The strategies of a queue: which free members ring for one try.
@@ -77,6 +80,7 @@ type qmember struct {
 	reserved bool      // rings for a waiting caller now
 	calls    int       // the queue calls that the member took
 	lastEnd  time.Time // the end of the last queue call
+	start    time.Time // the start of the queue call in progress
 }
 
 // waiter is one waiting caller.
@@ -98,6 +102,7 @@ type queue struct {
 	dialing int           // the campaign calls that ring now
 	changed chan struct{} // closed and replaced at each change
 	last    int           // the index of the member that took the last call; -1 for none
+	avgTalk time.Duration // the average talk time of the queue calls; 0 before the first call
 
 	// From cfg; tests change them.
 	now               func() time.Time
@@ -131,6 +136,13 @@ func (a *App) provisionQueues() error {
 				return fmt.Errorf("app.queue: queue %q: %w", name, err)
 			}
 			c.Callback = &cb
+		}
+		if c.Announce != nil {
+			an := *c.Announce
+			if err := an.validate(); err != nil {
+				return fmt.Errorf("app.queue: queue %q: %w", name, err)
+			}
+			c.Announce = &an
 		}
 		q := &queue{name: name, cfg: c, pick: pick, changed: make(chan struct{}), last: -1, now: time.Now,
 			ringTime: time.Duration(c.Ring) * time.Second, retryIn: time.Duration(c.Retry) * time.Second}
@@ -298,7 +310,7 @@ func (q *queue) untake(w *waiter, ms []*qmember, target string) *qmember {
 	for _, m := range ms {
 		m.reserved = false
 		if m.target == target && target != "" {
-			got, m.busy = m, true
+			got, m.busy, m.start = m, true, q.now()
 			m.calls++
 			q.last = m.index
 		}
@@ -311,6 +323,7 @@ func (q *queue) done(m *qmember) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	m.busy, m.lastEnd = false, q.now()
+	q.recordTalk(m.lastEnd.Sub(m.start))
 	q.signal()
 }
 
@@ -436,7 +449,7 @@ func (a *App) wait(ctx context.Context, call module.Call, q *queue, w *waiter, o
 	held := make(chan struct{})
 	go func() {
 		defer close(held)
-		a.hold(hctx, call, opts)
+		a.holdQueue(hctx, call, q, w, opts)
 	}()
 	defer func() {
 		stopHold()
