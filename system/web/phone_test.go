@@ -86,17 +86,26 @@ func TestUserPortal(t *testing.T) {
 	}
 
 	// The settings.
-	if loc := postForm(t, c, srv.URL+"/phone/features", csrf, url.Values{"dnd": {"1"}, "forward_busy": {" *97 "}, "forward_noanswer": {"+15559870000"}}); loc != "/phone?done=saved" {
+	// A setting that the form does not show, for example the speed
+	// dial, stays.
+	keep := module.UserFeatures{Blocked: []string{"+15550100"}}
+	keep.SpeedDial[2] = "5550199"
+	feats.SetUserFeatures(ctx, "201", keep)
+	form := url.Values{"dnd": {"1"}, "forward_busy": {" *97 "}, "forward_noanswer": {"+15559870000"},
+		"call_waiting": {"1"}, "reject_anonymous": {"1"}}
+	if loc := postForm(t, c, srv.URL+"/phone/features", csrf, form); loc != "/phone?done=saved" {
 		t.Errorf("save: %s", loc)
 	}
 	f, _ := feats.UserFeatures(ctx, "201")
-	if want := (module.UserFeatures{DND: true, ForwardBusy: "*97", ForwardNoAnswer: "+15559870000"}); f != want {
+	want := module.UserFeatures{DND: true, ForwardBusy: "*97", ForwardNoAnswer: "+15559870000",
+		RejectAnonymous: true, FollowMeOff: true, SpeedDial: keep.SpeedDial, Blocked: keep.Blocked}
+	if !f.Equal(want) {
 		t.Errorf("features %+v, want %+v", f, want)
 	}
 	if loc := postForm(t, c, srv.URL+"/phone/features", csrf, url.Values{"forward_all": {"sip:evil@example.com"}}); !strings.Contains(loc, "error=") {
 		t.Errorf("a forward that is not a number: %s", loc)
 	}
-	if f2, _ := feats.UserFeatures(ctx, "201"); f2 != f {
+	if f2, _ := feats.UserFeatures(ctx, "201"); !f2.Equal(f) {
 		t.Errorf("a refused form changed the features: %+v", f2)
 	}
 

@@ -71,6 +71,7 @@ type fakeChannel struct {
 	tariffs []*module.Tariff // DialOptions.Tariff of each Dial
 	froms   []string         // DialOptions.From of each Dial, with "!" for KeepFrom
 	inCall  map[string]bool  // the users in a call (module.LineState)
+	hidden  []bool           // DialOptions.Hide of each Dial
 }
 
 // InCall tells if a user is in a call (module.LineState).
@@ -104,6 +105,7 @@ func (c *fakeChannel) Dial(ctx context.Context, target string, o module.DialOpti
 		from = "!" + from
 	}
 	c.froms = append(c.froms, from)
+	c.hidden = append(c.hidden, o.Hide)
 	b := c.targets[target]
 	c.mu.Unlock()
 	if b == nil {

@@ -11,6 +11,15 @@
   <label for="forward_all">Forward all calls to</label><input id="forward_all" name="forward_all" value="{{.Features.ForwardAll}}" inputmode="tel" maxlength="32">
   <label for="forward_busy">Forward when busy to</label><input id="forward_busy" name="forward_busy" value="{{.Features.ForwardBusy}}" inputmode="tel" maxlength="32">
   <label for="forward_noanswer">Forward when no answer to</label><input id="forward_noanswer" name="forward_noanswer" value="{{.Features.ForwardNoAnswer}}" inputmode="tel" maxlength="32">
+  <label for="reject_anonymous">Anonymous calls</label>
+  <span><input id="reject_anonymous" name="reject_anonymous" type="checkbox" value="1"{{if .Features.RejectAnonymous}} checked{{end}}> Refuse calls with no caller ID</span>
+  <label for="call_waiting">Call waiting</label>
+  <span><input id="call_waiting" name="call_waiting" type="checkbox" value="1"{{if not .Features.CallWaitingOff}} checked{{end}}> A second call rings during a call</span>
+  <label for="followme">Follow-me</label>
+  <span><input id="followme" name="followme" type="checkbox" value="1"{{if not .Features.FollowMeOff}} checked{{end}}> Ring your other numbers too</span>
+  <label for="hide_callerid">Caller ID</label>
+  <span><input id="hide_callerid" name="hide_callerid" type="checkbox" value="1"{{if .Features.HideCallerID}} checked{{end}}> Hide your number on your calls</span>
+  {{if .Features.Blocked}}<label>Blocked numbers</label><span>{{range $i, $n := .Features.Blocked}}{{if $i}}, {{end}}{{$n}}{{end}}</span>{{end}}
   <p class="hint">Leave a number empty for no forward. The feature codes of your phone change the same settings.</p>
   <div class="buttons"><button class="primary">Save</button></div>
 </form>

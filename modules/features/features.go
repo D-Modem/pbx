@@ -1,8 +1,10 @@
 // Package features has the apps of the feature codes that users dial
 // on their phones:
 //
-//   - app.features: turns do not disturb on and off, and sets call
-//     forwarding (module.Features)
+//   - app.features: changes the call settings of the caller, for
+//     example do not disturb, call forwarding, speed dial and the block
+//     list (module.Features), and starts calls: call return, redial
+//     and speed dial (module.CallHistory)
 //   - app.pickup: answers a call that rings another phone
 //     (module.Pickup)
 //   - app.trace: marks the last call that the caller answered as a
@@ -17,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,7 +44,8 @@ const (
 // settings are what app.features takes from the host.
 type settings struct {
 	features module.Features
-	speaker  module.Speaker // nil: a tone only
+	history  module.CallHistory // nil: no call return, redial or block of the last caller
+	speaker  module.Speaker     // nil: a tone only
 	log      *slog.Logger
 }
 
@@ -53,60 +57,210 @@ func provisionFeatures(host module.Host) (module.RunFunc, error) {
 	}
 	s := &settings{features: f, log: host.Logger()}
 	s.speaker, _ = host.(module.Speaker)
+	s.history, _ = host.(module.CallHistory)
 	return s.run, nil
 }
 
 // run is app.features. It changes a setting of the caller, says the new
-// setting, and hangs up. Only a caller that logged in can change its
-// settings.
+// setting, and hangs up, or it starts a call for the caller. Only a
+// caller that logged in can use it.
 //
-//   - args: args[0] is the action. "dnd" turns do not disturb on or
-//     off; "dnd-on" and "dnd-off" set it. "forward", "forward-busy" and
-//     "forward-noanswer" set the forward number in args[1], for example
-//     "${EXTEN:3}". An empty number turns that forward off.
-//     "forward-off" turns off all forwards.
+//   - args: args[0] is the action and args[1] the number, if the
+//     action takes one. The settings: "dnd", "dnd-on", "dnd-off",
+//     "forward", "forward-busy", "forward-noanswer", "forward-off",
+//     "anon-reject-on", "anon-reject-off", "callwaiting",
+//     "callwaiting-on", "callwaiting-off", "followme", "privacy",
+//     "block-last", "block", "unblock", "unblock-all" and "speed-set".
+//     The calls: "callreturn", "redial", "speed", "hide", "show" and
+//     "nowait". "whoami" says the number of the caller. The actions
+//     are in docs/features.md.
 func (s *settings) run(ctx context.Context, call module.Call, args []string) error {
 	caller := call.Caller()
-	if !caller.Authenticated {
+	if !caller.Authenticated || caller.Trunk != "" {
 		return call.Hangup(ctx, causeNotAllowed)
 	}
 	if len(args) == 0 {
 		return errors.New("app.features: no action")
+	}
+	action, number := args[0], ""
+	if len(args) > 1 {
+		number = args[1]
+	}
+	if done, err := s.callAction(ctx, call, action, number); done {
+		return err
 	}
 	user := caller.User
 	f, err := s.features.UserFeatures(ctx, user)
 	if err != nil {
 		return err
 	}
-	number := ""
-	if len(args) > 1 {
-		number = args[1]
+	said, err := s.change(&f, user, action, number)
+	if err != nil {
+		return err
 	}
-	var said string
-	switch args[0] {
-	case "dnd":
-		f.DND = !f.DND
-		said = onOff("Do not disturb", f.DND)
-	case "dnd-on", "dnd-off":
-		f.DND = args[0] == "dnd-on"
-		said = onOff("Do not disturb", f.DND)
-	case "forward":
-		f.ForwardAll, said = number, forwardText("All calls", number)
-	case "forward-busy":
-		f.ForwardBusy, said = number, forwardText("Calls when you are busy", number)
-	case "forward-noanswer":
-		f.ForwardNoAnswer, said = number, forwardText("Calls that you do not answer", number)
-	case "forward-off":
-		f.ForwardAll, f.ForwardBusy, f.ForwardNoAnswer = "", "", ""
-		said = "Call forwarding is off."
-	default:
-		return fmt.Errorf("app.features: the action %q is not known", args[0])
+	if said == "" {
+		return s.confirm(ctx, call, "No change.") // nothing to change, for example no last caller
 	}
 	if err := s.features.SetUserFeatures(ctx, user, f); err != nil {
 		return err
 	}
-	s.log.Info("features: changed", "user", user, "action", args[0], "number", number)
+	s.log.Info("features: changed", "user", user, "action", action, "number", number)
 	return s.confirm(ctx, call, said)
+}
+
+// change applies a setting action to the settings of a user.
+//
+//   - f: the settings; change changes them.
+//   - user: the user.
+//   - action, number: the action and its number.
+//
+// It returns the text that tells the new setting, or "" if nothing
+// changes.
+func (s *settings) change(f *module.UserFeatures, user, action, number string) (string, error) {
+	switch action {
+	case "dnd":
+		f.DND = !f.DND
+		return onOff("Do not disturb", f.DND), nil
+	case "dnd-on", "dnd-off":
+		f.DND = action == "dnd-on"
+		return onOff("Do not disturb", f.DND), nil
+	case "forward":
+		f.ForwardAll = number
+		return forwardText("All calls", number), nil
+	case "forward-busy":
+		f.ForwardBusy = number
+		return forwardText("Calls when you are busy", number), nil
+	case "forward-noanswer":
+		f.ForwardNoAnswer = number
+		return forwardText("Calls that you do not answer", number), nil
+	case "forward-off":
+		f.ForwardAll, f.ForwardBusy, f.ForwardNoAnswer = "", "", ""
+		return "Call forwarding is off.", nil
+	case "anon-reject-on", "anon-reject-off":
+		f.RejectAnonymous = action == "anon-reject-on"
+		return onOff("The rejection of calls with no caller ID", f.RejectAnonymous), nil
+	case "callwaiting", "callwaiting-on", "callwaiting-off":
+		f.CallWaitingOff = action == "callwaiting-off" || (action == "callwaiting" && !f.CallWaitingOff)
+		return onOff("Call waiting", !f.CallWaitingOff), nil
+	case "followme":
+		f.FollowMeOff = !f.FollowMeOff
+		return onOff("Follow me", !f.FollowMeOff), nil
+	case "privacy":
+		f.HideCallerID = !f.HideCallerID
+		if f.HideCallerID {
+			return "Your calls do not show your number.", nil
+		}
+		return "Your calls show your number.", nil
+	case "block-last":
+		if number = s.lastCaller(user); number == "" {
+			return "", nil
+		}
+		fallthrough
+	case "block":
+		if number == "" || module.Anonymous(number) || f.Blocks(number) {
+			return "", nil
+		}
+		if len(f.Blocked) >= maxBlocked {
+			return "Your block list is full.", nil
+		}
+		f.Blocked = append(f.Blocked, number)
+		return "Calls from " + prompt.Digits(number) + " are blocked.", nil
+	case "unblock":
+		n := len(f.Blocked)
+		f.Blocked = slices.DeleteFunc(f.Blocked, func(b string) bool {
+			return (module.UserFeatures{Blocked: []string{b}}).Blocks(number)
+		})
+		if len(f.Blocked) == n {
+			return "", nil
+		}
+		return "Calls from " + prompt.Digits(number) + " ring your phone.", nil
+	case "unblock-all":
+		f.Blocked = nil
+		return "Your block list is empty.", nil
+	case "speed-set":
+		// The first digit is the key, the rest is the number; no
+		// number clears the key.
+		if number == "" || number[0] < '0' || number[0] > '9' {
+			return "", nil
+		}
+		key := int(number[0] - '0')
+		f.SpeedDial[key] = number[1:]
+		if number[1:] == "" {
+			return "Speed dial key " + number[:1] + " is empty.", nil
+		}
+		return "Speed dial key " + number[:1] + " calls " + prompt.Digits(number[1:]) + ".", nil
+	}
+	return "", fmt.Errorf("app.features: the action %q is not known", action)
+}
+
+// maxBlocked is the most numbers on the block list of one user.
+const maxBlocked = 100
+
+// lastCaller returns the caller ID of the last call that rang a user,
+// or "" if there is none or it shows no number.
+func (s *settings) lastCaller(user string) string {
+	if s.history == nil {
+		return ""
+	}
+	rec, ok := s.history.LastCaller(user)
+	if !ok || module.Anonymous(rec.Src) {
+		return ""
+	}
+	return rec.Src
+}
+
+// callAction runs an action that starts a call or only speaks. done is
+// false for a setting action.
+//
+//   - action, number: the action and its number.
+func (s *settings) callAction(ctx context.Context, call module.Call, action, number string) (done bool, err error) {
+	user := call.Caller().User
+	notes := module.NotesFrom(ctx)
+	switch action {
+	case "callreturn":
+		return true, s.dialOrSay(ctx, call, s.lastCaller(user), "There is no number to call back.")
+	case "redial":
+		last := ""
+		if s.history != nil {
+			last, _ = s.history.LastDialled(user)
+		}
+		return true, s.dialOrSay(ctx, call, last, "There is no number to dial again.")
+	case "speed":
+		f, err := s.features.UserFeatures(ctx, user)
+		if err != nil {
+			return true, err
+		}
+		n := ""
+		if len(number) == 1 && number[0] >= '0' && number[0] <= '9' {
+			n = f.SpeedDial[number[0]-'0']
+		}
+		return true, s.dialOrSay(ctx, call, n, "This speed dial key has no number.")
+	case "hide", "show":
+		notes.SetPrivacy(action == "hide")
+		return true, s.dialOrSay(ctx, call, number, "No number.")
+	case "nowait":
+		notes.SetNoWait()
+		return true, s.dialOrSay(ctx, call, number, "No number.")
+	case "whoami":
+		text := "Your number is " + prompt.Digits(user) + "."
+		if name := call.Caller().Name; name != "" {
+			text = "Your name is " + name + ". " + text
+		}
+		return true, s.confirm(ctx, call, text)
+	}
+	return false, nil
+}
+
+// dialOrSay sends the call to a number through the context of the
+// caller, as if the caller dialled it. With no number, it says a text.
+//
+//   - number: the number to dial; "" for none.
+//   - none: the text when there is no number.
+func (s *settings) dialOrSay(ctx context.Context, call module.Call, number, none string) error {
+	if number == "" {
+		return s.confirm(ctx, call, none)
+	}
+	return &module.Goto{Exten: number}
 }
 
 // onOff returns "<name> is on." or "<name> is off.".

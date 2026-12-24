@@ -45,5 +45,5 @@ func openFeatures(ctx context.Context, sc *storeConfig, log *slog.Logger) (modul
 	if err != nil {
 		return nil, none, errors.Join(err, st.Close())
 	}
-	return features.NewStore(st, tenant), st.Close, nil
+	return features.NewStore(st, tenant, v), st.Close, nil
 }

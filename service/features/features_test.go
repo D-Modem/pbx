@@ -13,26 +13,29 @@ import (
 func check(t *testing.T, f module.Features) {
 	t.Helper()
 	ctx := context.Background()
-	if got, err := f.UserFeatures(ctx, "201"); err != nil || got != (module.UserFeatures{}) {
+	if got, err := f.UserFeatures(ctx, "201"); err != nil || !got.IsZero() {
 		t.Fatalf("new user: %+v, %v", got, err)
 	}
-	want := module.UserFeatures{DND: true, ForwardBusy: "202", ForwardNoAnswer: "15551230000"}
+	want := module.UserFeatures{DND: true, ForwardBusy: "202", ForwardNoAnswer: "15551230000",
+		RejectAnonymous: true, CallWaitingOff: true, FollowMeOff: true, HideCallerID: true,
+		Blocked: []string{"+15550100"}}
+	want.SpeedDial[3] = "5550199"
 	for range 2 { // the second time changes the row
 		if err := f.SetUserFeatures(ctx, "201", want); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := f.UserFeatures(ctx, "201"); err != nil || got != want {
+		if got, err := f.UserFeatures(ctx, "201"); err != nil || !got.Equal(want) {
 			t.Fatalf("got %+v, %v; want %+v", got, err, want)
 		}
 		want.DND = false
 	}
-	if got, _ := f.UserFeatures(ctx, "202"); got != (module.UserFeatures{}) {
+	if got, _ := f.UserFeatures(ctx, "202"); !got.IsZero() {
 		t.Fatalf("another user got %+v", got)
 	}
 	if err := f.SetUserFeatures(ctx, "201", module.UserFeatures{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.UserFeatures(ctx, "201"); got != (module.UserFeatures{}) {
+	if got, _ := f.UserFeatures(ctx, "201"); !got.IsZero() {
 		t.Fatalf("after clear: %+v", got)
 	}
 }
@@ -54,11 +57,19 @@ func TestStore(t *testing.T) {
 	}
 	a, _ := st.Tenant(ctx, "a", true)
 	b, _ := st.Tenant(ctx, "b", true)
-	check(t, NewStore(st, a))
-	if err := NewStore(st, b).SetUserFeatures(ctx, "201", module.UserFeatures{DND: true}); err != nil {
+	check(t, NewStore(st, a, ExtraVersion))
+	if err := NewStore(st, b, ExtraVersion).SetUserFeatures(ctx, "201", module.UserFeatures{DND: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := NewStore(st, a).UserFeatures(ctx, "201"); got.DND {
+	if got, _ := NewStore(st, a, ExtraVersion).UserFeatures(ctx, "201"); got.DND {
 		t.Fatal("tenant a sees the setting of tenant b")
+	}
+	// A database before migration 13 keeps only the first settings.
+	old := NewStore(st, b, ExtraVersion-1)
+	if got, err := old.UserFeatures(ctx, "201"); err != nil || !got.DND {
+		t.Fatalf("old store: %+v, %v", got, err)
+	}
+	if err := old.SetUserFeatures(ctx, "201", module.UserFeatures{ForwardAll: "202"}); err != nil {
+		t.Fatal(err)
 	}
 }
