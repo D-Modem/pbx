@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -758,6 +759,14 @@ type PublicIP interface {
 	// OnPublicIP calls f after each change of the public address,
 	// until cancel is called. f must not block.
 	OnPublicIP(f func(netip.Addr)) (cancel func())
+}
+
+// Certificate gives the TLS certificate that D-PBX gets with ACME
+// ("acme" in the configuration). The core gives a host that implements
+// it to all modules. GetCertificate fails while there is no
+// certificate.
+type Certificate interface {
+	GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
 }
 
 // NativeMedia is a leg whose network codec is not G.711, for example

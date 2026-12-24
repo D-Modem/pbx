@@ -108,8 +108,8 @@ type endpointSpec struct {
 	host       netip.Addr // the advertised address; not valid for none
 	auto       bool       // the advertised address is the public address
 	noRegister bool
-	transport  string           // "" or "udp", "ws" or "wss"
-	cert       *tls.Certificate // the certificate of a "wss" endpoint
+	transport  string                                               // "" or "udp", "ws" or "wss"
+	getCert    func(*tls.ClientHelloInfo) (*tls.Certificate, error) // the certificate of a "wss" endpoint
 }
 
 // specs returns the endpoints of the configuration. With no Listen
@@ -161,7 +161,7 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 	case "ws":
 		ep.ln, err = net.Listen("tcp", s.addr)
 	case "wss":
-		ep.ln, err = tls.Listen("tcp", s.addr, &tls.Config{Certificates: []tls.Certificate{*s.cert}, MinVersion: tls.VersionTLS12})
+		ep.ln, err = tls.Listen("tcp", s.addr, &tls.Config{GetCertificate: s.getCert, MinVersion: tls.VersionTLS12})
 	default:
 		ep.transport = "udp"
 		ep.conn, err = net.ListenPacket("udp", s.addr)

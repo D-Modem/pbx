@@ -27,14 +27,20 @@ type Config struct {
 	TFTPPort uint16 `json:"tftp_port"`
 	// SSH is the client of the "ssh-push" method, for Cisco IOS
 	// gateways; nil for no SSH push.
-	SSH      *SSHConfig `json:"ssh"`
-	Cert     string     `json:"cert"`     // a PEM certificate file; empty for a self-signed one
-	Key      string     `json:"key"`      // its PEM key file
-	Allow    []string   `json:"allow"`    // source prefixes; default the private address ranges
-	Profiles string     `json:"profiles"` // a folder of more profiles; empty for the built-in ones
-	SIPHost  string     `json:"sip_host"` // the SIP server for the devices; default the address of Network
-	SIPPort  int        `json:"sip_port"` // default 5060
-	NTP      string     `json:"ntp"`      // the time server for the devices; empty for none
+	SSH  *SSHConfig `json:"ssh"`
+	Cert string     `json:"cert"` // a PEM certificate file; empty for a self-signed one
+	Key  string     `json:"key"`  // its PEM key file
+	// ACME uses the certificate of "acme" for HTTPS, in place of Cert
+	// and Key. Until D-PBX has that certificate, HTTPS uses a
+	// self-signed one.
+	ACME bool `json:"acme"`
+	// GetCertificate gives the ACME certificate; dpbx sets it.
+	GetCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error) `json:"-"`
+	Allow          []string                                             `json:"allow"`    // source prefixes; default the private address ranges
+	Profiles       string                                               `json:"profiles"` // a folder of more profiles; empty for the built-in ones
+	SIPHost        string                                               `json:"sip_host"` // the SIP server for the devices; default the address of Network
+	SIPPort        int                                                  `json:"sip_port"` // default 5060
+	NTP            string                                               `json:"ntp"`      // the time server for the devices; empty for none
 	// MinTLS is the lowest TLS version of the HTTPS server: "1.2"
 	// (the default) or "1.3". Devices with firmware that has only TLS
 	// 1.0 or 1.1 must use HTTP on the voice network.
@@ -108,6 +114,15 @@ func Start(ctx context.Context, cfg Config, nets network.Set, s Store, log *slog
 				return nil, errors.Join(fmt.Errorf("provision: min_tls %q is not 1.2 or 1.3", cfg.MinTLS), svc.Close())
 			}
 			hs.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: minTLS}
+			if cfg.ACME && cfg.GetCertificate != nil {
+				get := cfg.GetCertificate
+				hs.TLSConfig.GetCertificate = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+					if c, err := get(h); err == nil {
+						return c, nil
+					}
+					return &cert, nil // no ACME certificate yet: the self-signed one
+				}
+			}
 		}
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
@@ -221,7 +236,7 @@ func options(cfg *Config, nets network.Set, log *slog.Logger) (Options, error) {
 
 // certificate loads the HTTPS certificate, or makes a self-signed one.
 func certificate(cfg Config, host string) (tls.Certificate, error) {
-	if cfg.Cert != "" {
+	if cfg.Cert != "" && !cfg.ACME {
 		return tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
 	}
 	return SelfSigned([]string{host})

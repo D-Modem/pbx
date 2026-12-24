@@ -15,6 +15,9 @@ type WebSocketConfig struct {
 	Addr    string `json:"addr"`     // the TCP listen address, for example "0.0.0.0:8089"
 	TLSCert string `json:"tls_cert"` // a PEM certificate file (with the chain); empty for ws without TLS, for example behind a proxy
 	TLSKey  string `json:"tls_key"`  // the PEM private key file of tls_cert
+	// ACME makes the socket a secure WebSocket with the certificate of
+	// "acme", in place of tls_cert and tls_key.
+	ACME bool `json:"acme"`
 	// Network is the network (a "networks" entry) of the socket and of
 	// the RTP of its calls. The socket uses the address of the network
 	// and the port of addr. Empty: addr as given.
@@ -31,12 +34,20 @@ func (c *Channel) webSocketSpecs(nets network.Set) ([]endpointSpec, error) {
 		if (w.TLSCert == "") != (w.TLSKey == "") {
 			return nil, fmt.Errorf("websocket[%d]: give tls_cert and tls_key together", i)
 		}
-		if w.TLSCert != "" {
+		switch {
+		case w.ACME && w.TLSCert != "":
+			return nil, fmt.Errorf("websocket[%d]: give acme or tls_cert, not both", i)
+		case w.ACME:
+			if c.certs == nil {
+				return nil, fmt.Errorf("websocket[%d]: acme needs \"acme\" in the configuration", i)
+			}
+			sp.transport, sp.getCert = "wss", c.certs.GetCertificate
+		case w.TLSCert != "":
 			cert, err := tls.LoadX509KeyPair(w.TLSCert, w.TLSKey)
 			if err != nil {
 				return nil, fmt.Errorf("websocket[%d]: %w", i, err)
 			}
-			sp.transport, sp.cert = "wss", &cert
+			sp.transport, sp.getCert = "wss", func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }
 		}
 		if w.Network != "" {
 			_, port, err := net.SplitHostPort(w.Addr)

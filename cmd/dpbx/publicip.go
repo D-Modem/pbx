@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"log/slog"
 	"net"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ddns"
 	"github.com/D-Modem/pbx/service/dnsprov"
 	"github.com/D-Modem/pbx/service/portmap"
@@ -45,13 +47,20 @@ func (cfg *fileConfig) needsPublicIP() bool {
 	return false
 }
 
-// checkDNS checks the "public_ip", "dns" and "port_forward" objects,
-// before serve starts anything.
+// netServices are the services of the public address: the port
+// mapper, the public address watcher, the dynamic DNS and ACME. Each is
+// nil if the configuration does not need it.
+type netServices struct {
+	mapper  *portmap.Mapper
+	watcher *publicip.Watcher
+	ddns    *ddns.Updater
+	acme    *acme.Manager
+}
+
+// checkDNS checks the "public_ip", "dns", "port_forward" and "acme"
+// objects, before serve starts anything.
 func (cfg *fileConfig) checkDNS(log *slog.Logger) error {
-	if _, _, err := cfg.openDNS(log); err != nil {
-		return err
-	}
-	_, err := cfg.openPortForward(log)
+	_, err := cfg.openNet(log)
 	return err
 }
 
@@ -68,62 +77,55 @@ func (cfg *fileConfig) sipPort() string {
 	return "5060"
 }
 
-// openPortForward makes the port mapper of "port_forward"; nil if the
-// configuration has none. The default port is the SIP port.
-func (cfg *fileConfig) openPortForward(log *slog.Logger) (*portmap.Mapper, error) {
-	if cfg.PortForward == nil {
-		return nil, nil
+// openNet makes the services of the public address.
+func (cfg *fileConfig) openNet(log *slog.Logger) (netServices, error) {
+	var ns netServices
+	var err error
+	if cfg.PortForward != nil {
+		if ns.mapper, err = portmap.New(*cfg.PortForward, []string{"udp:" + cfg.sipPort()}, log); err != nil {
+			return ns, err
+		}
 	}
-	return portmap.New(*cfg.PortForward, []string{"udp:" + cfg.sipPort()}, log)
-}
-
-// openDNS makes the public address watcher and the dynamic DNS updater
-// of the configuration. Each is nil if the configuration does not need
-// it.
-func (cfg *fileConfig) openDNS(log *slog.Logger) (*publicip.Watcher, *ddns.Updater, error) {
-	var w *publicip.Watcher
 	if cfg.needsPublicIP() {
 		var pc publicip.Config
 		if cfg.PublicIP != nil {
 			pc = *cfg.PublicIP
 		}
-		var err error
-		if w, err = publicip.New(pc, log); err != nil {
-			return nil, nil, err
+		if ns.watcher, err = publicip.New(pc, log); err != nil {
+			return ns, err
 		}
 	}
-	if cfg.DNS == nil || len(cfg.DNS.DDNS) == 0 {
-		if cfg.DNS != nil {
-			if _, err := dnsprov.OpenAll(cfg.DNS.Providers); err != nil {
-				return nil, nil, err
+	var provs dnsprov.Set
+	if cfg.DNS != nil {
+		if provs, err = dnsprov.OpenAll(cfg.DNS.Providers); err != nil {
+			return ns, err
+		}
+		if len(cfg.DNS.DDNS) > 0 {
+			if ns.ddns, err = ddns.New(cfg.DNS.DDNS, provs, log); err != nil {
+				return ns, err
 			}
 		}
-		return w, nil, nil
 	}
-	provs, err := dnsprov.OpenAll(cfg.DNS.Providers)
-	if err != nil {
-		return nil, nil, err
+	if cfg.ACME != nil {
+		if ns.acme, err = acme.New(*cfg.ACME, provs, log); err != nil {
+			return ns, err
+		}
 	}
-	u, err := ddns.New(cfg.DNS.DDNS, provs, log)
-	if err != nil {
-		return nil, nil, err
-	}
-	return w, u, nil
+	return ns, nil
 }
 
-// startDNS starts the port mapper, the public address watcher and the
-// dynamic DNS until ctx ends, and gives the public address to the
+// startNet starts the services of the public address until ctx ends,
+// and gives the public address and the ACME certificate to the
 // modules. The returned function waits until the port mapper removed
 // its mappings after ctx ended.
-func startDNS(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.Logger) (wait func(), err error) {
+func startNet(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.Logger) (ns netServices, wait func(), err error) {
 	wait = func() {}
-	pm, err := cfg.openPortForward(log)
-	if err != nil {
-		return wait, err
+	if ns, err = cfg.openNet(log); err != nil {
+		return ns, wait, err
 	}
-	if pm != nil {
+	if ns.mapper != nil {
 		done := make(chan struct{})
-		go func() { pm.Run(ctx); close(done) }() // it removes the mappings when ctx ends
+		go func() { ns.mapper.Run(ctx); close(done) }() // it removes the mappings when ctx ends
 		wait = func() {
 			select {
 			case <-done:
@@ -131,19 +133,30 @@ func startDNS(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.L
 			}
 		}
 	}
-	w, u, err := cfg.openDNS(log)
-	if err != nil || w == nil {
-		return wait, err
+	if ns.acme != nil {
+		sw.SetCertificate(ns.acme)
+		go ns.acme.Run(ctx)
 	}
-	// The first check runs now, so that the SIP sockets start with the
-	// public address. With no internet, it waits 5 seconds at most.
-	first, cancel := context.WithTimeout(ctx, 5*time.Second)
-	w.Check(first)
-	cancel()
-	go w.Run(ctx)
-	sw.SetPublicIP(w)
-	if u != nil {
-		go u.Run(ctx, w)
+	if w := ns.watcher; w != nil {
+		// The first check runs now, so that the SIP sockets start with
+		// the public address. With no internet, it waits 5 seconds at
+		// most.
+		first, cancel := context.WithTimeout(ctx, 5*time.Second)
+		w.Check(first)
+		cancel()
+		go w.Run(ctx)
+		sw.SetPublicIP(w)
+		if ns.ddns != nil {
+			go ns.ddns.Run(ctx, w)
+		}
 	}
-	return wait, nil
+	return ns, wait, nil
+}
+
+// getCertificate returns the GetCertificate of ACME, or nil.
+func (ns netServices) getCertificate() func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if ns.acme == nil {
+		return nil
+	}
+	return ns.acme.GetCertificate
 }

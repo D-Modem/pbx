@@ -162,8 +162,9 @@ type Channel struct {
 	eps     []*endpoint // the SIP sockets; eps[0] is the default
 
 	pubMu      sync.Mutex
-	pubChanged chan struct{} // closed when the public address changes
-	stopPublic func()        // ends the subscription to the public address; nil if none
+	pubChanged chan struct{}      // closed when the public address changes
+	stopPublic func()             // ends the subscription to the public address; nil if none
+	certs      module.Certificate // the ACME certificate of the host; nil if the host has none
 
 	auth    *auth
 	reg     *registrar
@@ -230,6 +231,9 @@ func (c *Channel) Provision(host module.Host) error {
 	specs, err := c.specs(nets)
 	if err != nil {
 		return err
+	}
+	if cs, ok := host.(module.Certificate); ok {
+		c.certs = cs
 	}
 	ws, err := c.webSocketSpecs(nets)
 	if err != nil {

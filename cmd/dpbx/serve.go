@@ -31,6 +31,7 @@ import (
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/protocol/ss7"
+	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/cdr"
@@ -189,6 +190,9 @@ type fileConfig struct {
 	// PortForward asks the router to forward ports to D-PBX (PCP,
 	// NAT-PMP or UPnP); nil for none.
 	PortForward *portmap.Config `json:"port_forward"`
+	// ACME gets the TLS certificate of D-PBX from Let's Encrypt or
+	// another ACME authority; nil for none.
+	ACME *acme.Config `json:"acme"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -412,10 +416,18 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sandbox.Setup(sb, log)
 	sw := core.NewSwitch(log)
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
-	waitDNS, err := startDNS(ctx, cfg, sw, log)
-	defer waitDNS()
+	nsvc, waitNet, err := startNet(ctx, cfg, sw, log)
+	defer waitNet()
 	if err != nil {
 		return err
+	}
+	// The web GUI and the provisioning server serve HTTPS with the ACME
+	// certificate if they have "acme": true.
+	if cfg.Web != nil {
+		cfg.Web.GetCertificate = nsvc.getCertificate()
+	}
+	if cfg.Provision != nil {
+		cfg.Provision.GetCertificate = nsvc.getCertificate()
 	}
 	var siteSet *sites.Set // nil for no sites
 	if len(cfg.Sites) > 0 {

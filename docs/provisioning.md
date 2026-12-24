@@ -45,6 +45,7 @@ Add a `"provision"` object to the configuration file. It needs a
 | `tftp_port` | `0` (no TFTP) | The TFTP port. Devices use `69`. On Linux, port 69 needs `CAP_NET_BIND_SERVICE`. |
 | `ssh` | none | The SSH client of the `ssh-push` method (Cisco IOS). Refer to [Cisco IOS gateways](#cisco-ios-gateways). |
 | `cert`, `key` | a self-signed certificate | PEM files of the HTTPS certificate. |
+| `acme` | false | Use the certificate of `"acme"` for HTTPS, in place of `cert` and `key` ([certificates.md](certificates.md)). Until D-PBX has it, HTTPS uses a self-signed certificate. |
 | `min_tls` | `1.2` | The lowest TLS version: `1.2` or `1.3`. A device that has only TLS 1.0 or 1.1 must use HTTP. |
 | `allow` | the private address ranges | The source addresses or prefixes that can get files. |
 | `profiles` | none | A folder with more profiles. A profile there replaces a built-in profile with the same name. |

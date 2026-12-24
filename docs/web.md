@@ -39,6 +39,8 @@ On a new installation, the setup wizard does these steps for you
 | `user` | `admin` | The administrator user name |
 | `password_hash` | none | The bcrypt hash from `dpbx -hash-password`. Required. |
 | `secure` | false | Set it to true when the GUI is behind HTTPS, so that the browser sends the session cookie only on HTTPS |
+| `acme` | false | Serve HTTPS with the certificate of `"acme"` ([certificates.md](certificates.md)). It sets `secure`. |
+| `tls_cert`, `tls_key` | none | PEM files: with them, the GUI serves HTTPS itself. It sets `secure`. |
 | `portal` | false | Open the client portal at `/me` ([clients.md](clients.md#client-portal)). It needs the `users` table of the BBS. |
 | `user_portal` | false | Open the user portal at `/phone`: each user sets call forwarding and do not disturb, and sees the own voicemail and calls ([User portal](#user-portal)) |
 | `meet` | none | The meeting page of the user portal: `websocket` (the SIP WebSocket URL for the browser) and `turn` (the TURN servers) ([Meeting page](#meeting-page)) |

@@ -31,6 +31,7 @@ Add a `websocket` entry to the `"sip"` object:
 | --- | --- | --- |
 | `addr` | none | The TCP address for the WebSocket connections |
 | `tls_cert`, `tls_key` | none | The certificate (with its chain) and the private key, as PEM files. With these, the socket is a secure WebSocket (`wss`). Without them, it is `ws`, for use behind a proxy that does TLS. |
+| `acme` | false | The socket is `wss` with the certificate of `"acme"`, in place of `tls_cert` and `tls_key` ([certificates.md](certificates.md)) |
 | `network` | none | The network of the socket and of the RTP of its calls (see [networks.md](networks.md)). The socket uses the address of the network and the port of `addr`. |
 
 A browser on a page with `https` can connect only to `wss`. The
