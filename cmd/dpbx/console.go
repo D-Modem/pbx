@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -21,6 +22,40 @@ import (
 // with -ldflags "-X main.version=...". Empty: the version of the Go
 // module.
 var version string
+
+// consoleFile is the "console" object of the configuration file.
+type consoleFile struct {
+	Title string   `json:"title"` // the first line; empty: D-PBX and the version
+	Lines []string `json:"lines"` // more lines under the uptime
+	Color string   `json:"color"` // the background of the top half; empty: magenta
+	Hide  []string `json:"hide"`  // the items that the status screen does not show
+	// DimMinutes is the time with no key, in minutes, after which the
+	// screen dims. nil: 1 minute. 0: never.
+	DimMinutes *float64 `json:"dim_minutes"`
+}
+
+// setting returns the look of the status screen and the dim time.
+func (f *consoleFile) setting() (console.Home, time.Duration, error) {
+	if f == nil {
+		return console.Home{}, 0, nil
+	}
+	h := console.Home{Title: f.Title, Lines: f.Lines, Color: f.Color, Hide: f.Hide}
+	if err := h.Validate(); err != nil {
+		return h, 0, fmt.Errorf("console: %w", err)
+	}
+	var dim time.Duration // 0: the default of the console
+	if m := f.DimMinutes; m != nil {
+		switch {
+		case *m < 0:
+			return h, 0, fmt.Errorf("console: dim_minutes %v is negative", *m)
+		case *m == 0:
+			dim = -1 // never
+		default:
+			dim = time.Duration(*m * float64(time.Minute))
+		}
+	}
+	return h, dim, nil
+}
 
 // consoleConfig makes the setting of the console from the configuration
 // file: the address of the web GUI, its password and the metrics.
@@ -99,6 +134,10 @@ func runConsole(path string) error {
 	}
 	os.Stdout.WriteString("\x1b[2J")
 	cc := consoleConfig(cfg)
+	if cc.Home, cc.DimAfter, err = cfg.Console.setting(); err != nil {
+		return err
+	}
+	cc.Dim = consoleDimmer(os.Stdout)
 	if login := ldapLogin(cfg, slog.New(slog.DiscardHandler)); login != nil {
 		cc.Login = func(user, password string) bool {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
