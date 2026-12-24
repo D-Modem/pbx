@@ -128,6 +128,10 @@ type Channel interface {
 type DialError struct {
 	Cause int    // the Q.850 cause code, for example 17 (user busy)
 	Text  string // the reason, for the logs
+	// Declined tells that the person refused the call on the phone,
+	// for example with the decline key (SIP 603 from a phone). The
+	// routes treat it as busy, so that the call goes to voicemail.
+	Declined bool
 }
 
 // Error returns the cause and the reason.

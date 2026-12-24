@@ -304,6 +304,22 @@ phone usually shows it.
 If one side uses mu-law and the other side uses A-law after a
 transfer, D-PBX converts the audio.
 
+## Send a call to voicemail
+
+A user can send a call to voicemail, also when the phone rings.
+
+- **The phone rings.** Push the decline key (or "Reject") of the
+  phone. The phone sends SIP `603 Decline`. D-PBX then does the same
+  steps as for a busy line: with the option `vm` of `app.dial`, the
+  caller goes to the voicemail of the user and hears the busy
+  greeting. Without `vm`, the caller hears the busy tone.
+- **The call is connected.** Do a blind transfer to `*` and the
+  number of the box, for example `*202`. The route `_*2XX` of
+  [voicemail.md](voicemail.md#routes) puts the caller in that box.
+
+A `603` from a trunk is not a decline of a user. It keeps the cause
+21 (call rejected), and the caller does not go to voicemail.
+
 ## Call parking
 
 `app.park` parks calls. The dialled number is the parking space; an
