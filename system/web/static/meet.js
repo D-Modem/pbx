@@ -1,8 +1,13 @@
 // meet.js is the client of the meeting page (meet.html). It calls the
 // number of the room with SIP over WebSocket (RFC 7118) and WebRTC. The
-// audio goes to the conference room of D-PBX, and the video of the
-// person who speaks comes back.
+// audio goes to the conference room of D-PBX. The video of the person
+// who speaks, or a shared screen, comes back in the main video, and the
+// cameras of the other people come back in the tiles.
 "use strict";
+
+// TILES is the number of tiles that the page offers. D-PBX sends one
+// camera in each tile that it accepts.
+const TILES = 8;
 
 // md5 returns the MD5 hash of a string (UTF-8) as hex, for SIP digest
 // authentication (RFC 2617). The WebCrypto API has no MD5.
@@ -83,6 +88,35 @@ function digestParams(header) {
   return out;
 }
 
+// keepCodec tells if the page offers a codec. A conference room uses
+// one video codec and does not convert video, so the page offers only
+// VP8 and one H.264 profile, and Opus, G.711 and DTMF for the audio. With
+// all the codecs of the browser, an offer with 8 tiles is more than
+// 32 KB, too large for one SIP message.
+//
+//   - c: an RTCRtpCodec of the browser.
+function keepCodec(c) {
+  const type = c.mimeType.toLowerCase();
+  if (type === "video/h264") {
+    const f = c.sdpFmtpLine || "";
+    return f.includes("packetization-mode=1") && f.includes("profile-level-id=42e01f");
+  }
+  return ["video/vp8", "audio/opus", "audio/pcmu", "audio/telephone-event"].includes(type);
+}
+
+// preferCodecs limits the codecs of each stream of a connection to
+// keepCodec, where the browser can.
+//
+//   - pc: the RTCPeerConnection, with all its transceivers.
+function preferCodecs(pc) {
+  if (!window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) return;
+  for (const t of pc.getTransceivers()) {
+    const kind = t.receiver.track.kind;
+    const codecs = RTCRtpReceiver.getCapabilities(kind).codecs.filter(keepCodec);
+    if (codecs.length > 0 && t.setCodecPreferences) t.setCodecPreferences(codecs);
+  }
+}
+
 // Meeting is one call to a room.
 class Meeting {
   // constructor reads the settings of the page.
@@ -111,9 +145,29 @@ class Meeting {
     this.pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     const remote = new MediaStream();
     document.getElementById("remote").srcObject = remote;
-    this.pc.ontrack = (e) => remote.addTrack(e.track);
     for (const t of this.local.getTracks()) this.pc.addTrack(t, this.local);
+    // The order of the streams: audio, camera, shared screen, tiles.
+    // The screen has no track until the user shares a screen.
+    this.screen = this.pc.addTransceiver("video", { direction: "sendonly" });
+    this.tiles = new Map(); // transceiver to the figure of its tile
+    const box = document.getElementById("tiles");
+    for (let i = 0; i < TILES; i++) {
+      const fig = document.createElement("figure");
+      const video = document.createElement("video");
+      Object.assign(video, { autoplay: true, playsInline: true, muted: true });
+      fig.append(video);
+      fig.hidden = true;
+      box.append(fig);
+      this.tiles.set(this.pc.addTransceiver("video", { direction: "recvonly" }), fig);
+    }
+    this.pc.ontrack = (e) => {
+      const fig = this.tiles.get(e.transceiver);
+      if (fig) fig.querySelector("video").srcObject = new MediaStream([e.track]);
+      else if (e.transceiver !== this.screen) remote.addTrack(e.track);
+    };
+    preferCodecs(this.pc);
     await this.pc.setLocalDescription(await this.pc.createOffer());
+    this.watch = setInterval(() => this.showTiles(), 1000);
     await this.gathered();
     const res = await fetch(location.pathname + "/pass", {
       method: "POST",
@@ -127,6 +181,50 @@ class Meeting {
     this.fromTag = token();
     this.cseq = 1;
     this.invite(null);
+  }
+
+  // showTiles shows the tiles that got video in the last second, and
+  // hides the others. D-PBX stops a tile when its person leaves or goes
+  // to the main video, and the browser then keeps the last picture.
+  async showTiles() {
+    if (!this.pc || this.pc.signalingState === "closed") return;
+    const got = new Map(); // mid to packets received
+    (await this.pc.getStats()).forEach((r) => {
+      if (r.type === "inbound-rtp" && r.kind === "video") got.set(r.mid, r.packetsReceived);
+    });
+    this.seen ||= new Map();
+    for (const [t, fig] of this.tiles) {
+      const n = got.get(t.mid) || 0;
+      fig.hidden = n === (this.seen.get(t.mid) || 0);
+      this.seen.set(t.mid, n);
+    }
+  }
+
+  // share starts or stops the share of a screen, and tells if a screen
+  // is shared. The others see the screen in place of the person who
+  // speaks.
+  async share() {
+    if (this.shared) {
+      this.unshare();
+      return false;
+    }
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    this.shared = s.getVideoTracks()[0];
+    this.shared.contentHint = "detail";
+    this.shared.onended = () => {
+      this.unshare();
+      document.getElementById("share").textContent = "Share the screen";
+    };
+    await this.screen.sender.replaceTrack(this.shared);
+    return true;
+  }
+
+  // unshare stops the share of the screen.
+  unshare() {
+    if (!this.shared) return;
+    this.shared.stop();
+    this.shared = null;
+    if (this.pc.signalingState !== "closed") this.screen.sender.replaceTrack(null);
   }
 
   // gathered waits until the browser has its ICE candidates, for at
@@ -235,7 +333,7 @@ class Meeting {
     this.send("ACK " + this.target + " SIP/2.0", this.headers("ACK", token(), this.cseq), "");
     await this.pc.setRemoteDescription({ type: "answer", sdp: msg.body });
     this.say("In the meeting.");
-    for (const id of ["mute", "camera", "leave"]) document.getElementById(id).disabled = false;
+    for (const id of ["mute", "camera", "share", "leave"]) document.getElementById(id).disabled = !!(id === "share" && !navigator.mediaDevices.getDisplayMedia);
   }
 
   // request answers a request of D-PBX: a BYE ends the meeting.
@@ -262,10 +360,13 @@ class Meeting {
     if (this.done) return;
     this.done = true;
     this.say(why);
+    if (this.shared) this.shared.stop();
+    clearInterval(this.watch);
     if (this.pc) this.pc.close();
     if (this.local) for (const t of this.local.getTracks()) t.stop();
     setTimeout(() => this.ws && this.ws.close(), 500);
-    for (const id of ["mute", "camera", "leave"]) document.getElementById(id).disabled = true;
+    for (const id of ["mute", "camera", "share", "leave"]) document.getElementById(id).disabled = true;
+    document.getElementById("tiles").replaceChildren();
     const join = document.getElementById("join");
     join.disabled = false;
     join.textContent = "Join again";
@@ -304,8 +405,15 @@ if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded
   document.getElementById("camera").addEventListener("click", (e) => {
     e.target.textContent = m.toggle("video") ? "Stop the camera" : "Start the camera";
   });
+  document.getElementById("share").addEventListener("click", async (e) => {
+    try {
+      e.target.textContent = (await m.share()) ? "Stop the share" : "Share the screen";
+    } catch {
+      m.say("The browser did not share a screen.");
+    }
+  });
   document.getElementById("leave").addEventListener("click", () => m.leave());
 });
 
 // For the tests in Node.
-if (typeof module !== "undefined") module.exports = { md5, parseSIP, digestParams };
+if (typeof module !== "undefined") module.exports = { md5, parseSIP, digestParams, keepCodec };

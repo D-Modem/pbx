@@ -85,7 +85,7 @@ func threePeers(t *testing.T) (*Room, [4]*peer) {
 	t.Cleanup(cancel)
 	for id := 1; id <= 3; id++ {
 		peers[id] = newPeer()
-		m := r.Join(id, peers[id], uint8(95+id))
+		m := r.Join(id, peers[id], uint8(95+id), Streams{})
 		go m.Run(ctx)
 	}
 	return r, peers
@@ -183,14 +183,14 @@ func TestFeedback(t *testing.T) {
 // and that the new focus sees a member.
 func TestLeave(t *testing.T) {
 	r := NewRoom()
-	a, b, c := r.Join(1, newPeer(), 96), r.Join(2, newPeer(), 96), r.Join(3, newPeer(), 96)
+	a, b, c := r.Join(1, newPeer(), 96, Streams{}), r.Join(2, newPeer(), 96, Streams{}), r.Join(3, newPeer(), 96, Streams{})
 	r.SetFocus(3)
 	r.Leave(c)
 	if r.Focus() != 1 {
 		t.Fatalf("focus %d, want 1", r.Focus())
 	}
 	r.mu.Lock()
-	view := r.viewLocked(1)
+	view := r.viewsLocked(1, 1)[0].id
 	r.mu.Unlock()
 	if view != 2 {
 		t.Errorf("the focus sees %d, want 2", view)
@@ -199,6 +199,102 @@ func TestLeave(t *testing.T) {
 	r.Leave(b)
 	if r.Focus() != 0 {
 		t.Errorf("empty room: focus %d", r.Focus())
+	}
+}
+
+// TestTiles checks the tiles of a browser: its main stream shows the
+// focus, and its tiles show the other cameras in the order that they
+// joined, each with the SSRC of its tile. A phone with one stream sees
+// only the focus.
+func TestTiles(t *testing.T) {
+	r := NewRoom()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var p [5]*peer
+	for id := 1; id <= 4; id++ {
+		p[id] = newPeer()
+		st := Streams{}
+		if id == 4 {
+			st.Out = []uint32{40, 41, 42, 43} // a browser: the main stream and 3 tiles
+		}
+		go r.Join(id, p[id], 96, st).Run(ctx)
+	}
+	// The focus (1) goes to the main stream of the browser, 2 and 3 to
+	// its first two tiles. The third tile has no source. The phones 2
+	// and 3 see the focus, and the focus sees 2.
+	cases := []struct {
+		from int
+		ssrc uint32 // the stream of the browser
+		also []int  // the phones that get the packet
+	}{{1, 40, []int{2, 3}}, {2, 41, []int{1}}, {3, 42, nil}}
+	for _, c := range cases {
+		p[c.from].in <- rtpPacket(100, 1, 1, uint32(0xa0+c.from), true)
+		if _, _, _, got := header(p[4].next(t)); got != c.ssrc {
+			t.Errorf("member %d: SSRC %d, want %d", c.from, got, c.ssrc)
+		}
+		for _, o := range c.also {
+			p[o].next(t)
+		}
+	}
+	for id := 1; id <= 3; id++ {
+		p[id].none(t)
+	}
+	// Member 3 speaks: the main stream shows 3, the tiles show 1 and 2.
+	r.SetFocus(3)
+	for id := 1; id <= 3; id++ {
+		if pli := p[id].next(t); pli[1] != rtcpPSFB {
+			t.Errorf("member %d: no PLI for its new stream", id) // 3 to the main stream, 1 and 2 to new tiles
+		}
+	}
+	p[1].in <- rtpPacket(100, 2, 2, 0xa1, false)
+	if _, _, _, got := header(p[4].next(t)); got != 41 {
+		t.Errorf("member 1 after the change: SSRC %d, want tile 41", got)
+	}
+}
+
+// TestScreen checks a shared screen: its first packet makes it the
+// main stream of all other members, the camera of the member that
+// shares goes to a tile, and Update ends the share when its packets
+// stop.
+func TestScreen(t *testing.T) {
+	r := NewRoom()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	phone, browser, sharer := newPeer(), newPeer(), newPeer()
+	go r.Join(1, phone, 96, Streams{}).Run(ctx)
+	go r.Join(2, browser, 96, Streams{Out: []uint32{20, 21, 22}}).Run(ctx)
+	go r.Join(3, sharer, 96, Streams{Out: []uint32{30, 31}, Screen: 0x5c}).Run(ctx)
+
+	sharer.in <- rtpPacket(100, 1, 1, 0x5c, true)
+	if _, _, _, got := header(phone.next(t)); got == 0x5c {
+		t.Error("the phone got the SSRC of the screen")
+	}
+	if _, _, _, got := header(browser.next(t)); got != 20 {
+		t.Errorf("browser: SSRC %d, want the main stream 20", got)
+	}
+	if got := r.Screen(); got != 3 {
+		t.Fatalf("screen %d, want 3", got)
+	}
+	if pli := sharer.next(t); pli[1] != rtcpPSFB {
+		t.Error("no PLI for the screen")
+	}
+	sharer.none(t) // the member does not see its own screen
+
+	// The camera of the member that shares goes to the second tile of
+	// the browser, after the camera of member 1.
+	sharer.in <- rtpPacket(100, 1, 1, 0xc3, false)
+	if _, _, _, got := header(browser.next(t)); got != 22 {
+		t.Errorf("camera of the sharer: SSRC %d, want tile 22", got)
+	}
+	phone.none(t)
+
+	r.Update(time.Now())
+	if r.Screen() != 3 {
+		t.Fatal("the share ended too soon")
+	}
+	r.Update(time.Now().Add(screenIdle + time.Second))
+	if r.Screen() != 0 {
+		t.Fatal("the share did not end")
 	}
 }
 
@@ -216,9 +312,36 @@ func (sink) WriteDatagram(context.Context, []byte) error { return nil }
 // one core = 1e9 / ns/op × 11.
 func BenchmarkForward(b *testing.B) {
 	r := NewRoom()
-	src := r.Join(1, sink{}, 96)
+	src := r.Join(1, sink{}, 96, Streams{})
 	for id := 2; id <= 12; id++ {
-		r.Join(id, sink{}, 96)
+		r.Join(id, sink{}, 96, Streams{})
+	}
+	pkt := make([]byte, 1200)
+	copy(pkt, rtpPacket(96, 1, 1, 0xaaaa, false))
+	out := make([]byte, media.MaxDatagram)
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.SetBytes(int64(len(pkt) * 11))
+	for b.Loop() {
+		r.forward(ctx, src, pkt, out)
+	}
+}
+
+// BenchmarkForwardTiles measures one video packet of 1200 bytes from a
+// member of a room of 12 browsers, each with a main stream and 8
+// tiles. The packet goes to the 11 other members.
+func BenchmarkForwardTiles(b *testing.B) {
+	r := NewRoom()
+	tiles := func(id int) Streams {
+		out := make([]uint32, 9)
+		for i := range out {
+			out[i] = uint32(id*100 + i)
+		}
+		return Streams{Out: out}
+	}
+	src := r.Join(1, sink{}, 96, tiles(1))
+	for id := 2; id <= 12; id++ {
+		r.Join(id, sink{}, 96, tiles(id))
 	}
 	pkt := make([]byte, 1200)
 	copy(pkt, rtpPacket(96, 1, 1, 0xaaaa, false))

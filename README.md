@@ -21,7 +21,7 @@ exactly as it arrives. Fax can also go as T.38.
 - Voicemail with email and transcripts, fax to and from email and the
   web, and a personal fax machine on each extension.
 - Ring groups, call queues, conference rooms with video, video meetings
-  in the browser, parking, transfer,
+  in the browser with a grid and screen share, parking, transfer,
   pickup, paging (also to multicast speakers and Poly phones),
   intercom, and call monitoring.
 - Outbound campaigns: D-PBX calls a list of numbers and gives each

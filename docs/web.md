@@ -240,8 +240,10 @@ portal also has its own list of failed logins by address.
 The meeting page at `/phone/meet/<room>` is a video meeting in the
 browser. `<room>` is the number that the browser calls, for example
 the number of a conference room in the routes. The browser sends its
-camera and microphone, and shows the person who speaks
-([conference.md](conference.md#video)). Callers on a phone can join
+camera and microphone. It shows the person who speaks, and the other
+people in a grid of up to 8 tiles. **Share the screen** sends a window
+or a screen in place of the person who speaks
+([conference.md](conference.md#grid-and-screen-share)). Callers on a phone can join
 the same room by number, with audio or with video.
 
 The browser calls with SIP over WebSocket and WebRTC

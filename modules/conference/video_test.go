@@ -129,3 +129,88 @@ type wrapped struct{ module.Call }
 
 // Unwrap returns the call in the wrapper.
 func (w wrapped) Unwrap() module.Call { return w.Call }
+
+// gridCall is a video call of a browser with tiles and a shared screen
+// (module.VideoGrid).
+type gridCall struct {
+	*videoCall
+	tiles    int
+	accepted [2]int // the tiles that AcceptGrid accepted, and 1 for the screen
+}
+
+func (g *gridCall) GridOffer() (int, bool) { return g.tiles, true }
+
+func (g *gridCall) AcceptGrid(tiles int, screen bool) {
+	g.accepted[0] = tiles
+	if screen {
+		g.accepted[1] = 1
+	}
+}
+
+func (g *gridCall) GridStreams() ([]uint32, uint32) {
+	out := make([]uint32, 1+g.accepted[0])
+	for i := range out {
+		out[i] = uint32(100 + i)
+	}
+	return out, 0x5c
+}
+
+// TestVideoGrid checks a browser with a grid in a room: the room
+// accepts at most maxTiles tiles and the screen, a phone in the room
+// goes to a tile of the browser, and the shared screen of the browser
+// goes to the phone.
+func TestVideoGrid(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := newApp(Config{Rooms: map[string]RoomConfig{"r": {Quiet: true}}})
+	phone := newVideoCall(vp8)
+	go a.Run(ctx, phone, []string{"r"})
+	waitMembers(t, a, "r", 1)
+	browser := &gridCall{videoCall: newVideoCall(vp8), tiles: maxTiles + 4}
+	go a.Run(ctx, browser, []string{"r"})
+	waitMembers(t, a, "r", 2)
+	if browser.accepted != [2]int{maxTiles, 1} {
+		t.Fatalf("accepted %v, want %d tiles and the screen", browser.accepted, maxTiles)
+	}
+	r := a.room("r")
+	for range 300 {
+		if m := r.list(); len(m) == 2 && m[0].video.Load() && m[1].video.Load() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// The phone is the focus: it goes to the main stream of the browser.
+	pkt := make([]byte, 20)
+	pkt[0], pkt[1] = 0x80, 96
+	binary.BigEndian.PutUint32(pkt[8:], 0xaaaa)
+	phone.in <- pkt
+	select {
+	case got := <-browser.out:
+		if ssrc := binary.BigEndian.Uint32(got[8:]); ssrc != 100 {
+			t.Errorf("browser: SSRC %d, want the main stream 100", ssrc)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the browser got no video")
+	}
+
+	// The browser shares its screen: the phone sees it.
+	scr := append([]byte(nil), pkt...)
+	binary.BigEndian.PutUint32(scr[8:], 0x5c)
+	scr[12] = 0x5c
+	browser.in <- scr
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case got := <-phone.out:
+			if got[1] < 192 && got[12] == 0x5c { // RTP, not a PLI
+				if r.video.Screen() == 0 {
+					t.Error("no screen share")
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("the phone got no screen")
+		}
+	}
+}

@@ -212,8 +212,8 @@ export const Meet = {
   setup() {
     const route = useRoute();
     const local = ref(null), remote = ref(null);
-    const st = reactive({ text: "Click Join to start. The browser asks for your camera and microphone.", joined: false, muted: false, camera: true });
-    let mine = null, theirs = null;
+    const st = reactive({ text: "Click Join to start. The browser asks for your camera and microphone.", joined: false, muted: false, camera: true, sharing: false });
+    let mine = null, theirs = null, screen = null;
     const { data, error } = useLoad((a, r) => a.get(`/phone/meet/${enc(r.params.room)}`));
     const join = async () => {
       theirs = fakeSpeaker(route.params.room);
@@ -228,8 +228,29 @@ export const Meet = {
       st.joined = true;
     };
     const stopAll = () => {
-      for (const s of [mine, theirs]) s?.getTracks().forEach((t) => t.stop());
-      mine = theirs = null;
+      for (const s of [mine, theirs, screen]) s?.getTracks().forEach((t) => t.stop());
+      mine = theirs = screen = null;
+      st.sharing = false;
+    };
+    // share shows the shared screen in the main video, as the others
+    // see it in a real meeting, and stops it again.
+    const unshare = () => {
+      screen?.getTracks().forEach((t) => t.stop());
+      screen = null;
+      st.sharing = false;
+      if (remote.value) remote.value.srcObject = theirs;
+    };
+    const share = async () => {
+      if (st.sharing) return unshare();
+      try {
+        screen = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      } catch {
+        st.text = "The browser did not share a screen.";
+        return;
+      }
+      screen.getVideoTracks()[0].onended = unshare;
+      remote.value.srcObject = screen;
+      st.sharing = true;
     };
     const leave = () => {
       stopAll();
@@ -244,13 +265,13 @@ export const Meet = {
       mine?.getVideoTracks().forEach((t) => (t.enabled = st.camera));
     };
     onUnmounted(stopAll);
-    return { data, error, local, remote, st, join, leave, mute, camera };
+    return { data, error, local, remote, st, join, leave, mute, camera, share };
   },
   template: html`<template v-if="data">
 <h1>Meeting {{ data.room }}</h1>
 <p><router-link to="/phone">Back to your phone</router-link></p>
 <div class="meet-videos">
-  <figure><video id="remote" ref="remote" autoplay playsinline muted></video><figcaption>The person who speaks</figcaption></figure>
+  <figure><video id="remote" ref="remote" autoplay playsinline muted></video><figcaption>The person who speaks, or a shared screen</figcaption></figure>
   <figure><video id="local" ref="local" autoplay playsinline muted></video><figcaption>You</figcaption></figure>
 </div>
 <p id="status" role="status">{{ st.text }}</p>
@@ -258,6 +279,7 @@ export const Meet = {
   <button class="primary" :disabled="st.joined" @click="join">Join</button>
   <button :disabled="!st.joined" @click="mute">{{ st.muted ? 'Unmute' : 'Mute' }}</button>
   <button :disabled="!st.joined" @click="camera">{{ st.camera ? 'Stop the camera' : 'Start the camera' }}</button>
+  <button :disabled="!st.joined" @click="share">{{ st.sharing ? 'Stop the share' : 'Share the screen' }}</button>
   <button :disabled="!st.joined" @click="leave">Leave</button>
 </div>
 </template>

@@ -137,6 +137,13 @@ type Session struct {
 	// answer that accepts it sets Video: Marshal then writes Video in
 	// place of its entry in Other.
 	Video *Video
+
+	// More are the other video streams of the offer, after Video, for
+	// example the tiles of a grid and a shared screen of a browser.
+	// Parse keeps only the ones with a port or a=bundle-only. Like
+	// Video, they are also in Other, and an answer that accepts one
+	// puts it here.
+	More []*Video
 }
 
 // Video is a video stream. D-PBX does not decode video: it gives the
@@ -149,6 +156,12 @@ type Video struct {
 	SendRecv string         // the direction; empty is "sendrecv"
 	RTCPMux  bool           // RTCP goes on the RTP port (RFC 5761)
 	MID      string         // the a=mid, or empty
+	// SSRCs are the a=ssrc values in their first order (RFC 5576): the
+	// streams that the side sends. Marshal writes them with a cname.
+	SSRCs []uint32
+	// BundleOnly tells that the stream has port 0 and a=bundle-only
+	// (RFC 9143 section 6): it is on the transport of the audio.
+	BundleOnly bool
 	// Bundled puts the video on the transport of the audio (BUNDLE, RFC
 	// 9143), as a browser does: Marshal adds MID to the BUNDLE group and
 	// writes the ICE and DTLS attributes of the audio in the video
@@ -359,8 +372,13 @@ func Parse(b []byte) (*Session, error) {
 				}
 				s.Other = append(s.Other, o)
 				other = &s.Other[len(s.Other)-1]
-				if v := parseVideoLine(f, index-1); v != nil && s.Video == nil {
-					s.Video, video = v, v
+				if v := parseVideoLine(f, index-1); v != nil {
+					switch {
+					case s.Video == nil && v.Addr.Port() != 0:
+						s.Video, video = v, v
+					case s.Video != nil:
+						s.More, video = append(s.More, v), v
+					}
 				}
 				continue
 			}
@@ -458,6 +476,7 @@ func Parse(b []byte) (*Session, error) {
 			s.Video.Addr = netip.AddrPortFrom(a, s.Video.Addr.Port())
 		}
 	}
+	s.More = usableMore(s.Video, s.More)
 	if s.Image != nil {
 		a := imageAddr
 		if !a.IsValid() {
@@ -582,10 +601,13 @@ func (s *Session) Marshal() []byte {
 	if s.ICELite && s.ICEUfrag != "" {
 		b.WriteString("a=ice-lite\r\n") // a session attribute (RFC 8839 section 5.3)
 	}
+	videos := s.videos()
 	if s.Bundle && s.MID != "" {
 		b.WriteString("a=group:BUNDLE " + s.MID)
-		if s.Video != nil && s.Video.Bundled && s.Video.MID != "" {
-			b.WriteString(" " + s.Video.MID)
+		for _, v := range videos {
+			if v.Bundled && v.MID != "" {
+				b.WriteString(" " + v.MID)
+			}
 		}
 		b.WriteString("\r\n")
 	}
@@ -603,11 +625,13 @@ func (s *Session) Marshal() []byte {
 	if s.Image != nil {
 		secs = append(secs, section{s.Image.Index, func() { s.Image.marshal(&b) }})
 	}
-	if s.Video != nil {
-		secs = append(secs, section{s.Video.Index, func() { s.Video.marshal(&b, s) }})
+	accepted := map[int]bool{}
+	for _, v := range videos {
+		accepted[v.Index] = true
+		secs = append(secs, section{v.Index, func() { v.marshal(&b, s) }})
 	}
 	for _, o := range s.Other {
-		if s.Video != nil && o.Index == s.Video.Index {
+		if accepted[o.Index] {
 			continue // the video stream is accepted
 		}
 		secs = append(secs, section{o.Index, func() { o.marshal(&b) }})
@@ -685,17 +709,45 @@ func (s *Session) marshalAudio(b *strings.Builder) {
 	}
 }
 
+// videos returns the video streams of the session: Video, then More.
+func (s *Session) videos() []*Video {
+	if s.Video == nil {
+		return nil
+	}
+	return append([]*Video{s.Video}, s.More...)
+}
+
+// usableMore returns the streams of more that D-PBX can use: with
+// codecs, and with a port or a=bundle-only. There are none without a
+// first video stream.
+func usableMore(first *Video, more []*Video) []*Video {
+	if first == nil {
+		return nil
+	}
+	out := more[:0]
+	for _, v := range more {
+		if len(v.Codecs) > 0 && (v.Addr.Port() != 0 || v.BundleOnly) {
+			out = append(out, v)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // videoProtos are the transports of a video stream that Parse reads:
 // plain RTP, and the DTLS-SRTP of a browser (WebRTC).
 var videoProtos = []string{AVP, "RTP/AVPF", "UDP/TLS/RTP/SAVPF"}
 
 // parseVideoLine returns the video stream of an m= line, or nil if the
-// line is not a video stream on one of videoProtos with a port.
+// line is not a video stream on one of videoProtos. The port can be 0,
+// for a stream with a=bundle-only.
 //
 //   - f: the fields of the m= line.
 //   - index: the position of the line.
 func parseVideoLine(f []string, index int) *Video {
-	if len(f) < 4 || f[0] != "video" || f[1] == "0" || !slices.Contains(videoProtos, f[2]) {
+	if len(f) < 4 || f[0] != "video" || !slices.Contains(videoProtos, f[2]) {
 		return nil
 	}
 	port, err := strconv.ParseUint(f[1], 10, 16)
@@ -747,6 +799,13 @@ func (v *Video) attr(name, arg string) {
 		v.RTCPMux = true
 	case "mid":
 		v.MID = arg
+	case "bundle-only":
+		v.BundleOnly = true
+	case "ssrc":
+		id, _, _ := strings.Cut(arg, " ")
+		if n, err := strconv.ParseUint(id, 10, 32); err == nil && !slices.Contains(v.SSRCs, uint32(n)) {
+			v.SSRCs = append(v.SSRCs, uint32(n))
+		}
 	}
 }
 
@@ -789,6 +848,9 @@ func (v *Video) marshal(b *strings.Builder, s *Session) {
 	}
 	if v.MID != "" {
 		b.WriteString("a=mid:" + v.MID + "\r\n")
+	}
+	for _, id := range v.SSRCs {
+		fmt.Fprintf(b, "a=ssrc:%d cname:dpbx\r\n", id)
 	}
 	if v.Bundled {
 		// The same transport as the audio (RFC 9143 section 7.1).

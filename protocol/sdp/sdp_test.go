@@ -292,3 +292,55 @@ func TestBundledVideo(t *testing.T) {
 		t.Fatalf("parse again: %v %+v", err, again.Video)
 	}
 }
+
+// gridOffer is an offer of the meeting page of a browser: audio, the
+// camera, a shared screen and two tiles, all in one BUNDLE group.
+const gridOffer = "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1 2 3 4\r\n" +
+	"m=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 192.0.2.9\r\na=mid:0\r\na=rtcp-mux\r\na=rtpmap:111 opus/48000/2\r\n" +
+	"m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 192.0.2.9\r\na=mid:1\r\na=sendrecv\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\na=ssrc:11 cname:x\r\na=ssrc:11 msid:a b\r\n" +
+	"m=video 0 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 192.0.2.9\r\na=bundle-only\r\na=mid:2\r\na=sendonly\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\na=ssrc-group:FID 22 23\r\na=ssrc:22 cname:x\r\na=ssrc:23 cname:x\r\n" +
+	"m=video 0 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 192.0.2.9\r\na=bundle-only\r\na=mid:3\r\na=recvonly\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\n" +
+	"m=video 0 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 192.0.2.9\r\na=mid:4\r\na=recvonly\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\n"
+
+// TestMoreVideo checks the extra video streams of a browser: Parse
+// keeps the streams with a=bundle-only and their SSRCs, and drops a
+// stream with port 0 and no a=bundle-only. An answer that accepts two
+// of them puts their MIDs in the BUNDLE group and gives the SSRC of
+// each stream that it sends.
+func TestMoreVideo(t *testing.T) {
+	s, err := Parse([]byte(gridOffer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Video == nil || s.Video.MID != "1" || !slices.Equal(s.Video.SSRCs, []uint32{11}) {
+		t.Fatalf("camera: %+v", s.Video)
+	}
+	if len(s.More) != 2 {
+		t.Fatalf("%d more streams, want 2", len(s.More))
+	}
+	screen, tile := s.More[0], s.More[1]
+	if screen.MID != "2" || screen.SendRecv != "sendonly" || !screen.BundleOnly || !slices.Equal(screen.SSRCs, []uint32{22, 23}) {
+		t.Errorf("screen: %+v", screen)
+	}
+	if tile.MID != "3" || tile.SendRecv != "recvonly" || len(tile.SSRCs) != 0 {
+		t.Errorf("tile: %+v", tile)
+	}
+
+	addr := netip.MustParseAddrPort("192.0.2.1:4000")
+	codecs := []VideoCodec{{PT: 96, Name: "VP8", Rate: 90000}}
+	ans := &Session{Addr: addr, Codecs: []Codec{Opus}, Proto: "UDP/TLS/RTP/SAVPF", MID: "0", Bundle: true, RTCPMux: true, Other: s.Other,
+		Video: &Video{Index: 1, Addr: addr, Proto: s.Video.Proto, Codecs: codecs, MID: "1", RTCPMux: true, Bundled: true, SSRCs: []uint32{100}},
+		More: []*Video{
+			{Index: 2, Addr: addr, Proto: s.Video.Proto, Codecs: codecs, MID: "2", SendRecv: "recvonly", RTCPMux: true, Bundled: true},
+			{Index: 3, Addr: addr, Proto: s.Video.Proto, Codecs: codecs, MID: "3", SendRecv: "sendonly", RTCPMux: true, Bundled: true, SSRCs: []uint32{101}},
+		}}
+	out := string(ans.Marshal())
+	for _, want := range []string{"a=group:BUNDLE 0 1 2 3\r\n", "a=ssrc:100 cname:dpbx\r\n", "a=ssrc:101 cname:dpbx\r\n", "m=video 0 UDP/TLS/RTP/SAVPF 96\r\na=mid:4\r\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "m=video 4000 "); n != 3 {
+		t.Errorf("%d accepted video streams, want 3:\n%s", n, out)
+	}
+}

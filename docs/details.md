@@ -92,7 +92,8 @@ The packages in each folder:
 | `modules/sip/sca.go`, `modules/dial/retrieve.go` | Shared lines: the appearances of a line on many phones, line-seize, and the INVITE that takes a held call ([shared-lines.md](shared-lines.md)) |
 | `service/sites`, `modules/sip/sites.go` | The bandwidth limits of the branch offices: the site of a phone, the cost of a codec, and the budget of each WAN link ([sites.md](sites.md)) |
 | `service/cluster` (role `branch`), `modules/sip/branch.go` | Branch survival: a branch node that serves the phones of its site when the head office does not answer ([cluster.md](cluster.md#branch-survival)) |
-| `media/sfu`, `modules/conference/video.go` | The video of a conference room: a selective forwarding unit that sends the video of the person who speaks to the other callers ([conference.md](conference.md#video)) |
+| `media/sfu`, `modules/conference/video.go` | The video of a conference room: a selective forwarding unit that sends the video of the person who speaks, or a shared screen, to the other callers, and the other cameras to the tiles of a browser ([conference.md](conference.md#video)) |
+| `modules/sip/grid.go` | The tiles and the shared screen of a browser: the extra video streams of its BUNDLE group, with an SSRC for each stream that D-PBX sends (`module.VideoGrid`, [conference.md](conference.md#grid-and-screen-share)) |
 | `modules/sip/locate.go`, `modules/sip/hops.go` | The DNS lookups of a trunk (RFC 3263): NAPTR, SRV, and A and AAAA records. `hops` keeps the servers, does the lookups again each 5 minutes, and moves to the next server when a server does not answer ([sip.md](sip.md#dns-lookups-of-a-trunk)) |
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |

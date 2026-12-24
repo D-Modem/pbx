@@ -55,6 +55,7 @@ type call struct {
 	videoCodecs []sdp.VideoCodec // the codecs that AcceptVideo chose, then the answered codecs
 	video       *rtp.Session     // the video socket; nil without video
 	bundled     *rtp.Bundle      // the video of a browser, on the socket of the audio; nil for none
+	grid        grid             // the tiles and the shared screen of a browser (grid.go)
 }
 
 // Replaces returns the Call-ID of the dialog that the call replaces,
