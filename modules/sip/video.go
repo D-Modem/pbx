@@ -172,9 +172,10 @@ func (c *call) answerVideo(answer *sdp.Session, sess *rtp.Session) error {
 		for i, vc := range c.videoCodecs {
 			pts[i] = vc.PT
 		}
-		c.bundled = sess.Bundle(pts)
 		answer.Video = videoAnswer(c.offer.Video, answer.Addr, c.videoCodecs)
 		answer.Video.Bundled = true
+		pts = append(pts, c.answerGrid(answer)...)
+		c.bundled = sess.Bundle(pts)
 		return nil
 	}
 	v, err := c.ch.openVideo(c.ep.bind, c.offer.Video.Addr, !c.trusted)
@@ -267,11 +268,12 @@ func (s *stream) reofferVideo(offer *sdp.Session, next *sdp.Session) {
 	if offer.Video == nil {
 		v.Addr = netip.AddrPortFrom(v.Addr.Addr(), 0) // the far end stopped the video
 		v.Bundled = false
-		next.Video = &v
+		next.Video, next.More = &v, nil
 		return
 	}
 	if v.Bundled {
 		v.Addr = next.Addr // the video follows the audio
+		next.More = followAudio(s.local.More, next.Addr)
 	} else if a := offer.Video.Addr; a.IsValid() && !a.Addr().IsUnspecified() {
 		s.video.Move(a)
 	}
@@ -288,6 +290,6 @@ func closeRTP(s *rtp.Session) {
 
 // The calls and legs of SIP can carry video.
 var (
-	_ module.VideoCall = (*call)(nil)
+	_ module.VideoGrid = (*call)(nil)
 	_ module.Video     = (*leg)(nil)
 )

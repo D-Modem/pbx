@@ -109,7 +109,8 @@ A room forwards the video of the video phones and the browsers in it.
 The meeting page of the user portal opens a room in the browser
 ([web.md](web.md#meeting-page)). Each caller sees
 the person who speaks. The person who speaks sees the person who spoke
-before. When the first video call comes in, its first video codec
+before. A browser on the meeting page also sees the other people in a
+grid of tiles, and can share its screen. When the first video call comes in, its first video codec
 becomes the codec of the room. A later call with that codec gets
 video. A call without it stays in the room with audio only, because
 D-PBX does not convert video.
@@ -126,16 +127,41 @@ The person who speaks is the caller with the highest voice level over
 about one second, if the level is clearly higher than the level of the
 current speaker. A caller that is muted does not become the speaker.
 
+### Grid and screen share
+
+The meeting page offers 8 tiles and one stream for a shared screen, in
+the BUNDLE group of its audio. The room accepts at most 16 tiles. Then:
+
+- The main video of each caller is a shared screen, if a caller shares
+  one. Else it is the person who speaks.
+- The tiles show the cameras of the other callers, in the order that
+  they joined. The camera of the main video is not in a tile. A tile
+  with no camera is empty, and the page hides it.
+- A phone has no tiles: it sees the main video only. So a phone also
+  sees a shared screen.
+- Only one caller can share a screen at a time. When a second caller
+  starts to share, the others continue to see the first screen.
+- When a share stops, the browser sends no more screen packets. After
+  5 seconds without a screen packet, the main video goes back to the
+  person who speaks.
+
+The answer of D-PBX gives an SSRC (`a=ssrc`) for each stream that it
+sends, so that the browser can put each stream in its tile. D-PBX
+gets the SSRC of the shared screen from the offer of the browser.
+
 Limits:
 
-- Each caller sees one other person: the speaker. A grid of all people
-  comes later.
+- Each tile is the full stream of the camera. With 8 tiles, a browser
+  gets 9 video streams at the same time. Use the grid on a fast
+  network.
+- A tile does not show the name of its caller.
 - The video phone must use `a=rtcp-mux`, else D-PBX does not get its
   key frame requests ([video.md](video.md#limits)).
 - A recording of the room has the audio only.
 
-To forward one video packet to 11 callers takes about 0.46 µs, with no
-allocations, before the socket writes. The socket writes cost much
+To forward one video packet to 11 callers takes about 0.4 µs, with no
+allocations, before the socket writes. A room of 12 browsers with 8
+tiles each takes the same time for each packet. The socket writes cost much
 more than the forwarding.
 
 ## How it works

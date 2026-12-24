@@ -3,7 +3,9 @@ package conference
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/D-Modem/pbx/media/sfu"
 	"github.com/D-Modem/pbx/module"
 )
 
@@ -11,7 +13,9 @@ import (
 // of its room (media/sfu). All video calls of a room use the codec of
 // the first video call, because D-PBX does not convert video. Each
 // member sees the person who speaks; the speaker sees the person who
-// spoke before.
+// spoke before. A browser with a grid (module.VideoGrid) also sees the
+// other cameras in its tiles, and can share its screen. A shared screen
+// goes to the main stream of all other members.
 
 // The choice of the speaker (room.speaker).
 const (
@@ -19,6 +23,7 @@ const (
 	speakerFloor = 300  // the lowest level of a speaker: quiet noise is no speech
 	speakerRatio = 1.5  // a new speaker must be this much louder than the focus
 	levelWeight  = 0.08 // the weight of one tick in the level of a member
+	maxTiles     = 16   // the most tiles of one browser
 )
 
 // roomCodec returns the video codec for a call that joins a room: the
@@ -60,7 +65,14 @@ func (a *App) acceptVideo(name string, call module.Call) bool {
 		return false
 	}
 	codec, ok := a.roomCodec(name, vc.VideoCodecs())
-	return ok && vc.AcceptVideo([]module.VideoCodec{codec}) == nil
+	if !ok || vc.AcceptVideo([]module.VideoCodec{codec}) != nil {
+		return false
+	}
+	if g, ok := module.As[module.VideoGrid](call); ok {
+		tiles, screen := g.GridOffer()
+		g.AcceptGrid(min(tiles, maxTiles), screen)
+	}
+	return true
 }
 
 // videoOn tells if a room forwards video (RoomConfig.NoVideo).
@@ -90,7 +102,11 @@ func joinVideo(ctx context.Context, r *room, m *member, call module.Call) func()
 		r.codec = &c
 	}
 	r.mu.Unlock()
-	sm := r.video.Join(m.id, ep, codecs[0].PT)
+	var st sfu.Streams
+	if g, ok := module.As[module.VideoGrid](call); ok {
+		st.Out, st.Screen = g.GridStreams()
+	}
+	sm := r.video.Join(m.id, ep, codecs[0].PT, st)
 	m.video.Store(true)
 	ctx, cancel := context.WithCancel(ctx)
 	go sm.Run(ctx)
@@ -122,6 +138,7 @@ func (r *room) speaker(list []*member, tick int) {
 	if tick%speakerTicks != 0 {
 		return
 	}
+	r.video.Update(time.Now())
 	focus := r.video.Focus()
 	var best *member
 	focusLevel := 0.0

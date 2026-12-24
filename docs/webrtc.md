@@ -88,6 +88,18 @@ D-PBX accepts the video on the same socket as the audio:
 When the other side has no video, the video of the offer is refused
 (port 0), and the BUNDLE group has the audio only.
 
+An offer can have more video streams in its BUNDLE group, also with
+`a=bundle-only`. A conference room accepts the streams that the
+browser only receives (`recvonly`) as tiles, and one stream that the
+browser only sends (`sendonly`) as a shared screen
+([conference.md](conference.md#grid-and-screen-share)). The answer
+gives the SSRC of each stream that D-PBX sends. All other apps refuse
+the extra streams.
+
+D-PBX reads one SIP message of at most 32 KB. The meeting page offers
+only VP8, one H.264 profile, Opus, G.711 and DTMF, so that its offer
+with 10 video streams is small enough.
+
 The meeting page of the user portal is a browser client for video
 meetings ([web.md](web.md#meeting-page)).
 

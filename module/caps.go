@@ -611,6 +611,26 @@ type VideoCall interface {
 	AcceptVideo(codecs []VideoCodec) error
 }
 
+// VideoGrid is an incoming call that can carry more than one video
+// stream on its transport, as the meeting page of a browser does: more
+// streams that it gets (the tiles of a grid), and a shared screen that
+// it sends. A conference room uses it. Other apps see one video stream.
+type VideoGrid interface {
+	VideoCall
+	// GridOffer returns, before Answer, the number of tiles that the
+	// offer can get, and if it can send a shared screen.
+	GridOffer() (tiles int, screen bool)
+	// AcceptGrid makes Answer accept this number of tiles and, if
+	// screen is true, the shared screen, in the codec of AcceptVideo.
+	// Call it after AcceptVideo.
+	AcceptGrid(tiles int, screen bool)
+	// GridStreams returns, after Answer, the SSRCs of the streams that
+	// the call gets: the main stream first, then the tiles. It also
+	// returns the SSRC of the shared screen that the call sends, or 0.
+	// out is empty when the call accepted no grid.
+	GridStreams() (out []uint32, screen uint32)
+}
+
 // Lent is a leg that one app lends to another: the far side of a
 // bridge for an attended transfer, or a parked call. The app that takes
 // it calls Release when it is done, and then the lender ends the leg.
