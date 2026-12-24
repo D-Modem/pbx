@@ -133,3 +133,41 @@ func (l liveApps) Kick(room string, id int) bool {
 	c, ok := l.conferenceApp()
 	return ok && c.Kick(room, id)
 }
+
+// Owned returns the rooms of a user (web.Conferences).
+func (l liveApps) Owned(user string) []web.OwnedRoom {
+	c, ok := l.conferenceApp()
+	if !ok {
+		return nil
+	}
+	var out []web.OwnedRoom
+	for _, r := range c.Owned(user) {
+		wr := web.OwnedRoom{Name: r.Name, PIN: r.PIN, Locked: r.Locked}
+		for _, m := range r.Members {
+			wr.Members = append(wr.Members, web.RoomMember(m))
+		}
+		out = append(out, wr)
+	}
+	return out
+}
+
+// errNoConferences tells that no route uses app.conference.
+var errNoConferences = errors.New("no route uses app.conference")
+
+// SetPIN sets the PIN of a room of a user (web.Conferences).
+func (l liveApps) SetPIN(user, room, pin string) error {
+	c, ok := l.conferenceApp()
+	if !ok {
+		return errNoConferences
+	}
+	return c.SetPIN(user, room, pin)
+}
+
+// SetLocked locks or unlocks a room of a user (web.Conferences).
+func (l liveApps) SetLocked(user, room string, on bool) error {
+	c, ok := l.conferenceApp()
+	if !ok {
+		return errNoConferences
+	}
+	return c.SetLocked(user, room, on)
+}

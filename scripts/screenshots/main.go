@@ -344,6 +344,10 @@ func (d demoLive) Rooms() []web.Room {
 func (demoLive) Mute(string, int, bool) bool { return true }
 func (demoLive) Kick(string, int) bool       { return true }
 
+func (demoLive) Owned(string) []web.OwnedRoom         { return nil }
+func (demoLive) SetPIN(string, string, string) error  { return nil }
+func (demoLive) SetLocked(string, string, bool) error { return nil }
+
 // demoFeatures returns the settings of the user portal screenshot:
 // extension 202 forwards to a mobile when it does not answer.
 func demoFeatures() *features.Memory {

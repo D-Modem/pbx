@@ -38,6 +38,7 @@ example.
 | `rooms` | none | The rooms, by name |
 | `open` | `false` | When `true`, a route can name a room that is not in `rooms`. Such a room has no PIN. |
 | `max` | 0 | The default limit of members of a room. 0 is no limit. |
+| `file` | `/var/spool/dpbx/conference.json` | The file that keeps the PINs and the locks that the room owners set |
 
 Each room has these fields. All are optional.
 
@@ -47,6 +48,7 @@ Each room has these fields. All are optional.
 | `max` | `max` of the app | The most members |
 | `muted` | `false` | Callers come in muted, for example for a lecture. Each caller can unmute with `*`. |
 | `quiet` | `false` | No tone when a caller comes in or goes out |
+| `owner` | none | The user that manages the room in the user portal. See [Room owners](#room-owners). |
 
 The argument of the app is the room name. The argument can use the
 dialled number, for example `"args": ["${EXTEN}"]` with `"open": true`
@@ -68,6 +70,29 @@ gives one room for each number.
 If the room is full, the caller hears busy tone and D-PBX ends the call
 with cause 17 (user busy). An unknown room or a wrong PIN ends the call
 with cause 21 (call rejected).
+
+## Room owners
+
+A room with `owner` belongs to a user, for example a personal meeting
+room:
+
+    "rooms": {
+      "ann": { "owner": "201", "pin": "1234" }
+    }
+
+The owner logs in to the user portal at `/phone` ([web.md](web.md#user-portal)).
+The portal shows each room of the owner, with these controls:
+
+- **PIN:** set a new PIN of 4 to 12 digits, or no PIN. The new PIN
+  replaces `pin` of the configuration.
+- **Lock:** a locked room takes no new callers. A caller gets cause 21
+  (call rejected). The callers in the room stay.
+- **Callers:** the callers in the room now. The owner can mute,
+  unmute or remove each caller.
+
+D-PBX keeps the PIN and the lock in `file`. A restart keeps them. To
+use the PIN of the configuration again, remove the room from `file`
+and restart `dpbx serve`.
 
 ## Control API
 

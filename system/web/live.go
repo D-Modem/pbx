@@ -77,6 +77,22 @@ type Conferences interface {
 	Mute(room string, id int, on bool) bool
 	// Kick hangs up a member, and tells if the room has it.
 	Kick(room string, id int) bool
+	// Owned returns the rooms of a user (the owner of the rooms),
+	// sorted by name, for the user portal.
+	Owned(user string) []OwnedRoom
+	// SetPIN sets the PIN of a room of a user: 4 to 12 digits, or ""
+	// for no PIN.
+	SetPIN(user, room, pin string) error
+	// SetLocked locks or unlocks a room of a user.
+	SetLocked(user, room string, on bool) error
+}
+
+// OwnedRoom is a room of a user, for the user portal.
+type OwnedRoom struct {
+	Name    string
+	PIN     string // "" for none
+	Locked  bool   // the room takes no new callers
+	Members []RoomMember
 }
 
 // liveNotices are the messages of the queues and conferences pages
@@ -200,6 +216,17 @@ func (s *Server) conferences(w http.ResponseWriter, r *http.Request) {
 // roomMember mutes, unmutes or removes a member of a room, as the form
 // "do" ("mute", "unmute" or "kick") tells.
 func (s *Server) roomMember(w http.ResponseWriter, r *http.Request) {
+	user, _, _ := s.sess.user(r)
+	s.memberAction(w, r, user, "/conferences")
+}
+
+// memberAction does the action of the form "do" ("mute", "unmute" or
+// "kick") on the member of the path, and goes back to a page with the
+// result. The caller checks that the user can change the room.
+//
+//   - user: the user of the GUI, for the log.
+//   - back: the page to go back to.
+func (s *Server) memberAction(w http.ResponseWriter, r *http.Request, user, back string) {
 	room := r.PathValue("room")
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
@@ -220,11 +247,10 @@ func (s *Server) roomMember(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return
 	}
-	user, _, _ := s.sess.user(r)
 	if !found {
 		done = "notfound"
 	} else {
 		s.deps.Log.Info("web: conference "+done, "user", user, "room", room, "member", id)
 	}
-	http.Redirect(w, r, "/conferences?done="+done, http.StatusSeeOther)
+	http.Redirect(w, r, back+"?done="+done, http.StatusSeeOther)
 }

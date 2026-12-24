@@ -22,9 +22,16 @@ const maxForward = 32
 // phoneNotices are the notices of the user portal, by the "done" value
 // of the query.
 var phoneNotices = map[string]string{
-	"saved":   "Your settings are saved.",
-	"heard":   "The message is marked as heard.",
-	"deleted": "The message is deleted.",
+	"saved":    "Your settings are saved.",
+	"heard":    "The message is marked as heard.",
+	"deleted":  "The message is deleted.",
+	"pin":      "The PIN of the room is changed.",
+	"locked":   "The room is locked: no new callers can come in.",
+	"unlocked": "The room is open.",
+	"muted":    "The caller is muted.",
+	"unmuted":  "The caller can talk.",
+	"kicked":   "The caller is removed from the room.",
+	"notfound": "The caller is not in the room now.",
 }
 
 // phoneRoutes registers the user portal at /phone, if the configuration
@@ -50,6 +57,7 @@ func (s *Server) phoneRoutes() {
 		s.mux.HandleFunc("POST /phone/voicemail/{id}/heard", s.phoneAuth(s.phoneMessage("heard")))
 		s.mux.HandleFunc("POST /phone/voicemail/{id}/delete", s.phoneAuth(s.phoneMessage("deleted")))
 	}
+	s.phoneRoomRoutes()
 }
 
 // phoneKey is the context key of the extension of a portal request.
@@ -167,6 +175,7 @@ type phoneView struct {
 	History   bool // the portal shows the calls
 	Calls     []store.CallRow
 	Poor      float64
+	Rooms     []OwnedRoom // the conference rooms of the user
 }
 
 // phoneHome shows the settings, the voicemail and the last 20 calls of
@@ -186,6 +195,9 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 		msgs, err := vm.Messages(e.Number)
 		errs = append(errs, err)
 		v.Voicemail, v.Messages = true, msgs
+	}
+	if c := s.deps.Conferences; c != nil {
+		v.Rooms = c.Owned(e.Number)
 	}
 	if v.History {
 		calls, err := s.deps.Store.ListCalls(ctx, s.deps.Tenant, store.CallFilter{User: e.Number, Limit: 20})
