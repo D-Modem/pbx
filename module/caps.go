@@ -226,6 +226,20 @@ type Recognizer interface {
 // ErrNoRecognizer tells that the core has no speech recognition engine.
 var ErrNoRecognizer = errors.New("module: no speech recognition engine")
 
+// Assistant asks a language model, for apps that understand what the
+// caller says, for example app.receptionist. The core gives a host
+// that implements it to all apps.
+type Assistant interface {
+	// Chat returns the answer of the language model.
+	//
+	//   - system: the instructions.
+	//   - user: the input, for example the words of the caller.
+	Chat(ctx context.Context, system, user string) (string, error)
+}
+
+// ErrNoAssistant tells that the core has no language model.
+var ErrNoAssistant = errors.New("module: no language model; set llm_model in the \"ai\" object")
+
 // Prompts plays recorded voice prompts by name, for example the
 // prompt sets of Asterisk that "dpbx -fetch-prompts" downloads. The
 // core gives a host that implements it to all apps.
