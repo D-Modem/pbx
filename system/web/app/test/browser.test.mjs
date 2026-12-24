@@ -120,6 +120,26 @@ test("the operator moves a call on the switchboard", async () => {
   await page.close();
 });
 
+test("the operator log-in opens the front desk only", async () => {
+  const page = await open();
+  await logIn(page, "/login", "operator", "operator");
+  await page.locator("main h1", { hasText: "Switchboard" }).waitFor();
+  const menu = await page.locator("header nav a").allTextContents();
+  assert.deepEqual(menu.map((s) => s.trim()), ["Calls", "Switchboard", "Wallboard", "History", "Hotel", "Voicemail", "Queues", "Conferences", "Fax"]);
+  // A page that is not of the front desk goes back to the switchboard.
+  await page.goto(base + "#/extensions");
+  await page.locator("main h1", { hasText: "Switchboard" }).waitFor();
+  for (const [path, title] of [["/hotel", "Hotel"], ["/voicemail", "Voicemail"], ["/history", "Call history"], ["/queues", "Queues"], ["/fax", "Fax"]]) {
+    await page.goto(base + "#" + path);
+    await page.locator("main h1", { hasText: title }).waitFor();
+    // The page must not use the API of a page that the role cannot open.
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator("p.error, main .error").count(), 0, path);
+  }
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test("the setup wizard goes to the end", async () => {
   const page = await open();
   await page.goto(base + "#/setup");

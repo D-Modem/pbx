@@ -91,6 +91,9 @@ export class DemoBackend extends Backend {
   // send sends the state of one topic to one subscriber.
   send(topic, fn) {
     try {
+      // A role with a scope gets only the topics of its pages. (The team
+      // topic is of the user portal.)
+      if (topic !== "team" && !admin.inScope(this.session.roles?.admin, topic, true)) return;
       fn(this.state.topic(topic, this.session));
     } catch (e) {
       console.error(e);
