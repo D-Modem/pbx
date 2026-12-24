@@ -34,7 +34,8 @@ exactly as it arrives. Fax can also go as T.38.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
-  the callback number.
+  the callback number and the location of the phone, also when the
+  phone moves.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
 

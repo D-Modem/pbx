@@ -1,15 +1,12 @@
 package sip
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"mime"
-	"mime/multipart"
 	"net/netip"
 	"net/textproto"
 	"slices"
@@ -160,18 +157,9 @@ func siprecOffer(local netip.Addr, port0, port1 uint16) []byte {
 // siprecBody returns the multipart body of the INVITE and its
 // Content-Type.
 func siprecBody(offer, meta []byte) ([]byte, string) {
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	_ = w.SetBoundary(siprecBoundary)
-	p, _ := w.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/sdp"}})
-	p.Write(offer)
-	p, _ = w.CreatePart(textproto.MIMEHeader{
-		"Content-Type":        {"application/rs-metadata+xml"},
-		"Content-Disposition": {"recording-session"},
-	})
-	p.Write(meta)
-	w.Close()
-	return buf.Bytes(), "multipart/mixed;boundary=" + siprecBoundary
+	return multipartBody(siprecBoundary,
+		mimePart{textproto.MIMEHeader{"Content-Type": {"application/sdp"}}, offer},
+		mimePart{textproto.MIMEHeader{"Content-Type": {"application/rs-metadata+xml"}, "Content-Disposition": {"recording-session"}}, meta})
 }
 
 // The XML of the recording metadata (RFC 7865).
@@ -274,13 +262,9 @@ type siprecStream struct {
 // sides in order. A stream that the server refused (port 0) has no
 // address, and its copies are dropped.
 func siprecAnswer(res *sip.Response) ([2]siprecStream, error) {
-	body := res.Body()
-	if ct := res.GetHeader("Content-Type"); ct != nil {
-		if mt, params, err := mime.ParseMediaType(ct.Value()); err == nil && strings.HasPrefix(mt, "multipart/") {
-			if body = sdpPart(body, params["boundary"]); body == nil {
-				return [2]siprecStream{}, errors.New("no SDP in the multipart body")
-			}
-		}
+	body, _ := messageBody(res)
+	if body == nil {
+		return [2]siprecStream{}, errors.New("no SDP in the multipart body")
 	}
 	// One pass reads the audio streams in order, each with its port,
 	// first payload type, label and c= line.
@@ -356,25 +340,6 @@ func siprecAnswer(res *sip.Response) ([2]siprecStream, error) {
 		}
 	}
 	return out, nil
-}
-
-// sdpPart returns the application/sdp part of a multipart body, or nil.
-func sdpPart(body []byte, boundary string) []byte {
-	if boundary == "" {
-		return nil
-	}
-	r := multipart.NewReader(bytes.NewReader(body), boundary)
-	for {
-		p, err := r.NextPart()
-		if err != nil {
-			return nil
-		}
-		if strings.HasPrefix(p.Header.Get("Content-Type"), "application/sdp") {
-			var b bytes.Buffer
-			_, _ = b.ReadFrom(p)
-			return b.Bytes()
-		}
-	}
 }
 
 // siprecSession is a recording session (module.RecordingSession).

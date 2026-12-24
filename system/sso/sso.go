@@ -209,7 +209,7 @@ func (p *Provider) Complete(w http.ResponseWriter, r *http.Request) (Identity, s
 		return Identity{}, "", fmt.Errorf("sso: the identity provider refused: %s %s", e, q.Get("error_description"))
 	}
 	c, err := r.Cookie(stateCookie)
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: CallbackPath, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: CallbackPath, MaxAge: -1, HttpOnly: true, Secure: strings.HasPrefix(p.cfg.BaseURL, "https:"), SameSite: http.SameSiteLaxMode})
 	state := q.Get("state")
 	if err != nil || state == "" || c.Value != state {
 		return Identity{}, "", errors.New("sso: the state does not agree; start the log-in again")

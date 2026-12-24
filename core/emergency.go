@@ -4,17 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/location"
 )
 
 // ContextEmergency is the context name of emergency calls in the call
 // table and the call records.
-const ContextEmergency = "emergency"
+const ContextEmergency = guard.ContextEmergency
 
 // outsideText is what an outside caller hears when the Outside route
 // of the emergency configuration is not set.
@@ -49,7 +52,24 @@ type Emergency struct {
 	// Notify are the targets that get a text when an emergency call
 	// starts, for example "sip:100" (the front desk).
 	Notify []string `json:"notify"`
+	// Addresses are the civic addresses of users and lines, by user:
+	// the dispatchable location when no other source knows the place.
+	Addresses map[string]location.Civic `json:"addresses"`
+	// Networks are the addresses of the networks of the site. A phone
+	// on a prefix is at the address of the prefix, also after it moves
+	// to another desk (dynamic location).
+	Networks []location.Network `json:"networks"`
+	// HELD is the URL of a location server (RFC 5985) that gives the
+	// location of a phone from its IP address; empty for none.
+	HELD string `json:"held"`
+	// SendLocation sends the location in the INVITE to the trunk
+	// (PIDF-LO, RFC 6442), for a carrier that takes it.
+	SendLocation bool `json:"send_location"`
 }
+
+// heldWait is the longest time that an emergency call waits for the
+// location server.
+const heldWait = 2 * time.Second
 
 // EmergencyAlert tells of an emergency call from the site.
 type EmergencyAlert struct {
@@ -57,7 +77,10 @@ type EmergencyAlert struct {
 	Number   string       // the dialled number
 	Callback string       // the caller ID that went to the carrier
 	Location string       // the place of the caller; empty if not known
-	Time     time.Time
+	// Where is the location that D-PBX found for the caller; nil if
+	// none. Its Source tells where it came from.
+	Where *location.Location
+	Time  time.Time
 }
 
 // Text returns the alert as one line for a phone screen.
@@ -75,6 +98,14 @@ func (e *Emergency) Validate() error {
 	if e.Route.App == "" {
 		return errors.New("core: emergency: no route")
 	}
+	if _, err := location.ParseNetworks(e.Networks); err != nil {
+		return fmt.Errorf("core: emergency: %w", err)
+	}
+	if e.HELD != "" {
+		if u, err := url.Parse(e.HELD); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return fmt.Errorf("core: emergency: held %q is not an HTTP URL", e.HELD)
+		}
+	}
 	for _, n := range append(slices.Clone(e.Numbers), e.Prefixes...) {
 		if n == "" || strings.Trim(n, "0123456789*#+") != "" {
 			return fmt.Errorf("core: emergency: %q is not a number", n)
@@ -88,6 +119,8 @@ type emergency struct {
 	Emergency
 	numbers map[string]string // each number and prefixed number, to the number
 	alert   func(EmergencyAlert)
+	nets    location.Networks
+	held    *location.HELD // nil for none
 }
 
 // SetEmergency sets the handling of emergency numbers; nil turns it
@@ -109,6 +142,10 @@ func (d *Dialplan) SetEmergency(e *Emergency, alert func(EmergencyAlert)) error 
 		nums = []string{"911", "933"}
 	}
 	em := &emergency{Emergency: *e, numbers: map[string]string{}, alert: alert}
+	em.nets, _ = location.ParseNetworks(e.Networks) // Validate checked them
+	if e.HELD != "" {
+		em.held = &location.HELD{URL: e.HELD}
+	}
 	for _, n := range nums {
 		em.numbers[n] = n
 		for _, p := range e.Prefixes {
@@ -166,13 +203,49 @@ func (d *Dialplan) routeEmergency(ctx context.Context, call module.Call, dest st
 
 	// The carrier gets the callback number, and the call passes the toll
 	// fraud policy: a jailed courtesy line did not log in.
-	alert := EmergencyAlert{Caller: c, Number: number, Callback: e.callback(c.User), Location: e.Location[c.User], Time: time.Now()}
+	where := e.locate(ctx, c)
+	alert := EmergencyAlert{Caller: c, Number: number, Callback: e.callback(c.User), Location: e.Location[c.User], Where: where, Time: time.Now()}
+	if t := where.Text(); t != "" && alert.Location == "" {
+		alert.Location = t
+	} else if t != "" {
+		alert.Location += "; " + t
+	}
 	as := c
-	as.User, as.Authenticated, as.Context = alert.Callback, true, ContextEmergency
+	as.User, as.Authenticated, as.Context, as.Location = alert.Callback, true, ContextEmergency, nil
+	if e.SendLocation {
+		as.Location = where
+	}
 	if e.alert != nil {
 		go e.alert(alert)
 	}
 	return true, ignoreGoto(d.run(ctx, &asCaller{Call: call, caller: as}, ContextEmergency, number, e.Route, cancel))
+}
+
+// locate finds the location of a caller. The phone knows best, then
+// the location server, then the map of the networks, then the address
+// of the user. It returns nil if no source knows the place.
+func (e *emergency) locate(ctx context.Context, c guard.Caller) *location.Location {
+	if c.Location != nil {
+		return c.Location
+	}
+	if e.held != nil && c.Addr.IsValid() {
+		hctx, cancel := context.WithTimeout(ctx, heldWait)
+		loc, err := e.held.Locate(hctx, c.Addr)
+		cancel()
+		if err == nil {
+			return loc
+		}
+		slog.Warn("core: emergency: no location from the location server", "user", c.User, "addr", c.Addr, "err", err)
+	}
+	if c.Addr.IsValid() {
+		if loc := e.nets.Find(c.Addr); loc != nil {
+			return loc
+		}
+	}
+	if a, ok := e.Addresses[c.User]; ok {
+		return &location.Location{Civic: &a, Method: location.MethodManual, Source: "user"}
+	}
+	return nil
 }
 
 // callback returns the caller ID of an emergency call from a user.
