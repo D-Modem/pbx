@@ -122,7 +122,8 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		ep.close()
 		return nil, err
 	}
-	if ep.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX"), sipgo.WithUserAgenTLSConfig(tlsConf)); err != nil {
+	if ep.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX"), sipgo.WithUserAgenTLSConfig(tlsConf),
+		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerTLSServerName(c.tlsServerName))); err != nil {
 		return fail(err)
 	}
 	if ep.srv, err = sipgo.NewServer(ep.ua, sipgo.WithServerLogger(c.log)); err != nil {
