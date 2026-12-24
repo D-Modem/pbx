@@ -10,7 +10,7 @@ import { App } from "./components/shell.js";
 import { common } from "./components/common.js";
 import { routes, loginPath } from "./routes.js";
 import { HttpBackend } from "./api/http.js";
-import { flash, session, loadSession, can } from "./lib.js";
+import { flash, session, loadSession, can, canOpen } from "./lib.js";
 
 // chooseBackend returns the backend that the page asks for.
 async function chooseBackend() {
@@ -32,6 +32,8 @@ const router = createRouter({ history: createWebHashHistory(), routes });
 router.beforeEach((to) => {
   const area = to.meta.area;
   if (area && area !== "public" && !session[area]) return { path: loginPath[area], query: { next: to.fullPath } };
+  // A role with a scope goes to its first page from a page that it cannot open.
+  if (area === "admin" && !canOpen(to.meta.section)) return session.home;
 });
 // A new page clears the notices of the last page, except the notice of the
 // action that opened it (for example "The extension is saved").

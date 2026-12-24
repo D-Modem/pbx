@@ -20,6 +20,7 @@ Each user name and password works on each log-in page.
 | --- | --- |
 | `root` / `root` | All: the configuration, the switch, the system updates and the add-on services |
 | `admin` / `admin` | Change the configuration and operate the switch |
+| `operator` / `operator` | The front desk: the switchboard, calls, wallboard, hotel, voicemail, queues, conferences, call history and fax. It opens on the switchboard and does not show the other pages. |
 | `user` / `user` | Operate the switch: end and move calls, queues, rooms, hotel, voicemail and fax. See the configuration. |
 | `demo` / `demo` | See all the pages. Change nothing. |
 

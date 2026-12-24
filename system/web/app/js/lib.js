@@ -12,7 +12,7 @@ export const html = String.raw;
 export const flash = reactive({ notice: "", error: "", at: 0 }); // at: the time of the last action
 
 // session is the log-ins and the pages that the server has (GET /session).
-export const session = reactive({ loaded: false, admin: "", portal: "", phone: "", demo: false, features: {}, roles: {}, can: {} });
+export const session = reactive({ loaded: false, admin: "", portal: "", phone: "", demo: false, features: {}, roles: {}, can: {}, pages: null, home: "/" });
 
 // can returns true if the role of a log-in has a permission: "view",
 // "operate", "configure" or "system". The pages hide the buttons that the
@@ -21,6 +21,15 @@ export const session = reactive({ loaded: false, admin: "", portal: "", phone: "
 //   - area: the log-in: "admin" (the default), "portal" or "phone".
 export function can(perm, area = "admin") {
   return Boolean(session.can[area]?.includes(perm));
+}
+
+// canOpen returns true if the administrator log-in can open a page. A role
+// such as the operator opens only some pages (session.pages). The server
+// checks each request too.
+//   - section: the menu item of the page (route.meta.section), for example
+//     "/hotel". The add-on pages use "/addons".
+export function canOpen(section) {
+  return !session.pages || session.pages.includes(section || "/addons");
 }
 
 // loadSession reads the log-ins from the server.

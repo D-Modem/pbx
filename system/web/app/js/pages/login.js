@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { html, act, useApi, loadSession, session } from "../lib.js";
 
 // The log-ins of the demo (demo/api/admin.js LOGINS), for the hint.
-const DEMO_LOGINS = "root / root, admin / admin, user / user or demo / demo";
+const DEMO_LOGINS = "root / root, admin / admin, operator / operator (the front desk), user / user or demo / demo";
 
 // loginPage makes a log-in page.
 //   - opts.path: the API path of the log-in, for example "/login".
@@ -25,7 +25,8 @@ function loginPage(opts) {
         const ok = await act(() => api.post(opts.path, { user: form.user, [opts.secret]: form.password }));
         if (!ok) return;
         await loadSession(api);
-        router.replace(route.query.next || opts.home);
+        // The first page of the administrator GUI comes from the role.
+        router.replace(route.query.next || (opts.home === "/" ? session.home : opts.home));
       };
       return { form, submit, opts, session, DEMO_LOGINS };
     },

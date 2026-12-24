@@ -2,7 +2,7 @@
 // menu (templates/layout.html) and the notices.
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { html, flash, session, useApi, act, loadSession } from "../lib.js";
+import { html, flash, session, useApi, act, loadSession, canOpen } from "../lib.js";
 
 // The items of the main menu: the path, the title, and the feature that
 // the item needs ("" for none).
@@ -21,7 +21,7 @@ const AppHeader = {
     const route = useRoute(), router = useRouter(), api = useApi();
     const area = computed(() => route.meta.area);
     const f = computed(() => session.features);
-    const menu = computed(() => MENU.filter(([, , need]) => !need || f.value[need]));
+    const menu = computed(() => MENU.filter(([path, , need]) => (!need || f.value[need]) && canOpen(path)));
     // current is true for the menu item of the page: its first segment.
     // (An add-on page has no section: its path names the add-on.)
     const current = (path) => (route.meta.section ? route.meta.section === path : route.path.startsWith(path + "/") || route.path === path);
@@ -31,7 +31,7 @@ const AppHeader = {
       await loadSession(api);
       router.push(to);
     };
-    return { area, session, menu, f, current, logout };
+    return { area, session, menu, f, current, logout, canOpen };
   },
   template: html`
 <header v-if="area === 'phone' && session.phone">
@@ -43,11 +43,11 @@ const AppHeader = {
   <button @click="logout('/me/logout', '/me/login')">Log out {{ session.portal }}</button>
 </header>
 <header v-else-if="area === 'admin' && session.admin">
-  <router-link class="home" to="/">D-PBX</router-link>
+  <router-link class="home" :to="session.home">D-PBX</router-link>
   <nav aria-label="Main">
     <router-link v-for="[path, title] in menu" :key="path" :to="path" :aria-current="current(path) ? 'page' : null">{{ title }}</router-link>
-    <router-link v-for="a in f.addons" :key="a.name" :to="'/addons/' + a.name" :aria-current="current('/addons/' + a.name) ? 'page' : null">{{ a.title }}</router-link>
-    <router-link to="/updates" :aria-current="current('/updates') ? 'page' : null">Updates <span v-if="f.updates > 0" class="badge">{{ f.updates }}</span></router-link>
+    <router-link v-for="a in canOpen('/addons') ? f.addons : []" :key="a.name" :to="'/addons/' + a.name" :aria-current="current('/addons/' + a.name) ? 'page' : null">{{ a.title }}</router-link>
+    <router-link v-if="canOpen('/updates')" to="/updates" :aria-current="current('/updates') ? 'page' : null">Updates <span v-if="f.updates > 0" class="badge">{{ f.updates }}</span></router-link>
   </nav>
   <button @click="logout('/logout', '/login')">Log out {{ session.admin }}</button>
 </header>`,

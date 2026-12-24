@@ -88,7 +88,7 @@ colon is the permission of the role (refer to [Roles](#roles)).
 
 | Method and path | Needs | Result |
 | --- | --- | --- |
-| `GET /session` | none | The log-ins (`admin`, `portal`, `phone`), `roles` and `can` (the permissions of each log-in), `demo`, and `features`: the pages that this server has (`history`, `hotel`, `billing`, `voicemail`, `queues`, `conferences`, `fax`, `devices`, `clients`, `addons`, `updates`) |
+| `GET /session` | none | The log-ins (`admin`, `portal`, `phone`), `roles` and `can` (the permissions of each log-in), `pages` (the pages that the administrator log-in can open, or `null` for all the pages), `home` (the first page of the administrator log-in), `demo`, and `features`: the pages that this server has (`history`, `hotel`, `billing`, `voicemail`, `queues`, `conferences`, `fax`, `devices`, `clients`, `addons`, `updates`) |
 | `POST /login` | none | `{"user", "password"}`. Logs in to the administrator GUI. |
 | `POST /logout` | admin:view | Logs out |
 | `GET /status` | admin:view | The extensions with their `registration` (`source`, `expires`), the trunks, and the count of `updates` |
@@ -238,18 +238,47 @@ stays for other programs.
 
 ## Roles
 
-The demo has four roles. The demo log-in name is the role.
+The demo has five roles. The demo log-in name is the role.
 
-| Permission | Allows | root | admin | user | demo |
-| --- | --- | --- | --- | --- | --- |
-| `view` | See all the pages | yes | yes | yes | yes |
-| `operate` | Calls, queues, rooms, hotel, voicemail, fax, dial-up sessions; the own settings in a portal | yes | yes | yes | no |
-| `configure` | Extensions, trunks, routes, devices, clients, settings of the add-ons | yes | yes | no | no |
-| `system` | Updates, services of the add-ons, "Apply the database now" | yes | no | no | no |
+| Permission | Allows | root | admin | operator | user | demo |
+| --- | --- | --- | --- | --- | --- | --- |
+| `view` | See the pages | yes | yes | yes | yes | yes |
+| `operate` | Calls, queues, rooms, hotel, voicemail, fax, dial-up sessions; the own settings in a portal | yes | yes | yes | yes | no |
+| `configure` | Extensions, trunks, routes, devices, clients, settings of the add-ons | yes | yes | no | no | no |
+| `system` | Updates, services of the add-ons, "Apply the database now" | yes | no | no | no | no |
 
 The pages hide each button that the role cannot use (`can()` in
 `js/lib.js`). The server must also check each request and send 403. The
 demo server does this in `js/demo/router.js`.
+
+### Page scope
+
+A role can also have a page scope: a list of the pages that it can open,
+and its first page (`SCOPES` in `js/demo/api/admin.js`). A role with no
+scope opens all the pages and starts on the status page.
+
+The operator role is the front desk of a receptionist. It has this scope:
+
+- Pages: switchboard, calls, wallboard, hotel, voicemail, queues,
+  conferences, call history and fax.
+- First page: the switchboard.
+
+The scope has these effects:
+
+- The menu shows only the pages of the scope (`canOpen()` in
+  `js/lib.js`).
+- The router sends a page that is not in the scope to the first page.
+- The server sends 403 for an API path of a page that is not in the
+  scope. The first segment of the API path gives its page, for example
+  `/history/...` is the history page. Some paths have a different page:
+  `/rooms` is the hotel page, `/campaigns` is the queues page, `/status`
+  and `/registrations` are the status page, and `/apps` is the extensions
+  page. `/session`, `/login` and `/logout` are always available.
+- The WebSocket does not send a topic of a page that is not in the scope.
+  The topic name is the first segment of its API path.
+
+The scope applies only to the administrator GUI. The operator log-in on
+the client portal or the user portal is as the user log-in.
 
 D-PBX has one administrator now. To use the roles, the server needs a
 list of GUI users with a role, or a role for each LDAP group.
