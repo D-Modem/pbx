@@ -154,14 +154,16 @@ func newUPnP(ctx context.Context, desc string) (*upnp, error) {
 		if err != nil {
 			return nil, err
 		}
-		host, err := netip.ParseAddrPort(ctl.Host)
+		// The route to the gateway gives the address of this machine.
+		ip, err := netip.ParseAddr(ctl.Hostname())
 		if err != nil {
-			h, p, _ := net.SplitHostPort(ctl.Host)
-			ip, _ := netip.ParseAddr(h)
-			port, _ := strconv.Atoi(p)
-			host = netip.AddrPortFrom(ip, uint16(port))
+			return nil, fmt.Errorf("upnp: the control URL %s has no IP address", ctl)
 		}
-		local, err := localAddr(host)
+		port, err := strconv.ParseUint(cmp.Or(ctl.Port(), "80"), 10, 16)
+		if err != nil {
+			return nil, fmt.Errorf("upnp: the control URL %s: %w", ctl, err)
+		}
+		local, err := localAddr(netip.AddrPortFrom(ip, uint16(port)))
 		if err != nil {
 			return nil, err
 		}
