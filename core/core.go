@@ -74,6 +74,18 @@ func (h *host) LocalUser(target string) (string, bool) {
 	return u, true
 }
 
+// InCall tells if a local user has a call on any channel that tracks
+// the calls of its users (module.LineState). With no such channel, the
+// user is never in a call.
+func (h *host) InCall(user string) bool {
+	for _, ch := range h.sw.channels {
+		if ls, ok := ch.(module.LineState); ok && ls.InCall(user) {
+			return true
+		}
+	}
+	return false
+}
+
 // SetDirectory sets where the hosts find the credentials of users. It
 // is safe while calls run, so that a reload can change the users.
 //

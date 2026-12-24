@@ -116,7 +116,7 @@ func TestScheduledPage(t *testing.T) {
 	// The clock starts just before the page time.
 	start := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), 0, 0, time.Local).Add(-50 * time.Millisecond)
 	offset := time.Since(start)
-	a.stopPages()
+	a.stopBase()
 	a.running.Wait()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.running.Go(func() { a.schedulePages(ctx, func() time.Time { return time.Now().Add(-offset) }) })

@@ -5,6 +5,8 @@
 //     forwarding (module.Features)
 //   - app.pickup: answers a call that rings another phone
 //     (module.Pickup)
+//   - app.trace: marks the last call that the caller answered as a
+//     malicious call (module.CallTrace)
 //
 // The routes select the codes, for example "*78" for app.features
 // "dnd-on". The default codes are in docs/features.md.
@@ -27,6 +29,7 @@ import (
 func init() {
 	module.RegisterApp("app.features", provisionFeatures)
 	module.RegisterApp("app.pickup", provisionPickup)
+	module.RegisterApp("app.trace", provisionTrace)
 }
 
 // Q.850 cause codes of the apps.

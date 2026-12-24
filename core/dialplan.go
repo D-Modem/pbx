@@ -77,6 +77,9 @@ type Dialplan struct {
 	phonebook atomic.Pointer[module.Phonebook]    // the caller names of trunk calls; nil: none
 	emergency atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
 	hotDesks  atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
+	lastCalls lastCalls                           // the last answered call of each local user
+	usersOnce sync.Once                           // makes users at the first use
+	users     module.LocalUsers                   // the host that finds the local users; nil: none
 }
 
 // table is one set of routes.
@@ -283,10 +286,18 @@ func (d *Dialplan) App(id string) (module.App, bool) {
 func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if r := d.recorder.Load(); r != nil {
+	// Each call keeps a record: for the CDR, and for the last call of
+	// each user (LastCall).
+	{
 		rc := newRecordedCall(call, dest)
 		ctx, call = module.WithNotes(ctx, rc.notes), rc
-		defer func() { (*r).RecordCall(rc.record(ctx)) }()
+		defer func() {
+			rec := rc.record(ctx)
+			d.lastCalls.remember(rec, d.localUser)
+			if r := d.recorder.Load(); r != nil {
+				(*r).RecordCall(rec)
+			}
+		}()
 	}
 	if c, ok := d.atDesk(call.Caller()); ok {
 		// A call from a shared phone is a call from the user that is

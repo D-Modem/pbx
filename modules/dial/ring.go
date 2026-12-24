@@ -171,6 +171,9 @@ func causeOf(rctx context.Context, err error) int {
 		return causeNoAnswer
 	}
 	if de, ok := errors.AsType[*module.DialError](err); ok {
+		if de.Declined {
+			return causeBusy // the person sends the call on, as for busy
+		}
 		return de.Cause
 	}
 	return causeNoAnswer

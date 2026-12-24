@@ -43,6 +43,7 @@ to get the usual codes of North America:
       "_*92X.": { "app": "app.features", "args": ["forward-noanswer", "${EXTEN:3}"] },
       "*8":     { "app": "app.pickup" },
       "_**X.":  { "app": "app.pickup", "args": ["${EXTEN:2}"] },
+      "*57":    { "app": "app.trace" },
       "_70X":   { "app": "app.park" }
     }
 
@@ -58,6 +59,7 @@ to get the usual codes of North America:
 | `*73` | Turn off all forwarding |
 | `*8` | Pick up the call that has rung for the longest time |
 | `**` + user | Pick up the call that rings the user, for example `**201` |
+| `*57` | Trace the last call that you answered as a malicious call |
 | `700` to `709` | Parking spaces: park a call, or get the parked call |
 
 After a change, D-PBX plays a short tone and says the new setting. With
@@ -76,6 +78,40 @@ no text-to-speech engine, D-PBX plays only the tone.
 
 Only a caller that logged in can use `app.features` and `app.pickup`.
 The settings belong to the SIP user name of the caller.
+
+## Trace a malicious call
+
+After a call with threats or abuse, the user hangs up and dials `*57`.
+D-PBX marks the last call that the user answered:
+
+- It adds one JSON line to the trace file, with the user, the caller
+  ID, the trunk, the dialled number, the call ID and the times of the
+  call. Use the call ID to find the call in the call records and in
+  the logs of the trunk.
+- It writes a warning `trace: malicious call` to the log.
+- It sends a text message to each `notify` target, for example the
+  phone of security.
+- It says "The call from 5 5 5 0 1 0 0 is traced." If the user answered
+  no call since the start of `dpbx serve`, it says "There is no call to
+  trace."
+
+    "apps": {
+      "app.trace": {
+        "file": "/var/spool/dpbx/trace.jsonl",
+        "notify": ["sip:200"]
+      }
+    }
+
+| Setting | Meaning |
+| --- | --- |
+| `file` | The trace file. Default `/var/spool/dpbx/trace.jsonl`. |
+| `notify` | The targets that get a text message for each trace. Default none. |
+
+D-PBX keeps only the last answered call of each user, in memory. A
+call that the user did not answer, or that went to voicemail, has no
+trace. Give the trace file and the call ID to the phone company or
+the police: the phone company can find the true number of a caller
+that hides its caller ID.
 
 ## How the settings apply
 
@@ -180,6 +216,38 @@ The caller ID replaces `from_user` of the SIP trunk. ISDN, SS7 and IAX2
 trunks send it as the calling number. The provider must accept the
 number: most providers accept only the numbers of your account.
 
+## Call back when busy
+
+With the option `campon` of `app.dial`, a user that calls a busy
+extension can ask for a call back. D-PBX calls the user when the
+extension is free, and then rings the extension.
+
+    "_2XX": { "app": "app.dial", "args": ["sip:${EXTEN}", "20", "campon", "vm"] }
+
+1. User 201 calls 202. The phone of 202 is busy.
+2. User 201 hears "The extension 2 0 2 is busy. To get a call back
+   when it is free, press 1." User 201 presses `1` and hangs up.
+3. When 202 hangs up, and 201 is not in a call, the phone of 201
+   rings. User 201 answers and hears "The extension 2 0 2 is free
+   now." Then 202 rings, as if 201 dialled it.
+
+If the extension does not answer, the user gets the same offer. Then
+D-PBX calls back after the next call of the extension ends.
+
+| Rule | Value |
+| --- | --- |
+| Who gets the offer | Only a user that logged in, not a call from a trunk, and only for a call to one extension |
+| Longest wait | 30 minutes. Then the call back is canceled. |
+| Call backs of one user | At most 3 at a time, one for each extension |
+| Ring time of the call back | 30 seconds. If the user does not answer, D-PBX tries again when both lines are free. |
+
+A user that does not press `1` goes on to the next step of the route,
+for example voicemail with `vm`. The forwards of the extension come
+first.
+
+D-PBX knows the state of the line from the SIP calls of the phone. A
+restart of `dpbx serve` cancels the call backs.
+
 ## Limit the calls to one number
 
 A call limit stops a route when it calls one number too many times in
@@ -272,6 +340,22 @@ phone usually shows it.
 If one side uses mu-law and the other side uses A-law after a
 transfer, D-PBX converts the audio.
 
+## Send a call to voicemail
+
+A user can send a call to voicemail, also when the phone rings.
+
+- **The phone rings.** Push the decline key (or "Reject") of the
+  phone. The phone sends SIP `603 Decline`. D-PBX then does the same
+  steps as for a busy line: with the option `vm` of `app.dial`, the
+  caller goes to the voicemail of the user and hears the busy
+  greeting. Without `vm`, the caller hears the busy tone.
+- **The call is connected.** Do a blind transfer to `*` and the
+  number of the box, for example `*202`. The route `_*2XX` of
+  [voicemail.md](voicemail.md#routes) puts the caller in that box.
+
+A `603` from a trunk is not a decline of a user. It keeps the cause
+21 (call rejected), and the caller does not go to voicemail.
+
 ## Call parking
 
 `app.park` parks calls. The dialled number is the parking space; an
@@ -286,11 +370,16 @@ A call that stays parked longer than the park time ends. Options:
 | Option | Function |
 | --- | --- |
 | `time=seconds` | The longest time in the space. The default is 300. |
+| `return` | When the time is over, the call goes back to the user that parked it (park reversion). The route of the number of the user applies, for example its voicemail. |
+| `return=number` | When the time is over, the call goes to this number, for example the operator |
 | `moh=class` | The music class. With no music, the caller hears comfort noise. |
 | `nocn`, `nomoh` | The options of `app.dial`, for the call after it leaves the space |
 
 Each space holds one call. A call to a space that holds a call always
 gets the parked call; it never parks a second call.
+
+With `return`, a call that a caller on a trunk dialled into the space
+directly ends when the time is over, because no user parked it.
 
 
 ## Paging and intercom

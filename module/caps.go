@@ -128,6 +128,10 @@ type Channel interface {
 type DialError struct {
 	Cause int    // the Q.850 cause code, for example 17 (user busy)
 	Text  string // the reason, for the logs
+	// Declined tells that the person refused the call on the phone,
+	// for example with the decline key (SIP 603 from a phone). The
+	// routes treat it as busy, so that the call goes to voicemail.
+	Declined bool
 }
 
 // Error returns the cause and the reason.
@@ -588,6 +592,28 @@ type LocalUsers interface {
 	// "sip:201" or "201@acme" for "sip:201@acme" of tenant acme. ok is
 	// false for a trunk target.
 	LocalUser(target string) (user string, ok bool)
+}
+
+// LineState tells if the phone of a local user is in a call. A channel
+// that tracks the calls of its users implements it, and the core gives
+// a host that implements it to all apps.
+type LineState interface {
+	// InCall tells if a user has a call that rings or is connected.
+	//
+	//   - user: the local user, for example "201".
+	InCall(user string) bool
+}
+
+// CallTrace gives the last call that each local user answered. The
+// dialplan keeps it, and the core gives a host that implements it to
+// all apps. A user can trace a malicious call with it (app.trace).
+type CallTrace interface {
+	// LastCall returns the record of the last call that a user
+	// answered. ok is false if the user answered no call since the
+	// start.
+	//
+	//   - user: the local user, for example "201".
+	LastCall(user string) (rec CallRecord, ok bool)
 }
 
 // Networks gives the named networks of the configuration (usually

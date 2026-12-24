@@ -34,6 +34,14 @@ type presence struct {
 	users map[string]map[string]dialogState // user, then Call-ID
 }
 
+// InCall tells if a user has a call that rings or is connected
+// (module.LineState).
+func (c *Channel) InCall(user string) bool {
+	c.presence.mu.Lock()
+	defer c.presence.mu.Unlock()
+	return len(c.presence.users[user]) > 0
+}
+
 // setDialog changes the state of one call of a user and sends the new
 // state to the phones that watch the user. dlgTerminated removes the
 // call.

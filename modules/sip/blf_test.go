@@ -129,3 +129,22 @@ func mustClient(b *testing.B) *sipgo.Client {
 	}
 	return cli
 }
+
+// TestInCall checks the line state of a user: in a call while a dialog
+// rings or is connected, free after the end.
+func TestInCall(t *testing.T) {
+	c := &Channel{}
+	if c.InCall("201") {
+		t.Fatal("in a call with no dialog")
+	}
+	c.setDialog("201", "a", dirRecipient, dlgEarly)
+	c.setDialog("201", "b", dirInitiator, dlgConfirmed)
+	c.setDialog("201", "a", dirRecipient, dlgTerminated)
+	if !c.InCall("201") || c.InCall("202") {
+		t.Fatal("the line state is wrong with one call")
+	}
+	c.setDialog("201", "b", dirInitiator, dlgTerminated)
+	if c.InCall("201") {
+		t.Fatal("in a call after the end")
+	}
+}

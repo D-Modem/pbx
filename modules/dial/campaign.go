@@ -220,14 +220,15 @@ func (a *App) provisionCampaigns() error {
 	return nil
 }
 
-// Close stops the campaigns and waits for their pacers. A number that
-// rings now stops ringing; a call that a person answered goes on.
+// Close stops the campaigns, the pages and the camp-on calls, and waits
+// for them. A number of a campaign that rings now stops ringing; a call
+// that a person answered goes on.
 func (a *App) Close() error {
 	if a.stopCampaigns != nil {
 		a.stopCampaigns()
 	}
-	if a.stopPages != nil {
-		a.stopPages()
+	if a.stopBase != nil {
+		a.stopBase()
 	}
 	a.running.Wait()
 	return nil

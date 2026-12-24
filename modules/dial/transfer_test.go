@@ -230,3 +230,30 @@ func readFrame(c *testCall) <-chan any {
 	}()
 	return r
 }
+
+// TestParkReturn checks park reversion: when the time is over, the
+// call goes to the user that parked it, or to the number of
+// "return=". A call from a trunk ends.
+func TestParkReturn(t *testing.T) {
+	a, _, _, _ := setup(t, "app.park", nil)
+	for _, tc := range []struct {
+		caller guard.Caller
+		args   []string
+		want   string // the number of the Goto; "" for the end of the call
+	}{
+		{guard.Caller{Authenticated: true, User: "201"}, []string{"703", "time=1", "return"}, "201"},
+		{guard.Caller{Authenticated: true, User: "201"}, []string{"704", "time=1", "return=0"}, "0"},
+		{guard.Caller{User: "15550001111", Trunk: "pstn"}, []string{"705", "time=1", "return"}, ""},
+	} {
+		call := newCall()
+		call.From = &tc.caller
+		err := wait(t, run(a, call, tc.args...))
+		g, isGoto := errors.AsType[*module.Goto](err)
+		switch {
+		case tc.want == "" && (err != nil || call.Cause != core.CauseNormal):
+			t.Errorf("%v: %v, cause %d", tc.args, err, call.Cause)
+		case tc.want != "" && (!isGoto || g.Exten != tc.want):
+			t.Errorf("%v: %v, want a Goto to %s", tc.args, err, tc.want)
+		}
+	}
+}

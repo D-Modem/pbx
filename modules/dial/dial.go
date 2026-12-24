@@ -57,12 +57,15 @@ type App struct {
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
 	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
 	limits   *limits           // the call limits of cfg.CallLimits
+	campons  campons           // the camp-ons that wait
 
 	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
 	stopCampaigns func()               // stops the pacers; nil if none run
-	pageCtx       context.Context      // app.page: the context of the scheduled and valet pages
-	stopPages     func()               // app.page: ends pageCtx
-	running       sync.WaitGroup       // the pacers of the campaigns
+	// base is the context of the work of the app after a call: the
+	// scheduled and valet pages and the camp-on calls. Close ends it.
+	base     context.Context
+	stopBase func()
+	running  sync.WaitGroup // the pacers of the campaigns
 }
 
 // Config is the configuration of app.dial and app.hunt.
@@ -110,6 +113,7 @@ func (a *App) Provision(host module.Host) error {
 		return fmt.Errorf("%s: the host cannot make calls", a.info.ID)
 	}
 	a.sw, a.log = sw, host.Logger()
+	a.base, a.stopBase = context.WithCancel(context.Background())
 	if err := host.Decode(&a.cfg); err != nil {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
@@ -187,6 +191,9 @@ type options struct {
 	// limit is the name of the call limit (Config.CallLimits); "" for
 	// none.
 	limit string
+	// campon offers a call back when the one local user is busy or does
+	// not answer.
+	campon bool
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -198,7 +205,7 @@ const ContextVoicemail = "voicemail"
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
 //     "vm=box", "record", "reckeys", "reckeys=caller", "reckeys=called",
-//     "intercom", "cid=name" and "limit=name".
+//     "intercom", "cid=name", "limit=name" and "campon".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -221,6 +228,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.recKeys = parseRecKeys(v)
 		case a == "intercom":
 			o.intercom = true
+		case a == "campon":
+			o.campon = true
 		case a == "confirm" || strings.HasPrefix(a, "confirm="):
 			_, v, _ := strings.Cut(a, "=")
 			o.confirm = parseConfirm(v)
@@ -269,7 +278,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // the phones to answer at once, on the speaker. "cid=name" sends the
 // caller ID "name" of CallerIDs in place of the number of the caller.
 // "limit=name" rings a target only if the call limit "name" of
-// CallLimits lets it.
+// CallLimits lets it. "campon" offers a call back when the one local
+// user is busy or does not answer.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is
@@ -324,6 +334,9 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return forward(call, user, f.ForwardBusy)
 	case noAnswer(cause) && f.ForwardNoAnswer != "":
 		return forward(call, user, f.ForwardNoAnswer)
+	}
+	if opts.campon && user != "" && (cause == causeBusy || noAnswer(cause)) && a.offerCampOn(ctx, call, user, cause) {
+		return nil
 	}
 	if box := opts.vmBox; opts.vm && (cause == causeBusy || noAnswer(cause)) {
 		if box == "" {

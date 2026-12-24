@@ -208,7 +208,8 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		closeRTP(video)
 		dlg.Close()
 		if resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err); ok {
-			return nil, &module.DialError{Cause: q850Cause(resErr.Res.StatusCode), Text: resErr.Error()}
+			code := resErr.Res.StatusCode
+			return nil, &module.DialError{Cause: q850Cause(code), Text: resErr.Error(), Declined: code == 603 && t == nil}
 		}
 		return nil, err
 	}
