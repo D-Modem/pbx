@@ -48,6 +48,13 @@ func (p *pager) remove(l module.Leg) int {
 	return len(p.legs)
 }
 
+// count returns the number of legs.
+func (p *pager) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.legs)
+}
+
 // send gives a copy of a frame of the caller to each leg.
 func (p *pager) send(ctx context.Context, f *media.Frame) {
 	p.mu.Lock()
@@ -158,15 +165,22 @@ func (pl *pageLegs) close() {
 //   - caller: the caller of the legs, for the policy.
 //   - src: the sound.
 func (a *App) broadcast(ctx context.Context, targets []string, ring time.Duration, caller guard.Caller, src tone.Source) bool {
+	return a.broadcastCount(ctx, targets, ring, caller, src) > 0
+}
+
+// broadcastCount is broadcast; it returns the number of phones that
+// answered.
+func (a *App) broadcastCount(ctx context.Context, targets []string, ring time.Duration, caller guard.Caller, src tone.Source) int {
 	dopts := module.DialOptions{Caller: caller, From: caller.User, Formats: []media.Format{media.G711u20, media.G711a20}, Mode: media.ModeVoice}
 	pl := a.dialPage(ctx, targets, ring, dopts, media.G711u20)
 	defer pl.close()
 	if !pl.waitFirst(ctx) {
-		return false
+		return 0
 	}
 	pl.pending.Wait() // the phones that answer late hear all of the sound
+	n := pl.p.count()
 	tone.NewPlayer(pl.p).Play(ctx, src, 0)
-	return true
+	return n
 }
 
 // pageArgs are the arguments of app.page.

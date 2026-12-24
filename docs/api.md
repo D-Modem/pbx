@@ -75,6 +75,8 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/reminders/results` | The results of the reminder calls: `id`, `user`, `target`, `text`, `appointment`, `result`, `tries`, `time`. See [wakeup.md](wakeup.md#results). |
 | `GET /api/v1/ai` | The AI servers: `url`, `tasks`, `up`, `active`, `requests`, `failures`, `models`. See [ai.md](ai.md). |
 | `GET /api/v1/doors` | The names of the doors of `app.door`. See [door.md](door.md). |
+| `GET /api/v1/alerts` | The names of the alerts of `app.alert`. See [alerts.md](alerts.md). |
+| `POST /api/v1/alerts/{name}/send` | Sends an alert. 202 when it starts, or 404 for an unknown alert. |
 | `POST /api/v1/doors/{name}/open` | Opens a door. 204, 404 for an unknown door, or 502 when the door station fails. |
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
 | `DELETE /api/v1/hotdesks/{desk}` | Logs out the user of a desk. 204, or 404 if no user is at the desk. |
@@ -124,6 +126,7 @@ a type and one line of JSON:
 | `call.transcript` | `data`: the transcript of a call recording: `id` (the call record), `call_id`, `state` (`done`, `failed` or `skipped`) and `summary` ([cdr.md](cdr.md#transcripts-and-summaries)) |
 | `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
 | `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
+| `alert.sent` | `data`: a mass notification ended: `name`, `text`, `by`, `time`, `paged`, `texted` and `answered` ([alerts.md](alerts.md)) |
 | `emergency.call` | `data`: an emergency call from the site: `user`, `number`, `callback`, `location` and `text` ([emergency.md](emergency.md)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
@@ -146,7 +149,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |
