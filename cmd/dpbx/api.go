@@ -16,6 +16,7 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/modules/timecond"
 	"github.com/D-Modem/pbx/modules/wakeup"
+	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/system/api"
@@ -29,9 +30,10 @@ import (
 //   - vm: the voicemail boxes; nil for none.
 //   - hub: the call events.
 //   - reload: applies the configuration again.
+//   - pool: the AI servers; nil for none.
 //
 // It returns the function that waits for the end of the server.
-func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, log *slog.Logger) (func() error, error) {
+func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, pool *ai.Pool, log *slog.Logger) (func() error, error) {
 	acfg := *cfg.API
 	var err error
 	if acfg.Addr, err = onNetwork(cfg.Networks, acfg.Network, acfg.Addr, "127.0.0.1:8090"); err != nil {
@@ -45,6 +47,15 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	}
 	if node != nil {
 		deps.Cluster = clusterNodes(node)
+	}
+	if pool != nil {
+		deps.AIServers = func() []api.AIServer {
+			var out []api.AIServer
+			for _, st := range pool.Status() {
+				out = append(out, api.AIServer(st))
+			}
+			return out
+		}
 	}
 	deps.Conferences = func() []api.Conference {
 		a, _ := dp.App("app.conference")

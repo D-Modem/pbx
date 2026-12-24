@@ -50,6 +50,9 @@ An HTTP server:
 
 A change to the `asr` object needs a restart of `dpbx serve`.
 
+To use one or more GPU servers with failover, set the `ai` object
+([ai.md](ai.md)). Then the `asr` object is the fallback.
+
 ## How it works
 
 D-PBX records the audio, writes it as a WAV file, and gives it to the

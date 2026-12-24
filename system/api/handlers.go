@@ -231,6 +231,19 @@ func (s *Server) reminderResults(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// aiServers answers GET /api/v1/ai: the AI servers and their state.
+func (s *Server) aiServers(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.AIServers == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.AIServers()
+	if out == nil {
+		out = []AIServer{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // addReminder answers POST /api/v1/reminders with the body
 // {"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}.
 // A target, for example "sip:+15551234567@pstn", calls a number

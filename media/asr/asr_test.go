@@ -117,3 +117,42 @@ func BenchmarkDetector(b *testing.B) {
 		d.Feed(p)
 	}
 }
+
+// remote is a fake Remote. err is its answer when set.
+type remote struct {
+	err   error
+	calls int
+}
+
+func (r *remote) Transcribe(_ context.Context, wavFile []byte, lang string) (string, error) {
+	r.calls++
+	if r.err != nil {
+		return "", r.err
+	}
+	return " gpu\n" + lang + " ", nil
+}
+
+// TestRemote: the remote servers do the work first; when they fail, the
+// program does it.
+func TestRemote(t *testing.T) {
+	r := &remote{}
+	e, err := NewRemote(r, &Config{Command: []string{"echo", "cpu"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.Recognize(context.Background(), tone(800), "en"); err != nil || got != "gpu en" {
+		t.Fatalf("remote: %q %v", got, err)
+	}
+	r.err = io.ErrUnexpectedEOF
+	if got, err := e.Recognize(context.Background(), tone(800), "en"); err != nil || got != "cpu" {
+		t.Fatalf("fallback: %q %v", got, err)
+	}
+	// With no local engine, the error of the servers comes back.
+	e, _ = NewRemote(r, nil)
+	if _, err := e.Recognize(context.Background(), tone(800), ""); err != io.ErrUnexpectedEOF {
+		t.Errorf("no fallback: %v", err)
+	}
+	if _, err := NewRemote(r, &Config{}); err == nil {
+		t.Error("bad fallback accepted")
+	}
+}

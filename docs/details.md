@@ -66,6 +66,7 @@ The packages in each folder:
 | `protocol/ss7/isup/`, `modules/isup/` | ISUP: the messages, the call control of the circuits, and the `isup` channel with RTP for each circuit ([ss7.md](ss7.md)) |
 | `protocol/ss7/`, `protocol/ss7/sctp/`, `protocol/ss7/m3ua/`, `protocol/ss7/m2pa/`, `protocol/ss7/mtp2/`, `protocol/ss7/mtp3/` | SS7 over SIGTRAN and E1/T1: SCTP of the kernel or over UDP, the M3UA messages and ASP state machine, M2PA links, MTP2 links on DAHDI timeslots, the MTP3 messages and router, and the links of the `ss7` settings ([ss7.md](ss7.md)) |
 | `media/asr/` | Sends audio to the speech recognition program or HTTP server, and finds the end of an answer ([asr.md](asr.md)) |
+| `service/ai/` | The pool of AI servers: speech to text, text to speech and chat on servers with the HTTP API of OpenAI. Each request goes to the server that is up and has the fewest active requests; a server that fails is down for 30 seconds, and the request goes to the next server. A choice among 8 servers takes about 75 ns with no allocations. `media/asr` and `media/tts` use the local engine when all servers are down ([ai.md](ai.md)) |
 | `media/tts/` | Runs the text-to-speech program, with a cache ([ivr.md](ivr.md)) |
 | `media/prompt/` | Plays a prompt and reads keys; a key stops the prompt. The library of recorded prompts (`module.Prompts`) and the names of numbers ([prompts.md](prompts.md)) |
 | `media/prompt/fetch/` | `dpbx -fetch-prompts`: the catalogue of open prompt sets, the download, the hash check and the attribution files ([prompts.md](prompts.md)) |

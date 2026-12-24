@@ -71,6 +71,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `POST /api/v1/reminders` | Adds a reminder call: `{"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}`. 201 with the `id`, or 400. |
 | `DELETE /api/v1/reminders/{id}` | Removes a wake-up or reminder call. 204, or 404. |
 | `GET /api/v1/reminders/results` | The results of the reminder calls: `id`, `user`, `target`, `text`, `appointment`, `result`, `tries`, `time`. See [wakeup.md](wakeup.md#results). |
+| `GET /api/v1/ai` | The AI servers: `url`, `tasks`, `up`, `active`, `requests`, `failures`. See [ai.md](ai.md). |
 | `GET /api/v1/doors` | The names of the doors of `app.door`. See [door.md](door.md). |
 | `POST /api/v1/doors/{name}/open` | Opens a door. 204, 404 for an unknown door, or 502 when the door station fails. |
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |

@@ -67,6 +67,7 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 		ReminderResults: func() []ReminderResult {
 			return []ReminderResult{{ID: "r0", User: "+15555550100", Appointment: true, Result: "confirmed", Tries: 1}}
 		},
+		AIServers: func() []AIServer { return []AIServer{{URL: "http://gpu1:8000", Up: true, Requests: 4}} },
 		Campaigns: func() []Campaign { return []Campaign{{Name: "renewals", Queue: "sales", Pending: 2}} },
 		CampaignNumbers: func(string) ([]CampaignNumber, error) {
 			return []CampaignNumber{{Number: "+15551234567", State: "connected", Tries: 1, Agent: "sip:201"}}, nil
@@ -251,6 +252,9 @@ func TestReminders(t *testing.T) {
 	}
 	if code, body := do(t, ts, "GET", "/api/v1/reminders/results", ""); code != 200 || !strings.Contains(body, `"result":"confirmed"`) {
 		t.Errorf("results: %d %s", code, body)
+	}
+	if code, body := do(t, ts, "GET", "/api/v1/ai", ""); code != 200 || !strings.Contains(body, `"url":"http://gpu1:8000","up":true`) {
+		t.Errorf("ai: %d %s", code, body)
 	}
 	if code, _ := do(t, ts, "DELETE", "/api/v1/reminders/r1", ""); code != 204 {
 		t.Errorf("delete: %d", code)

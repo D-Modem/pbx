@@ -35,6 +35,7 @@ nav:
   - Test lines: testlines.md
   - Voice menus and speech: ivr.md
   - Speech recognition: asr.md
+  - AI servers (GPU): ai.md
   - Music on hold: moh.md
   - Dialplan scripts: scripting.md
   - Time services: time.md

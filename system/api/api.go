@@ -136,6 +136,17 @@ type ReminderResult struct {
 	Time        time.Time `json:"time"`
 }
 
+// AIServer is the state of one AI server. The fields are those of
+// ai.Status.
+type AIServer struct {
+	URL      string   `json:"url"`
+	Tasks    []string `json:"tasks,omitempty"` // asr, tts and llm; empty: all
+	Up       bool     `json:"up"`              // false: the server failed and is down for a short time
+	Active   int64    `json:"active"`          // the requests that run now
+	Requests int64    `json:"requests"`        // all requests since the start
+	Failures int64    `json:"failures"`        // the requests that failed
+}
+
 // HotDesk is a user that is logged in at a shared phone (app.hotdesk).
 type HotDesk struct {
 	Desk  string    `json:"desk"`           // the device account of the phone
@@ -185,6 +196,8 @@ type Deps struct {
 	// ReminderResults lists the results of the reminder calls, the
 	// oldest first.
 	ReminderResults func() []ReminderResult
+	// AIServers lists the AI servers and their state.
+	AIServers func() []AIServer
 	// DeleteReminder removes a wake-up or reminder call, and tells if
 	// it was found.
 	DeleteReminder func(id string) bool
@@ -283,6 +296,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("GET /api/v1/cluster", s.cluster)
+	s.handle("GET /api/v1/ai", s.aiServers)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 }
