@@ -103,6 +103,14 @@ type Config struct {
 	// SharedLines are the users that are a line on more than one
 	// phone (shared call appearances), by user. See docs/shared-lines.md.
 	SharedLines map[string]SharedLine `json:"shared_lines"`
+	// MessageStore is a JSON file for the text messages to users whose
+	// phone is not registered. D-PBX sends them when the phone
+	// registers again. Empty: such a message gets 480.
+	MessageStore string `json:"message_store"`
+	MessageDays  int    `json:"message_days"` // the days that a held message waits; default 90
+	// ChatRooms are the group chats: a room name to its members. A
+	// MESSAGE to a room goes to each other member. See docs/presence.md.
+	ChatRooms map[string][]string `json:"chat_rooms"`
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -134,6 +142,7 @@ func (c *Config) setDefaults() {
 	def(&c.BanFailures, 5)
 	def(&c.BanWindow, 600)
 	def(&c.BanTime, 3600)
+	def(&c.MessageDays, defaultMessageDays)
 }
 
 // codecsByName are the codecs that the configuration can name.
@@ -171,6 +180,9 @@ type Channel struct {
 	mwi      mwiSubs                 // the message-summary and dialog subscriptions
 	presence presence                // the calls of each local user, for the busy lamps
 	sca      sharedLines             // the appearances of the shared lines
+	status   statuses                // the published presence of each user
+	held     heldTexts               // the messages that wait for a phone
+	features module.Features         // the host, for the DND of presence; nil for none
 	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
 	inboxes  module.Inboxes          // the host, for the inboxes of apps; nil for none
 	desks    module.HotDesks         // the users at shared phones; nil for none
@@ -192,6 +204,7 @@ func (c *Channel) Provision(host module.Host) error {
 		c.texts, _ = host.(module.Texter)
 		c.inboxes, _ = host.(module.Inboxes)
 		c.desks, _ = host.(module.HotDesks)
+		c.features, _ = host.(module.Features)
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
 		}
@@ -268,6 +281,14 @@ func (c *Channel) parseConfig() error {
 	}
 	if err := c.cfg.checkSharedLines(); err != nil {
 		return err
+	}
+	for room, members := range c.cfg.ChatRooms {
+		if len(members) == 0 {
+			return fmt.Errorf("chat room %s: no members", room)
+		}
+	}
+	if err := c.held.open(c.cfg.MessageStore, c.cfg.MessageDays); err != nil {
+		return fmt.Errorf("message_store: %w", err)
 	}
 	if c.cfg.RTPMin < 1024 || c.cfg.RTPMax > 65535 || c.cfg.RTPMin > c.cfg.RTPMax {
 		return fmt.Errorf("rtp ports: %d-%d is not a valid range", c.cfg.RTPMin, c.cfg.RTPMax)
@@ -706,6 +727,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if fn := c.onReg.Load(); fn != nil {
 		(*fn)(user, b)
 	}
+	go c.notifyEvent(user, evPresence) // online or offline
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if contact != nil && expires > 0 {
@@ -718,13 +740,14 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
 	if expires > 0 {
 		go c.notifyRegistered(user)
+		go c.deliverHeld(user)
 	}
 }
 
 // onOptions answers OPTIONS, which ATAs and trunks send as a keepalive.
 func (c *Channel) onOptions(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	if c.admit(req, tx, sourceIP(req)) {
-		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE, MESSAGE, INFO"))
+		c.respond(req, tx, 200, "OK", sip.NewHeader("Allow", "INVITE, ACK, BYE, CANCEL, OPTIONS, REGISTER, UPDATE, REFER, SUBSCRIBE, PUBLISH, MESSAGE, INFO"))
 	}
 }
 

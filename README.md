@@ -26,8 +26,8 @@ exactly as it arrives. Fax can also go as T.38.
   person that answers to a free agent.
 - Voice menus with text-to-speech or recorded prompts in eight
   languages, office hours, wake-up calls and a speaking clock.
-- Busy lamps, shared lines on many phones, text messages, a company
-  phonebook, call records and call recording.
+- Busy lamps, shared lines on many phones, presence, text messages and
+  chat rooms, a company phonebook, call records and call recording.
 - Door phones: a feature code or the API opens the door.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,6 +55,11 @@ func (c *Channel) onMessage(ep *endpoint, req *sip.Request, tx sip.ServerTransac
 	to := qualify(req.Recipient.User, tenantOfUser(user))
 	ctx, cancel := context.WithTimeout(context.Background(), textTimeout)
 	defer cancel()
+	if members, ok := c.cfg.ChatRooms[to]; ok {
+		code, reason := c.toRoom(ctx, user, name, to, ctype, members, req.Body())
+		c.respond(req, tx, code, reason)
+		return
+	}
 	if _, known := (*c.users.Load())[to]; !known {
 		if c.inboxes != nil && c.inboxes.TakeText(req.Recipient.User, module.Text{
 			From: user, Name: name, To: req.Recipient.User, Body: string(req.Body()), ReplyTo: "sip:" + user,
@@ -65,9 +71,56 @@ func (c *Channel) onMessage(ep *endpoint, req *sip.Request, tx sip.ServerTransac
 		c.toTrunk(ctx, req, tx, user, name, ctype)
 		return
 	}
-	code, reason := c.relay(ctx, user, name, to, ctype, req.Body())
+	code, reason := c.relayOrHold(ctx, user, name, to, ctype, req.Body())
 	c.respond(req, tx, code, reason)
 	c.log.Info("sip: message", "from", user, "to", to, "status", code)
+}
+
+// relayOrHold sends a message to a local user, as relay does. If no
+// phone of the user is registered, the message waits in the message
+// store, and the status is 202.
+func (c *Channel) relayOrHold(ctx context.Context, from, name, to, ctype string, body []byte) (int, string) {
+	code, reason := c.relay(ctx, from, name, to, ctype, body)
+	if code == 480 && c.holdText(heldText{From: from, Name: name, To: to, Type: ctype, Body: string(body)}) {
+		return 202, "Accepted"
+	}
+	return code, reason
+}
+
+// toRoom sends a message to each other member of a chat room. The
+// members get it from the room, with the sender in front of the text,
+// so that an answer goes to the room. Only a member can send.
+//
+//   - user: the sender.
+//   - room: the room, as Config.ChatRooms names it.
+//   - members: the members of the room.
+func (c *Channel) toRoom(ctx context.Context, user, name, room, ctype string, members []string, body []byte) (int, string) {
+	if !slices.Contains(members, user) {
+		return 403, "Forbidden"
+	}
+	if mt, _, _ := strings.Cut(ctype, ";"); ctype != "" && !strings.EqualFold(strings.TrimSpace(mt), "text/plain") {
+		return 415, "Unsupported Media Type" // the name of the sender goes in front of the text
+	}
+	who := user
+	if name != "" {
+		who = name
+	}
+	text := []byte(who + ": " + string(body))
+	if len(text) > maxMessage {
+		return 413, "Request Entity Too Large"
+	}
+	sent := 0
+	for _, m := range members {
+		if m == user {
+			continue
+		}
+		code, _ := c.relayOrHold(ctx, room, room, m, "", text)
+		if code/100 == 2 {
+			sent++
+		}
+	}
+	c.log.Info("sip: message to a room", "from", user, "room", room, "members", len(members)-1, "sent", sent)
+	return 200, "OK"
 }
 
 // toTrunk sends a message to a number with TextTrunk.
@@ -161,7 +214,7 @@ func (c *Channel) SendText(ctx context.Context, target string, t module.Text) er
 	}
 	ctx, cancel := context.WithTimeout(ctx, textTimeout)
 	defer cancel()
-	code, reason := c.relay(ctx, t.From, t.Name, user, "", []byte(t.Body))
+	code, reason := c.relayOrHold(ctx, t.From, t.Name, user, "", []byte(t.Body))
 	c.log.Info("sip: message", "from", t.From, "to", user, "status", code)
 	if code/100 != 2 {
 		return fmt.Errorf("sip: the phone of %s answered %d %s", user, code, reason)

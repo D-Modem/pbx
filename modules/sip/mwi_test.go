@@ -64,8 +64,8 @@ func TestMessageWaiting(t *testing.T) {
 		}
 		return res
 	}
-	if res := sub("presence", 60); res.StatusCode != 489 {
-		t.Fatalf("presence: %d, want 489", res.StatusCode)
+	if res := sub("conference", 60); res.StatusCode != 489 {
+		t.Fatalf("conference: %d, want 489", res.StatusCode)
 	}
 	res := sub("message-summary", 60)
 	if res.StatusCode != 200 {

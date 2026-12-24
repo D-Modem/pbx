@@ -25,7 +25,7 @@ type counter interface {
 // lamp.
 type mwiSub struct {
 	ep       *endpoint // the SIP socket of the subscription
-	event    string    // evMWI, evDialog, evCallInfo or evLineSeize
+	event    string    // evMWI, evDialog, evPresence, evCallInfo or evLineSeize
 	user     string    // the user that subscribed
 	watched  string    // the user whose state the NOTIFY gives
 	callID   string
@@ -51,10 +51,10 @@ const (
 )
 
 // allowEvents is the Allow-Events header of D-PBX.
-const allowEvents = evMWI + ", " + evDialog + ", " + evCallInfo + ", " + evLineSeize
+const allowEvents = evMWI + ", " + evDialog + ", " + evPresence + ", " + evCallInfo + ", " + evLineSeize
 
 // contentTypes are the body types of the NOTIFY of each event package.
-var contentTypes = map[string]string{evMWI: "application/simple-message-summary", evDialog: "application/dialog-info+xml"}
+var contentTypes = map[string]string{evMWI: "application/simple-message-summary", evDialog: "application/dialog-info+xml", evPresence: pidfType}
 
 // mwiSubs holds the subscriptions, by Call-ID.
 type mwiSubs struct {
@@ -234,7 +234,7 @@ func (c *Channel) notifyRegistered(user string) {
 }
 
 // onSubscribe handles SUBSCRIBE (RFC 6665) for message-summary (RFC
-// 3842), dialog (RFC 4235), and call-info and line-seize of a shared
+// 3842), dialog (RFC 4235), presence (RFC 3856, status.go), and call-info and line-seize of a shared
 // line (sca.go). The user must log in. A user can subscribe only to its
 // own box, to the dialogs of the users of its own tenant, and to its
 // own shared line. Other event packages get 489.
@@ -252,7 +252,7 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		event = strings.ToLower(strings.TrimSpace(strings.Split(ev.Value(), ";")[0]))
 	}
 	switch event {
-	case evMWI, evDialog, evCallInfo, evLineSeize:
+	case evMWI, evDialog, evPresence, evCallInfo, evLineSeize:
 	default:
 		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", allowEvents))
 		return
@@ -363,6 +363,8 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		body = summary(c.account(user), n, o)
 	case evDialog:
 		body = c.dialogInfo(watched, cseq-1)
+	case evPresence:
+		body = c.presenceDoc(watched)
 	case evCallInfo:
 		info = c.callInfo(watched)
 	case evLineSeize:
