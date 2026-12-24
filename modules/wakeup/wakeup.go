@@ -1,8 +1,11 @@
-// Package wakeup is app.wakeup: wake-up calls and reminder calls. A
-// user sets a wake-up time from the phone, for one day or for each day.
-// At that time, D-PBX calls the phone and says the text. The user can
-// press 1 to snooze. The control API adds reminder calls with their own
-// text. The calls stay in a file, so a restart keeps them.
+// Package wakeup is app.wakeup: wake-up calls, reminder calls and
+// appointment reminders. A user sets a wake-up time from the phone,
+// for one day or for each day. At that time, D-PBX calls the phone and
+// says the text. The user can press 1 to snooze. The control API adds
+// reminder calls with their own text. An appointment reminder asks the
+// person to confirm or cancel with a key. Answering machine detection
+// leaves the reminder on a machine. The calls and the results stay in
+// files, so a restart keeps them.
 package wakeup
 
 import (
@@ -21,7 +24,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/amd"
 	"github.com/D-Modem/pbx/media/dtmf"
 	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
@@ -61,6 +66,17 @@ type Config struct {
 	// Zone is the time zone of the times that users key, for example
 	// "America/Chicago"; empty for the time zone of the server.
 	Zone string `json:"zone"`
+	// AMD turns on answering machine detection for the reminder calls.
+	// On a machine, D-PBX leaves the text of the reminder (or the
+	// message of AMD) after the beep. nil: off.
+	AMD *amd.Options `json:"amd"`
+	// Reschedule is the number that a person reaches with key 3 on an
+	// appointment reminder, for example the front desk. The number goes
+	// through the context of Caller. Empty: no key 3.
+	Reschedule string `json:"reschedule"`
+	// Results keeps the results of the reminder calls; default
+	// /var/spool/dpbx/reminder-results.json. It holds the last 1000.
+	Results string `json:"results"`
 }
 
 // Call is one scheduled call.
@@ -74,7 +90,37 @@ type Call struct {
 	// example "sip:+15551234567@pstn"; empty for none.
 	Target string `json:"target,omitempty"`
 	Tries  int    `json:"tries,omitempty"` // the tries with no answer so far
+	// Appointment asks the person to confirm or cancel with a key, or
+	// to talk about a new time (Config.Reschedule).
+	Appointment bool `json:"appointment,omitempty"`
 }
+
+// The results of a reminder call (Result.Result).
+const (
+	ResultHeard      = "heard"      // a person heard a reminder
+	ResultConfirmed  = "confirmed"  // the person pressed 1 on an appointment reminder
+	ResultCanceled   = "canceled"   // the person pressed 2
+	ResultReschedule = "reschedule" // the person pressed 3 and went to Config.Reschedule
+	ResultNoKey      = "nokey"      // a person answered an appointment reminder, but pressed no key
+	ResultMachine    = "machine"    // an answering machine answered, and got the reminder
+	ResultNoAnswer   = "noanswer"   // nobody answered after all tries
+)
+
+// Result is the result of one reminder call. The control API lists
+// them, and each goes to the event stream as "reminder.result".
+type Result struct {
+	ID          string    `json:"id"`   // the ID of the reminder
+	User        string    `json:"user"` // the user or number of the call
+	Target      string    `json:"target,omitempty"`
+	Text        string    `json:"text"`
+	Appointment bool      `json:"appointment,omitempty"`
+	Result      string    `json:"result"` // ResultHeard, ResultConfirmed, ...
+	Tries       int       `json:"tries"`  // the tries, with this one
+	Time        time.Time `json:"time"`   // the end of the call
+}
+
+// maxResults is the most results that the results file keeps.
+const maxResults = 1000
 
 // The texts of app.wakeup.
 const (
@@ -86,19 +132,28 @@ const (
 	textSet      = "Wake-up call set for %s."
 	textSetDaily = "Wake-up call set for %s, every day."
 	textCanceled = "Your wake-up calls are canceled."
+
+	textAppointment = "%s Press 1 to confirm. Press 2 to cancel."
+	textNewTime     = " Press 3 to talk to us about a new time."
+	textConfirmed   = "Thank you. Your appointment is confirmed."
+	textCanceledApp = "Your appointment is canceled. Thank you for telling us."
+	textConnect     = "Please wait."
 )
 
 // App is app.wakeup.
 type App struct {
 	cfg     Config
 	sw      module.Switch
-	speaker module.Speaker // nil: beeps in place of the texts
+	speaker module.Speaker   // nil: beeps in place of the texts
+	router  module.Router    // nil: no key 3 on an appointment reminder
+	events  module.EventSink // nil: the results go to the file only
 	log     *slog.Logger
 	loc     *time.Location
 	now     func() time.Time // time.Now; tests change it
 
 	mu      sync.Mutex
 	calls   []*Call       // sorted by At
+	results []Result      // the last results, the oldest first
 	changed chan struct{} // closed and replaced at each change
 	stop    context.CancelFunc
 	done    chan struct{} // closed when the scheduler stops
@@ -117,6 +172,8 @@ func (a *App) Provision(host module.Host) error {
 	}
 	a.sw, a.log = sw, host.Logger()
 	a.speaker, _ = host.(module.Speaker)
+	a.router, _ = host.(module.Router)
+	a.events, _ = host.(module.EventSink)
 	if err := host.Decode(&a.cfg); err != nil {
 		return fmt.Errorf("app.wakeup: %w", err)
 	}
@@ -148,6 +205,12 @@ func (c *Config) defaults() error {
 	c.File = cmp.Or(c.File, "/var/spool/dpbx/wakeup.json")
 	c.Target = cmp.Or(c.Target, "sip:{user}")
 	c.Caller = cmp.Or(c.Caller, "wakeup")
+	c.Results = cmp.Or(c.Results, "/var/spool/dpbx/reminder-results.json")
+	if c.AMD != nil {
+		if err := c.AMD.Validate(); err != nil {
+			return fmt.Errorf("app.wakeup: %w", err)
+		}
+	}
 	for _, v := range []struct {
 		p   *int
 		def int
@@ -176,39 +239,89 @@ func (a *App) Close() error {
 	return nil
 }
 
-// load reads the file of the calls. A missing file has no calls.
+// load reads the file of the calls and the file of the results. A
+// missing file is empty.
 func (a *App) load() error {
-	b, err := os.ReadFile(a.cfg.File)
+	if err := readJSON(a.cfg.File, &a.calls); err != nil {
+		return err
+	}
+	a.sortCalls()
+	return readJSON(a.cfg.Results, &a.results)
+}
+
+// readJSON reads a JSON file into v. A missing file leaves v.
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("app.wakeup: %w", err)
 	}
-	var calls []*Call
-	if err := json.Unmarshal(b, &calls); err != nil {
-		return fmt.Errorf("app.wakeup: %s: %w", a.cfg.File, err)
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("app.wakeup: %s: %w", path, err)
 	}
-	a.calls = calls
-	a.sortCalls()
 	return nil
 }
 
-// save writes the calls to the file: to a new file first, so that a
-// crash does not leave half a file. The caller holds a.mu.
+// save writes the calls to the file. The caller holds a.mu.
 func (a *App) save() {
-	b, err := json.MarshalIndent(a.calls, "", " ")
+	if err := writeJSON(a.cfg.File, a.calls); err != nil {
+		a.log.Error("app.wakeup: the calls are not saved", "file", a.cfg.File, "err", err)
+	}
+}
+
+// writeJSON writes v to a file: to a new file first, so that a crash
+// does not leave half a file.
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", " ")
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(a.cfg.File), 0o750)
+		err = os.MkdirAll(filepath.Dir(path), 0o750)
 	}
 	if err == nil {
-		tmp := a.cfg.File + ".new"
+		tmp := path + ".new"
 		if err = os.WriteFile(tmp, b, 0o640); err == nil {
-			err = os.Rename(tmp, a.cfg.File)
+			err = os.Rename(tmp, path)
 		}
 	}
+	return err
+}
+
+// Results returns a copy of the results of the reminder calls, the
+// oldest first.
+func (a *App) Results() []Result {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.results)
+}
+
+// record keeps the result of a reminder call, and sends it to the
+// event stream. A wake-up call has no result.
+//
+//   - c: the call.
+//   - result: what happened, for example ResultConfirmed.
+func (a *App) record(c *Call, result string) {
+	if c.Text == "" && !c.Appointment {
+		return
+	}
+	r := Result{ID: c.ID, User: c.User, Target: c.Target, Text: c.Text, Appointment: c.Appointment,
+		Result: result, Tries: c.Tries + 1, Time: a.now()}
+	if result == ResultNoAnswer {
+		r.Tries = c.Tries
+	}
+	a.mu.Lock()
+	a.results = append(a.results, r)
+	if over := len(a.results) - maxResults; over > 0 {
+		a.results = slices.Delete(a.results, 0, over)
+	}
+	err := writeJSON(a.cfg.Results, a.results)
+	a.mu.Unlock()
 	if err != nil {
-		a.log.Error("app.wakeup: the calls are not saved", "file", a.cfg.File, "err", err)
+		a.log.Error("app.wakeup: the results are not saved", "file", a.cfg.Results, "err", err)
+	}
+	a.log.Info("app.wakeup: reminder result", "id", r.ID, "user", r.User, "result", r.Result)
+	if a.events != nil {
+		a.events.Event("reminder.result", r)
 	}
 }
 
@@ -370,12 +483,90 @@ func (a *App) ring(ctx context.Context, c *Call) {
 			return
 		}
 		a.log.Warn("app.wakeup: the call was not answered", "user", c.User, "target", target)
+		a.record(c, ResultNoAnswer)
 		a.after(c, false)
 		return
 	}
 	defer leg.Hangup(context.WithoutCancel(ctx), 16)
 	a.log.Info("app.wakeup: answered", "user", c.User, "target", target)
-	a.after(c, a.talk(ctx, leg, c))
+	reminder := c.Text != "" || c.Appointment
+	switch {
+	case reminder && a.cfg.AMD != nil && a.machine(ctx, leg, c):
+		a.record(c, ResultMachine)
+		a.after(c, false)
+	case c.Appointment:
+		a.record(c, a.appointment(ctx, leg, c))
+		a.after(c, false)
+	default:
+		snooze := a.talk(ctx, leg, c)
+		a.record(c, ResultHeard)
+		a.after(c, snooze)
+	}
+}
+
+// machine runs answering machine detection. On a machine, it leaves
+// the message of the configuration, or else the text of the reminder,
+// after the beep. It tells if a machine answered.
+func (a *App) machine(ctx context.Context, leg module.Leg, c *Call) bool {
+	o := *a.cfg.AMD
+	res, why, err := amd.Detect(ctx, leg.Media(), o.Config)
+	a.log.Info("app.wakeup: answering machine detection", "user", c.User, "result", res, "reason", why, "err", err)
+	if !o.IsMachine(res) {
+		return false
+	}
+	msg := tone.Source(nil)
+	if o.Sound != "" {
+		if src, err := prompt.LoadWAV(o.Sound); err == nil {
+			msg = src
+		}
+	}
+	if msg == nil {
+		msg = a.sound(ctx, cmp.Or(o.Message, c.Text))
+	}
+	if err := amd.LeaveMessage(ctx, leg.Media(), msg, o.Threshold); err != nil {
+		a.log.Warn("app.wakeup: message on the machine", "user", c.User, "err", err)
+	}
+	return true
+}
+
+// appointment says the text of an appointment reminder up to three
+// times and reads the key: 1 confirms, 2 cancels, and 3 sends the
+// person to Config.Reschedule. It returns the result.
+func (a *App) appointment(ctx context.Context, leg module.Leg, c *Call) string {
+	text := fmt.Sprintf(textAppointment, c.Text)
+	newTime := a.cfg.Reschedule != "" && a.router != nil
+	if newTime {
+		text += textNewTime
+	}
+	p := tone.NewPlayer(leg.Media())
+	keys := dtmf.NewReader(ctx, leg.Media())
+	say := func(t string) { p.Play(ctx, a.sound(ctx, t), 0) }
+	for range 3 {
+		got, err := prompt.Ask(ctx, p, keys, a.sound(ctx, text), prompt.Entry{Max: 1, Wait: 5 * time.Second})
+		switch {
+		case got == "1":
+			say(textConfirmed)
+			keys.Stop()
+			return ResultConfirmed
+		case got == "2":
+			say(textCanceledApp)
+			keys.Stop()
+			return ResultCanceled
+		case got == "3" && newTime:
+			say(textConnect)
+			keys.Stop()
+			caller := guard.Caller{Authenticated: true, User: a.cfg.Caller}
+			if err := a.router.Route(ctx, core.AnsweredCall(leg, caller), a.cfg.Reschedule); err != nil {
+				a.log.Warn("app.wakeup: the route to the new time", "number", a.cfg.Reschedule, "err", err)
+			}
+			return ResultReschedule
+		case err != nil && !errors.Is(err, dtmf.ErrTimeout):
+			keys.Stop()
+			return ResultNoKey // the person hung up
+		}
+	}
+	keys.Stop()
+	return ResultNoKey
 }
 
 // talk says the text up to three times and reads the keys. It tells

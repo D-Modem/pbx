@@ -87,6 +87,7 @@ type Campaign struct {
 	Abandoned int    `json:"abandoned"`
 	Failed    int    `json:"failed"`
 	Blocked   int    `json:"blocked"`
+	Machine   int    `json:"machine"` // answered by an answering machine (amd)
 }
 
 // CampaignNumber is one number of a campaign and its result. The
@@ -117,6 +118,22 @@ type Reminder struct {
 	At     time.Time `json:"at"`               // the time of the call (RFC 3339)
 	Daily  bool      `json:"daily"`
 	Text   string    `json:"text"` // the text of the reminder; empty for a wake-up call
+	// Appointment asks the person to confirm with 1 or cancel with 2
+	// (appointment reminder).
+	Appointment bool `json:"appointment,omitempty"`
+}
+
+// ReminderResult is the result of one reminder call. The fields are
+// those of wakeup.Result.
+type ReminderResult struct {
+	ID          string    `json:"id"`
+	User        string    `json:"user"`
+	Target      string    `json:"target,omitempty"`
+	Text        string    `json:"text"`
+	Appointment bool      `json:"appointment,omitempty"`
+	Result      string    `json:"result"` // heard, confirmed, canceled, reschedule, nokey, machine or noanswer
+	Tries       int       `json:"tries"`
+	Time        time.Time `json:"time"`
 }
 
 // HotDesk is a user that is logged in at a shared phone (app.hotdesk).
@@ -165,6 +182,9 @@ type Deps struct {
 	Reminders func() []Reminder
 	// AddReminder schedules a reminder call and returns its ID.
 	AddReminder func(r Reminder) (string, error)
+	// ReminderResults lists the results of the reminder calls, the
+	// oldest first.
+	ReminderResults func() []ReminderResult
 	// DeleteReminder removes a wake-up or reminder call, and tells if
 	// it was found.
 	DeleteReminder func(id string) bool
@@ -250,6 +270,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/schedules", s.schedules)
 	s.handle("PUT /api/v1/schedules/{name}", s.setSchedule)
 	s.handle("GET /api/v1/reminders", s.reminders)
+	s.handle("GET /api/v1/reminders/results", s.reminderResults)
 	s.handle("POST /api/v1/reminders", s.addReminder)
 	s.handle("DELETE /api/v1/reminders/{id}", s.deleteReminder)
 	s.handle("GET /api/v1/campaigns", s.campaigns)

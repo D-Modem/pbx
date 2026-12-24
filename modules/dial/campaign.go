@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/media/amd"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
 )
@@ -56,6 +57,10 @@ type CampaignConfig struct {
 	// Greeting is said to the person that answers, before the member;
 	// empty for none.
 	Greeting string `json:"greeting"`
+	// AMD turns on answering machine detection: a machine does not go
+	// to a member. It gets the message of AMD after its beep, and the
+	// number gets the state "machine". nil: off.
+	AMD *amd.Options `json:"amd"`
 }
 
 // The states of a number of a campaign.
@@ -66,6 +71,7 @@ const (
 	NumberAbandoned = "abandoned" // answered, but no member took the call
 	NumberFailed    = "failed"    // no more tries
 	NumberBlocked   = "blocked"   // on the do-not-call list
+	NumberMachine   = "machine"   // an answering machine answered
 )
 
 // Number is one number of a campaign and its result.
@@ -93,6 +99,7 @@ type CampaignStatus struct {
 	Abandoned int    `json:"abandoned"`
 	Failed    int    `json:"failed"`
 	Blocked   int    `json:"blocked"`
+	Machine   int    `json:"machine"`
 }
 
 // Errors of the campaign functions.
@@ -157,6 +164,9 @@ func (c *CampaignConfig) validate(queues map[string]*queue) error {
 		if *v.p == 0 {
 			*v.p = v.def
 		}
+	}
+	if c.AMD != nil {
+		return c.AMD.Validate()
 	}
 	return nil
 }
@@ -375,6 +385,12 @@ func (a *App) campaignCall(ctx context.Context, c *campaign, n *Number) {
 		a.log.Info("dial: campaign call not answered", "campaign", c.name, "number", n.Number, "try", n.Tries, "cause", cause)
 		return
 	}
+	if cfg.AMD != nil && a.screenMachine(ctx, leg, *cfg.AMD, n.Number) {
+		c.q.addDialing(-1)
+		leg.Hangup(context.WithoutCancel(ctx), 16)
+		c.finishMachine(n)
+		return
+	}
 	// The waiter joins before the count drops, so that the pacer never
 	// sees a free member for this person.
 	w := c.q.joinOutbound()
@@ -410,6 +426,16 @@ func (c *campaign) finish(n *Number, member string, cause int) {
 		n.Next = n.Ended.Add(time.Duration(c.cfg.Retry) * time.Minute)
 		c.from = min(c.from, n.idx)
 	}
+}
+
+// finishMachine records a try that an answering machine answered. A
+// machine ends the tries of the number.
+func (c *campaign) finishMachine(n *Number) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer c.signal()
+	c.calling--
+	n.Ended, n.State = c.now(), NumberMachine
 }
 
 // campaign returns the campaign called name.
@@ -526,6 +552,8 @@ func (a *App) Campaigns() []CampaignStatus {
 				s.Failed++
 			case NumberBlocked:
 				s.Blocked++
+			case NumberMachine:
+				s.Machine++
 			}
 		}
 		c.mu.Unlock()

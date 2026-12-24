@@ -217,6 +217,20 @@ func (s *Server) reminders(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// reminderResults answers GET /api/v1/reminders/results: the results
+// of the reminder calls, the oldest first.
+func (s *Server) reminderResults(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.ReminderResults == nil {
+		notImplemented(w)
+		return
+	}
+	out := s.deps.ReminderResults()
+	if out == nil {
+		out = []ReminderResult{}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // addReminder answers POST /api/v1/reminders with the body
 // {"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}.
 // A target, for example "sip:+15551234567@pstn", calls a number

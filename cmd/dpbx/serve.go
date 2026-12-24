@@ -568,6 +568,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
+		sw.SetEvents(hub)
 	}
 	if len(cfg.Webhooks) > 0 {
 		for _, w := range cfg.Webhooks {

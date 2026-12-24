@@ -70,6 +70,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/reminders` | The wake-up and reminder calls: `id`, `user`, `target`, `at`, `daily`, `text`. See [wakeup.md](wakeup.md). |
 | `POST /api/v1/reminders` | Adds a reminder call: `{"user": "201", "at": "2027-01-05T09:00:00-06:00", "text": "..."}`. 201 with the `id`, or 400. |
 | `DELETE /api/v1/reminders/{id}` | Removes a wake-up or reminder call. 204, or 404. |
+| `GET /api/v1/reminders/results` | The results of the reminder calls: `id`, `user`, `target`, `text`, `appointment`, `result`, `tries`, `time`. See [wakeup.md](wakeup.md#results). |
 | `GET /api/v1/doors` | The names of the doors of `app.door`. See [door.md](door.md). |
 | `POST /api/v1/doors/{name}/open` | Opens a door. 204, 404 for an unknown door, or 502 when the door station fails. |
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
@@ -116,6 +117,7 @@ a type and one line of JSON:
 | Event | Data |
 | --- | --- |
 | `call.start` | `call`: a route started. A call that goes to a different route gives a new `call.start`. |
+| `reminder.result` | `data`: the result of a reminder call, with the fields of `GET /api/v1/reminders/results` ([wakeup.md](wakeup.md#results)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
 A comment line comes every 30 seconds, so that a proxy does not close
@@ -137,7 +139,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |
