@@ -95,3 +95,18 @@ func (c *Cipher) Decrypt(dst, pkt []byte) ([]byte, error) {
 	defer c.rxMu.Unlock()
 	return c.rx.DecryptRTP(dst, pkt, nil)
 }
+
+// EncryptRTCP appends the SRTCP packet of an RTCP packet to dst.
+func (c *Cipher) EncryptRTCP(dst, pkt []byte) ([]byte, error) {
+	c.txMu.Lock()
+	defer c.txMu.Unlock()
+	return c.tx.EncryptRTCP(dst, pkt, nil)
+}
+
+// DecryptRTCP appends the RTCP packet of an SRTCP packet to dst. It
+// fails for a packet with a bad authentication tag or a replay.
+func (c *Cipher) DecryptRTCP(dst, pkt []byte) ([]byte, error) {
+	c.rxMu.Lock()
+	defer c.rxMu.Unlock()
+	return c.rx.DecryptRTCP(dst, pkt, nil)
+}

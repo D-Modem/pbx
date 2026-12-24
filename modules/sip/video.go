@@ -25,15 +25,25 @@ var errNoVideo = errors.New("sip: the offer has no such video codecs")
 // setting; default true).
 func (c *Channel) videoEnabled() bool { return c.cfg.Video == nil || *c.cfg.Video }
 
-// videoAllowed tells if a call can carry video. D-PBX does not encrypt
-// video: the video stream is plain RTP, also when the audio is SRTP.
-// So a call with the SRTP setting "required" has no video, and a
-// WebRTC call (ICE and DTLS) has no video.
+// videoAllowed tells if a call can carry video. A phone gets plain RTP
+// video on its own socket, also when the audio is SRTP: so a call with
+// the SRTP setting "required" has no plain video. A browser (WebRTC)
+// gets video on the transport of its audio (bundledVideo), encrypted
+// with DTLS-SRTP.
 //
 //   - s: the SDP of the far end, or the offer of D-PBX.
 //   - mode: the SRTP setting of the call.
 func videoAllowed(s *sdp.Session, mode string) bool {
+	if bundledVideo(s) {
+		return true
+	}
 	return mode != srtpRequired && !s.DTLS() && s.ICEUfrag == ""
+}
+
+// bundledVideo tells if the video of an offer is on the transport of
+// its audio: a browser with DTLS-SRTP, ICE, BUNDLE and rtcp-mux.
+func bundledVideo(s *sdp.Session) bool {
+	return s.Video != nil && s.DTLS() && s.ICEUfrag != "" && s.Bundle && s.MID != "" && s.Video.MID != "" && s.Video.RTCPMux && s.RTCPMux
 }
 
 // toModule converts SDP video codecs to module video codecs.
@@ -106,7 +116,7 @@ func (c *call) VideoCodecs() []module.VideoCodec {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.answered {
-		if c.video == nil {
+		if c.video == nil && c.bundled == nil {
 			return nil
 		}
 		return toModule(c.videoCodecs)
@@ -138,17 +148,33 @@ func (c *call) AcceptVideo(codecs []module.VideoCodec) error {
 func (c *call) VideoMedia() media.PacketEndpoint {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.video == nil {
+	switch {
+	case c.bundled != nil:
+		return c.bundled
+	case c.video == nil:
 		return nil
 	}
 	return c.video
 }
 
 // answerVideo opens the video socket and adds the video stream to the
-// answer, if AcceptVideo chose codecs. c.mu is held.
-func (c *call) answerVideo(answer *sdp.Session) error {
+// answer, if AcceptVideo chose codecs. A browser gets its video on the
+// socket of the audio. c.mu is held.
+//
+//   - sess: the audio of the call.
+func (c *call) answerVideo(answer *sdp.Session, sess *rtp.Session) error {
 	if len(c.videoCodecs) == 0 || c.offer.Video == nil || !videoAllowed(c.offer, c.srtp) {
 		c.videoCodecs = nil
+		return nil
+	}
+	if bundledVideo(c.offer) {
+		pts := make([]uint8, len(c.videoCodecs))
+		for i, vc := range c.videoCodecs {
+			pts[i] = vc.PT
+		}
+		c.bundled = sess.Bundle(pts)
+		answer.Video = videoAnswer(c.offer.Video, answer.Addr, c.videoCodecs)
+		answer.Video.Bundled = true
 		return nil
 	}
 	v, err := c.ch.openVideo(c.ep.bind, c.offer.Video.Addr, !c.trusted)
@@ -234,16 +260,19 @@ func (l *leg) VideoMedia() media.PacketEndpoint {
 //
 //   - next: the new answer; its Video changes.
 func (s *stream) reofferVideo(offer *sdp.Session, next *sdp.Session) {
-	if s.video == nil || s.local.Video == nil {
+	if s.local.Video == nil || (s.video == nil && !s.local.Video.Bundled) {
 		return
 	}
 	v := *s.local.Video
 	if offer.Video == nil {
 		v.Addr = netip.AddrPortFrom(v.Addr.Addr(), 0) // the far end stopped the video
+		v.Bundled = false
 		next.Video = &v
 		return
 	}
-	if a := offer.Video.Addr; a.IsValid() && !a.Addr().IsUnspecified() {
+	if v.Bundled {
+		v.Addr = next.Addr // the video follows the audio
+	} else if a := offer.Video.Addr; a.IsValid() && !a.Addr().IsUnspecified() {
 		s.video.Move(a)
 	}
 	v.SendRecv = answerDirection(offer.Video.SendRecv)

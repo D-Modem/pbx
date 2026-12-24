@@ -130,7 +130,6 @@ Limits:
   comes later.
 - The video phone must use `a=rtcp-mux`, else D-PBX does not get its
   key frame requests ([video.md](video.md#limits)).
-- Browser phones (WebRTC) have no video yet.
 - A recording of the room has the audio only.
 
 To forward one video packet to 11 callers takes about 0.46 µs, with no

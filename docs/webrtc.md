@@ -67,8 +67,25 @@ cannot be reached, for example `sip:301@df7jal23ls0d.invalid`.
 ## Calls from a browser
 
 A browser sends an offer with ICE and DTLS-SRTP. D-PBX answers as
-[ICE](sip.md#ice) and [DTLS-SRTP](srtp.md#dtls-srtp) tell. The video
-and data channel streams of the offer are refused (port 0).
+[ICE](sip.md#ice) and [DTLS-SRTP](srtp.md#dtls-srtp) tell. The data
+channel stream of the offer is refused (port 0).
+
+## Video
+
+A browser offers its video in the BUNDLE group of its audio. When the
+other side of the call has video (a video phone, or a conference room),
+D-PBX accepts the video on the same socket as the audio:
+
+- The answer has `a=group:BUNDLE` with the MIDs of the audio and the
+  video. The video section has the address of the audio socket.
+- The video and its RTCP use the DTLS-SRTP keys of the audio.
+- D-PBX sorts the packets on the socket by payload type. The audio goes
+  to the call, and the video and all RTCP go to the video relay.
+- To a phone, the video is plain RTP on a separate socket
+  ([video.md](video.md)).
+
+When the other side has no video, the video of the offer is refused
+(port 0), and the BUNDLE group has the audio only.
 
 ## NAT and firewalls
 

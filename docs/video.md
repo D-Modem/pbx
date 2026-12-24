@@ -34,10 +34,12 @@ Video is on by default. To turn it off, add `"video": false` to the
 
 ## Limits
 
-- D-PBX does not encrypt video. The video stream is plain RTP, also
-  when the audio is SRTP. A call with the SRTP setting `required` has
-  no video.
-- Browser phones (WebRTC) have no video in this version.
+- D-PBX does not encrypt the video of a phone. The video stream is
+  plain RTP, also when the audio is SRTP. A phone call with the SRTP
+  setting `required` has no video.
+- A browser phone (WebRTC) sends its video on the transport of its
+  audio, encrypted with DTLS-SRTP ([webrtc.md](webrtc.md#video)). The
+  browser must use BUNDLE and `a=rtcp-mux`, as all browsers do.
 - Video goes between two legs of `app.dial`, and between the callers
   of a conference room ([conference.md](conference.md#video)). A
   transfer, a queue, voicemail and the other apps have audio only.
