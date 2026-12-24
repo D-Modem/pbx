@@ -411,8 +411,12 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 			return nil, &module.DialError{Cause: 47, Text: err.Error()}
 		}
 	}
-	req.SetBody(offer.Marshal())
-	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+	body, ctype := offer.Marshal(), "application/sdp"
+	if t != nil && opts.Caller.Context == guard.ContextEmergency && opts.Caller.Location != nil {
+		body, ctype = c.withLocation(req, t, body, opts)
+	}
+	req.SetBody(body)
+	req.AppendHeader(sip.NewHeader("Content-Type", ctype))
 
 	dlg, err := ep.dialogs.WriteInvite(ctx, req)
 	if err != nil {
@@ -446,7 +450,8 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		c.log.Debug("sip: ACK", "err", err)
 	}
 
-	answer, err := sdp.Parse(dlg.InviteResponse.Body())
+	answerBody, _ := messageBody(dlg.InviteResponse)
+	answer, err := sdp.Parse(answerBody)
 	if err == nil && len(answer.Codecs) == 0 {
 		err = sdp.ErrNoAudio
 	}

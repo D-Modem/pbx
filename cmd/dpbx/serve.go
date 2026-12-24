@@ -980,7 +980,10 @@ type emergencyEvent struct {
 	Number   string `json:"number"`
 	Callback string `json:"callback"`
 	Location string `json:"location,omitempty"`
-	Text     string `json:"text"` // the alert as one line
+	// Source tells where the location came from: "phone", "held",
+	// "network" or "user"; empty if D-PBX found none.
+	Source string `json:"location_source,omitempty"`
+	Text   string `json:"text"` // the alert as one line
 }
 
 // setEmergency applies the "emergency" object: nil turns it off. Each
@@ -992,8 +995,12 @@ func setEmergency(dp *core.Dialplan, sw *core.Switch, cfg *core.Emergency, log *
 	}
 	notify := slices.Clone(cfg.Notify)
 	return dp.SetEmergency(cfg, func(a core.EmergencyAlert) {
-		log.Warn("dpbx: emergency call", "user", a.Caller.User, "number", a.Number, "callback", a.Callback, "location", a.Location)
-		sw.Event("emergency.call", emergencyEvent{User: a.Caller.User, Number: a.Number, Callback: a.Callback, Location: a.Location, Text: a.Text()})
+		var source string
+		if a.Where != nil {
+			source = a.Where.Source
+		}
+		log.Warn("dpbx: emergency call", "user", a.Caller.User, "number", a.Number, "callback", a.Callback, "location", a.Location, "source", source)
+		sw.Event("emergency.call", emergencyEvent{User: a.Caller.User, Number: a.Number, Callback: a.Callback, Location: a.Location, Source: source, Text: a.Text()})
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		for _, to := range notify {

@@ -128,7 +128,7 @@ a type and one line of JSON:
 | `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
 | `alert.sent` | `data`: a mass notification ended: `name`, `text`, `by`, `time`, `paged`, `texted` and `answered` ([alerts.md](alerts.md)) |
 | `espa.call` | `data`: a call from a nurse call system: `link`, `address`, `message`, `priority` (`alarm`, `high` or `normal`), `reset` and `delivered` ([espa.md](espa.md)) |
-| `emergency.call` | `data`: an emergency call from the site: `user`, `number`, `callback`, `location` and `text` ([emergency.md](emergency.md)) |
+| `emergency.call` | `data`: an emergency call from the site: `user`, `number`, `callback`, `location`, `location_source` and `text` ([emergency.md](emergency.md)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
 A comment line comes every 30 seconds, so that a proxy does not close

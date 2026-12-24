@@ -888,10 +888,15 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 			}
 		}
 	}
-	offer, err := sdp.Parse(req.Body())
+	body, boundary := messageBody(req)
+	offer, err := sdp.Parse(body)
 	if err != nil {
 		c.respond(req, tx, 488, "Not Acceptable Here")
 		return
+	}
+	caller.Addr, _ = netip.ParseAddr(ip)
+	if caller.Trunk == "" {
+		caller.Location = phoneLocation(req, boundary)
 	}
 	srtpMode := c.srtpMode(from)
 	if err := checkOffer(srtpMode, offer); err != nil {

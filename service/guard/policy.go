@@ -2,7 +2,10 @@ package guard
 
 import (
 	"errors"
+	"net/netip"
 	"strings"
+
+	"github.com/D-Modem/pbx/service/location"
 )
 
 // Policy decides who can make an outbound call to which number.
@@ -70,7 +73,17 @@ type Caller struct {
 	// is logged in at it: User is then the logged-in user. Empty if
 	// none.
 	Desk string
+	// Addr is the IP address of the device of the caller; zero if the
+	// channel does not know it.
+	Addr netip.Addr
+	// Location is the location that the phone sent in the call
+	// (PIDF-LO). On an emergency call to the trunk, it is the location
+	// that D-PBX sends to the carrier. nil if none.
+	Location *location.Location
 }
+
+// ContextEmergency is the context of an emergency call from the site.
+const ContextEmergency = "emergency"
 
 // The values of Caller.Origin.
 const (

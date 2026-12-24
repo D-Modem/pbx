@@ -2,10 +2,16 @@ package core
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/location"
 )
 
 // TestEmergency checks that an emergency call from the site goes to the
@@ -115,5 +121,72 @@ func BenchmarkRouteEmergencyMiss(b *testing.B) {
 		if done, _ := d.routeEmergency(context.Background(), nil, "600", nil); done {
 			b.Fatal("600 is an emergency number")
 		}
+	}
+}
+
+// TestEmergencyLocation checks the order of the sources of the
+// location: the phone, the location server, the networks, then the
+// address of the user. SendLocation gives the location to the route.
+func TestEmergencyLocation(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{ContextLocal: {}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	lis := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(b), "10.9.0.5") {
+			http.Error(w, "unknown", http.StatusNotFound)
+			return
+		}
+		room := location.Civic{Country: "US", City: "Springfield", Street: "Main", Room: "LIS"}
+		w.Write((&location.Location{Civic: &room}).PIDF("pres:x@lis", time.Now()))
+	}))
+	defer lis.Close()
+	floor := location.Civic{Country: "US", City: "Springfield", Street: "Main", Floor: "2"}
+	home := location.Civic{Country: "US", City: "Springfield", Street: "Elm", Number: "7"}
+	alerts := make(chan EmergencyAlert, 8)
+	err = d.SetEmergency(&Emergency{
+		Route:        to("e911"),
+		Outside:      to("outside"),
+		Networks:     []location.Network{{Prefix: "10.1.2.0/24", Address: floor}},
+		Addresses:    map[string]location.Civic{"201": home},
+		HELD:         lis.URL,
+		SendLocation: true,
+	}, func(a EmergencyAlert) { alerts <- a })
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := &location.Location{Civic: &location.Civic{City: "Springfield", Street: "Oak"}, Source: "phone"}
+	tests := []struct {
+		name   string
+		caller guard.Caller
+		source string
+		text   string
+	}{
+		{"phone", guard.Caller{User: "201", Addr: netip.MustParseAddr("10.1.2.3"), Location: phone}, "phone", "Oak"},
+		{"held", guard.Caller{User: "201", Addr: netip.MustParseAddr("10.9.0.5")}, "held", "Room LIS"},
+		{"network", guard.Caller{User: "201", Addr: netip.MustParseAddr("10.1.2.3")}, "network", "Floor 2"},
+		{"user", guard.Caller{User: "201", Addr: netip.MustParseAddr("192.168.0.9")}, "user", "7 Elm"},
+		{"none", guard.Caller{User: "202"}, "", ""},
+	}
+	for _, tc := range tests {
+		c := tc.caller
+		c.Authenticated, c.Origin = true, guard.OriginPremises
+		r := route(t, d, &c, "911")
+		a := <-alerts
+		got := ""
+		if a.Where != nil {
+			got = a.Where.Source
+		}
+		if got != tc.source || !strings.Contains(a.Location, tc.text) || r.caller.Location != a.Where {
+			t.Errorf("%s: source %q, location %q, route %+v", tc.name, got, a.Location, r.caller.Location)
+		}
+	}
+	if err := d.SetEmergency(&Emergency{Route: to("e911"), Outside: to("o"), HELD: "ftp://x"}, nil); err == nil {
+		t.Error("a bad HELD URL is accepted")
+	}
+	if err := d.SetEmergency(&Emergency{Route: to("e911"), Outside: to("o"), Networks: []location.Network{{Prefix: "x"}}}, nil); err == nil {
+		t.Error("a bad network is accepted")
 	}
 }
