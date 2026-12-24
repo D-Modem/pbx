@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/D-Modem/pbx/internal/typed"
 )
 
 // The link control bytes of FIAS.
@@ -405,7 +407,7 @@ type fiasDriver struct {
 func init() {
 	RegisterDriver("fias", func(raw json.RawMessage, log *slog.Logger) (Driver, error) {
 		var cfg FIAS
-		if err := decodeDriver(raw, &cfg); err != nil {
+		if err := typed.Decode(raw, &cfg); err != nil {
 			return nil, err
 		}
 		return newFIASDriver(cfg, log)

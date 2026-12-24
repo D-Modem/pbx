@@ -80,7 +80,7 @@ func (c *Channel) account(user string) string {
 			return "sip:" + name + "@" + tc.Domain
 		}
 	}
-	return "sip:" + user + "@" + c.eps[0].client.Hostname()
+	return "sip:" + user + "@" + c.eps[0].contactHost()
 }
 
 // accountURI returns the address of a user as its phone knows it: the
@@ -92,7 +92,7 @@ func (c *Channel) accountURI(ep *endpoint, user string) sip.Uri {
 			return sip.Uri{Scheme: "sip", User: name, Host: tc.Domain}
 		}
 	}
-	return sip.Uri{Scheme: "sip", User: user, Host: ep.client.Hostname()}
+	return sip.Uri{Scheme: "sip", User: user, Host: ep.contactHost()}
 }
 
 // SetMessageWaiting tells the phone of a user its voicemail counts
@@ -172,7 +172,7 @@ func (c *Channel) subNotify(s *mwiSub, cseq uint32, state string, body []byte) *
 	callID := sip.CallIDHeader(s.callID)
 	req.AppendHeader(&callID)
 	req.AppendHeader(&sip.CSeqHeader{SeqNo: cseq, MethodName: sip.NOTIFY})
-	req.AppendHeader(s.ep.contact.Clone())
+	req.AppendHeader(s.ep.contactHeader())
 	notifyHeaders(req, s.event, state, body)
 	req.SetDestination(s.dest)
 	return req
@@ -341,7 +341,7 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		}
 	}
 	res.AppendHeader(sip.NewHeader("Expires", strconv.Itoa(expires)))
-	res.AppendHeader(ep.contact.Clone())
+	res.AppendHeader(ep.contactHeader())
 	if err := tx.Respond(res); err != nil {
 		c.log.Debug("sip: respond to SUBSCRIBE", "err", err)
 		return
@@ -369,7 +369,7 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		info = c.callInfo(watched)
 	case evLineSeize:
 		if seized > 0 {
-			info = fmt.Sprintf("<sip:%s>;appearance-index=%d;appearance-state=%s", ep.client.Hostname(), seized, scaSeized)
+			info = fmt.Sprintf("<sip:%s>;appearance-index=%d;appearance-state=%s", ep.contactHost(), seized, scaSeized)
 		}
 	}
 	first := c.subNotify(s, cseq, state, body)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/D-Modem/pbx/internal/typed"
 )
 
 // Mews is the configuration of the link to Mews, through its Connector
@@ -51,7 +53,7 @@ type mewsDriver struct {
 func init() {
 	RegisterDriver("mews", func(raw json.RawMessage, log *slog.Logger) (Driver, error) {
 		var cfg Mews
-		if err := decodeDriver(raw, &cfg); err != nil {
+		if err := typed.Decode(raw, &cfg); err != nil {
 			return nil, err
 		}
 		return newMewsDriver(cfg, log)

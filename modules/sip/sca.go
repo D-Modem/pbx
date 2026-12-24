@@ -251,7 +251,7 @@ func (c *Channel) release(user string, owner string) {
 // entry for each appearance that is not idle, then one entry with
 // index "*" for all the idle appearances.
 func (c *Channel) callInfo(user string) string {
-	host := c.eps[0].client.Hostname()
+	host := c.eps[0].contactHost()
 	c.sca.mu.Lock()
 	a := c.appearances(user)
 	var b strings.Builder

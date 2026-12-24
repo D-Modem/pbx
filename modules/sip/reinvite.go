@@ -229,7 +229,7 @@ func (c *Channel) onReinvite(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	c.holdAppearance(req.CallID().Value(), offer)
 	res := sip.NewResponseFromRequest(req, 200, "OK", body)
 	res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	res.AppendHeader(ep.contact.Clone())
+	res.AppendHeader(ep.contactHeader())
 	if err := tx.Respond(res); err != nil {
 		c.log.Debug("sip: re-INVITE response", "err", err)
 	}
