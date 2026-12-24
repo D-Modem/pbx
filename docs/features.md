@@ -309,9 +309,54 @@ do not speak back.
 | --- | --- |
 | Targets | Each argument with a `:` is a target, or targets joined with `&` |
 | `ring=seconds` | The time that a phone has to answer. The default is 5. |
+| `sound=file.wav` | The phones hear this WAV file before the caller speaks, for example a chime |
+| `say=text` | The phones hear this text before the caller speaks, after `sound` |
+| `valet` | The caller records the page first. See [Valet paging](#valet-paging). |
 
 The page ends when the caller hangs up, or when all phones hang up. If
 no phone answers, the caller gets cause 18 (no answer).
+
+### Valet paging
+
+With `valet`, the caller hears a beep and speaks the page. The caller
+presses `#` or hangs up to end the recording. The longest recording is
+60 seconds. The caller hears two beeps, and then D-PBX sends the page.
+The phones hear `sound` and `say`, then the recording.
+
+Use valet paging when the phones are near the caller: the speakers do
+not give feedback. Also, the caller does not wait for the phones to
+answer.
+
+    "*82": { "app": "app.page", "args": ["sip:201&sip:202&sip:203", "valet", "sound=/etc/dpbx/chime.wav"] }
+
+### Scheduled pages
+
+D-PBX can send a page at a time of day, for example a bell at the
+start and the end of a shift. Add `"pages"` to `"app.page"` in
+`"apps"`:
+
+    "app.page": {
+      "pages": [
+        { "name": "shift", "at": "07:00", "days": ["mon", "tue", "wed", "thu", "fri"],
+          "targets": "sip:201&sip:202", "sound": "/etc/dpbx/bell.wav" },
+        { "name": "close", "at": "20:45", "targets": "sip:201&sip:202",
+          "say": "The store closes in 15 minutes." }
+      ]
+    }
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The name in the log |
+| `at` | The time, `HH:MM`, in the time zone of D-PBX |
+| `days` | The days: `sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`. Leave it out for each day. |
+| `targets` | The phones, joined with `&` |
+| `sound` | A WAV file to play |
+| `say` | A text to say after `sound`. Without a text-to-speech engine, the phones hear a beep. |
+
+A scheduled page needs `sound`, `say`, or both. The calls come from the
+user `page`. A scheduled page is sent only when a route uses
+`app.page`, because D-PBX loads the app only then. A restart of
+`dpbx serve` is necessary after a change to `"pages"`.
 
 The option `intercom` of `app.dial` and `app.hunt` asks the phone to
 answer at once. The call is two-way, as a usual call. Use it for an

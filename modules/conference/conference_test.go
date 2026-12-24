@@ -14,7 +14,9 @@ import (
 )
 
 // newApp makes an app with a configuration, as Provision does.
-func newApp(cfg Config) *App { return &App{cfg: cfg, rooms: map[string]*room{}} }
+func newApp(cfg Config) *App {
+	return &App{cfg: cfg, rooms: map[string]*room{}, state: map[string]ownerState{}}
+}
 
 // press sends one key as RFC 4733 end packets.
 func press(c *moduletest.MediaCall, key byte) {

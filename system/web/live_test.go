@@ -255,6 +255,8 @@ type fakeLive struct {
 	kicked bool
 	run    bool     // the campaign "renewals" runs
 	nums   []string // the numbers of "renewals"
+	pin    string   // the PIN of "ops", which user 201 owns
+	locked bool     // "ops" is locked
 }
 
 func (f *fakeLive) Campaigns() []Campaign {
@@ -334,6 +336,40 @@ func (f *fakeLive) Kick(room string, id int) bool {
 	ok := room == "ops" && id == 7 && !f.kicked
 	f.kicked = f.kicked || ok
 	return ok
+}
+
+func (f *fakeLive) Owned(user string) []OwnedRoom {
+	if user != "201" {
+		return nil
+	}
+	rooms := f.Rooms()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o := OwnedRoom{Name: "ops", PIN: f.pin, Locked: f.locked}
+	if len(rooms) > 0 {
+		o.Members = rooms[0].Members
+	}
+	return []OwnedRoom{o}
+}
+
+func (f *fakeLive) SetPIN(user, room, pin string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if user != "201" || room != "ops" || strings.Trim(pin, "0123456789") != "" {
+		return errors.New("no")
+	}
+	f.pin = pin
+	return nil
+}
+
+func (f *fakeLive) SetLocked(user, room string, on bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if user != "201" || room != "ops" {
+		return errors.New("no")
+	}
+	f.locked = on
+	return nil
 }
 
 // TestQueuesAndConferences logs an agent in and out, and mutes and

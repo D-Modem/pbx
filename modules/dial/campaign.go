@@ -226,6 +226,9 @@ func (a *App) Close() error {
 	if a.stopCampaigns != nil {
 		a.stopCampaigns()
 	}
+	if a.stopPages != nil {
+		a.stopPages()
+	}
 	a.running.Wait()
 	return nil
 }

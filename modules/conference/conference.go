@@ -30,6 +30,9 @@ type Config struct {
 	Rooms map[string]RoomConfig `json:"rooms"` // the rooms, by name
 	Open  bool                  `json:"open"`  // a call can make a room that Rooms does not name, with no PIN
 	Max   int                   `json:"max"`   // the default limit of members of a room; 0 for no limit
+	// File keeps the PINs and the locks that the owners set in the
+	// user portal; default /var/spool/dpbx/conference.json.
+	File string `json:"file"`
 }
 
 // RoomConfig is the configuration of one room.
@@ -38,6 +41,9 @@ type RoomConfig struct {
 	Max   int    `json:"max"`   // the most members; 0 uses Config.Max
 	Muted bool   `json:"muted"` // members join muted, for example for a lecture
 	Quiet bool   `json:"quiet"` // no beep when a member joins or leaves
+	// Owner is the user that manages the room in the user portal: the
+	// PIN, the lock and the members. Empty for none.
+	Owner string `json:"owner"`
 }
 
 // The tones of a room.
@@ -77,6 +83,9 @@ type App struct {
 	mu     sync.Mutex
 	rooms  map[string]*room // the rooms that have members
 	lastID int              // the id of the last member
+
+	stateMu sync.Mutex
+	state   map[string]ownerState // the changes of the owners, by room
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -88,7 +97,10 @@ func (a *App) Provision(host module.Host) error {
 		return err
 	}
 	a.rooms = map[string]*room{}
-	return nil
+	if a.cfg.File == "" {
+		a.cfg.File = "/var/spool/dpbx/conference.json"
+	}
+	return a.loadState()
 }
 
 // Validate makes sure that the limits are not negative.
@@ -205,6 +217,9 @@ func (a *App) settings(name string) (RoomConfig, bool) {
 	return rc, true
 }
 
+// errLocked tells that the owner locked the room.
+var errLocked = errors.New("app.conference: the room is locked")
+
 // join adds a member to the room of a name. It makes the room if no
 // room of that name has members.
 func (a *App) join(name string, m *member, max int) (*room, error) {
@@ -255,6 +270,10 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	rc, ok := a.settings(name)
 	if !ok {
 		return errors.Join(errUnknown, call.Hangup(ctx, causeRejected))
+	}
+	rc, locked := a.applyState(name, rc)
+	if locked {
+		return errors.Join(errLocked, call.Hangup(ctx, causeRejected))
 	}
 	if err := call.Answer(ctx); err != nil {
 		return err

@@ -37,6 +37,39 @@
   </tbody>
 </table>
 {{end}}
+{{range .Rooms}}
+{{$room := .Name}}
+<h2>Conference room {{.Name}}</h2>
+<form class="grid" method="post" action="/phone/rooms/{{.Name}}/pin">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label for="pin-{{.Name}}">PIN</label><input id="pin-{{.Name}}" name="pin" value="{{.PIN}}" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" autocomplete="off">
+  <p class="hint">4 to 12 digits. Leave it empty for no PIN.</p>
+  <div class="buttons"><button class="primary">Save the PIN</button></div>
+</form>
+<form class="inline" method="post" action="/phone/rooms/{{.Name}}/lock">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  {{if .Locked}}<input type="hidden" name="lock" value="0"><span class="badge">locked</span> <button>Open the room</button>
+  {{else}}<input type="hidden" name="lock" value="1"><button>Lock the room</button>{{end}}
+</form>
+<table>
+  <thead><tr><th>Caller</th><th>In since</th><th></th></tr></thead>
+  <tbody>
+  {{range .Members}}
+    <tr>
+      <td class="mono">{{.Who}}{{if .Muted}} <span class="badge">muted</span>{{end}}</td>
+      <td class="nowrap">{{when .Joined}}</td>
+      <td>
+        <form class="inline" method="post" action="/phone/rooms/{{$room}}/{{.ID}}"><input type="hidden" name="csrf" value="{{$csrf}}">
+          {{if .Muted}}<button name="do" value="unmute">Unmute</button>{{else}}<button name="do" value="mute">Mute</button>{{end}}
+          <button class="danger" name="do" value="kick">Remove</button></form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="3">No callers in the room.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
 {{if .History}}
 <h2>Your last calls</h2>
 <table>
