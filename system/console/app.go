@@ -48,6 +48,15 @@ type Config struct {
 	// Shell gives the terminal to a shell and returns when the shell
 	// ends. Nil: the menu has no shell.
 	Shell func() error
+	// Home changes the look of the status screen.
+	Home Home
+	// DimAfter is the time with no key after which the screen dims;
+	// default 1 minute. A negative value turns dimming off.
+	DimAfter time.Duration
+	// Dim dims the screen (on) or makes it bright again (off), for
+	// example with the palette of the Linux console. nil: the console
+	// draws a dim copy of the screen in gray.
+	Dim func(on bool)
 }
 
 // App is the state of the console: the view on the screen, and the
@@ -66,6 +75,7 @@ type App struct {
 	status  Status
 	ifaces  []Iface
 	lastKey time.Time
+	dimmed  bool      // the screen is dim; the next key only wakes it
 	out     io.Writer // the terminal, for the "please wait" box
 	w, h    int
 }
@@ -99,6 +109,9 @@ func New(cfg Config, sys System, stats Stats) *App {
 	if cfg.Idle == 0 {
 		cfg.Idle = 5 * time.Minute
 	}
+	if cfg.DimAfter == 0 {
+		cfg.DimAfter = time.Minute
+	}
 	// 2 seconds for each sample: 300 samples are 10 minutes of graph.
 	return &App{cfg: cfg, sys: sys, stats: stats, view: home{}, w: 80, h: 25,
 		tick: 2 * time.Second, cpu: history{size: 300}, calls: history{size: 300}}
@@ -124,14 +137,48 @@ func (a *App) refresh(ctx context.Context) {
 func (a *App) Draw() *Canvas {
 	c := NewCanvas(a.w, a.h)
 	a.view.draw(a, c)
+	if a.dimmed && a.cfg.Dim == nil {
+		c.Dim()
+	}
 	return c
 }
 
-// Key gives one key press to the current view.
+// setDim dims the screen or makes it bright again.
+//
+//   - on: true to dim.
+func (a *App) setDim(on bool) {
+	if a.dimmed == on {
+		return
+	}
+	a.dimmed = on
+	if a.cfg.Dim != nil {
+		a.cfg.Dim(on)
+	}
+}
+
+// idle dims the screen after DimAfter with no key, and goes back to
+// the status screen after Idle. The monitor stays.
+func (a *App) idle() {
+	quiet := time.Since(a.lastKey)
+	if a.cfg.DimAfter > 0 && quiet > a.cfg.DimAfter {
+		a.setDim(true)
+	}
+	if _, ok := a.view.(home); !ok && quiet > a.cfg.Idle && !isMonitor(a.view) {
+		a.view = home{}
+	}
+}
+
+// Key gives one key press to the current view. On a dim screen, the
+// key only makes the screen bright again, so that a key to wake the
+// screen does nothing else.
 //
 //   - e: the key.
 func (a *App) Key(e Event) {
 	a.lastKey = time.Now()
+	if a.dimmed {
+		a.setDim(false)
+		return
+	}
 	a.view.key(a, e)
 }
 
@@ -176,6 +223,8 @@ func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() 
 	}()
 	tick := time.NewTicker(a.tick)
 	defer tick.Stop()
+	defer a.setDim(false) // the shell after the console gets the bright palette
+	a.lastKey = time.Now()
 	a.refresh(ctx)
 	for {
 		a.Resize(size())
@@ -189,14 +238,16 @@ func (a *App) Run(ctx context.Context, in io.Reader, out io.Writer, size func() 
 			if !ok {
 				return io.EOF
 			}
+			wake := a.dimmed
 			for _, e := range Decode(b) {
 				a.Key(e)
+				if wake {
+					break // one press wakes the screen: drop the rest of it
+				}
 			}
 			want <- struct{}{}
 		case <-tick.C:
-			if _, ok := a.view.(home); !ok && time.Since(a.lastKey) > a.cfg.Idle && !isMonitor(a.view) {
-				a.view = home{}
-			}
+			a.idle()
 			a.refresh(ctx)
 		}
 	}
@@ -317,19 +368,54 @@ func (a *App) hardware() string {
 
 // draw shows the product, the host, the status and the web addresses.
 func (home) draw(a *App, c *Canvas) {
+	h := a.cfg.Home
 	top := c.H / 2
-	c.Fill(0, 0, c.W, top, stTop)
-	c.Center(2, "D-PBX "+a.cfg.Version, stTopB)
-	c.Center(3, a.assetTag(), stTop)
-	name := a.fqdn
-	if name == "" {
-		name = a.sys.Hostname()
+	st, stB := h.topStyles()
+	c.Fill(0, 0, c.W, top, st)
+	title := h.Title
+	if title == "" {
+		title = "D-PBX " + a.cfg.Version
 	}
-	c.Center(5, name, stTopB)
-	c.Center(7, a.hardware(), stTop)
-	c.Center(8, "Up "+a.uptime(), stTop)
+	c.Center(2, title, stB)
+	if h.shows("asset_tag") {
+		c.Center(3, a.assetTag(), st)
+	}
+	if h.shows("hostname") {
+		name := a.fqdn
+		if name == "" {
+			name = a.sys.Hostname()
+		}
+		c.Center(5, name, stB)
+	}
+	if h.shows("hardware") {
+		c.Center(7, a.hardware(), st)
+	}
+	if h.shows("uptime") {
+		c.Center(8, "Up "+a.uptime(), st)
+	}
+	// The lines of the sysop, under the uptime, as many as fit.
+	for i, line := range h.Lines {
+		if 10+i >= top {
+			break
+		}
+		c.Center(10+i, line, st)
+	}
 
 	y := top + 1
+	if h.shows("status") {
+		home{}.status(a, c, y)
+	}
+	y += 3
+	if h.shows("web") {
+		home{}.web(a, c, y)
+	}
+	keys(c, "F2", "Customize System/View Logs", "F3", "Monitor", "F12", "Shut Down/Restart")
+}
+
+// status draws the state of D-PBX and of the cluster node.
+//
+//   - y: the row of the first line.
+func (home) status(a *App, c *Canvas, y int) {
 	st := "D-PBX is not running"
 	if a.status.OK {
 		st = fmt.Sprintf("D-PBX is running: %d calls, %d on trunks, %d phones registered",
@@ -345,7 +431,12 @@ func (home) draw(a *App, c *Canvas) {
 		}
 		c.Center(y+1, "Cluster node: "+role, stBody)
 	}
-	y += 3
+}
+
+// web draws the addresses of the web GUI, or why there is none.
+//
+//   - y: the row of the first line.
+func (home) web(a *App, c *Canvas, y int) {
 	urls := a.urls()
 	switch {
 	case a.cfg.WebPort == "":
@@ -365,7 +456,6 @@ func (home) draw(a *App, c *Canvas) {
 			c.Center(y+2+i, u, stBodyB)
 		}
 	}
-	keys(c, "F2", "Customize System/View Logs", "F3", "Monitor", "F12", "Shut Down/Restart")
 }
 
 // key opens the menu (F2) or the power box (F12), after the log-in, or

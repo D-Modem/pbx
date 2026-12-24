@@ -59,6 +59,9 @@ type fileConfig struct {
 	// AssetTag is the label of the machine on the console status
 	// screen; empty for the asset tag of the firmware.
 	AssetTag string `json:"asset_tag,omitempty"`
+	// Console changes the look of the status screen of the console and
+	// the time after which it dims; nil for the standard screen.
+	Console *consoleFile `json:"console,omitempty"`
 	// SIP is the configuration of channel.sip.
 	SIP json.RawMessage `json:"sip"`
 	// IAX is the configuration of channel.iax; empty for no IAX2.
@@ -203,6 +206,9 @@ type reconfigurer interface {
 //   - log: the root logger.
 func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	if err := cfg.Networks.Validate(); err != nil {
+		return err
+	}
+	if _, _, err := cfg.Console.setting(); err != nil {
 		return err
 	}
 	if cfg.Screen != nil { // check it before a reload changes anything
