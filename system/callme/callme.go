@@ -80,8 +80,8 @@ type Server struct {
 	now     func() time.Time // time.Now; tests change it
 	page    *template.Template
 
-	byAddr   *window // requests of each address in the last hour
-	byNumber *window // calls to each number in the last numberGap
+	byAddr   *guard.Window // requests of each address in the last hour
+	byNumber *guard.Window // calls to each number in the last numberGap
 	calls    chan struct{}
 	wg       sync.WaitGroup
 }
@@ -126,8 +126,11 @@ func New(cfg Config, dial Originator, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Server{cfg: cfg, numbers: re, dial: dial, log: log, now: time.Now, page: page,
-		byAddr: newWindow(), byNumber: newWindow(), calls: make(chan struct{}, cfg.MaxCalls)}, nil
+	s := &Server{cfg: cfg, numbers: re, dial: dial, log: log, now: time.Now, page: page, calls: make(chan struct{}, cfg.MaxCalls)}
+	clock := func() time.Time { return s.now() }
+	s.byAddr = guard.NewWindow(cfg.PerHour, time.Hour, clock)
+	s.byNumber = guard.NewWindow(1, numberGap, clock)
+	return s, nil
 }
 
 // Addr returns the listen address.
@@ -223,8 +226,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 //   - ip: the address of the visitor.
 //   - number: the number as the visitor keyed it.
 func (s *Server) start(ip, number string) error {
-	now := s.now()
-	if !s.byAddr.allow(ip, s.cfg.PerHour, time.Hour, now) {
+	if !s.byAddr.Allow(ip) {
 		return errLimit
 	}
 	number = Clean(number)
@@ -236,7 +238,7 @@ func (s *Server) start(ip, number string) error {
 	default:
 		return errBusy
 	}
-	if !s.byNumber.allow(number, 1, numberGap, now) {
+	if !s.byNumber.Allow(number) {
 		<-s.calls
 		return errAgain
 	}
@@ -315,45 +317,8 @@ func (s *Server) prune(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			now := s.now()
-			s.byAddr.prune(now.Add(-time.Hour))
-			s.byNumber.prune(now.Add(-numberGap))
-		}
-	}
-}
-
-// window counts the events of each key in a sliding time window.
-type window struct {
-	mu     sync.Mutex
-	events map[string][]time.Time
-}
-
-func newWindow() *window { return &window{events: map[string][]time.Time{}} }
-
-// allow adds an event for key if the key has less than max events in
-// the last period, and tells if it added it.
-func (w *window) allow(key string, max int, period time.Duration, now time.Time) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	from := now.Add(-period)
-	ev := slices.DeleteFunc(w.events[key], func(t time.Time) bool { return !t.After(from) })
-	if len(ev) >= max {
-		w.events[key] = ev
-		return false
-	}
-	w.events[key] = append(ev, now)
-	return true
-}
-
-// prune removes the events before a time, and the keys with no events.
-func (w *window) prune(before time.Time) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for k, ev := range w.events {
-		if ev = slices.DeleteFunc(ev, func(t time.Time) bool { return t.Before(before) }); len(ev) == 0 {
-			delete(w.events, k)
-		} else {
-			w.events[k] = ev
+			s.byAddr.Prune()
+			s.byNumber.Prune()
 		}
 	}
 }

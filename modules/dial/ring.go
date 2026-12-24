@@ -48,15 +48,24 @@ type dialResult struct {
 //   - targets: the targets of the step, for example "sip:201".
 func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts options) (peer, int) {
 	var dial, users []string
+	limited := false
 	for _, t := range targets {
 		u := a.localUser(t)
 		if u != "" && a.userFeatures(ctx, u).DND {
 			continue // busy
 		}
+		if ok, err := a.limits.allow(opts.limit, t); !ok {
+			a.log.Warn(a.info.ID+": call limit", "target", t, "limit", opts.limit, "err", err)
+			limited = true
+			continue
+		}
 		dial = append(dial, t)
 		if u != "" {
 			users = append(users, u)
 		}
+	}
+	if len(dial) == 0 && limited {
+		return nil, causeRejected
 	}
 	if len(dial) == 0 {
 		return nil, causeBusy

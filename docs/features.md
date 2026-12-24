@@ -180,6 +180,35 @@ The caller ID replaces `from_user` of the SIP trunk. ISDN, SS7 and IAX2
 trunks send it as the calling number. The provider must accept the
 number: most providers accept only the numbers of your account.
 
+## Limit the calls to one number
+
+A call limit stops a route when it calls one number too many times in
+a period. For example, a sales team must not call one customer more
+than 3 times in a day, or a fault must not call a number in a loop.
+
+1. Add the limits to `"app.dial"` in `"apps"`:
+
+        "app.dial": {
+          "call_limits": {
+            "customers": { "calls": 3, "minutes": 1440 }
+          }
+        }
+
+2. Add the option `limit=name` to the route:
+
+        "_9NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN:1}@pstn", "limit=customers"] }
+
+| Field | Meaning |
+| --- | --- |
+| `calls` | The most calls to one number in the period |
+| `minutes` | The period in minutes |
+
+Each try counts, also a try that gets no answer. The limit counts the
+calls of all users together. When the limit stops a call, the caller
+gets cause 21 (call rejected), and the log tells the number and the
+limit. The counts are in memory: a restart of `dpbx serve` sets them
+to 0.
+
 ## Call pickup
 
 While `app.dial` or `app.hunt` rings phones, a user can dial `*8` or

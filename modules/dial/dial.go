@@ -56,6 +56,7 @@ type App struct {
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
 	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
+	limits   *limits           // the call limits of cfg.CallLimits
 
 	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
 	stopCampaigns func()               // stops the pacers; nil if none run
@@ -83,6 +84,9 @@ type Config struct {
 	// CallerIDs are the caller IDs that a route can send with the
 	// option "cid=name", by name.
 	CallerIDs map[string]CallerID `json:"caller_ids"`
+	// CallLimits limit the calls to one number in a period (option
+	// "limit=name"), by name.
+	CallLimits map[string]CallLimit `json:"call_limits"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -118,6 +122,10 @@ func (a *App) Provision(host module.Host) error {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	if err := checkCallerIDs(a.cfg.CallerIDs); err != nil {
+		return fmt.Errorf("%s: %w", a.info.ID, err)
+	}
+	var err error
+	if a.limits, err = newLimits(a.cfg.CallLimits); err != nil {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	a.music, _ = host.(module.Music)
@@ -170,6 +178,9 @@ type options struct {
 	// cid is the name of the caller ID to send (Config.CallerIDs); ""
 	// for the number of the caller.
 	cid string
+	// limit is the name of the call limit (Config.CallLimits); "" for
+	// none.
+	limit string
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -181,7 +192,7 @@ const ContextVoicemail = "voicemail"
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
 //     "vm=box", "record", "reckeys", "reckeys=caller", "reckeys=called",
-//     "intercom" and "cid=name".
+//     "intercom", "cid=name" and "limit=name".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -211,6 +222,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "cid="):
 			o.cid = strings.TrimPrefix(a, "cid=")
+		case strings.HasPrefix(a, "limit="):
+			o.limit = strings.TrimPrefix(a, "limit=")
 		case strings.HasPrefix(a, "moh="):
 			o.class = strings.TrimPrefix(a, "moh=")
 		case strings.HasPrefix(a, "ring="):
@@ -249,6 +262,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // one side. "intercom" asks
 // the phones to answer at once, on the speaker. "cid=name" sends the
 // caller ID "name" of CallerIDs in place of the number of the caller.
+// "limit=name" rings a target only if the call limit "name" of
+// CallLimits lets it.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is
