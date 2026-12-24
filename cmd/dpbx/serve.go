@@ -34,12 +34,14 @@ import (
 	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/service/calendar"
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/crm"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/phonebook"
@@ -193,6 +195,12 @@ type fileConfig struct {
 	// ACME gets the TLS certificate of D-PBX from Let's Encrypt or
 	// another ACME authority; nil for none.
 	ACME *acme.Config `json:"acme"`
+	// Calendars are the calendars for presence and schedules; nil for
+	// none.
+	Calendars *calendar.Config `json:"calendars"`
+	// MDNS announces D-PBX on the LAN with multicast DNS; nil for
+	// none.
+	MDNS *mdns.Config `json:"mdns"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -255,6 +263,9 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		return err
 	}
 	if err := cfg.checkDNS(log); err != nil {
+		return err
+	}
+	if _, err := cfg.openCalendars(log); err != nil {
 		return err
 	}
 	if _, _, err := cfg.Console.setting(); err != nil {
@@ -423,6 +434,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	sw.SetNetworks(cfg.Networks) // the SIP sockets bind to these
 	nsvc, waitNet, err := startNet(ctx, cfg, sw, log)
 	defer waitNet()
+	if err != nil {
+		return err
+	}
+	cals, err := startCalendars(ctx, cfg, sw, log)
 	if err != nil {
 		return err
 	}
@@ -745,6 +760,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		if ch, ok := m.(*sip.Channel); ok {
 			prov.SetNotifier(ch.Notify)
 		}
+	}
+
+	if err := followCalendars(ctx, cfg, cals, m); err != nil {
+		return err
 	}
 
 	if cfg.updater = newUpdater(cfg, log); cfg.updater != nil {

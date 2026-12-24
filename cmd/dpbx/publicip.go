@@ -6,14 +6,18 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net"
+	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ddns"
 	"github.com/D-Modem/pbx/service/dnsprov"
+	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/portmap"
 	"github.com/D-Modem/pbx/service/publicip"
+	"github.com/D-Modem/pbx/service/sipdns"
 )
 
 // dnsConfig is the "dns" object of the configuration file: the DNS
@@ -24,6 +28,8 @@ type dnsConfig struct {
 	Providers dnsprov.Config `json:"providers"`
 	// DDNS are the host names to keep at the public address.
 	DDNS []ddns.Name `json:"ddns"`
+	// SIP are the SIP domains whose SRV and NAPTR records D-PBX sets.
+	SIP []sipdns.Domain `json:"sip"`
 }
 
 // needsPublicIP tells if a setting needs the public address: a
@@ -55,10 +61,12 @@ type netServices struct {
 	watcher *publicip.Watcher
 	ddns    *ddns.Updater
 	acme    *acme.Manager
+	sipdns  *sipdns.Publisher
+	mdns    *mdns.Responder
 }
 
-// checkDNS checks the "public_ip", "dns", "port_forward" and "acme"
-// objects, before serve starts anything.
+// checkDNS checks the "public_ip", "dns", "port_forward", "acme" and
+// "mdns" objects, before serve starts anything.
 func (cfg *fileConfig) checkDNS(log *slog.Logger) error {
 	_, err := cfg.openNet(log)
 	return err
@@ -105,6 +113,15 @@ func (cfg *fileConfig) openNet(log *slog.Logger) (netServices, error) {
 				return ns, err
 			}
 		}
+		if len(cfg.DNS.SIP) > 0 {
+			port, _ := strconv.Atoi(cfg.sipPort())
+			if ns.sipdns, err = sipdns.New(cfg.DNS.SIP, provs, port, log); err != nil {
+				return ns, err
+			}
+		}
+	}
+	if cfg.MDNS != nil && cfg.MDNS.Enabled {
+		ns.mdns = mdns.New(*cfg.MDNS, cfg.mdnsServices(), log)
 	}
 	if cfg.ACME != nil {
 		if ns.acme, err = acme.New(*cfg.ACME, provs, log); err != nil {
@@ -137,6 +154,16 @@ func startNet(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.L
 		sw.SetCertificate(ns.acme)
 		go ns.acme.Run(ctx)
 	}
+	if ns.sipdns != nil {
+		go ns.sipdns.Run(ctx)
+	}
+	if ns.mdns != nil {
+		go func() {
+			if err := ns.mdns.Run(ctx); err != nil {
+				log.Warn("mdns: no announcements on the LAN", "err", err)
+			}
+		}()
+	}
 	if w := ns.watcher; w != nil {
 		// The first check runs now, so that the SIP sockets start with
 		// the public address. With no internet, it waits 5 seconds at
@@ -151,6 +178,26 @@ func startNet(ctx context.Context, cfg *fileConfig, sw *core.Switch, log *slog.L
 		}
 	}
 	return ns, wait, nil
+}
+
+// mdnsServices returns the services to announce on the LAN: SIP on
+// UDP, and the web GUI if it listens on more than the loopback address.
+func (cfg *fileConfig) mdnsServices() []mdns.Service {
+	port, _ := strconv.Atoi(cfg.sipPort())
+	out := []mdns.Service{{Type: "_sip._udp", Port: port}}
+	if cfg.Web == nil {
+		return out
+	}
+	host, p, err := net.SplitHostPort(cfg.Web.Addr)
+	if ip, perr := netip.ParseAddr(host); err != nil || (perr == nil && ip.IsLoopback()) || host == "localhost" {
+		return out
+	}
+	typ := "_http._tcp"
+	if cfg.Web.ACME || cfg.Web.TLSCert != "" {
+		typ = "_https._tcp"
+	}
+	wp, _ := strconv.Atoi(p)
+	return append(out, mdns.Service{Type: typ, Port: wp, TXT: []string{"path=/"}})
 }
 
 // getCertificate returns the GetCertificate of ACME, or nil.

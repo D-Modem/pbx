@@ -147,3 +147,46 @@ func BenchmarkOpen(b *testing.B) {
 		s.Open(t)
 	}
 }
+
+// fakeCalendars is busy from 12:00 to 13:00 on each day.
+type fakeCalendars struct{}
+
+func (fakeCalendars) Busy(name string, t time.Time) (bool, error) {
+	if name != "lunch" {
+		return false, errors.New("no calendar")
+	}
+	return t.Hour() == 12, nil
+}
+
+// TestCalendar closes a schedule during a busy event, and opens an
+// on-call schedule only during a busy event.
+func TestCalendar(t *testing.T) {
+	a := &App{calendars: fakeCalendars{}}
+	err := a.load(Config{Zone: "UTC", Schedules: map[string]ScheduleConfig{
+		"office":  {Hours: []string{"mon-fri 09:00-17:00"}, Calendar: "lunch"},
+		"on-call": {Calendar: "lunch", CalendarMode: "open"},
+	}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, hhmm string
+		want       bool
+	}{
+		{"office", "10:00", true}, {"office", "12:30", false}, {"office", "18:00", false},
+		{"on-call", "10:00", false}, {"on-call", "12:30", true},
+	} {
+		a.now = func() time.Time { return at(21, c.hhmm) }
+		if open, _ := a.IsOpen(c.name); open != c.want {
+			t.Errorf("%s at %s: open %v, want %v", c.name, c.hhmm, open, c.want)
+		}
+	}
+	for _, bad := range []ScheduleConfig{{Calendar: "dinner"}, {Calendar: "lunch", CalendarMode: "maybe"}} {
+		if err := a.load(Config{Schedules: map[string]ScheduleConfig{"x": bad}}, slog.New(slog.DiscardHandler)); err == nil {
+			t.Errorf("%+v: no error", bad)
+		}
+	}
+	if err := new(App).load(Config{Schedules: map[string]ScheduleConfig{"x": {Calendar: "lunch"}}}, slog.New(slog.DiscardHandler)); err == nil {
+		t.Error("a calendar with no calendars: no error")
+	}
+}

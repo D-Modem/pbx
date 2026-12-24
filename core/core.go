@@ -35,6 +35,7 @@ type Switch struct {
 	voicemail atomic.Pointer[module.Voicemail]
 	networks  atomic.Pointer[network.Set]
 	publicIP  atomic.Pointer[module.PublicIP]    // the source of the public address; nil for none
+	calendars atomic.Pointer[module.Calendars]   // the calendars; nil for none
 	cert      atomic.Pointer[module.Certificate] // the ACME certificate; nil for none
 	sites     atomic.Pointer[module.Admission]
 	inboxes   inboxes // the text inboxes of the apps
