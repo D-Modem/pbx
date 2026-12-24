@@ -89,20 +89,43 @@ func TestDTLSCall(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no DTLS handshake")
 	}
+	// Each frame goes again after 300 ms with no echo, because the echo
+	// test can drop the first packets while the SRTP keys start. An
+	// echo of an earlier copy is skipped.
+	seq := 0
 	for i := range 5 {
-		f := media.NewFrame(media.G711u20, 160)
-		f.Payload[0], f.Seq, f.Timestamp = byte(i+1), uint16(i), uint32(i*160)
-		if err := m.WriteFrame(ctx, f); err != nil {
-			t.Fatal(err)
+		want := byte(i + 1)
+	frame:
+		for try := 0; ; try++ {
+			if try == 20 {
+				t.Fatalf("no echo of frame %d", i)
+			}
+			f := media.NewFrame(media.G711u20, 160)
+			f.Payload[0], f.Seq, f.Timestamp = want, uint16(seq), uint32(seq*160)
+			seq++
+			if err := m.WriteFrame(ctx, f); err != nil {
+				t.Fatal(err)
+			}
+			wait := time.After(300 * time.Millisecond)
+			for {
+				select {
+				case got, ok := <-frames:
+					if !ok {
+						t.Fatal("the session closed")
+					}
+					p := got.Payload[0]
+					got.Release()
+					switch {
+					case p == want:
+						break frame
+					case p > want:
+						t.Fatalf("frame %d: %#x", i, p)
+					}
+				case <-wait:
+					continue frame
+				}
+			}
 		}
-		got, ok := <-frames
-		if !ok {
-			t.Fatal("the session closed")
-		}
-		if got.Payload[0] != byte(i+1) {
-			t.Fatalf("frame %d: %#x", i, got.Payload[0])
-		}
-		got.Release()
 	}
 }
 
