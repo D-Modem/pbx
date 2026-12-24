@@ -35,6 +35,9 @@ of a site.
 A phone that is in no site is at the main site, with D-PBX. The main
 site has no limit. Trunks are also at the main site.
 
+A site can also have a branch node, which serves the phones of the
+site when the WAN link stops ([cluster.md](cluster.md#branch-survival)).
+
 ## How D-PBX counts
 
 All audio goes through D-PBX. Thus each call leg between D-PBX and a

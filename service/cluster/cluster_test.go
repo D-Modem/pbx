@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -359,7 +360,7 @@ func BenchmarkFrame(b *testing.B) {
 // BenchmarkSet measures one change of the shared state with two peers.
 func BenchmarkSet(b *testing.B) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	n, err := Listen(Config{Node: "a", Key: testKey, Listen: "127.0.0.1:0", Peers: []Peer{{"b", "x:1"}, {"c", "x:1"}}}, log)
+	n, err := Listen(Config{Node: "a", Key: testKey, Listen: "127.0.0.1:0", Peers: []Peer{{Name: "b", Addr: "x:1"}, {Name: "c", Addr: "x:1"}}}, log)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -375,5 +376,64 @@ func BenchmarkSet(b *testing.B) {
 				p.pending = p.pending[:0]
 			}
 		}
+	}
+}
+
+// TestBranch checks a branch node: it never becomes the active node of
+// the cluster, it gets only the entries of its site, it serves its site
+// when the head office stops and the probe gets no answer, and it stops
+// when the head office comes back.
+func TestBranch(t *testing.T) {
+	nodes, stop := testCluster(t,
+		Config{Node: "hq", Priority: 1},
+		Config{Node: "br", Priority: 99, Role: RoleBranch, Site: "north", Survive: 0.3})
+	hq, br := nodes[0], nodes[1]
+	var headUp atomic.Bool
+	headUp.Store(true)
+	br.SetProbe(func(context.Context) bool { return headUp.Load() })
+	hq.mu.Lock()
+	hq.peers["br"].Site, hq.peers["br"].branch = "north", true
+	hq.mu.Unlock()
+	hq.SetFilter(func(site string, e Entry) bool { return site == "north" && e.Key == "301" })
+
+	waitFor(t, "hq active", func() bool { return activeNames(nodes) == "hq" })
+	exp := time.Now().Add(time.Hour)
+	for _, user := range []string{"301", "401"} {
+		hq.Set(Entry{Kind: "sip.reg", Key: user, Value: json.RawMessage(`{}`), Expires: exp})
+	}
+	waitFor(t, "the entry of the site", func() bool { return len(br.Entries("sip.reg")) == 1 })
+	time.Sleep(100 * time.Millisecond)
+	if got := br.Entries("sip.reg"); len(got) != 1 || got[0].Key != "301" {
+		t.Fatalf("branch entries: %+v", got)
+	}
+
+	stop(0)
+	time.Sleep(600 * time.Millisecond) // longer than Survive
+	if br.Active() {
+		t.Fatal("the branch serves while the head office answers the probe")
+	}
+	headUp.Store(false)
+	waitFor(t, "branch serves", br.Active)
+
+	restart(t, hq, nodes)
+	waitFor(t, "branch stops", func() bool { return !br.Active() })
+}
+
+// TestBranchConfig checks the configuration of a branch node.
+func TestBranchConfig(t *testing.T) {
+	base := Config{Node: "br", Key: testKey}
+	for name, c := range map[string]Config{
+		"no site":      {Role: RoleBranch},
+		"short":        {Role: RoleBranch, Site: "north", Survive: 1},
+		"unknown role": {Role: "edge"},
+	} {
+		c.Node, c.Key = base.Node, base.Key
+		if err := c.Defaults(); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	c := Config{Node: "br", Key: testKey, Role: RoleBranch, Site: "north"}
+	if err := c.Defaults(); err != nil || c.Survive != 30 {
+		t.Errorf("defaults: %v %v", err, c.Survive)
 	}
 }

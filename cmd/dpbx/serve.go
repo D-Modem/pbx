@@ -517,7 +517,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return errors.New("channel.sip is not a receiving channel")
 	}
 	sw.AddChannel(ch)
-	node, err := startCluster(ctx, cfg, m, log)
+	node, err := startCluster(ctx, cfg, m, siteSet, log)
 	if err != nil {
 		return err
 	}
