@@ -276,6 +276,9 @@ func (h *host) Ringing(users ...string) (<-chan module.Handoff, func()) {
 // Pick picks up a ringing call (module.Pickup).
 func (h *host) Pick(user string, c module.Handoff) bool { return h.sw.Pick(user, c) }
 
+// PickAny gives a call to the oldest call that rings one of some users.
+func (h *host) PickAny(users []string, c module.Handoff) bool { return h.sw.PickAny(users, c) }
+
 // Offer offers a leg (module.Exchange).
 func (h *host) Offer(id string, take func(by string) (module.Lent, bool)) func() {
 	return h.sw.Offer(id, take)
