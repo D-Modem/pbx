@@ -31,7 +31,7 @@ func TestConfirm(t *testing.T) {
 	for _, accept := range []bool{true, false} {
 		mobile := newLeg("mobile")
 		a, _, _, _ := setup(t, "app.hunt", map[string]behaviour{
-			"sip:201":                answerAfter(time.Hour, newLeg("desk")),
+			"sip:201":               answerAfter(time.Hour, newLeg("desk")),
 			"sip:+15551230000@pstn": answerAfter(0, mobile),
 		})
 		if accept {
