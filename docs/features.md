@@ -117,6 +117,34 @@ the ring time:
 The call is busy only if all targets of all steps are busy. Otherwise
 the cause is "no answer", or the first other cause.
 
+## Follow-me
+
+Follow-me rings the desk phone of a user first, and then other numbers,
+for example a mobile. It is a hunt list with the option `confirm`:
+
+    "201": { "app": "app.hunt", "args": ["sip:201", "sip:+15551230000@pstn", "confirm", "ring=20"] }
+
+With `confirm`, a phone that is not a local user, for example the
+mobile, must accept the call before it gets it:
+
+1. The mobile answers. The person hears "You have a call. Press 1 to
+   accept it." With no text-to-speech engine, the person hears a beep.
+2. The person presses `1`. The caller and the mobile are connected.
+3. If the person presses no key in 10 seconds, the text plays once
+   more. Then D-PBX hangs up the mobile, and the hunt continues.
+
+Thus, the voicemail of the mobile does not take the call. The caller
+hears ringing until a person accepts.
+
+| Option | The legs that must accept the call |
+| --- | --- |
+| `confirm` | The legs to targets that are not local users, for example a trunk |
+| `confirm=all` | All legs |
+
+`app.dial` takes the same option. In a ring group, the other phones
+ring while a person listens to the text. The first person to accept
+gets the call. The time to accept does not count in the ring time.
+
 ## Call pickup
 
 While `app.dial` or `app.hunt` rings phones, a user can dial `*8` or

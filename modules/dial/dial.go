@@ -148,6 +148,9 @@ type options struct {
 	recKeys int
 	// intercom asks the phones to answer at once, on the speaker
 	intercom bool
+	// confirm is the legs that must accept the call with a key
+	// (confirmTrunk, confirmAll); confirmNone for none.
+	confirm int
 	// tariff is the price of the call on a trunk (app.lcr); nil if not
 	// known.
 	tariff *module.Tariff
@@ -187,6 +190,9 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.recKeys = parseRecKeys(v)
 		case a == "intercom":
 			o.intercom = true
+		case a == "confirm" || strings.HasPrefix(a, "confirm="):
+			_, v, _ := strings.Cut(a, "=")
+			o.confirm = parseConfirm(v)
 		case strings.HasPrefix(a, "vm="):
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "moh="):
