@@ -123,6 +123,8 @@ a type and one line of JSON:
 | `reminder.result` | `data`: the result of a reminder call, with the fields of `GET /api/v1/reminders/results` ([wakeup.md](wakeup.md#results)) |
 | `call.transcript` | `data`: the transcript of a call recording: `id` (the call record), `call_id`, `state` (`done`, `failed` or `skipped`) and `summary` ([cdr.md](cdr.md#transcripts-and-summaries)) |
 | `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
+| `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
+| `emergency.call` | `data`: an emergency call from the site: `user`, `number`, `callback`, `location` and `text` ([emergency.md](emergency.md)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
 
 A comment line comes every 30 seconds, so that a proxy does not close
@@ -144,7 +146,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |

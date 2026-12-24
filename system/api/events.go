@@ -18,15 +18,15 @@ type Event struct {
 	Type string    `json:"type"` // "call.start", "call.end" or the type of an app event, for example "reminder.result"
 	Time time.Time `json:"time"`
 	// Call is set on "call.start".
-	Call *call `json:"call,omitempty"`
+	Call *Call `json:"call,omitempty"`
 	// Record is set on "call.end": the call record.
-	Record *record `json:"record,omitempty"`
+	Record *Record `json:"record,omitempty"`
 	// Data is set on an app event (module.EventSink).
 	Data any `json:"data,omitempty"`
 }
 
-// record is a call record in the JSON of the API.
-type record struct {
+// Record is a call record in the JSON of the API.
+type Record struct {
 	ID          string     `json:"id"`
 	Src         string     `json:"src"`
 	Dst         string     `json:"dst"`
@@ -41,12 +41,12 @@ type record struct {
 	Started     time.Time  `json:"started"`
 	Answered    *time.Time `json:"answered,omitempty"`
 	Ended       time.Time  `json:"ended"`
-	Quality     *quality   `json:"quality,omitempty"`      // from the caller
-	PeerQuality *quality   `json:"peer_quality,omitempty"` // from the peer that answered
+	Quality     *Quality   `json:"quality,omitempty"`      // from the caller
+	PeerQuality *Quality   `json:"peer_quality,omitempty"` // from the peer that answered
 }
 
-// quality is the media quality of one leg in the JSON of the API.
-type quality struct {
+// Quality is the media quality of one leg in the JSON of the API.
+type Quality struct {
 	Received uint64  `json:"received"`
 	Lost     int64   `json:"lost"`
 	JitterMS int64   `json:"jitter_ms"`
@@ -54,11 +54,11 @@ type quality struct {
 }
 
 // qualityOf returns the JSON of a quality; nil if not known.
-func qualityOf(q module.MediaQuality) *quality {
+func qualityOf(q module.MediaQuality) *Quality {
 	if !q.Known() {
 		return nil
 	}
-	return &quality{Received: q.Received, Lost: q.Lost, JitterMS: q.Jitter.Milliseconds(), MOS: math.Round(q.MOS*100) / 100}
+	return &Quality{Received: q.Received, Lost: q.Lost, JitterMS: q.Jitter.Milliseconds(), MOS: math.Round(q.MOS*100) / 100}
 }
 
 // Hub sends the call events to the clients of the stream. It is a
@@ -75,12 +75,12 @@ func NewHub() *Hub { return &Hub{subs: map[chan Event]*atomic.Int64{}} }
 
 // CallStarted sends a "call.start" event.
 func (h *Hub) CallStarted(c core.CallInfo) {
-	h.send(Event{Type: "call.start", Time: c.Start, Call: &call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start}})
+	h.send(Event{Type: "call.start", Time: c.Start, Call: &Call{ID: c.ID, From: c.From, Trunk: c.Trunk, Context: c.Context, Dest: c.Dest, App: c.App, Start: c.Start}})
 }
 
 // RecordCall sends a "call.end" event with the record.
 func (h *Hub) RecordCall(r module.CallRecord) {
-	rec := &record{ID: r.ID, Src: r.Src, Dst: r.Dst, Trunk: r.Trunk, Context: r.Context, App: r.App, Peer: r.Peer,
+	rec := &Record{ID: r.ID, Src: r.Src, Dst: r.Dst, Trunk: r.Trunk, Context: r.Context, App: r.App, Peer: r.Peer,
 		Mode: r.Mode, Disposition: r.Disposition, Cause: r.Cause, Recording: r.Recording, Started: r.Started, Ended: r.Ended,
 		Quality: qualityOf(r.Quality), PeerQuality: qualityOf(r.PeerQuality)}
 	if !r.Answered.IsZero() {

@@ -59,6 +59,18 @@ type app struct {
 	// faxSilence is the silence after the beep that shows a fax sent by
 	// hand; 0 for none.
 	faxSilence time.Duration
+	// events gets a "voicemail.message" event for each new message;
+	// nil for none.
+	events module.EventSink
+}
+
+// MessageEvent is the data of a "voicemail.message" event.
+type MessageEvent struct {
+	Mailbox  string    `json:"mailbox"`
+	From     string    `json:"from"`
+	FromName string    `json:"from_name,omitempty"`
+	Time     time.Time `json:"time"`
+	Seconds  int       `json:"seconds"` // the length of the message
 }
 
 // config is the configuration of app.voicemail.
@@ -91,11 +103,12 @@ func provision(run func(a *app, s *session, args []string) error) func(module.Ho
 		}
 		sp, _ := host.(module.Speaker)
 		dir, _ := host.(module.Directory)
+		events, _ := host.(module.EventSink)
 		var cfg config
 		if err := host.Decode(&cfg); err != nil {
 			return nil, err
 		}
-		a := &app{vm: vm, speaker: sp, log: host.Logger(), dir: dir, pin: &pin.Default, maxMessage: defaultMaxMessage, faxContext: cfg.Fax}
+		a := &app{vm: vm, speaker: sp, log: host.Logger(), dir: dir, pin: &pin.Default, maxMessage: defaultMaxMessage, faxContext: cfg.Fax, events: events}
 		switch {
 		case cfg.Fax == "" || cfg.FaxSilence < 0:
 		case cfg.FaxSilence == 0:

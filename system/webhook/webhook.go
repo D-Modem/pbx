@@ -43,7 +43,7 @@ type Config struct {
 }
 
 // EventTypes are the event types that a webhook can get.
-var EventTypes = []string{"call.start", "call.end", "reminder.result", "call.transcript", "hotel.room"}
+var EventTypes = []string{"call.start", "call.end", "reminder.result", "call.transcript", "hotel.room", "voicemail.message", "emergency.call"}
 
 // retries are the waits before the second and the third try of a POST.
 var retries = []time.Duration{time.Second, 5 * time.Second}
@@ -137,8 +137,7 @@ func (h *Hook) run(ctx context.Context, ch <-chan Event) {
 // Event is an event of the hub.
 type Event = api.Event
 
-// deliver posts one event, with up to three tries. A 4xx answer other
-// than 408 and 429 stops the tries: the receiver refuses the event.
+// deliver posts one event, with up to three tries.
 //
 //   - ctx: stops the waits between the tries.
 //   - e: the event.
@@ -147,40 +146,48 @@ func (h *Hook) deliver(ctx context.Context, e Event) error {
 	if err != nil {
 		return err
 	}
-	id := deliveryID()
-	var last error
+	header := http.Header{"X-Dpbx-Event": {e.Type}, "X-Dpbx-Delivery": {deliveryID()}}
+	if h.cfg.Secret != "" {
+		header.Set("X-DPBX-Signature", Sign(h.cfg.Secret, body))
+	}
+	return Post(ctx, h.client, h.cfg.URL, header, body)
+}
+
+// Post sends a JSON body by HTTP POST, with up to three tries. A 4xx
+// answer other than 408 and 429 stops the tries: the receiver refuses
+// the body. Chat alerts use it too.
+//
+//   - ctx: the life of the requests and of the waits between them.
+//   - client: the HTTP client, with its timeout.
+//   - url: the receiver.
+//   - header: more header fields, the same for each try; nil for none.
+//   - body: the JSON.
+func Post(ctx context.Context, client *http.Client, url string, header http.Header, body []byte) error {
 	for try := 0; ; try++ {
-		var retry bool
-		if retry, last = h.post(ctx, e.Type, id, body); last == nil || !retry || try == len(retries) {
-			return last
+		retry, err := post(ctx, client, url, header, body)
+		if err == nil || !retry || try == len(retries) {
+			return err
 		}
 		select {
 		case <-ctx.Done():
-			return errors.Join(last, ctx.Err())
+			return errors.Join(err, ctx.Err())
 		case <-time.After(retries[try]):
 		}
 	}
 }
 
 // post sends the body once. It tells if a new try can help.
-//
-//   - ctx: the life of the request.
-//   - typ: the event type, for X-DPBX-Event.
-//   - id: the delivery ID, the same for each try.
-//   - body: the JSON of the event.
-func (h *Hook) post(ctx context.Context, typ, id string, body []byte) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.cfg.URL, bytes.NewReader(body))
+func post(ctx context.Context, client *http.Client, url string, header http.Header, body []byte) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return false, err
 	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "D-PBX webhook")
-	req.Header.Set("X-DPBX-Event", typ)
-	req.Header.Set("X-DPBX-Delivery", id)
-	if h.cfg.Secret != "" {
-		req.Header.Set("X-DPBX-Signature", Sign(h.cfg.Secret, body))
-	}
-	resp, err := h.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return true, err
 	}

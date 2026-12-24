@@ -79,6 +79,9 @@ func leave(a *app, s *session, args []string) error {
 	c := s.call.Caller()
 	m := module.VoicemailMessage{From: c.User, FromName: clean(c.Name), Time: start}
 	err = a.vm.Save(context.WithoutCancel(s.ctx), box, m, samples)
+	if err == nil && a.events != nil {
+		a.events.Event("voicemail.message", MessageEvent{Mailbox: box, From: m.From, FromName: m.FromName, Time: start, Seconds: len(samples) / 8000})
+	}
 	if hungUp {
 		return err
 	}

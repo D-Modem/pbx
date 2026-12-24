@@ -39,6 +39,22 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	if acfg.Addr, err = onNetwork(cfg.Networks, acfg.Network, acfg.Addr, "127.0.0.1:8090"); err != nil {
 		return nil, err
 	}
+	srv, err := api.New(acfg, apiDeps(sw, dp, ch, node, vm, hub, reload, pool, log))
+	if err != nil {
+		return nil, err
+	}
+	var l net.Listener
+	if l, err = srv.Listen(); err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx, l) }()
+	return func() error { return <-done }, nil
+}
+
+// apiDeps returns what the control API and the MQTT bridge use from
+// the rest of D-PBX: the calls, the apps and the channel.
+func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster.Node, vm module.Voicemail, hub *api.Hub, reload func(context.Context) error, pool *ai.Pool, log *slog.Logger) api.Deps {
 	deps := api.Deps{
 		Log: log, Calls: dp.Calls, EndCall: dp.EndCall, Redirect: dp.Redirect, Voicemail: vm, Reload: reload, Events: hub,
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
@@ -248,17 +264,7 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 			return out
 		}
 	}
-	srv, err := api.New(acfg, deps)
-	if err != nil {
-		return nil, err
-	}
-	var l net.Listener
-	if l, err = srv.Listen(); err != nil {
-		return nil, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ctx, l) }()
-	return func() error { return <-done }, nil
+	return deps
 }
 
 // startCallMe starts the "call me" web form of the "callme" object.
