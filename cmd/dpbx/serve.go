@@ -34,6 +34,7 @@ import (
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
+	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/otp"
@@ -523,6 +524,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	if spool != nil {
+		// The notify calls of the boxes. They stop before the dialplan.
+		spool.SetOriginator(func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
+			return sw.Originate(dp, target, dest, c, ring)
+		})
+		defer func() { err = errors.Join(err, spool.Close()) }()
+	}
 	if err := setScreen(dp, cfg.Screen, log); err != nil {
 		return err
 	}

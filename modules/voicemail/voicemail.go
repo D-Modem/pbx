@@ -24,6 +24,7 @@ import (
 	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/pin"
 )
 
 func init() {
@@ -46,6 +47,10 @@ type app struct {
 	vm      module.Voicemail
 	speaker module.Speaker
 	log     *slog.Logger
+	// dir and pin check the PIN of a notify call; dir is nil when the
+	// host has no users.
+	dir module.Directory
+	pin *pin.Checker
 	// maxMessage is the longest message.
 	maxMessage time.Duration
 	// faxContext is the context that a fax caller goes to; "" for no
@@ -85,11 +90,12 @@ func provision(run func(a *app, s *session, args []string) error) func(module.Ho
 			return nil, errors.New("voicemail: the host has no voicemail store")
 		}
 		sp, _ := host.(module.Speaker)
+		dir, _ := host.(module.Directory)
 		var cfg config
 		if err := host.Decode(&cfg); err != nil {
 			return nil, err
 		}
-		a := &app{vm: vm, speaker: sp, log: host.Logger(), maxMessage: defaultMaxMessage, faxContext: cfg.Fax}
+		a := &app{vm: vm, speaker: sp, log: host.Logger(), dir: dir, pin: &pin.Default, maxMessage: defaultMaxMessage, faxContext: cfg.Fax}
 		switch {
 		case cfg.Fax == "" || cfg.FaxSilence < 0:
 		case cfg.FaxSilence == 0:

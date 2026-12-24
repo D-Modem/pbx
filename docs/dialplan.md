@@ -286,7 +286,7 @@ D-PBX finds the route in this order:
 | `app.queue` | queue, `agent` (optional) | The caller waits in a call queue, or a member logs in or out ([queues.md](queues.md)) |
 | `app.timecond` | schedule, open number, closed number; or schedule, `set`, mode | Goes to a number by the time of day, or sets day and night mode ([timecond.md](timecond.md)) |
 | `app.voicemail` | box (optional; the default is the dialled number) | The caller leaves a message in the box ([voicemail.md](voicemail.md)) |
-| `app.vmmain` | box (optional; the default is the user of the caller) | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)) |
+| `app.vmmain` | box (optional; the default is the user of the caller), or `notify` | The user listens to the messages of the box ([voicemail.md](voicemail.md#listen-to-messages)). With `notify`, the user keys the PIN of the dialled box first ([voicemail.md](voicemail.md#notify-calls)). |
 | `app.park` | space (optional; the default is the dialled number), `time=seconds`, `moh=class` | Parks the call in the space, or connects to the call in the space ([call parking](features.md#call-parking)) |
 | `app.hotdesk` | `toggle`, `login` or `logout` (optional) | A log-in at a shared phone: calls to the user ring the phone, and calls from it are from the user ([features.md](features.md#hot-desking)) |
 | `app.disa` | context, `user=N` (optional) | Direct Inward System Access: a log-in, dial tone, and a call to the number that the caller dials, as that user ([DISA](#disa)) |

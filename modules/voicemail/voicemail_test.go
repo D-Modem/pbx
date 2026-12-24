@@ -56,9 +56,14 @@ func (s *speaker) waitSaid(t *testing.T, sub string) {
 
 // setup makes a switch with a spool (boxes 201 and 202) and a speech
 // engine, and loads an app.
-func setup(t *testing.T, id string) (module.App, *vm.Spool, *speaker) {
+//
+//   - opts: change the switch before the app loads.
+func setup(t *testing.T, id string, opts ...func(*core.Switch)) (module.App, *vm.Spool, *speaker) {
 	t.Helper()
 	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	for _, o := range opts {
+		o(sw)
+	}
 	sp := new(speaker)
 	sw.SetSpeaker(sp)
 	spool, err := vm.New(vm.Config{Dir: t.TempDir(), Boxes: map[string]vm.Box{"201": {}, "202": {}}}, slog.New(slog.DiscardHandler), nil)

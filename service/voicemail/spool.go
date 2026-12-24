@@ -43,6 +43,8 @@ type Box struct {
 	// DeleteAfterEmail removes the message after the email is sent:
 	// the box keeps no copy.
 	DeleteAfterEmail bool `json:"deleteAfterEmail,omitempty"`
+	// Notify calls a phone at each new message; nil for none.
+	Notify *Notify `json:"notify,omitempty"`
 }
 
 // Config is the "voicemail" object of the configuration file.
@@ -86,6 +88,7 @@ type Spool struct {
 	changed  func(box string, newMsgs, oldMsgs int)
 	sendMail func(ctx context.Context, to string, m module.VoicemailMessage, box string, audio []byte, attach bool) error
 	asr      module.Recognizer // makes the transcripts; nil for none
+	notify   *notifier         // makes the notify calls; nil for none
 }
 
 // SetRecognizer sets the speech recognition engine that makes the
@@ -112,9 +115,18 @@ func New(cfg Config, log *slog.Logger, changed func(box string, newMsgs, oldMsgs
 	if cfg.MaxMessages <= 0 {
 		cfg.MaxMessages = 100
 	}
-	for b := range cfg.Boxes {
+	cfg.Boxes = maps.Clone(cfg.Boxes) // the defaults below change the boxes
+	for b, box := range cfg.Boxes {
 		if !validName(b) {
 			return nil, fmt.Errorf("voicemail: box %q: use only letters, digits, '-', '_' and '@'", b)
+		}
+		if box.Notify != nil {
+			n := *box.Notify
+			if err := n.defaults(b); err != nil {
+				return nil, err
+			}
+			box.Notify = &n
+			cfg.Boxes[b] = box
 		}
 	}
 	if err := os.MkdirAll(cfg.Dir, 0o750); err != nil {
@@ -222,6 +234,7 @@ func (s *Spool) Save(ctx context.Context, box string, m module.VoicemailMessage,
 	}
 	s.log.Info("voicemail: new message", "box", box, "from", m.From, "duration", m.Duration.Round(time.Second))
 	s.changed(box, n, o)
+	s.startNotify(box)
 
 	cfg := s.cfg.Boxes[box]
 	email := cfg.Email != "" && s.sendMail != nil
