@@ -52,7 +52,7 @@ can send alerts.
 | `sound` | none | A WAV file for the page and the calls, for example a siren and a recorded message |
 | `repeat` | 2 | How many times the page and the calls play the message |
 | `page` | none | The targets of the page: SIP phones, SIP speakers and multicast groups |
-| `texts` | none | The targets of the text: `sip:<user>` (the screen of the phone), `sms:<number>` or `gsm:<number>` ([sms.md](sms.md), [gsm.md](gsm.md)) |
+| `texts` | none | The targets of the text: `sip:<user>` (the screen of the phone), `sms:<number>`, `gsm:<number>` or `espa:<pager>` ([sms.md](sms.md), [gsm.md](gsm.md), [espa.md](espa.md)) |
 | `call` | none | The targets that get a call. Each person hears all of the message from the start. |
 | `ring` | 30 | The seconds that a `call` target has to answer |
 

@@ -68,3 +68,33 @@ func TestOpen(t *testing.T) {
 		t.Fatal("/dev/null is a serial port")
 	}
 }
+
+// TestOpenMode opens a pseudo terminal with 7 data bits and checks
+// that the port removes the eighth bit.
+func TestOpenMode(t *testing.T) {
+	m, path := pty(t)
+	mode, err := ParseMode("7E2", 9600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := OpenMode(path, mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if _, err := m.Write([]byte{0xc1, 0x05}); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 2)
+	if _, err := io.ReadFull(p, buf); err != nil || buf[0] != 'A' || buf[1] != 0x05 {
+		t.Fatalf("%q %v", buf, err)
+	}
+	for _, bad := range []struct {
+		f string
+		b int
+	}{{"7E", 9600}, {"9N1", 9600}, {"8X1", 9600}, {"8N3", 9600}, {"8N1", 1000}} {
+		if _, err := ParseMode(bad.f, bad.b); err == nil {
+			t.Errorf("ParseMode(%q, %d) gave no error", bad.f, bad.b)
+		}
+	}
+}
