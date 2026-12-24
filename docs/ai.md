@@ -7,8 +7,8 @@ server with a GPU. The AI servers do this work:
   function of the scripts ([asr.md](asr.md)).
 - Text to speech (`tts`): the speech of the voice menus, reminders and
   other voice apps ([ivr.md](ivr.md)).
-- The language model (`llm`): for the call summaries of a future
-  release.
+- The language model (`llm`): the summaries of the call recordings
+  ([cdr.md](cdr.md#transcripts-and-summaries)).
 
 D-PBX does not include an AI engine. Each AI server runs an open
 server that has the HTTP API of OpenAI. These servers work:

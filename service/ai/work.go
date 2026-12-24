@@ -16,23 +16,58 @@ import (
 //   - lang: the language, for example "en"; "" lets the server find
 //     it.
 func (p *Pool) Transcribe(ctx context.Context, wavFile []byte, lang string) (string, error) {
+	b, err := p.transcribe(ctx, wavFile, lang, "text")
+	return string(b), err
+}
+
+// Segment is one part of a transcript, with its time in the audio.
+type Segment struct {
+	Start float64 `json:"start"` // seconds from the start of the audio
+	End   float64 `json:"end"`
+	Text  string  `json:"text"`
+}
+
+// TranscribeSegments changes speech to text, with the time of each
+// part (response_format "verbose_json"). A server that gives no parts
+// gives one part with all the text at time 0.
+func (p *Pool) TranscribeSegments(ctx context.Context, wavFile []byte, lang string) ([]Segment, error) {
+	b, err := p.transcribe(ctx, wavFile, lang, "verbose_json")
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Text     string    `json:"text"`
+		Segments []Segment `json:"segments"`
+	}
+	if err := json.Unmarshal(b, &resp); err != nil {
+		return nil, fmt.Errorf("ai: transcription answer: %w", err)
+	}
+	if len(resp.Segments) == 0 && strings.TrimSpace(resp.Text) != "" {
+		resp.Segments = []Segment{{Text: resp.Text}}
+	}
+	return resp.Segments, nil
+}
+
+// transcribe sends one transcription request.
+//
+//   - format: the response_format, "text" or "verbose_json".
+func (p *Pool) transcribe(ctx context.Context, wavFile []byte, lang, format string) ([]byte, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, err := mw.CreateFormFile("file", "audio.wav")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	fw.Write(wavFile)
 	mw.WriteField("model", p.cfg.ASRModel)
-	mw.WriteField("response_format", "text")
+	mw.WriteField("response_format", format)
 	if lang != "" {
 		mw.WriteField("language", lang)
 	}
 	if err := mw.Close(); err != nil {
-		return "", err
+		return nil, err
 	}
-	b, err := p.Do(ctx, Request{Task: TaskASR, Path: "/v1/audio/transcriptions", ContentType: mw.FormDataContentType(), Body: body.Bytes()})
-	return string(b), err
+	return p.Do(ctx, Request{Task: TaskASR, Path: "/v1/audio/transcriptions", ContentType: mw.FormDataContentType(), Body: body.Bytes()})
 }
 
 // Speak changes text to speech (POST /v1/audio/speech). It returns a

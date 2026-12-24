@@ -88,7 +88,7 @@
     <tr>
       <td class="nowrap">{{when .Started}}</td><td class="mono">{{.Src}}</td><td class="mono">{{.Dst}}</td>
       <td class="nowrap">{{.Disposition}}</td><td>{{talk .Answered .Ended}}</td>
-      <td>{{if .Recording}}<audio controls preload="none" src="/phone/calls/{{.ID}}/recording"></audio> <a href="/phone/calls/{{.ID}}/recording?download=1">Download</a>{{end}}</td>
+      <td>{{if .Recording}}<audio controls preload="none" src="/phone/calls/{{.ID}}/recording"></audio> <a href="/phone/calls/{{.ID}}/recording?download=1">Download</a>{{end}}{{template "summary" (list .Summary .TranscriptState (printf "/phone/calls/%d/transcript" .ID))}}</td>
     </tr>
   {{else}}
     <tr><td colspan="6">No calls.</td></tr>

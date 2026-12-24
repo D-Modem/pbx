@@ -460,3 +460,33 @@ func TestMenuHidesPages(t *testing.T) {
 		}
 	}
 }
+
+// TestHistoryTranscripts: the history shows the summary and a link to
+// the transcript, which comes as plain text.
+func TestHistoryTranscripts(t *testing.T) {
+	dir := t.TempDir()
+	srv, st, tenant, _ := testGUIWith(t, func(d *Deps) { d.History, d.RecordDir, d.Transcripts = true, dir, true })
+	ctx := context.Background()
+	t0 := time.Date(2027, 1, 5, 9, 0, 0, 0, time.UTC)
+	cols := []string{"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "disposition", "cause", "mode", "bytes_in", "bytes_out", "recording"}
+	id, err := st.Insert(ctx, "pbx_cdr", cols, tenant, "c1", t0, t0, t0.Add(time.Minute), "201", "202", "answered", 16, "voice", 0, 0, dir+"/c1.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTranscript(ctx, id, "done", "[00:01] 201: <b>Hello</b>", "The caller <i>asked</i> for a quote."); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	logIn(t, c, srv.URL)
+	page := getOK(t, c, srv.URL+"/history")
+	if !strings.Contains(page, "The caller &lt;i&gt;asked&lt;/i&gt; for a quote.") || !strings.Contains(page, `href="/history/`+itoa(id)+`/transcript"`) {
+		t.Fatalf("no summary:\n%s", page)
+	}
+	code, ctype, text := get(t, c, srv.URL+"/history/"+itoa(id)+"/transcript")
+	if code != 200 || ctype != "text/plain; charset=utf-8" || text != "Summary:\nThe caller <i>asked</i> for a quote.\n\nTranscript:\n[00:01] 201: <b>Hello</b>\n" {
+		t.Errorf("transcript: %d %s %q", code, ctype, text)
+	}
+	if code, _, _ := get(t, c, srv.URL+"/history/999999/transcript"); code != http.StatusNotFound {
+		t.Errorf("unknown transcript: %d", code)
+	}
+}

@@ -105,6 +105,10 @@ type Deps struct {
 	// RecordDir is the folder of the call recordings. The history
 	// plays only the files in it. Empty: no recordings.
 	RecordDir string
+	// Transcripts shows the summaries and the transcripts of the call
+	// recordings in the history. It needs History and a database at
+	// store.TranscriptVersion.
+	Transcripts bool
 	// Voicemail is the voicemail store. nil: no voicemail pages.
 	Voicemail Mailboxes
 	// Queues are the call queues. nil: no queues page.

@@ -102,6 +102,10 @@ type Config struct {
 // ModuleInfo returns the registry entry of the module.
 func (a *App) ModuleInfo() module.Info { return a.info }
 
+// DefaultRecordDir is the folder of the call recordings when the
+// configuration sets none.
+const DefaultRecordDir = "/var/spool/dpbx/recordings"
+
 // RecordDir returns the folder of the call recordings.
 func (a *App) RecordDir() string { return a.cfg.RecordDir }
 
@@ -118,7 +122,7 @@ func (a *App) Provision(host module.Host) error {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	if a.cfg.RecordDir == "" {
-		a.cfg.RecordDir = "/var/spool/dpbx/recordings"
+		a.cfg.RecordDir = DefaultRecordDir
 	}
 	if a.cfg.RecordKeys == "" {
 		a.cfg.RecordKeys = defaultRecordKeys
