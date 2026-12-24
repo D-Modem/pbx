@@ -47,13 +47,14 @@ func init() {
 type App struct {
 	info     module.Info
 	sw       module.Switch
-	music    module.Music    // nil if the core has no music on hold
-	features module.Features // nil if the core keeps no user settings
-	pickup   module.Pickup   // nil if the core has no call pickup
-	exchange module.Exchange // nil: no attended transfer and no parking
-	router   module.Router   // nil: no blind transfer of a leg
-	monitor  module.Monitor  // nil: no supervisors (app.spy)
-	speaker  module.Speaker  // nil: beeps in place of the queue texts
+	music    module.Music           // nil if the core has no music on hold
+	features module.Features        // nil if the core keeps no user settings
+	pickup   module.Pickup          // nil if the core has no call pickup
+	exchange module.Exchange        // nil: no attended transfer and no parking
+	router   module.Router          // nil: no blind transfer of a leg
+	monitor  module.Monitor         // nil: no supervisors (app.spy)
+	recorder module.SessionRecorder // the SIPREC client; nil for none
+	speaker  module.Speaker         // nil: beeps in place of the queue texts
 	log      *slog.Logger
 	cfg      Config
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
@@ -78,6 +79,9 @@ type Config struct {
 	// RecordKeys is the key sequence that starts, pauses and resumes a
 	// recording during a call (option "reckeys"); default "*1".
 	RecordKeys string `json:"record_keys"`
+	// SIPREC sends each bridged call to the recording server of
+	// channel.sip ("siprec"), as the option "siprec" does.
+	SIPREC bool `json:"siprec"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
 	// Campaigns are the outbound campaigns of app.queue, by name.
@@ -148,6 +152,7 @@ func (a *App) Provision(host module.Host) error {
 	a.exchange, _ = host.(module.Exchange)
 	a.router, _ = host.(module.Router)
 	a.monitor, _ = host.(module.Monitor)
+	a.recorder, _ = host.(module.SessionRecorder)
 	a.speaker, _ = host.(module.Speaker)
 	switch a.info.ID {
 	case queueInfo.ID:
@@ -173,6 +178,8 @@ type options struct {
 	vm    bool   // send a busy or unanswered call to voicemail
 	vmBox string // the voicemail box; "" is the box of the user
 	rec   bool   // record the bridge to a WAV file
+	// siprec sends the bridge to the recording server (SIPREC).
+	siprec bool
 	// recKeys is the sides that start, pause and resume the recording
 	// with the record keys (recKeysCaller, recKeysCalled).
 	recKeys int
@@ -213,7 +220,7 @@ const ContextVoicemail = "voicemail"
 // parseOptions reads the options from the arguments.
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
-//     "vm=box", "record", "reckeys", "reckeys=caller", "reckeys=called",
+//     "vm=box", "record", "siprec", "reckeys", "reckeys=caller", "reckeys=called",
 //     "intercom", "cid=name", "limit=name", "campon", "hide" and
 //     "show".
 //     Other arguments are not options and stay for the app.
@@ -233,6 +240,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.vm = true
 		case a == "record":
 			o.rec = true
+		case a == "siprec":
+			o.siprec = true
 		case a == "reckeys" || strings.HasPrefix(a, "reckeys="):
 			_, v, _ := strings.Cut(a, "=")
 			o.recKeys = parseRecKeys(v)

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -149,5 +150,83 @@ func TestRecordKeys(t *testing.T) {
 	}
 	if _, path := notes.Get(); !strings.HasPrefix(path, dir+"/") {
 		t.Fatalf("recording %q", path)
+	}
+}
+
+// srsChannel is a fake channel with a recording server.
+type srsChannel struct {
+	*fakeChannel
+	meta chan module.RecordingMeta
+	sess *fakeSRSSession
+}
+
+func (c *srsChannel) RecordSession(_ context.Context, m module.RecordingMeta) (module.RecordingSession, error) {
+	c.meta <- m
+	return c.sess, nil
+}
+
+// fakeSRSSession counts the frames of each side.
+type fakeSRSSession struct {
+	mu     sync.Mutex
+	frames [2]int
+	closed bool
+}
+
+func (s *fakeSRSSession) Tap(ep media.Endpoint, side int) media.Endpoint {
+	return &countTap{Endpoint: ep, s: s, side: side}
+}
+
+func (s *fakeSRSSession) Close() { s.mu.Lock(); s.closed = true; s.mu.Unlock() }
+
+type countTap struct {
+	media.Endpoint
+	s    *fakeSRSSession
+	side int
+}
+
+func (t *countTap) ReadFrame(ctx context.Context) (*media.Frame, error) {
+	f, err := t.Endpoint.ReadFrame(ctx)
+	if err == nil {
+		t.s.mu.Lock()
+		t.s.frames[t.side]++
+		t.s.mu.Unlock()
+	}
+	return f, err
+}
+
+// TestSIPRECOption checks that the option "siprec" sends the bridge to
+// the recording server, and ends the session with the call.
+func TestSIPRECOption(t *testing.T) {
+	sw := core.NewSwitch(slog.New(slog.DiscardHandler))
+	leg := newLeg("b-leg")
+	ch := &srsChannel{fakeChannel: &fakeChannel{targets: map[string]behaviour{"sip:202": answerAfter(0, leg)}},
+		meta: make(chan module.RecordingMeta, 1), sess: &fakeSRSSession{}}
+	sw.AddChannel(ch)
+	m, err := module.Load("app.dial", sw.Host("app.dial", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := m.(*App)
+	ctx := module.WithDialled(context.Background(), "202")
+	call := newCall()
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx, call, []string{"sip:202", "nocn", "siprec"}) }()
+	waitAnswer(t, call)
+	for range 10 {
+		call.pipe.WriteFrame(ctx, media.NewFrame(media.G711u20, 160))
+		time.Sleep(20 * time.Millisecond)
+	}
+	leg.drop()
+	if err := wait(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-ch.meta; got.To != "202" || got.From != "test" {
+		t.Errorf("meta %+v", got)
+	}
+	s := ch.sess
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.frames[0] == 0 || !s.closed {
+		t.Errorf("session %+v", s)
 	}
 }

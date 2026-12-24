@@ -135,6 +135,8 @@ type session struct {
 	takes chan takeReq
 	done  chan struct{}    // closed when the session ends
 	rec   *record.Recorder // records the bridge; nil if not
+	// srs sends the bridge to the recording server; nil if not.
+	srs module.RecordingSession
 	// recKeys gets a value when a user presses the record keys; nil
 	// without the option "reckeys".
 	recKeys chan struct{}
@@ -168,7 +170,13 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 	if opts.rec {
 		s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate)
 	}
+	if (opts.siprec || a.cfg.SIPREC) && a.recorder != nil {
+		s.srs = a.startSIPREC(ctx, near)
+	}
 	defer func() {
+		if s.srs != nil {
+			s.srs.Close()
+		}
 		if s.rec == nil {
 			return
 		}
@@ -271,7 +279,7 @@ func (s *session) run(bctx context.Context) error {
 	// noise and no music. A recording needs G.711.
 	// A supervisor needs G.711 too: accept starts run again when one
 	// joins after the check.
-	if s.rec == nil && s.recKeys == nil && s.opts.mode == media.ModeVoice {
+	if s.rec == nil && s.srs == nil && s.recKeys == nil && s.opts.mode == media.ModeVoice {
 		if na, nb, ok := native(s.sides[0].leg, s.sides[1].leg); ok {
 			s.native.Store(true)
 			if s.mon.joined.Load() == 0 {
@@ -295,6 +303,9 @@ func (s *session) run(bctx context.Context) error {
 	}
 	if s.rec != nil {
 		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)
+	}
+	if s.srs != nil {
+		near, far = s.srs.Tap(near, 0), s.srs.Tap(far, 1)
 	}
 	if s.opts.mode == media.ModeData {
 		return media.Bridge(bctx, s.opts.mode, near, far)
@@ -372,7 +383,7 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 	// fax that stays on audio needs nothing: data mode keeps it
 	// bit-exact.
 	var f0, f1 <-chan module.T38Switch
-	if s.sides[0].fax != nil && s.sides[1].fax != nil && s.rec == nil {
+	if s.sides[0].fax != nil && s.sides[1].fax != nil && s.rec == nil && s.srs == nil {
 		f0, f1 = s.sides[0].fax.T38Switches(), s.sides[1].fax.T38Switches()
 	}
 	faxNow := s.fax.nowChan()

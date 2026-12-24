@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -70,4 +71,20 @@ func (h *host) Busy(name string, t time.Time) (bool, error) {
 		return (*c).Busy(name, t)
 	}
 	return false, fmt.Errorf("no calendar %q: no \"calendars\" in the configuration", name)
+}
+
+// RecordSession starts a recording session with the first channel that
+// records sessions (module.SessionRecorder). It returns
+// module.ErrNoRecorder if no channel has a recording server.
+func (h *host) RecordSession(ctx context.Context, m module.RecordingMeta) (module.RecordingSession, error) {
+	for _, ch := range h.sw.channels {
+		if r, ok := ch.(module.SessionRecorder); ok {
+			s, err := r.RecordSession(ctx, m)
+			if errors.Is(err, module.ErrNoRecorder) {
+				continue
+			}
+			return s, err
+		}
+	}
+	return nil, module.ErrNoRecorder
 }

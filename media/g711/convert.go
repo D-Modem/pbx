@@ -72,6 +72,20 @@ func (c *converter) WriteFrame(ctx context.Context, f *media.Frame) error {
 	return c.Endpoint.WriteFrame(ctx, f)
 }
 
+// ConvertFrame changes the audio of a G.711 frame to a codec, in
+// place. A frame that has the codec, a frame that is not G.711, a
+// telephone event and comfort noise do not change.
+//
+//   - codec: media.CodecPCMU or media.CodecPCMA.
+func ConvertFrame(f *media.Frame, codec media.Codec) {
+	switch {
+	case f.Format.Codec == media.CodecPCMU && codec == media.CodecPCMA:
+		convert(f, &ulawToALaw, codec)
+	case f.Format.Codec == media.CodecPCMA && codec == media.CodecPCMU:
+		convert(f, &alawToULaw, codec)
+	}
+}
+
 // convert maps the audio bytes of a frame through a table.
 //
 //   - codec: the codec of the frame after the conversion.
