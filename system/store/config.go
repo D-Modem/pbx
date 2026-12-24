@@ -47,6 +47,7 @@ type Trunk struct {
 	MaxCallsHour int
 	MaxSpendDay  int64
 	Context      string // the dialplan context of incoming calls; empty for "incoming"
+	GIN          bool   // register all numbers with one REGISTER (RFC 6140)
 	ModemSafe    bool
 	Enabled      bool
 }
@@ -174,7 +175,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	w, args := where(tenant, enabledOnly)
 	rows, err := s.Query(ctx, `SELECT id, name, host, transport, proxy, username, auth_user, secret,
 		from_user, from_domain, register, expires, codecs, match_from, allow_prefixes, deny_prefixes,
-		max_calls, max_calls_hour, max_spend_day, context, modem_safe, enabled
+		max_calls, max_calls_hour, max_spend_day, context, gin, modem_safe, enabled
 		FROM pbx_trunks`+w+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
@@ -183,15 +184,15 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	var out []Trunk
 	for rows.Next() {
 		var t Trunk
-		// The columns of migrations 2 and 3, and username and secret,
+		// The columns of migrations 2, 3 and 15, and username and secret,
 		// can be NULL.
 		var transport, proxy, user, authUser, secret, fromUser, fromDomain, match, allow, deny, dialCtx sql.NullString
-		var register sql.NullBool
+		var register, gin sql.NullBool
 		var expires sql.NullInt64
 		var codecs string
 		if err := rows.Scan(&t.ID, &t.Name, &t.Host, &transport, &proxy, &user, &authUser, &secret,
 			&fromUser, &fromDomain, &register, &expires, &codecs, &match, &allow, &deny,
-			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &dialCtx, &t.ModemSafe, &t.Enabled); err != nil {
+			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &dialCtx, &gin, &t.ModemSafe, &t.Enabled); err != nil {
 			return nil, err
 		}
 		t.Transport, t.Proxy, t.User, t.AuthUser = transport.String, proxy.String, user.String, authUser.String
@@ -199,7 +200,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 		t.Register, t.Expires = register.Bool, int(expires.Int64)
 		t.Codecs, t.Match = splitList(codecs), splitList(match.String)
 		t.Allow, t.Deny = splitList(allow.String), splitList(deny.String)
-		t.Context = dialCtx.String
+		t.Context, t.GIN = dialCtx.String, gin.Bool
 		out = append(out, t)
 	}
 	return out, rows.Err()

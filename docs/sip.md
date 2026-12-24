@@ -77,11 +77,14 @@ The database replaces this file in a later phase.
 ## Trunks
 
 A trunk is a connection to a SIP provider or to a different PBX. Any
-provider that uses standard SIP works. D-PBX has no settings for one
-specific provider. Each trunk in `"trunks"` has these fields:
+provider that uses standard SIP works. For some providers, D-PBX has a
+preset of settings: see [Provider presets](#provider-presets). Each
+trunk in `"trunks"` has these fields:
 
 | Field | Default | Meaning |
 | --- | --- | --- |
+| `provider` | none | A provider preset, for example `telnyx`. The preset gives the fields that the trunk does not set. |
+| `account`, `region` | none, the first region | For a provider preset: the parts of the host that are different for each customer |
 | `host` | none | The host and port of the provider, for example `sip.example.net` or `192.0.2.10:5080`. It is the host part of the request URI. A host name with no port uses SRV records. See [DNS lookups of a trunk](#dns-lookups-of-a-trunk). |
 | `transport` | `udp` | `udp`, `tcp`, `tls`, or `auto`. With `tls`, D-PBX checks the certificate of the provider. With `auto`, the NAPTR and SRV records of the provider select the transport. |
 | `proxy` | none | The host and port to send all requests to (an outbound proxy). The request URI keeps `host`. |
@@ -92,6 +95,7 @@ specific provider. Each trunk in `"trunks"` has these fields:
 | `from_domain` | the host of `host` | The host part of the From address |
 | `register` | false | Register with the provider, so that it sends incoming calls to D-PBX |
 | `expires` | 600 | The registration time in seconds |
+| `gin` | false | Register all the numbers of the account with one `REGISTER` (RFC 6140, SIPconnect 2.0). Use it only if the provider asks for it. |
 | `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
 | `srtp` | the `srtp` of `"sip"` | Encrypted media on this trunk: `off`, `optional` or `required` ([srtp.md](srtp.md)) |
 | `context` | `incoming` | The dialplan context of the incoming calls of this trunk |
@@ -165,6 +169,39 @@ Before D-PBX sends a call to a trunk, it does these checks:
 
 If a check fails, the caller gets `403 Forbidden` (checks 1 and 2) or
 `503 Service Unavailable` (check 3).
+
+### Provider presets
+
+A preset gives the host, the outbound proxy, the transport, the
+registration, the codecs and the media encryption of a provider. A
+field that the trunk sets replaces the field of the preset. The preset
+sets `register` only if the trunk has a `password`: a trunk with IP
+authentication does not register.
+
+| `provider` | Host | Notes |
+| --- | --- | --- |
+| `bandwidth` | `account` | IP authentication. Set `account` (or `host`) to the SIP peer address, and set `match`. |
+| `flowroute` | `<region>.sip.flowroute.com` | Regions: `us-east-va` (default), `us-west-or`, `eu-west-ldn`, `sa-east-sp`, `ap-southeast-sg`. Registers. |
+| `sipgate` | `sipgate.de`, proxy `sip.sipgate.de:5061` | sipgate trunking in Germany. TLS with SRTP required. Registers. |
+| `sipgate-uk` | `sipconnect.sipgate.co.uk` | Registers |
+| `telnyx` | `sip.telnyx.com` | Transport `auto`. Registers with a credentials connection. |
+| `twilio` | `<account>.pstn.twilio.com` | Elastic SIP Trunking. `account` is the name of the termination URI. Set `match` to the Twilio signaling ranges. |
+| `voipms` | `<region>.voip.ms` | Set `region` to the server, for example `montreal`. Registers. |
+| `vonage` | `<account>.sip-<region>.vonage.com` | Regions: `us` (default), `eu`, `ap`. SRTP required. |
+
+```json
+"pstn": {"provider": "flowroute", "region": "us-west-or", "user": "12345678", "password": "change-me"}
+```
+
+The details of the providers can change. Make sure that the settings
+agree with the portal of the provider.
+
+In the web GUI, **Add a trunk** shows a link for each preset. The link
+fills the form with the settings of the preset. On the form of a saved
+trunk, **Test the servers** sends an OPTIONS request to each server of
+the trunk and shows the answers. Any answer tells that the server is
+up. A 403 or 404 answer tells that the server is up but does not
+accept the address or the account of D-PBX.
 
 ### Set up a trunk
 
