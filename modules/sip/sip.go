@@ -170,6 +170,8 @@ type Channel struct {
 	loops   map[*trunk]context.CancelCauseFunc           // the running registration loops
 	standby bool                                         // a standby node of a cluster: no trunk registrations; under loopsMu
 	onReg   atomic.Pointer[func(user string, b Binding)] // gets each REGISTER, for a cluster
+	bg      sync.WaitGroup                               // the work after a REGISTER, for Close
+	idle    atomic.Bool                                  // a branch node that does not serve its site (branch.go)
 	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
 	limiter *guard.Limiter
 	ban     *guard.Banlist
@@ -548,6 +550,7 @@ func (c *Channel) Close() error {
 	for _, ep := range c.eps {
 		errs = append(errs, ep.close())
 	}
+	c.bg.Wait() // the held messages are saved before Close returns
 	return errors.Join(errs...)
 }
 
@@ -694,6 +697,9 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 		c.respond(req, tx, 403, "Forbidden") // no phones on this network
 		return
 	}
+	if c.refuseIdle(req, tx) {
+		return // the head office serves the phones
+	}
 	user, ok := c.authorize(req, tx, ip, false)
 	if !ok {
 		return
@@ -729,7 +735,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if fn := c.onReg.Load(); fn != nil {
 		(*fn)(user, b)
 	}
-	go c.notifyEvent(user, evPresence) // online or offline
+	c.bg.Go(func() { c.notifyEvent(user, evPresence) }) // online or offline
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if contact != nil && expires > 0 {
@@ -742,7 +748,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
 	if expires > 0 {
 		go c.notifyRegistered(user)
-		go c.deliverHeld(user)
+		c.bg.Go(func() { c.deliverHeld(user) })
 	}
 }
 
@@ -780,6 +786,9 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		return
 	}
 	from, trusted := c.source(req.Source())
+	if !trusted && c.refuseIdle(req, tx) {
+		return // the head office serves the phones
+	}
 	var caller guard.Caller
 	if trusted {
 		caller.User = req.From().Address.User // the caller ID from the trunk; not authenticated

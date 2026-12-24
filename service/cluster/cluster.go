@@ -53,12 +53,33 @@ type Config struct {
 	// OnStandby is the command and its arguments that run when this
 	// node becomes standby.
 	OnStandby []string `json:"on_standby"`
+	// Role is "" for a usual node, or RoleBranch for a node at a branch
+	// office. A branch node never takes part in the choice of the
+	// active node. It is "active" only for the phones of its site, and
+	// only when the head office does not answer (docs/cluster.md).
+	Role string `json:"role"`
+	// Site is the site of a branch node, a name of the "sites" object.
+	Site string `json:"site"`
+	// Survive is the seconds without a heartbeat from the head office
+	// after which a branch node serves its site; default 30.
+	Survive float64 `json:"survive"`
+	// Check are the SIP addresses of the head office, host:port. A
+	// branch node serves its site only when none of them answers a SIP
+	// OPTIONS request, so that only a cut cluster link does not start
+	// it. Empty: no check.
+	Check []string `json:"check"`
 }
+
+// RoleBranch is the Role of a node at a branch office.
+const RoleBranch = "branch"
 
 // Peer is another node of the cluster.
 type Peer struct {
 	Name string `json:"name"` // the Node of the peer
 	Addr string `json:"addr"` // the Listen address of the peer, host:port
+	// Site marks the peer as a branch node of that site. The node then
+	// sends to the peer only the entries of the site (SetFilter).
+	Site string `json:"site"`
 }
 
 // DefaultListen is the address of the links when Listen is empty.
@@ -83,6 +104,21 @@ func (c *Config) Defaults() error {
 	}
 	if c.Dead <= c.Interval {
 		return errors.New(`cluster: "dead" must be longer than "interval"`)
+	}
+	switch c.Role {
+	case "":
+	case RoleBranch:
+		if c.Site == "" {
+			return errors.New(`cluster: a branch node needs a "site"`)
+		}
+		if c.Survive <= 0 {
+			c.Survive = 30
+		}
+		if c.Survive < c.Dead {
+			return errors.New(`cluster: "survive" must be at least "dead"`)
+		}
+	default:
+		return fmt.Errorf("cluster: unknown role %q", c.Role)
 	}
 	seen := map[string]bool{c.Node: true}
 	for _, p := range c.Peers {
@@ -115,6 +151,7 @@ type message struct {
 	Node     string  `json:"node"`
 	Priority int     `json:"priority"`
 	Active   bool    `json:"active"`
+	Branch   bool    `json:"branch,omitempty"` // the sender is a branch node
 	Entries  []Entry `json:"entries,omitempty"`
 }
 
@@ -132,6 +169,7 @@ type peer struct {
 	lastSeen time.Time
 	priority int
 	active   bool
+	branch   bool          // the peer is a branch node: Site, or it says so
 	heard    bool          // a message came since the start
 	pending  []Entry       // the changes to send
 	resync   bool          // send a full snapshot, not pending
@@ -156,6 +194,8 @@ type Node struct {
 	start    time.Time
 	handlers map[string]func(Entry)
 	roles    []func(active bool)
+	filter   func(site string, e Entry) bool // the entries for a branch peer; nil sends all
+	probe    func(ctx context.Context) bool  // a branch node: the head office answers
 }
 
 // Listen checks the configuration and opens the socket of the links.
@@ -177,7 +217,7 @@ func Listen(cfg Config, log *slog.Logger) (*Node, error) {
 		peers: map[string]*peer{}, state: table{}, handlers: map[string]func(Entry){},
 	}
 	for _, p := range cfg.Peers {
-		n.peers[p.Name] = &peer{Peer: p, wake: make(chan struct{}, 1)}
+		n.peers[p.Name] = &peer{Peer: p, branch: p.Site != "", wake: make(chan struct{}, 1)}
 	}
 	return n, nil
 }
@@ -209,6 +249,29 @@ func (n *Node) OnRole(fn func(active bool)) {
 	n.roles = append(n.roles, fn)
 	n.mu.Unlock()
 }
+
+// SetFilter sets the function that chooses the entries for a branch
+// peer (Peer.Site). Without it, a branch peer gets all entries. Call
+// SetFilter before Run.
+//
+//   - fn: true sends the entry to the branch node of site.
+func (n *Node) SetFilter(fn func(site string, e Entry) bool) {
+	n.mu.Lock()
+	n.filter = fn
+	n.mu.Unlock()
+}
+
+// SetProbe sets the check of a branch node that the head office is
+// down: fn returns true if the head office answers. The branch node
+// serves its site only if fn returns false. Call SetProbe before Run.
+func (n *Node) SetProbe(fn func(ctx context.Context) bool) {
+	n.mu.Lock()
+	n.probe = fn
+	n.mu.Unlock()
+}
+
+// Branch tells if this node is a branch node.
+func (n *Node) Branch() bool { return n.cfg.Role == RoleBranch }
 
 // Active tells if this node has the active role.
 func (n *Node) Active() bool {
@@ -360,12 +423,19 @@ func choose(self candidate, alive []candidate, preempt bool) bool {
 // or until the dead time passed, so that a node that starts does not
 // take the role from a live active node.
 func (n *Node) elect() {
+	if n.Branch() {
+		n.survive()
+		return
+	}
 	now := n.now()
 	n.mu.Lock()
 	self := candidate{n.cfg.Node, n.cfg.Priority, n.active}
 	var alive []candidate
 	all := true
 	for _, p := range n.peers {
+		if p.branch {
+			continue // a branch node is never the active node
+		}
 		if n.alive(p, now) {
 			alive = append(alive, candidate{p.Name, p.priority, p.active})
 		} else {
@@ -378,6 +448,15 @@ func (n *Node) elect() {
 		return
 	}
 	active := choose(self, alive, n.cfg.Preempt)
+	n.setRoleLocked(active)
+}
+
+// setRoleLocked sets the role and runs the role functions on a change,
+// or at the first choice. The caller holds n.mu; setRoleLocked unlocks
+// it.
+//
+//   - active: the new role.
+func (n *Node) setRoleLocked(active bool) {
 	changed := !n.decided || active != n.active
 	n.active, n.decided = active, true
 	roles := slices.Clone(n.roles)
@@ -390,6 +469,50 @@ func (n *Node) elect() {
 	for _, fn := range roles {
 		fn(active)
 	}
+}
+
+// probeTimeout is the longest time of one check of the head office.
+const probeTimeout = 3 * time.Second
+
+// survive chooses the role of a branch node. The node becomes active
+// (it serves its site) when no head office node sent a heartbeat for
+// Survive seconds and the probe gets no answer. It stops when a head
+// office node sends a heartbeat again.
+func (n *Node) survive() {
+	now := n.now()
+	n.mu.Lock()
+	last := n.start // the last heartbeat from the head office
+	for _, p := range n.peers {
+		if p.branch {
+			continue
+		}
+		if n.alive(p, now) {
+			n.setRoleLocked(false)
+			return
+		}
+		if p.heard && p.lastSeen.After(last) {
+			last = p.lastSeen
+		}
+	}
+	if now.Sub(last) < seconds(n.cfg.Survive) || n.active {
+		n.setRoleLocked(n.active)
+		return
+	}
+	probe := n.probe
+	n.mu.Unlock()
+	if probe != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+		up := probe(ctx)
+		cancel()
+		if up {
+			n.log.Warn("cluster: no heartbeats, but the head office answers: the branch does not serve", "node", n.cfg.Node)
+			n.mu.Lock()
+			n.setRoleLocked(false)
+			return
+		}
+	}
+	n.mu.Lock()
+	n.setRoleLocked(true)
 }
 
 // connSet holds the accepted links, to close them at the end of Run.
@@ -493,6 +616,7 @@ func (n *Node) handle(m message) error {
 		return fmt.Errorf("cluster: %q is not a peer", m.Node)
 	}
 	p.lastSeen, p.priority, p.active, p.heard = now, m.Priority, m.Active, true
+	p.branch = p.branch || m.Branch
 	type call struct {
 		fn func(Entry)
 		e  Entry
@@ -568,12 +692,17 @@ func (n *Node) link(ctx context.Context, p *peer) error {
 // more messages. A message with no entries is a heartbeat.
 func (n *Node) flush(c net.Conn, fw *frameWriter, p *peer) error {
 	n.mu.Lock()
-	m := message{Node: n.cfg.Node, Priority: n.cfg.Priority, Active: n.active}
+	// A branch node is never active for the cluster: its role is
+	// only for its site.
+	m := message{Node: n.cfg.Node, Priority: n.cfg.Priority, Active: n.active && !n.Branch(), Branch: n.Branch()}
 	entries := p.pending
 	if p.resync {
 		entries = n.state.snapshot(n.now())
 	}
 	p.pending, p.resync = nil, false
+	if p.Site != "" && n.filter != nil {
+		entries = slices.DeleteFunc(entries, func(e Entry) bool { return !n.filter(p.Site, e) })
+	}
 	n.mu.Unlock()
 	for first := true; first || len(entries) > 0; first = false {
 		k := min(len(entries), maxEntries)

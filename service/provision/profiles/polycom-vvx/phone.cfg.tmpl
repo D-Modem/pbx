@@ -2,6 +2,8 @@
 phone.cfg.tmpl is the phone file of a Poly VVX phone (UC Software). Line
 N of D-PBX is registration N (reg.N). A line with the setting
 "shared" = "1" is a shared line (BroadSoft shared call appearance). The
+device setting "backup_server" (and "backup_port") is server 2 of each
+registration: the branch node of the site (branch survival). The
 parameters are from the Poly
 UC Software administrator guide. The raw.<parameter> device settings
 are written last, so that the sysop can set any parameter.
@@ -10,8 +12,9 @@ are written last, so that the sysop can set any parameter.
 <polycomConfig>
 {{- $modem := false}}
 {{- range .Lines}}
+{{- $port := .Port}}
   <!-- Registration {{.Port}}: extension {{xml .Number}} -->
-  <reg reg.{{.Port}}.address="{{xml .User}}" reg.{{.Port}}.auth.userId="{{xml .User}}" reg.{{.Port}}.auth.password="{{xml .Secret}}" reg.{{.Port}}.displayName="{{xml .Name}}" reg.{{.Port}}.label="{{xml .Number}}" reg.{{.Port}}.server.1.address="{{xml $.Server.SIPHost}}" reg.{{.Port}}.server.1.port="{{$.Server.SIPPort}}" reg.{{.Port}}.server.1.transport="{{if eq $.Server.Transport "tcp"}}TCPOnly{{else if eq $.Server.Transport "tls"}}TLS{{else}}UDPOnly{{end}}"{{if eq (index .Settings "shared") "1"}} reg.{{.Port}}.type="shared"{{end}}/>
+  <reg reg.{{.Port}}.address="{{xml .User}}" reg.{{.Port}}.auth.userId="{{xml .User}}" reg.{{.Port}}.auth.password="{{xml .Secret}}" reg.{{.Port}}.displayName="{{xml .Name}}" reg.{{.Port}}.label="{{xml .Number}}" reg.{{.Port}}.server.1.address="{{xml $.Server.SIPHost}}" reg.{{.Port}}.server.1.port="{{$.Server.SIPPort}}" reg.{{.Port}}.server.1.transport="{{if eq $.Server.Transport "tcp"}}TCPOnly{{else if eq $.Server.Transport "tls"}}TLS{{else}}UDPOnly{{end}}"{{with index $.Settings "backup_server"}} reg.{{$port}}.server.2.address="{{xml .}}" reg.{{$port}}.server.2.port="{{or (index $.Settings "backup_port") $.Server.SIPPort}}" reg.{{$port}}.server.2.transport="{{if eq $.Server.Transport "tcp"}}TCPOnly{{else if eq $.Server.Transport "tls"}}TLS{{else}}UDPOnly{{end}}"{{end}}{{if eq (index .Settings "shared") "1"}} reg.{{.Port}}.type="shared"{{end}}/>
 {{- if .ModemSafe}}{{$modem = true}}{{end}}
 {{- end}}
 {{- if $modem}}

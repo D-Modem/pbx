@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/netip"
 	"time"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/sip"
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/sites"
 	"github.com/D-Modem/pbx/system/api"
 )
 
@@ -31,10 +33,12 @@ const removedFor = 3 * time.Hour
 //
 //   - cfg: the configuration.
 //   - ch: the SIP channel.
+//   - st: the sites, to send a branch node only the registrations of
+//     its site; nil for none.
 //   - log: the logger.
 //
 // It returns nil when there is no "cluster" object.
-func startCluster(ctx context.Context, cfg *fileConfig, ch module.Module, log *slog.Logger) (*cluster.Node, error) {
+func startCluster(ctx context.Context, cfg *fileConfig, ch module.Module, st *sites.Set, log *slog.Logger) (*cluster.Node, error) {
 	if cfg.Cluster == nil {
 		return nil, nil
 	}
@@ -51,7 +55,11 @@ func startCluster(ctx context.Context, cfg *fileConfig, ch module.Module, log *s
 		shareRegistrations(node, s, log)
 		s.SetStandby(true)
 		node.OnRole(func(active bool) { s.SetStandby(!active) })
+		if node.Branch() {
+			survive(node, s, ccfg.Check)
+		}
 	}
+	node.SetFilter(siteFilter(st))
 	go func() {
 		if err := node.Run(ctx); err != nil {
 			log.Error("dpbx: cluster", "err", err)
@@ -90,6 +98,51 @@ func shareRegistrations(node *cluster.Node, s *sip.Channel, log *slog.Logger) {
 		}
 		s.Learn(e.Key, b)
 	})
+}
+
+// survive sets up the SIP channel of a branch node: it refuses the
+// phones of the site until the node serves the site, and the node
+// serves only when no SIP server of the head office answers.
+//
+//   - node: the branch node.
+//   - s: the SIP channel.
+//   - check: the SIP addresses of the head office.
+func survive(node *cluster.Node, s *sip.Channel, check []string) {
+	s.SetBranchIdle(true)
+	node.OnRole(func(active bool) { s.SetBranchIdle(!active) })
+	if len(check) == 0 {
+		return
+	}
+	node.SetProbe(func(ctx context.Context) bool {
+		for _, addr := range check {
+			if s.Ping(ctx, addr) == nil {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// siteFilter returns the filter of the entries for a branch node: the
+// registrations of the users of its site, and all removals. nil sites
+// give nil: a branch node gets all entries.
+//
+//   - st: the sites.
+func siteFilter(st *sites.Set) func(site string, e cluster.Entry) bool {
+	if st == nil {
+		return nil
+	}
+	return func(site string, e cluster.Entry) bool {
+		if e.Kind != kindSIPReg || e.Removed() {
+			return true
+		}
+		var b sip.Binding
+		if err := json.Unmarshal(e.Value, &b); err != nil {
+			return false
+		}
+		addr, _ := netip.ParseAddrPort(b.Source)
+		return st.Site(e.Key, addr.Addr()) == site
+	}
 }
 
 // clusterNodes returns the nodes of the cluster for the control API.

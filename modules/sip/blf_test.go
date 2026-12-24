@@ -57,7 +57,8 @@ func TestBusyLamp(t *testing.T) {
 	ch := startPBX(t, Config{Users: map[string]string{"201": "a", "202": "b"}})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	phone201 := newPhone(t, "201", &answerOpts{code: 200})
+	answered := make(chan *sipgo.DialogServerSession, 1)
+	phone201 := newPhone(t, "201", &answerOpts{code: 200, gotDlg: answered})
 	if res, err := phone201.register(ctx, ch, "a"); err != nil || res.StatusCode != 200 {
 		t.Fatalf("register: %v %v", res, err)
 	}
@@ -77,6 +78,7 @@ func TestBusyLamp(t *testing.T) {
 	}
 	nextDialog(t, notify, "early")
 	nextDialog(t, notify, "confirmed")
+	<-answered // the phone has the ACK: a BYE now does not race it
 	leg.Hangup(ctx, 16)
 	nextDialog(t, notify, "")
 }

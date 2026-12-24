@@ -29,7 +29,8 @@ func TestSiteLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	invites := make(chan *sip.Request, 4)
-	p := newPhone(t, "201", &answerOpts{code: 200, gotReq: invites, codecs: []sdp.Codec{sdp.PCMU, sdp.GSM}})
+	answered := make(chan *sipgo.DialogServerSession, 2)
+	p := newPhone(t, "201", &answerOpts{code: 200, gotReq: invites, gotDlg: answered, codecs: []sdp.Codec{sdp.PCMU, sdp.GSM}})
 	if res, err := p.register(ctx, ch, "a"); err != nil || res.StatusCode != 200 {
 		t.Fatalf("register: %v %v", res, err)
 	}
@@ -72,6 +73,8 @@ func TestSiteLimit(t *testing.T) {
 	if de, ok := err.(*module.DialError); !ok || de.Cause != causeNoCircuit {
 		t.Fatalf("third leg: %v, want cause 34", err)
 	}
+	<-answered // the phone has both ACKs: a BYE now does not race them
+	<-answered
 	second.Hangup(ctx, 16)
 	first.Hangup(ctx, 16)
 	if u := set.Usage()[0]; u.Legs != 0 || u.Kbps != 0 {

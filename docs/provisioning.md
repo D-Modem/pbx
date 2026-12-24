@@ -108,6 +108,22 @@ DECT handset) must be set. Without it, the line gets no file.
 | **Resync now** | Starts the resync method of the profile. The page shows the result. `sip-notify` (for example the Grandstream DP75x) sends a SIP NOTIFY with the event of the profile (default `check-sync`) to the SIP user of each line, until one line answers. Thus, at least one line must be registered. `ssh-push` (Cisco gateways) sends the configuration over SSH. |
 | **Change the token** | Gives the device a new token. The old URL stops at once: set the new URL in the device. |
 
+## Branch survival
+
+A phone at a branch office can have a backup server: the branch node
+of its site ([cluster.md](cluster.md#branch-survival)). Set these
+device settings in **Other settings**:
+
+| Setting | Meaning |
+| --- | --- |
+| `backup_server` | The address of the branch node |
+| `backup_port` | The SIP port of the branch node; default the SIP port of D-PBX |
+
+The Poly VVX profile writes `reg.N.server.2`. The Yealink profiles
+write `account.N.sip_server.2` and successive registration, so that the
+phone uses server 2 only when server 1 does not answer. The other
+profiles do not use these settings yet.
+
 ## Cisco IOS gateways
 
 A Cisco IOS gateway (for example the VG204) gets its configuration in

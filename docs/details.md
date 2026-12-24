@@ -89,6 +89,7 @@ The packages in each folder:
 | `modules/sip/status.go`, `modules/sip/held.go` | Presence (PUBLISH and the presence event), the messages that wait for an offline phone, and chat rooms ([presence.md](presence.md)) |
 | `modules/sip/sca.go`, `modules/dial/retrieve.go` | Shared lines: the appearances of a line on many phones, line-seize, and the INVITE that takes a held call ([shared-lines.md](shared-lines.md)) |
 | `service/sites`, `modules/sip/sites.go` | The bandwidth limits of the branch offices: the site of a phone, the cost of a codec, and the budget of each WAN link ([sites.md](sites.md)) |
+| `service/cluster` (role `branch`), `modules/sip/branch.go` | Branch survival: a branch node that serves the phones of its site when the head office does not answer ([cluster.md](cluster.md#branch-survival)) |
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |

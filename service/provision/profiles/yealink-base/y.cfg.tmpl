@@ -1,7 +1,9 @@
 {{- /*
 y.cfg.tmpl is the MAC file of a Yealink phone: one "key = value" on each
 line. Account N of the phone is line N. A line with the setting
-"shared" = "1" is a shared line (shared call appearance). The keys are from the Yealink
+"shared" = "1" is a shared line (shared call appearance). The device
+setting "backup_server" (and "backup_port") is SIP server 2 of each
+account: the branch node of the site. The keys are from the Yealink
 administrator guides of the T4x and T5x phones. The block "raw" writes
 the raw.<key> device settings last, so that the sysop can set any key.
 */ -}}
@@ -20,6 +22,15 @@ account.{{.Port}}.password = {{line .Secret}}
 account.{{.Port}}.sip_server.1.address = {{line $.Server.SIPHost}}
 account.{{.Port}}.sip_server.1.port = {{$.Server.SIPPort}}
 account.{{.Port}}.sip_server.1.transport_type = {{if eq $.Server.Transport "tcp"}}1{{else if eq $.Server.Transport "tls"}}2{{else}}0{{end}}
+{{- $port := .Port}}
+{{- with index $.Settings "backup_server"}}
+## Server 2: the branch node, for branch survival
+account.{{$port}}.sip_server.2.address = {{line .}}
+account.{{$port}}.sip_server.2.port = {{or (index $.Settings "backup_port") $.Server.SIPPort}}
+account.{{$port}}.sip_server.2.transport_type = {{if eq $.Server.Transport "tcp"}}1{{else if eq $.Server.Transport "tls"}}2{{else}}0{{end}}
+## Successive registration: server 2 only when server 1 does not answer
+account.{{$port}}.fallback.redundancy_type = 1
+{{- end}}
 {{- if eq (index .Settings "shared") "1"}}
 ## Shared line: BroadSoft shared call appearance
 account.{{.Port}}.shared_line = 1

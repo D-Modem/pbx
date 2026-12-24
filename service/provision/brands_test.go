@@ -43,7 +43,7 @@ func TestBrandFiles(t *testing.T) {
 			if p == nil {
 				t.Fatal("no profile")
 			}
-			data := newData(p, store.Device{MAC: b.mac, Name: "Office", Token: "TOKEN"}, lines, srv, []string{"PCMU", "G722"}, false)
+			data := newData(p, store.Device{MAC: b.mac, Name: "Office", Token: "TOKEN", Settings: map[string]string{"backup_server": "10.30.0.1"}}, lines, srv, []string{"PCMU", "G722"}, false)
 			for i, f := range p.Files {
 				body, err := p.Render(f, data)
 				if err != nil {

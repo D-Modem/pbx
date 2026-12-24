@@ -76,10 +76,71 @@ moved.
 | `dead` | 3 × `interval` | The seconds without a heartbeat after which a node is dead. The failover takes this time and one interval. |
 | `on_active` | none | The command and its arguments that run when this node becomes active |
 | `on_standby` | none | The command and its arguments that run when this node becomes standby, also when it starts as standby |
+| `role` | none | `branch` for a branch node. See [Branch survival](#branch-survival). |
+| `site` | none | The site of a branch node: a name of `sites` ([sites.md](sites.md)) |
+| `survive` | 30 | The seconds without a heartbeat from the head office after which a branch node serves its site. It must be at least `dead`. |
+| `check` | none | The SIP addresses (`host:port`) of the head office. A branch node serves its site only when none of them answers a SIP OPTIONS request. |
 
 The commands get `DPBX_NODE` (the name of the node) and `DPBX_ROLE`
 (`active` or `standby`) in their environment. A command can run for 30
 seconds. A failure goes to the log, and the role changes all the same.
+
+## Branch survival
+
+A branch node is a small D-PBX server at a branch office. It keeps the
+phones of the branch working when the WAN link to the head office
+stops. This has the same function as Cisco SRST.
+
+- In usual operation, the phones of the branch register to the head
+  office. The branch node refuses the phones with 503, so that they
+  stay at the head office.
+- The head office sends to the branch node the registrations of the
+  users of its site, and no other registrations.
+- When the branch node gets no heartbeat from the head office for
+  `survive` seconds, and no SIP server in `check` answers, it serves
+  its site. The phones then register to the branch node, their backup
+  server. Calls between the phones of the branch stay on the branch
+  node. Other calls go out on the trunks of the branch node, which it
+  registers now.
+- When a head office node sends heartbeats again, the branch node
+  refuses new registrations and calls again. Calls that are up stay
+  up. The phones go back to the head office.
+
+A branch node never becomes the active node of the cluster.
+
+### Set up a branch node
+
+1. Add the site to `sites` on all servers ([sites.md](sites.md)).
+2. On the head office, add the branch node to `peers` with its site:
+
+   ```json
+   "peers": [{"name": "north-branch", "addr": "10.2.0.5:7480", "site": "north"}]
+   ```
+
+3. On the branch node, set the role, the site and the SIP address of
+   the head office:
+
+   ```json
+   "cluster": {
+     "node": "north-branch", "key": "the same key on all nodes",
+     "role": "branch", "site": "north", "check": ["10.0.0.5:5060"],
+     "peers": [{"name": "pbx1", "addr": "10.0.0.5:7480"}]
+   }
+   ```
+
+4. Give the branch node the SIP users of the site, its trunk or FXO
+   line, and the dial plan with the emergency route. The branch node
+   does not get the users or the dial plan from the head office.
+5. Set the device setting `backup_server` (and `backup_port` if it is
+   not the SIP port) of each phone at the branch to the address of the
+   branch node ([provisioning.md](provisioning.md#branch-survival)).
+
+These functions stay at the head office: voicemail, the switchboard,
+queues and the AI functions. A call to them on a branch node that
+serves gets no answer, unless the branch node has its own module.
+
+The branch node does not yet send its call records to the head office
+when the link comes back. Read them on the branch node.
 
 ## How the active node is chosen
 
