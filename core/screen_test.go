@@ -92,3 +92,36 @@ func TestPhonebookNames(t *testing.T) {
 		t.Errorf("user call: %q", r.caller.Name)
 	}
 }
+
+// crmNames is a caller lookup that knows two numbers.
+type crmNames struct{}
+
+func (crmNames) CallerName(_ context.Context, n string) (string, bool) {
+	switch n {
+	case "+15551234567":
+		return "CRM Supplier", true
+	case "+15552222222":
+		return "Ada Lovelace (Acme)", true
+	}
+	return "", false
+}
+
+// TestCallerLookup checks that the CRM name is over the name of the
+// screen and under the name of the phonebook.
+func TestCallerLookup(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{
+		ContextIncoming: {Routes: map[string]Target{"600": to("incoming")}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetScreener(&fixedScreen{seen: new(guard.Caller), v: Verdict{Name: "CNAM NAME"}})
+	d.SetPhonebook(namesBook{})
+	d.SetCallerLookup(crmNames{})
+	for number, want := range map[string]string{"+15551234567": "Supplier", "+15552222222": "Ada Lovelace (Acme)", "+15550000000": "CNAM NAME"} {
+		if r := route(t, d, &guard.Caller{User: number, Trunk: "t"}, "600"); r.caller.Name != want {
+			t.Errorf("%s: %q, want %q", number, r.caller.Name, want)
+		}
+	}
+}

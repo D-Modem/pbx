@@ -23,6 +23,7 @@ const maxForward = 32
 // of the query.
 var phoneNotices = map[string]string{
 	"saved":    "Your settings are saved.",
+	"dialing":  "Your phone rings now. Answer it to start the call.",
 	"heard":    "The message is marked as heard.",
 	"deleted":  "The message is deleted.",
 	"pin":      "The PIN of the room is changed.",
@@ -45,6 +46,10 @@ func (s *Server) phoneRoutes() {
 	s.mux.HandleFunc("POST /phone/logout", s.phoneAuth(s.phoneLogout))
 	s.mux.HandleFunc("GET /phone", s.phoneAuth(s.phoneHome))
 	s.mux.HandleFunc("POST /phone/features", s.phoneAuth(s.phoneFeatures))
+	if s.deps.Dial != nil {
+		s.mux.HandleFunc("GET /phone/dial", s.phoneAuth(s.phoneDialPage))
+		s.mux.HandleFunc("POST /phone/dial", s.phoneAuth(s.phoneDial))
+	}
 	if s.deps.History {
 		s.mux.HandleFunc("GET /phone/calls/{id}/recording", s.phoneAuth(func(w http.ResponseWriter, r *http.Request) {
 			s.sendRecording(w, r, phoneUser(r).Number)
@@ -178,6 +183,7 @@ type phoneView struct {
 	Voicemail bool // the user has a voicemail box
 	Messages  []module.VoicemailMessage
 	History   bool // the portal shows the calls
+	Dial      bool // the portal has click to call
 	Calls     []store.CallRow
 	Poor      float64
 	Rooms     []OwnedRoom // the conference rooms of the user
@@ -189,7 +195,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	ctx, e := r.Context(), phoneUser(r)
 	q := r.URL.Query()
 	p := page{Title: "Your phone", Phone: true, Notice: phoneNotices[q.Get("done")], Error: q.Get("error")}
-	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History}
+	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil}
 	var errs []error
 	if v.Settings = s.deps.Features != nil; v.Settings {
 		f, err := s.deps.Features.UserFeatures(ctx, e.Number)
@@ -271,4 +277,55 @@ func (s *Server) phoneMessage(done string) http.HandlerFunc {
 		box := phoneUser(r).Number
 		http.Redirect(w, r, "/phone"+s.changeMessage(box, box, r.PathValue("id"), done), http.StatusSeeOther)
 	}
+}
+
+// dialNumber tells if a number is valid for click to call: 1 to 32
+// characters of digits, "+", "*" and "#", after the removal of spaces,
+// dots, dashes and parentheses.
+func dialNumber(v string) (string, bool) {
+	n := strings.Map(func(r rune) rune {
+		switch {
+		case r >= '0' && r <= '9', r == '+', r == '*', r == '#':
+			return r
+		case r == ' ', r == '-', r == '.', r == '(', r == ')':
+			return -1
+		}
+		return 'x'
+	}, v)
+	return n, n != "" && len(n) <= 32 && !strings.Contains(n, "x")
+}
+
+// phoneDialPage shows the click to call page: the number and a button.
+// A CRM links to it, for example "/phone/dial?number=+15551234567". The
+// call starts only with the button (POST), so that a link alone cannot
+// start a call.
+func (s *Server) phoneDialPage(w http.ResponseWriter, r *http.Request) {
+	n, ok := dialNumber(r.URL.Query().Get("number"))
+	p := page{Title: "Call a number", Phone: true}
+	if !ok && r.URL.Query().Get("number") != "" {
+		p.Error = "The number is not valid."
+	}
+	if !ok {
+		n = ""
+	}
+	p.Item = n
+	s.render(w, r, "phone-dial", p)
+}
+
+// phoneDial starts a click to call: the phone of the user rings, and
+// when it answers, D-PBX calls the number.
+func (s *Server) phoneDial(w http.ResponseWriter, r *http.Request) {
+	e := phoneUser(r)
+	n, ok := dialNumber(r.PostFormValue("number"))
+	if !ok {
+		http.Redirect(w, r, "/phone/dial?number="+url.QueryEscape(r.PostFormValue("number")), http.StatusSeeOther)
+		return
+	}
+	// The phone rings for up to 30 seconds: do not hold the page.
+	go func() {
+		if err := s.deps.Dial(e.Number, n); err != nil {
+			s.deps.Log.Info("web: click to call", "user", e.Number, "number", n, "err", err)
+		}
+	}()
+	http.Redirect(w, r, "/phone?done=dialing", http.StatusSeeOther)
 }

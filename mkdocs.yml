@@ -64,6 +64,7 @@ nav:
   - Debug a modem call: debugging.md
   - Toll fraud protection: security.md
   - Call screening: screen.md
+  - CRM connectors: crm.md
   - Emergency calls (911): emergency.md
   - Directory and phonebook: phonebook.md
   - Wake-up and reminder calls: wakeup.md

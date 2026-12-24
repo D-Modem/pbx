@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>Call a number</h1>
+<p class="hint">Your phone rings first. When you answer it, D-PBX calls the number.</p>
+<form class="grid" method="post" action="/phone/dial">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="number">Number</label>
+  <input id="number" name="number" value="{{.Item}}" inputmode="tel" maxlength="40" required autofocus>
+  <div class="buttons"><button class="primary">Call</button> <a href="/phone">Cancel</a></div>
+</form>
+{{end}}

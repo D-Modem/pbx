@@ -2,6 +2,7 @@
 {{$csrf := .CSRF}}
 {{with .Item}}
 <h1>{{if .Ext.Name}}{{.Ext.Name}} ({{.Ext.Number}}){{else}}Extension {{.Ext.Number}}{{end}}</h1>
+{{if .Dial}}<p><a href="/phone/dial">Call a number</a></p>{{end}}
 {{if .Settings}}
 <h2>Calls to your phone</h2>
 <form class="grid" method="post" action="/phone/features">
