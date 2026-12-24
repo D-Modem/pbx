@@ -1,0 +1,38 @@
+{{define "content"}}
+{{with .Status}}
+<h1>Switchboard</h1>
+<p class="hint">Drag a call onto an extension to move the call there, or type a number, for example a parking space. This page loads again every 5 seconds. <a href="/switchboard">Load now</a></p>
+<div class="lamps" id="lamps">
+  {{range .Lamps}}
+  <div class="lamp {{.State}}" data-exten="{{.Number}}">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="mono">{{.Number}}</span> <span>{{.Name}}</span>
+    <span class="label">{{if eq .State "busy"}}On a call{{else if eq .State "dnd"}}Do not disturb{{else if eq .State "offline"}}Not registered{{else}}Free{{end}}</span>
+  </div>
+  {{else}}
+  <p>No extensions.</p>
+  {{end}}
+</div>
+<h2>Calls</h2>
+<table>
+  <thead><tr><th>From</th><th>Number</th><th>App</th><th>Time</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := $.CSRF}}{{$move := .Move}}
+  {{range .Calls}}
+    <tr{{if $move}} class="call" draggable="true" data-id="{{.ID}}"{{end}}>
+      <td class="mono">{{.From}}{{if .Trunk}} ({{.Trunk}}){{end}}</td>
+      <td class="mono">{{.Dest}}</td><td class="mono">{{.App}}</td><td>{{since .Start}}</td>
+      <td class="nowrap">
+        {{if $move}}<form class="inline" method="post" action="/switchboard/move"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><input name="exten" size="6" aria-label="Number" required> <button>Move</button></form>{{end}}
+        <form class="inline" method="post" action="/switchboard/end"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">End call</button></form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">No calls now.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .Move}}<form id="drop" method="post" action="/switchboard/move" hidden><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id"><input type="hidden" name="exten"></form>{{end}}
+<script src="/static/switchboard.js" defer></script>
+{{end}}
+{{end}}

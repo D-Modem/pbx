@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"github.com/D-Modem/pbx/module"
 	"slices"
 	"sync"
 	"time"
@@ -22,8 +23,9 @@ type CallInfo struct {
 
 // activeCall is one entry of a callTable.
 type activeCall struct {
-	info   CallInfo
-	cancel context.CancelFunc
+	info     CallInfo
+	cancel   context.CancelFunc
+	redirect context.CancelCauseFunc // stops the app of the route with a *module.Goto
 }
 
 // callTable holds the active calls by call ID. Its zero value is ready
@@ -37,8 +39,10 @@ type callTable struct {
 //
 //   - info: the description of the call.
 //   - cancel: ends the call; End calls it.
-func (t *callTable) add(info CallInfo, cancel context.CancelFunc) (remove func()) {
-	c := &activeCall{info: info, cancel: cancel}
+//   - redirect: stops the app of the route with a cause; Redirect
+//     calls it.
+func (t *callTable) add(info CallInfo, cancel context.CancelFunc, redirect context.CancelCauseFunc) (remove func()) {
+	c := &activeCall{info: info, cancel: cancel, redirect: redirect}
 	t.mu.Lock()
 	if t.calls == nil {
 		t.calls = make(map[string]*activeCall)
@@ -77,6 +81,18 @@ func (t *callTable) end(id string) bool {
 	return ok
 }
 
+// move stops the app of a call with a jump to a new route, and tells
+// if the call was found.
+func (t *callTable) move(id string, g *module.Goto) bool {
+	t.mu.Lock()
+	c, ok := t.calls[id]
+	t.mu.Unlock()
+	if ok {
+		c.redirect(g)
+	}
+	return ok
+}
+
 // Calls returns the calls that run now, the oldest first.
 func (d *Dialplan) Calls() []CallInfo { return d.calls.list() }
 
@@ -85,3 +101,17 @@ func (d *Dialplan) Calls() []CallInfo { return d.calls.list() }
 //
 //   - id: the call ID, as Calls gives it.
 func (d *Dialplan) EndCall(id string) bool { return d.calls.end(id) }
+
+// Redirect moves a call to a new number: the app of the call stops,
+// and the caller goes to the route of the number, as after a
+// module.Goto. For example, an operator moves a caller from the
+// reception to the phone of a user. The other leg of a bridge hangs
+// up. It tells if the call was found.
+//
+//   - id: the call ID, as Calls gives it.
+//   - context: the context of the number; empty keeps the context of
+//     the call.
+//   - exten: the number.
+func (d *Dialplan) Redirect(id, context, exten string) bool {
+	return d.calls.move(id, &module.Goto{Context: context, Exten: exten})
+}

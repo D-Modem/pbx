@@ -44,6 +44,7 @@ On a new installation, the setup wizard does these steps for you
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
+| Switchboard | The operator panel: a lamp for each extension, and the calls that run now. Drag a call onto a lamp to move it ([Switchboard](#switchboard)). |
 | Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
 | History | The call records, with a filter, the voice quality and the recordings ([Call history](#call-history)). The page is there only when D-PBX writes the call records to the database. |
 | Voicemail | The voicemail boxes and their messages: listen, download, mark as heard, delete ([Voicemail](#voicemail)). The page is there only with a `"voicemail"` object. |
@@ -75,6 +76,33 @@ and the old configuration stays in use until you correct the error.
 
 A password or PIN field that you leave empty keeps the value that the
 database has.
+
+## Switchboard
+
+The switchboard is the operator panel. It shows a lamp for each
+extension that is on, and below the lamps, the calls that run now. The
+page loads again every 5 seconds, but not while you drag a call or type
+a number.
+
+| Lamp | Meaning |
+| --- | --- |
+| Green: Free | The phone is registered and has no call. |
+| Red: On a call | The phone rings or has a call. |
+| Purple: Do not disturb | The user set do not disturb (`*78`). This lamp comes before the others. |
+| Grey: Not registered | No phone of the extension is registered. |
+
+To move a call, drag its row onto a lamp. The call goes to the number of
+that extension. To move a call to a different number, for example a
+parking space ([features.md](features.md#call-parking)) or a queue, type the number in the
+row and push **Move**. **End call** hangs up the call.
+
+When you move a call, its app stops and the caller goes to the route of
+the new number in the context of the call. If the caller talks to a
+person, the phone of that person hangs up. The caller does not hear a
+ring back while the new route starts.
+
+The API does the same with `POST /api/v1/calls/{id}/redirect`
+([api.md](api.md#endpoints)).
 
 ## Wallboard
 

@@ -24,6 +24,7 @@
   <nav aria-label="Main">
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
     <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
+    <a href="/switchboard" {{if eq .Title "Switchboard"}}aria-current="page"{{end}}>Switchboard</a>
     <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>
     {{if .History}}<a href="/history" {{if eq .Title "History"}}aria-current="page"{{end}}>History</a>{{end}}
     {{if .Voicemail}}<a href="/voicemail" {{if eq .Title "Voicemail"}}aria-current="page"{{end}}>Voicemail</a>{{end}}

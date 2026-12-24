@@ -40,7 +40,7 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		return nil, err
 	}
 	deps := api.Deps{
-		Log: log, Calls: dp.Calls, EndCall: dp.EndCall, Voicemail: vm, Reload: reload, Events: hub,
+		Log: log, Calls: dp.Calls, EndCall: dp.EndCall, Redirect: dp.Redirect, Voicemail: vm, Reload: reload, Events: hub,
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 			return sw.Originate(dp, target, dest, c, ring)
 		},

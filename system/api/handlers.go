@@ -49,6 +49,35 @@ func (s *Server) endCall(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// redirectReq is the body of POST /api/v1/calls/{id}/redirect.
+type redirectReq struct {
+	Exten   string `json:"exten"`   // the number to move the call to
+	Context string `json:"context"` // the context of the number; default the context of the call
+}
+
+// redirect answers POST /api/v1/calls/{id}/redirect: move a call to a
+// number, for example the phone of a user or a parking space.
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request) {
+	if s.deps.Redirect == nil {
+		notImplemented(w)
+		return
+	}
+	var req redirectReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad JSON: "+err.Error())
+		return
+	}
+	if req.Exten == "" {
+		writeError(w, http.StatusBadRequest, `"exten" is necessary`)
+		return
+	}
+	if !s.deps.Redirect(r.PathValue("id"), req.Context, req.Exten) {
+		writeError(w, http.StatusNotFound, "no such call")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // originateReq is the body of POST /api/v1/originate.
 type originateReq struct {
 	Target  string `json:"target"`  // what to dial first, for example "sip:201"

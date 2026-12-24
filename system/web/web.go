@@ -79,6 +79,12 @@ type Deps struct {
 	Calls func() []Call
 	// EndCall stops a call by its ID and tells if it was found.
 	EndCall func(id string) bool
+	// Redirect moves a call by its ID to a number, and tells if the
+	// call was found. nil: the switchboard cannot move calls.
+	Redirect func(id, exten string) bool
+	// InCall tells if a SIP user has a call, for the busy lamps of the
+	// switchboard. nil: the lamps show only the registrations.
+	InCall func(user string) bool
 	// Clients is the client directory (the users of the BBS). nil: no
 	// clients page.
 	Clients *clients.Directory
@@ -228,7 +234,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
 		"secs": func(n int) string { return duration(time.Duration(n) * time.Second) }}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "routes", "route", "calls", "switchboard", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

@@ -59,7 +59,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.auth(s.status))
 	s.mux.HandleFunc("POST /reload", s.auth(s.reloadNow))
 	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
-	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall))
+	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall("/calls")))
+	s.switchboardRoutes()
 	s.updatesRoutes()
 	s.addonRoutes()
 	s.clientRoutes()
@@ -282,6 +283,7 @@ var notices = map[string]string{
 	"deleted":    "Deleted. D-PBX uses the new configuration.",
 	"reloaded":   "D-PBX uses the configuration in the database.",
 	"ended":      "The call is ended.",
+	"moved":      "The call is moved.",
 	"gone":       "The call had ended already.",
 	"checked":    "The check for updates is done.",
 	"installing": "The install of the updates has started.",
@@ -297,13 +299,18 @@ func (s *Server) calls(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "calls", p)
 }
 
-// endCall stops the call with the ID in the form.
-func (s *Server) endCall(w http.ResponseWriter, r *http.Request) {
-	done := "gone"
-	if s.deps.EndCall != nil && s.deps.EndCall(r.PostFormValue("id")) {
-		done = "ended"
+// endCall returns the handler that stops the call with the ID in the
+// form, and then shows a page again.
+//
+//   - back: the path of the page, for example "/calls".
+func (s *Server) endCall(back string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		done := "gone"
+		if s.deps.EndCall != nil && s.deps.EndCall(r.PostFormValue("id")) {
+			done = "ended"
+		}
+		http.Redirect(w, r, back+"?done="+done, http.StatusSeeOther)
 	}
-	http.Redirect(w, r, "/calls?done="+done, http.StatusSeeOther)
 }
 
 // since returns the time from t to now in whole seconds, for example

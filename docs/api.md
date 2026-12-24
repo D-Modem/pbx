@@ -55,6 +55,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | --- | --- |
 | `GET /api/v1/calls` | The calls that run now: `id`, `from`, `trunk`, `context`, `dest`, `app`, `start` |
 | `DELETE /api/v1/calls/{id}` | Ends the call. 204, or 404 if there is no such call. |
+| `POST /api/v1/calls/{id}/redirect` | Moves the call to a number: `{"exten": "202"}`, with `"context"` to use a different context. The app of the call stops, and the caller goes to the route of the number. 204, or 404 if there is no such call. |
 | `POST /api/v1/originate` | Starts a call. See [Originate](#originate). |
 | `GET /api/v1/registrations` | The SIP registrations: `user`, `contact`, `source`, `network`, `expires` |
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
