@@ -135,6 +135,9 @@ type session struct {
 	takes chan takeReq
 	done  chan struct{}    // closed when the session ends
 	rec   *record.Recorder // records the bridge; nil if not
+	// recKeys gets a value when a user presses the record keys; nil
+	// without the option "reckeys".
+	recKeys chan struct{}
 	// Supervisors (app.spy): the requests, the supervisors, and if
 	// run connects the two sides with no conversion now.
 	spies  chan spyReq
@@ -159,15 +162,20 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 	if opts.mode == media.ModeVoice {
 		s.fax = newFaxWatch(a.cfg.Fax)
 	}
-	if opts.rec {
-		if s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate); s.rec != nil {
-			defer func() {
-				if err := s.rec.Close(); err != nil {
-					a.log.Error("dial: recording", "file", s.rec.Name(), "err", err)
-				}
-			}()
-		}
+	if opts.recKeys != recKeysNone {
+		s.recKeys = make(chan struct{}, 1)
 	}
+	if opts.rec {
+		s.rec = a.startRecording(ctx, near, near.leg.Media().Format().Rate)
+	}
+	defer func() {
+		if s.rec == nil {
+			return
+		}
+		if err := s.rec.Close(); err != nil {
+			a.log.Error("dial: recording", "file", s.rec.Name(), "err", err)
+		}
+	}()
 	// The legs can outlive the incoming call after a transfer, so the
 	// media runs on a context that the end of the call does not stop.
 	base := context.WithoutCancel(ctx)
@@ -224,6 +232,12 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			return nil
 		case evSpy:
 			// run starts again with G.711, for the supervisor.
+		case evRecord:
+			// The first press of the record keys: run starts again
+			// with the recorder.
+			if s.rec = a.startRecording(ctx, s.sides[0], s.sides[0].leg.Media().Format().Rate); s.rec != nil {
+				a.log.Info("dial: recording on demand", "file", s.rec.Name())
+			}
 		case evT38:
 			if s.switchT38(base, ev.from, ev.t38) {
 				return mediaEnd(ctx, s.relayFax(ctx, base))
@@ -257,7 +271,7 @@ func (s *session) run(bctx context.Context) error {
 	// noise and no music. A recording needs G.711.
 	// A supervisor needs G.711 too: accept starts run again when one
 	// joins after the check.
-	if s.rec == nil && s.opts.mode == media.ModeVoice {
+	if s.rec == nil && s.recKeys == nil && s.opts.mode == media.ModeVoice {
 		if na, nb, ok := native(s.sides[0].leg, s.sides[1].leg); ok {
 			s.native.Store(true)
 			if s.mon.joined.Load() == 0 {
@@ -269,6 +283,15 @@ func (s *session) run(bctx context.Context) error {
 	near, far := s.sides[0].leg.Media(), s.sides[1].leg.Media()
 	if s.near {
 		near = s.fax.tap(near)
+	}
+	if s.recKeys != nil {
+		seq := s.a.cfg.RecordKeys
+		if s.opts.recKeys&recKeysCaller != 0 && s.near {
+			near = newKeyTap(near, seq, s.recKeys)
+		}
+		if s.opts.recKeys&recKeysCalled != 0 {
+			far = newKeyTap(far, seq, s.recKeys)
+		}
 	}
 	if s.rec != nil {
 		near, far = s.rec.Tap(near, record.Left), s.rec.Tap(far, record.Right)
@@ -318,6 +341,7 @@ const (
 	evT38             // a side asks to change to T.38 fax
 	evSpy             // a supervisor joined a bridge with no conversion
 	evFax             // the caller is a fax machine, in fax mode "now"
+	evRecord          // a user pressed the record keys, and no recording runs
 )
 
 // event is why the media of a session stopped.
@@ -372,6 +396,12 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 			if s.accept(r) {
 				return event{kind: evSpy}
 			}
+		case <-s.recKeys:
+			if s.rec == nil {
+				return event{kind: evRecord}
+			}
+			s.rec.Pause(!s.rec.Paused())
+			s.a.log.Info("dial: recording", "file", s.rec.Name(), "paused", s.rec.Paused())
 		case <-faxNow:
 			if s.near {
 				return event{kind: evFax}

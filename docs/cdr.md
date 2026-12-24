@@ -103,6 +103,42 @@ Add the option `record` to `app.dial` or `app.hunt`:
 D-PBX records the call from the answer to the hangup. The recording
 continues through a transfer.
 
+### Record on demand, pause and resume
+
+With the option `reckeys`, a user starts the recording during the call
+with a key sequence. The default sequence is `*1`:
+
+    "_1NXXNXXXXXX": {"app": "app.dial", "args": ["sip:${EXTEN}@pstn", "reckeys=caller"]}
+
+1. The first `*1` starts the recording.
+2. The next `*1` pauses the recording. The file gets silence, for
+   example while a caller says a card number.
+3. The next `*1` resumes the recording, and so on.
+
+With the options `record` and `reckeys` together, the recording starts
+at the answer, and the first `*1` pauses it.
+
+| Option | The sides that can use the keys |
+| --- | --- |
+| `reckeys` | The two sides |
+| `reckeys=caller` | Only the incoming call. Use it on a route for the calls of the users. |
+| `reckeys=called` | Only the phone that answered. Use it on a route for the calls from a trunk. |
+
+Do not give the keys to a caller from a trunk: that caller could stop
+the recording. The keys go through to the other side, and the log
+tells each start, pause and resume. The two keys of a sequence must
+come in 2 seconds. The keys must come as RFC 4733 telephone events.
+
+Set a different sequence in the configuration of `app.dial`:
+
+    "apps": {
+      "app.dial": {"record_keys": "*9"}
+    }
+
+With `reckeys`, the bridge always uses G.711, as with `record`. Two
+phones with the same wideband codec thus do not connect directly.
+`app.queue` takes the same options.
+
 ### The file
 
 The file is a stereo WAV file of 16-bit PCM at 8000 Hz. The left
@@ -124,6 +160,7 @@ Set the folder in the configuration of `app.dial` (and of `app.hunt`):
 | Key | Default | Description |
 | --- | --- | --- |
 | `record_dir` | `/var/spool/dpbx/recordings` | The folder of the recordings |
+| `record_keys` | `*1` | The key sequence that starts, pauses and resumes a recording (option `reckeys`) |
 
 If D-PBX cannot make the file, the call continues with no recording,
 and the log tells it.

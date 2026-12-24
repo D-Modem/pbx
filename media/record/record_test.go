@@ -84,6 +84,44 @@ func TestRecord(t *testing.T) {
 	}
 }
 
+// TestPause checks that a paused recorder writes silence for the time
+// of the pause, so that the file keeps its length.
+func TestPause(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pause.wav")
+	r, err := Create(path, 8000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: r.start}
+	r.now = c.now
+	for i := range 30 { // 600 ms; frames 10 to 19 are paused
+		c.t = r.start.Add(time.Duration(i) * 20 * time.Millisecond)
+		r.Pause(i >= 10 && i < 20)
+		r.add(Left, frame(1000))
+		r.add(Right, frame(-1000))
+	}
+	if r.Paused() {
+		t.Fatal("still paused")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	left, right := read(t, path)
+	if len(left) != 30*160 {
+		t.Fatalf("%d samples, want %d", len(left), 30*160)
+	}
+	for _, at := range []int{0, 1599, 3200, 4799} {
+		if left[at] < 950 || right[at] > -950 {
+			t.Errorf("sample %d = %d %d, want audio", at, left[at], right[at])
+		}
+	}
+	for _, at := range []int{1600, 2400, 3199} {
+		if left[at] != 0 || right[at] != 0 {
+			t.Errorf("sample %d = %d %d, want silence", at, left[at], right[at])
+		}
+	}
+}
+
 // TestTap checks that a tap records the frames that it reads and does
 // not change them.
 func TestTap(t *testing.T) {
