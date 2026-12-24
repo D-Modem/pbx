@@ -26,6 +26,13 @@
   </tbody>
 </table>
 {{end}}
+{{if .Sites}}
+<h2>Sites</h2>
+<table>
+  <thead><tr><th>Site</th><th>Calls on the link</th><th>Bandwidth in kbit/s</th><th>Limit in kbit/s</th></tr></thead>
+  <tbody>{{range .Sites}}<tr><td>{{.Name}}</td><td>{{.Legs}}</td><td{{if and .Limit (ge .Kbps .Limit)}} class="bad"{{end}}>{{.Kbps}}</td><td>{{if .Limit}}{{.Limit}}{{else}}No limit{{end}}</td></tr>{{end}}</tbody>
+</table>
+{{end}}
 {{if .Conferences}}
 <h2>Conferences</h2>
 <table>

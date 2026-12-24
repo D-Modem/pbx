@@ -125,6 +125,21 @@ func (c *Collector) WriteTo(w io.Writer) (int64, error) {
 		}
 	}
 
+	if s.Sites != nil {
+		p.family("dpbx_site_kbps", "gauge", "The bandwidth in kbit/s that the calls of each site use on its WAN link.")
+		for _, st := range s.Sites {
+			p.sample("dpbx_site_kbps", float64(st.Kbps), "site", st.Name)
+		}
+		p.family("dpbx_site_limit_kbps", "gauge", "The bandwidth limit in kbit/s of each site; 0 for no limit.")
+		for _, st := range s.Sites {
+			p.sample("dpbx_site_limit_kbps", float64(st.Limit), "site", st.Name)
+		}
+		p.family("dpbx_site_legs", "gauge", "The call legs on the WAN link of each site.")
+		for _, st := range s.Sites {
+			p.sample("dpbx_site_legs", float64(st.Legs), "site", st.Name)
+		}
+	}
+
 	p.family("dpbx_queue_waiting", "gauge", "Callers that wait in each queue.")
 	for _, q := range s.Queues {
 		p.sample("dpbx_queue_waiting", float64(q.Waiting), "queue", q.Name)

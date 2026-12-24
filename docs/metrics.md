@@ -51,6 +51,9 @@ The Prometheus configuration:
 | `dpbx_hotdesk_logins` | gauge | | The users at shared phones ([features.md](features.md#hot-desking)) |
 | `dpbx_cluster_node_up` | gauge | `node` | 1 if the node of the cluster sends heartbeats. Only with a cluster ([cluster.md](cluster.md)). |
 | `dpbx_cluster_node_active` | gauge | `node` | 1 if the node has the active role. Only with a cluster. |
+| `dpbx_site_kbps` | gauge | `site` | The bandwidth in kbit/s that the calls of each site use on its WAN link. Only with sites ([sites.md](sites.md)). |
+| `dpbx_site_limit_kbps` | gauge | `site` | The bandwidth limit of each site; 0 for no limit. Only with sites. |
+| `dpbx_site_legs` | gauge | `site` | The call legs on the WAN link of each site. Only with sites. |
 | `dpbx_queue_waiting` | gauge | `queue` | The callers that wait in each queue |
 | `dpbx_queue_longest_wait_seconds` | gauge | `queue` | The longest wait in each queue |
 | `dpbx_queue_members` | gauge | `queue`, `state` | The members of each queue: `state` is `idle` or `busy` |

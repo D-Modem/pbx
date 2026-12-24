@@ -23,6 +23,16 @@ type Sources struct {
 	Queues        func() []Queue         // the call queues
 	Conferences   func() []Conference    // the conference rooms that have members
 	Cluster       func() []Node          // the nodes of the cluster; nil for no cluster
+	Sites         func() []Site          // the branch offices; nil for none
+}
+
+// Site is the bandwidth of the WAN link of one branch office
+// (service/sites).
+type Site struct {
+	Name  string
+	Kbps  int // the bandwidth that the calls use now
+	Limit int // the bandwidth of the link; 0 for no limit
+	Legs  int // the call legs on the link
 }
 
 // Node is one node of a cluster.
@@ -77,6 +87,7 @@ type Snapshot struct {
 	Queues        []Queue
 	Conferences   []Conference
 	Cluster       []Node // nil for no cluster
+	Sites         []Site // sorted by name; nil for none
 	Today         Today
 }
 
@@ -234,6 +245,9 @@ func (c *Collector) Snapshot() Snapshot {
 	}
 	if f := c.src.Cluster; f != nil {
 		s.Cluster = f()
+	}
+	if f := c.src.Sites; f != nil {
+		s.Sites = f()
 	}
 	if f := c.src.Queues; f != nil {
 		s.Queues = slices.SortedFunc(slices.Values(f()), func(a, b Queue) int { return strings.Compare(a.Name, b.Name) })

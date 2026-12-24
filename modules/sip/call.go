@@ -48,6 +48,9 @@ type call struct {
 	sca      scaRef
 	undoSCA  func()
 	replaces string // the Call-ID of the Replaces header (RFC 3891); "" for none
+	// The bandwidth of the call at the site of the phone (sites.go).
+	grant module.Grant
+	site  string
 	// Video (video.go).
 	videoCodecs []sdp.VideoCodec // the codecs that AcceptVideo chose, then the answered codecs
 	video       *rtp.Session     // the video socket; nil without video
@@ -185,8 +188,15 @@ func (c *call) Answer(ctx context.Context) error {
 		return errors.New("sip: the call ended")
 	}
 
+	if !c.grantForMode() {
+		c.reject(sipStatus(causeNoCircuit))
+		return errors.New("sip: no bandwidth for a modem call at the site")
+	}
 	prefer := c.prefer
 	switch {
+	case c.grant.Format.Codec != media.CodecUnknown && c.mode != media.ModeData:
+		// The site of the phone has a limit: only the admitted codec.
+		prefer = []sdp.Codec{sdp.CodecOf(c.grant.Format.Codec)}
 	case c.format.Codec != media.CodecUnknown:
 		prefer = []sdp.Codec{sdp.CodecOf(c.format.Codec)}
 	case c.mode == media.ModeData:

@@ -183,6 +183,7 @@ type Channel struct {
 	status   statuses                // the published presence of each user
 	held     heldTexts               // the messages that wait for a phone
 	features module.Features         // the host, for the DND of presence; nil for none
+	sites    module.Admission        // the host, for the bandwidth of the sites; nil for none
 	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
 	inboxes  module.Inboxes          // the host, for the inboxes of apps; nil for none
 	desks    module.HotDesks         // the users at shared phones; nil for none
@@ -205,6 +206,7 @@ func (c *Channel) Provision(host module.Host) error {
 		c.inboxes, _ = host.(module.Inboxes)
 		c.desks, _ = host.(module.HotDesks)
 		c.features, _ = host.(module.Features)
+		c.sites, _ = host.(module.Admission)
 		if err := host.Decode(&c.cfg); err != nil {
 			return err
 		}
@@ -828,6 +830,33 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		c.respond(req, tx, 488, "Not Acceptable Here")
 		return
 	}
+	// A phone takes the bandwidth of its site; trunks are at the main
+	// site. Over the limit, the call goes to the target of the site.
+	dest := req.Recipient.User
+	var (
+		grant module.Grant
+		site  string
+	)
+	if !trusted {
+		user := ""
+		if caller.Authenticated {
+			user = caller.User
+		}
+		var err error
+		if grant, site, err = c.admitLeg(user, req.Source(), offerFormats(offer)); err != nil {
+			over := c.sites.OverLimit(site)
+			c.log.Info("sip: over the bandwidth of the site", "id", req.CallID().Value(), "site", site, "target", over)
+			if over == "" {
+				code, reason := sipStatus(causeNoCircuit)
+				c.respond(req, tx, code, reason)
+				return
+			}
+			dest = over
+		}
+	}
+	if grant.Release != nil {
+		defer grant.Release() // also when the call cannot start
+	}
 	dlg, err := ep.dialogs.ReadInvite(req, tx)
 	if err != nil {
 		c.respond(req, tx, 400, "Bad Request")
@@ -837,8 +866,9 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	dlg.Respond(100, "Trying", nil)
 
 	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, srtp: srtpMode, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
-		ref: newReferable(caller, caller.Authenticated && caller.Trunk == ""), sca: app, undoSCA: undoSCA, replaces: replaces}
+		ref: newReferable(caller, caller.Authenticated && caller.Trunk == ""), sca: app, undoSCA: undoSCA, replaces: replaces, grant: grant, site: site}
 	defer call.endAppearance()
+	defer call.releaseGrant() // a grant for a modem replaces the first grant
 	if from != nil && from.prefer != nil {
 		call.prefer = from.prefer
 	}
@@ -853,7 +883,6 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 		c.setDialog(caller.User, id, dirInitiator, dlgConfirmed)
 		defer c.setDialog(caller.User, id, dirInitiator, dlgTerminated)
 	}
-	dest := req.Recipient.User
 	err = c.router.Route(ctx, call, dest)
 	call.finish(err)
 	if err != nil && !errors.Is(err, context.Canceled) {
