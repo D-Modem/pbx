@@ -1,7 +1,7 @@
 // router.js sends the requests of the demo backend to their handlers, as
 // the HTTP mux of a server does.
 import { ApiError } from "../api/backend.js";
-import { ROLES } from "./api/admin.js";
+import { ROLES, inScope } from "./api/admin.js";
 
 // Router keeps the handlers by method and path pattern.
 export class Router {
@@ -41,6 +41,8 @@ export class Router {
         if (!session[r.area]) throw new ApiError(401, "Log in first.");
         const role = session.roles?.[r.area];
         if (!ROLES[role]?.includes(r.need)) throw new ApiError(403, `The ${role} role cannot do this. It needs the "${r.need}" permission.`);
+        // A role with a scope (the operator) uses only the API of its pages.
+        if (r.area === "admin" && !inScope(role, parts[0], true)) throw new ApiError(403, `The ${role} role cannot open this page.`);
       }
       return r.fn({ params, query: url.searchParams, body: body ?? {}, session });
     }

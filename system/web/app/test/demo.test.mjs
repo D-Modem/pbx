@@ -6,7 +6,7 @@ import { DemoBackend } from "../js/demo/backend.js";
 import { iniGet, iniSet } from "../js/demo/api/addons.js";
 
 // login returns a new demo backend with an administrator log-in.
-//   - role: root, admin, user or demo.
+//   - role: root, admin, operator, user or demo.
 async function login(role) {
   const b = new DemoBackend({ storage: null, tick: 0 });
   await b.post("/login", { user: role, password: role });
@@ -33,16 +33,18 @@ test("each request of the administrator GUI needs a log-in", async () => {
 
 test("the roles have their permissions", async () => {
   const cases = [
-    // [request, root, admin, user, demo]
-    [(b) => b.get("/extensions"), 200, 200, 200, 200],
-    [(b) => b.del("/calls/c1e6a510@pbx1"), 200, 200, 200, 403],
-    [(b) => b.put("/extensions/1", { name: "X" }), 200, 200, 403, 403],
-    [(b) => b.post("/updates/check"), 200, 403, 403, 403],
-    [(b) => b.post("/reload"), 200, 403, 403, 403],
+    // [request, root, admin, operator, user, demo]
+    [(b) => b.get("/extensions"), 200, 200, 403, 200, 200],
+    [(b) => b.del("/calls/c1e6a510@pbx1"), 200, 200, 200, 200, 403],
+    [(b) => b.get("/rooms"), 200, 200, 200, 200, 200],
+    [(b) => b.get("/billing"), 200, 200, 403, 200, 200],
+    [(b) => b.put("/extensions/1", { name: "X" }), 200, 200, 403, 403, 403],
+    [(b) => b.post("/updates/check"), 200, 403, 403, 403, 403],
+    [(b) => b.post("/reload"), 200, 403, 403, 403, 403],
   ];
   for (const [fn, ...want] of cases) {
     const got = [];
-    for (const role of ["root", "admin", "user", "demo"]) got.push(await status(fn(await login(role))));
+    for (const role of ["root", "admin", "operator", "user", "demo"]) got.push(await status(fn(await login(role))));
     assert.deepEqual(got, want, fn.toString());
   }
 });
@@ -52,6 +54,21 @@ test("the session gives the role and its permissions", async () => {
   const s = await b.get("/session");
   assert.equal(s.roles.admin, "user");
   assert.deepEqual(s.can.admin, ["view", "operate"]);
+});
+
+test("the operator has only the front desk", async () => {
+  const b = await login("operator");
+  const s = await b.get("/session");
+  assert.equal(s.home, "/switchboard");
+  assert.ok(s.pages.includes("/hotel") && !s.pages.includes("/billing"));
+  // The live topics of other pages send nothing.
+  const got = [];
+  b.subscribe("online", () => got.push("online"));
+  b.subscribe("switchboard", () => got.push("switchboard"));
+  await new Promise((ok) => setTimeout(ok, 10));
+  assert.deepEqual(got, ["switchboard"]);
+  // The other roles open all the pages.
+  assert.equal((await (await login("user")).get("/session")).pages, null);
 });
 
 test("an extension can be added, changed and deleted", async () => {

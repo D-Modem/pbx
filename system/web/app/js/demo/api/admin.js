@@ -5,7 +5,7 @@ import { APPS } from "../seed.js";
 
 // The log-ins of the demo. Each pair works on each log-in page. The user
 // name is also the role.
-export const LOGINS = [["root", "root"], ["admin", "admin"], ["user", "user"], ["demo", "demo"]];
+export const LOGINS = [["root", "root"], ["admin", "admin"], ["operator", "operator"], ["user", "user"], ["demo", "demo"]];
 
 // The permissions of each role:
 //   - view: see all the pages.
@@ -18,9 +18,42 @@ export const LOGINS = [["root", "root"], ["admin", "admin"], ["user", "user"], [
 export const ROLES = {
   root: ["view", "operate", "configure", "system"],
   admin: ["view", "operate", "configure"],
+  operator: ["view", "operate"],
   user: ["view", "operate"],
   demo: ["view"],
 };
+
+// The front desk: the pages of the administrator GUI that a receptionist
+// uses. The operator role opens only these pages.
+export const FRONT_DESK = ["/switchboard", "/calls", "/wallboard", "/hotel", "/voicemail", "/queues", "/conferences", "/history", "/fax"];
+
+// The pages of the administrator GUI that a role can open, and its first
+// page. A role that is not here opens all the pages, and its first page is
+// the status page.
+export const SCOPES = {
+  operator: { pages: FRONT_DESK, home: "/switchboard" },
+};
+
+// The page of an API path whose first segment is not the name of its page.
+const API_PAGES = { rooms: "/hotel", campaigns: "/queues", status: "/", registrations: "/", apps: "/extensions" };
+
+// The API paths that each log-in can use, whatever its pages.
+const ANY_PAGE = new Set(["session", "login", "logout"]);
+
+// inScope returns true if a role can use a page of the administrator GUI.
+//   - role: the role of the log-in.
+//   - page: the first segment of a page path ("/hotel"), or of an API path
+//     ("rooms") with api true.
+//   - api: true when page is the first segment of an API path.
+export function inScope(role, page, api = false) {
+  const scope = SCOPES[role];
+  if (!scope) return true;
+  if (api) {
+    if (ANY_PAGE.has(page)) return true;
+    page = API_PAGES[page] || "/" + page;
+  }
+  return scope.pages.includes(page);
+}
 
 // roleOf returns the role of a log-in: the demo user name, or "user" for a
 // real client or extension.
@@ -45,6 +78,10 @@ export function register(r, s, session) {
     // The role and the permissions of each log-in.
     roles: session.roles || {},
     can: Object.fromEntries(Object.entries(session.roles || {}).map(([area, role]) => [area, ROLES[role] || []])),
+    // The pages and the first page of the administrator log-in. No pages
+    // means all the pages.
+    pages: SCOPES[session.roles?.admin]?.pages || null,
+    home: SCOPES[session.roles?.admin]?.home || "/",
     features: {
       history: true, hotel: true, billing: true, voicemail: true, queues: true, conferences: true, fax: true,
       devices: true, clients: true, portal: true, user_portal: true, setup: true,
