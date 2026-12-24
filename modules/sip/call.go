@@ -43,10 +43,19 @@ type call struct {
 	stream   *stream        // set by Answer, for a re-INVITE
 	narrow   media.Endpoint // the G.711 view of rtp
 	ref      *referable
+	// A shared line (sca.go): the appearance of the call, and the
+	// state to put back if a call that replaces a held call fails.
+	sca      scaRef
+	undoSCA  func()
+	replaces string // the Call-ID of the Replaces header (RFC 3891); "" for none
 	// Video (video.go).
 	videoCodecs []sdp.VideoCodec // the codecs that AcceptVideo chose, then the answered codecs
 	video       *rtp.Session     // the video socket; nil without video
 }
+
+// Replaces returns the Call-ID of the dialog that the call replaces,
+// or "" (module.Replacing).
+func (c *call) Replaces() string { return c.replaces }
 
 // Transfers returns the transfer requests of the phone
 // (module.Transferable).
@@ -263,7 +272,22 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 	c.rtp, c.answered, c.stream = sess, true, st
 	c.narrow = codec.Narrow(sess, media.CodecPCMU)
+	c.sca, c.undoSCA = c.ch.setAppearance(c.sca, scaActive, "", ""), nil
 	return nil
+}
+
+// endAppearance frees the appearance of a call of a shared line at the
+// end of the call. A call that did not take a held call gives the
+// appearance back to the held call.
+func (c *call) endAppearance() {
+	c.mu.Lock()
+	r, undo := c.sca, c.undoSCA
+	c.mu.Unlock()
+	if undo != nil {
+		undo()
+		return
+	}
+	c.ch.setAppearance(r, scaIdle, "", "")
 }
 
 // openRTP opens an RTP session on a random even port in the configured

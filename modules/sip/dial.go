@@ -65,30 +65,27 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := c.checkTenant(opts.Caller, user, ""); err != nil {
 			return nil, &module.DialError{Cause: 21, Text: err.Error()}
 		}
+		if c.isShared(user) {
+			return c.dialShared(ctx, user, opts)
+		}
 		b, ok := c.binding(user)
 		if !ok {
 			return nil, &module.DialError{Cause: 20, Text: user + " is not registered"}
 		}
-		var contact sip.Uri
-		if err := sip.ParseUri(b.Contact, &contact); err != nil {
-			return nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
-		}
-		ep = c.endpointNamed(b.Network) // the network that the phone registered on
-		req = c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.client.Hostname()})
-		req.SetDestination(b.Source) // the address the REGISTER came from: works behind NAT
-		if opts.AutoAnswer {
-			autoAnswer(req, ep.client.Hostname())
+		var err error
+		if ep, req, err = c.phoneInvite(b, opts); err != nil {
+			return nil, err
 		}
 	}
 
-	if opts.Hide {
-		hideCaller(req, t != nil)
+	if opts.Hide && t != nil {
+		hideCaller(req, true) // phoneInvite hides the caller of a phone
 	}
 
 	// A phone of a local user can transfer; a trunk cannot.
 	by := guard.Caller{Authenticated: true, User: user}
-	if tn := tenantOfUser(user); t == nil && tn != "" {
-		by.Tenant, by.Context = tn, c.tenants.byName[tn].Context
+	if t == nil {
+		by = c.phoneCaller(user)
 	}
 	ref := newReferable(by, t == nil)
 	var id string
@@ -108,6 +105,127 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		c.setDialog(user, id, dirRecipient, dlgConfirmed)
 	}
 	return leg, err
+}
+
+// phoneCaller returns the user of a phone, with its tenant, as the
+// transferrer of a leg to the phone.
+func (c *Channel) phoneCaller(user string) guard.Caller {
+	by := guard.Caller{Authenticated: true, User: user}
+	if tn := tenantOfUser(user); tn != "" {
+		by.Tenant, by.Context = tn, c.tenants.byName[tn].Context
+	}
+	return by
+}
+
+// phoneInvite builds the INVITE to one registered phone. It goes out
+// on the network that the phone registered on, to the address that the
+// REGISTER came from, so that it works behind NAT.
+//
+//   - b: the binding of the phone.
+//   - opts: the options of the leg.
+func (c *Channel) phoneInvite(b Binding, opts module.DialOptions) (*endpoint, *sip.Request, error) {
+	var contact sip.Uri
+	if err := sip.ParseUri(b.Contact, &contact); err != nil {
+		return nil, nil, &module.DialError{Cause: 20, Text: "bad contact: " + err.Error()}
+	}
+	ep := c.endpointNamed(b.Network)
+	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.client.Hostname()})
+	req.SetDestination(b.Source)
+	if opts.AutoAnswer {
+		autoAnswer(req, ep.client.Hostname())
+	}
+	if opts.Hide {
+		hideCaller(req, false)
+	}
+	return ep, req, nil
+}
+
+// forkResult is the end of the INVITE to one phone of a shared line.
+type forkResult struct {
+	leg    *leg
+	err    error
+	cancel context.CancelFunc
+}
+
+// dialShared rings all phones of a shared line at the same time, on a
+// free appearance. The first phone that answers gets the call; the
+// other phones get CANCEL. Each phone gets its own INVITE, with its own
+// Call-ID.
+//
+//   - user: the shared line.
+//   - opts: the options of the leg.
+func (c *Channel) dialShared(ctx context.Context, user string, opts module.DialOptions) (module.Leg, error) {
+	phones := c.reg.getAll(user)
+	if len(phones) == 0 {
+		return nil, &module.DialError{Cause: 20, Text: user + " is not registered"}
+	}
+	token := "ring:" + sip.GenerateTagN(16) // the appearance and the lamp of the call until a phone answers
+	app, ok := c.takeAppearance(user, 0, "", token, fromOrAnonymous(opts.From), scaAlerting)
+	if !ok {
+		return nil, &module.DialError{Cause: 17, Text: user + " has no free appearance"}
+	}
+	c.setDialog(user, token, dirRecipient, dlgEarly)
+	results := make(chan forkResult, len(phones))
+	for _, b := range phones {
+		fctx, cancel := context.WithCancel(ctx)
+		go func() {
+			ep, req, err := c.phoneInvite(b, opts)
+			var l *leg
+			if err == nil {
+				l, err = c.invite(fctx, ep, req, nil, opts, true, false, newReferable(c.phoneCaller(user), true))
+			}
+			results <- forkResult{leg: l, err: err, cancel: cancel}
+		}()
+	}
+	var win *leg
+	var last error
+	for range phones {
+		r := <-results
+		switch {
+		case r.err != nil:
+			r.cancel()
+			last = r.err
+			continue
+		case win != nil:
+			// Two phones answered at the same time: the later one ends.
+			r.leg.Hangup(context.WithoutCancel(ctx), 16)
+			r.cancel()
+			continue
+		}
+		win = r.leg
+		context.AfterFunc(win.dlg.Context(), r.cancel)
+		// Stop the other phones, and end a late answer.
+		go c.cancelForks(ctx, results, len(phones)-1)
+		break
+	}
+	c.setDialog(user, token, dirRecipient, dlgTerminated)
+	if win == nil {
+		c.setAppearance(app, scaIdle, "", "")
+		return nil, last
+	}
+	owner := ""
+	if cont := win.dlg.InviteResponse.Contact(); cont != nil {
+		owner = cont.Address.String()
+	}
+	win.sca = c.setAppearance(app, scaActive, owner, win.ID())
+	win.blfUser, win.blfID = user, win.ID()
+	c.setDialog(user, win.ID(), dirRecipient, dlgConfirmed)
+	return win, nil
+}
+
+// cancelForks waits for the other phones of a shared line after one
+// answered. A phone that rings gets CANCEL, a phone that answered at
+// the same time gets BYE.
+//
+//   - n: the number of results that are still to come.
+func (c *Channel) cancelForks(ctx context.Context, results <-chan forkResult, n int) {
+	for range n {
+		r := <-results
+		if r.leg != nil {
+			r.leg.Hangup(context.WithoutCancel(ctx), 16)
+		}
+		r.cancel()
+	}
 }
 
 // callerID returns the caller ID that a trunk sends: the fixed from_user
@@ -375,6 +493,7 @@ type leg struct {
 	// The user and Call-ID of a call to a local user, for the busy
 	// lamps; empty for a trunk.
 	blfUser, blfID string
+	sca            scaRef // the appearance of a call to a shared line; zero for none
 }
 
 // Transfers returns the transfer requests of the phone
@@ -431,6 +550,7 @@ func (l *leg) end() {
 		if l.blfUser != "" {
 			l.ch.setDialog(l.blfUser, l.blfID, dirRecipient, dlgTerminated)
 		}
+		l.ch.setAppearance(l.sca, scaIdle, "", "")
 	})
 }
 

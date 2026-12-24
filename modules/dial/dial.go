@@ -5,6 +5,8 @@
 //   - app.hunt: rings targets one step after the other, until one
 //     answers (a hunt list)
 //   - app.park: call parking
+//   - app.retrieve: a call that replaces a leg takes its far side (a
+//     held call of a shared line)
 //
 // A phone in a bridge of these apps can transfer the call (blind or
 // attended), for example to a parking space.
@@ -302,6 +304,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	switch a.info.ID {
 	case parkInfo.ID:
 		return a.park(ctx, call, args)
+	case retrieveInfo.ID:
+		return a.retrieve(ctx, call, args)
 	case queueInfo.ID:
 		return a.queue(ctx, call, args)
 	case pageInfo.ID:
@@ -416,6 +420,12 @@ func (a *App) parse(args []string) ([][]string, options, error) {
 const (
 	causeBusy     = 17 // user busy
 	causeNoAnswer = 18 // no user responding: the ring time is over
+)
+
+// Q.850 cause codes of app.retrieve.
+const (
+	causeNoCall      = 1  // no call to retrieve: SIP 404
+	causeUnavailable = 47 // no exchange in the core
 )
 
 // noAnswer tells if a cause means that the user did not answer: the

@@ -100,6 +100,9 @@ type Config struct {
 	// such a MESSAGE gets 404. See docs/gsm.md.
 	TextTrunk string `json:"text_trunk"`
 	TLSCA     string `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// SharedLines are the users that are a line on more than one
+	// phone (shared call appearances), by user. See docs/shared-lines.md.
+	SharedLines map[string]SharedLine `json:"shared_lines"`
 
 	RatePerMinute int `json:"rate_per_minute"` // requests from one IP address; default 120
 	Burst         int `json:"burst"`           // default 30
@@ -167,6 +170,7 @@ type Channel struct {
 	counts   atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
 	mwi      mwiSubs                 // the message-summary and dialog subscriptions
 	presence presence                // the calls of each local user, for the busy lamps
+	sca      sharedLines             // the appearances of the shared lines
 	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
 	inboxes  module.Inboxes          // the host, for the inboxes of apps; nil for none
 	desks    module.HotDesks         // the users at shared phones; nil for none
@@ -232,7 +236,7 @@ func (c *Channel) Provision(host module.Host) error {
 	}
 
 	c.auth = newAuth(c.cfg.Realm, func(u string) (string, bool) { p, ok := (*c.users.Load())[u]; return p, ok })
-	c.reg = newRegistrar()
+	c.reg = newRegistrar(c.isShared)
 	c.limiter = guard.NewLimiter(c.cfg.RatePerMinute, c.cfg.Burst, nil)
 	c.ban = guard.NewBanlist(c.cfg.BanFailures, time.Duration(c.cfg.BanWindow)*time.Second,
 		time.Duration(c.cfg.BanTime)*time.Second, nil)
@@ -260,6 +264,9 @@ func (c *Channel) parseConfig() error {
 		return err
 	}
 	if err := checkSRTPMode(c.cfg.SRTP); err != nil {
+		return err
+	}
+	if err := c.cfg.checkSharedLines(); err != nil {
 		return err
 	}
 	if c.cfg.RTPMin < 1024 || c.cfg.RTPMax > 65535 || c.cfg.RTPMin > c.cfg.RTPMax {
@@ -770,6 +777,23 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	}
 	caller.Name = req.From().DisplayName
 	caller.Origin = c.origin(ip, caller.Trunk != "")
+	// A phone that logged in can take the place of another dialog of
+	// its user (RFC 3891), for example a held call of a shared line.
+	var (
+		replaces string
+		app      scaRef
+		undoSCA  func()
+	)
+	if caller.Authenticated && caller.Trunk == "" {
+		replaces = replacesID(req)
+		if c.isShared(caller.User) {
+			var code int
+			if app, undoSCA, replaces, code = c.sharedInvite(req, caller.User, replaces); code != 0 {
+				c.respond(req, tx, code, refusal[code])
+				return
+			}
+		}
+	}
 	offer, err := sdp.Parse(req.Body())
 	if err != nil {
 		c.respond(req, tx, 488, "Not Acceptable Here")
@@ -790,7 +814,8 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	dlg.Respond(100, "Trying", nil)
 
 	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, srtp: srtpMode, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
-		ref: newReferable(caller, caller.Authenticated && caller.Trunk == "")}
+		ref: newReferable(caller, caller.Authenticated && caller.Trunk == ""), sca: app, undoSCA: undoSCA, replaces: replaces}
+	defer call.endAppearance()
 	if from != nil && from.prefer != nil {
 		call.prefer = from.prefer
 	}

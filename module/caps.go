@@ -508,6 +508,18 @@ type Transfer struct {
 	Done func(ok bool)
 }
 
+// Replacing is an incoming call that takes the place of a dialog of
+// another call: SIP INVITE with a Replaces header (RFC 3891). A phone
+// of a shared line sends one to take a call that another phone holds.
+// The core does not route such a call by its number: app.retrieve
+// takes the far side of the other call with Exchange.Take.
+type Replacing interface {
+	Call
+	// Replaces returns the ID of the leg to replace, or "" for a
+	// usual call.
+	Replaces() string
+}
+
 // Transferable is a leg whose far end can transfer the call. A channel
 // driver implements it on a leg of a phone of a user that logged in.
 type Transferable interface {

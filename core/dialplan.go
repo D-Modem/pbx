@@ -32,6 +32,7 @@ type Target struct {
 const (
 	CauseUnallocated = 1  // no route for the number
 	CauseNormal      = 16 // normal clearing
+	CauseUnavailable = 47 // resource unavailable: for example an app that does not load
 )
 
 // ErrNoRoute tells that the dialplan has no route for a number.
@@ -314,6 +315,9 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 	if err != nil {
 		return err
 	}
+	if r, ok := module.As[module.Replacing](call); ok && r.Replaces() != "" {
+		return d.retrieve(ctx, call, name, dest, r.Replaces(), cancel)
+	}
 	fallback := "" // the number to try if dest has no route (module.Goto)
 	for jump := 0; ; jump++ {
 		// Emergency numbers come before the contexts, so that no jail
@@ -397,6 +401,24 @@ func (d *Dialplan) run(ctx context.Context, call module.Call, cname, dest string
 		return g // a redirect: the route loop runs the new number
 	}
 	return err
+}
+
+// RetrieveApp is the app that connects a call that replaces a leg
+// (module.Replacing) to the far side of that leg.
+const RetrieveApp = "app.retrieve"
+
+// retrieve runs RetrieveApp for a call that replaces a leg, in place
+// of the route of its number. The app loads at the first use.
+//
+//   - id: the ID of the leg to replace.
+func (d *Dialplan) retrieve(ctx context.Context, call module.Call, cname, dest, id string, cancel context.CancelFunc) error {
+	d.mu.Lock()
+	err := d.loadApp(RetrieveApp)
+	d.mu.Unlock()
+	if err != nil {
+		return errors.Join(err, call.Hangup(ctx, CauseUnavailable))
+	}
+	return d.run(ctx, call, cname, dest, Target{App: RetrieveApp, Args: []string{id}}, cancel)
 }
 
 // extenOffset finds "${EXTEN:n}": the dialled number without its first

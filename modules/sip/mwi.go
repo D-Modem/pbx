@@ -25,7 +25,7 @@ type counter interface {
 // lamp.
 type mwiSub struct {
 	ep       *endpoint // the SIP socket of the subscription
-	event    string    // evMWI or evDialog
+	event    string    // evMWI, evDialog, evCallInfo or evLineSeize
 	user     string    // the user that subscribed
 	watched  string    // the user whose state the NOTIFY gives
 	callID   string
@@ -49,6 +49,9 @@ const (
 	evMWI    = "message-summary"
 	evDialog = "dialog"
 )
+
+// allowEvents is the Allow-Events header of D-PBX.
+const allowEvents = evMWI + ", " + evDialog + ", " + evCallInfo + ", " + evLineSeize
 
 // contentTypes are the body types of the NOTIFY of each event package.
 var contentTypes = map[string]string{evMWI: "application/simple-message-summary", evDialog: "application/dialog-info+xml"}
@@ -152,7 +155,9 @@ func (c *Channel) outNotify(ep *endpoint, user string, b Binding, contact sip.Ur
 func notifyHeaders(req *sip.Request, event, state string, body []byte) {
 	req.AppendHeader(sip.NewHeader("Event", event))
 	req.AppendHeader(sip.NewHeader("Subscription-State", state))
-	req.AppendHeader(sip.NewHeader("Content-Type", contentTypes[event]))
+	if len(body) > 0 {
+		req.AppendHeader(sip.NewHeader("Content-Type", contentTypes[event]))
+	}
 	req.SetBody(body)
 }
 
@@ -229,9 +234,10 @@ func (c *Channel) notifyRegistered(user string) {
 }
 
 // onSubscribe handles SUBSCRIBE (RFC 6665) for message-summary (RFC
-// 3842) and dialog (RFC 4235). The user must log in. A user can
-// subscribe only to its own box, and to the dialogs of the users of its
-// own tenant. Other event packages get 489.
+// 3842), dialog (RFC 4235), and call-info and line-seize of a shared
+// line (sca.go). The user must log in. A user can subscribe only to its
+// own box, to the dialogs of the users of its own tenant, and to its
+// own shared line. Other event packages get 489.
 func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
 	ip := sourceIP(req)
 	if !c.admit(req, tx, ip) {
@@ -245,8 +251,10 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	if ev := req.GetHeader("Event"); ev != nil {
 		event = strings.ToLower(strings.TrimSpace(strings.Split(ev.Value(), ";")[0]))
 	}
-	if event != evMWI && event != evDialog {
-		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", evMWI+", "+evDialog))
+	switch event {
+	case evMWI, evDialog, evCallInfo, evLineSeize:
+	default:
+		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", allowEvents))
 		return
 	}
 	user, ok := c.authorize(req, tx, ip, false)
@@ -265,6 +273,12 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		return
 	case event == evMWI:
 		watched = user
+	case event == evCallInfo || event == evLineSeize:
+		// A phone of a shared line logs in as the line.
+		if watched != user || !c.isShared(user) {
+			c.respond(req, tx, 403, "Forbidden")
+			return
+		}
 	case tenantOfUser(watched) != tenantOfUser(user):
 		c.respond(req, tx, 403, "Forbidden") // a user of another tenant
 		return
@@ -274,10 +288,13 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 			return
 		}
 	}
-	expires := mwiMaxExpires
+	expires, longest := mwiMaxExpires, mwiMaxExpires
+	if event == evLineSeize {
+		expires, longest = defaultSeize, maxSeize
+	}
 	if h := req.GetHeader("Expires"); h != nil {
 		if v, err := strconv.Atoi(strings.TrimSpace(h.Value())); err == nil && v >= 0 {
-			expires = min(v, mwiMaxExpires)
+			expires = min(v, longest)
 		}
 	}
 	contact := req.Contact()
@@ -285,6 +302,16 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	if contact == nil || from == nil {
 		c.respond(req, tx, 400, "Bad Request")
 		return
+	}
+	seized := 0 // the appearance of a line-seize
+	if event == evLineSeize {
+		owner := contact.Address.String()
+		if expires == 0 {
+			c.release(user, owner)
+		} else if seized, ok = c.seize(user, appearanceIndex(req), owner, time.Duration(expires)*time.Second); !ok {
+			c.respond(req, tx, 403, "Forbidden") // the key has a call, or no key is free
+			return
+		}
 	}
 
 	id := req.CallID().Value()
@@ -326,16 +353,27 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		state = "terminated;reason=timeout"
 	}
 	var body []byte
-	if event == evMWI {
+	var info string // the Call-Info header of a shared line
+	switch event {
+	case evMWI:
 		n, o := 0, 0
 		if cn := c.counts.Load(); cn != nil {
 			n, o, _ = (*cn).MessageCounts(user)
 		}
 		body = summary(c.account(user), n, o)
-	} else {
+	case evDialog:
 		body = c.dialogInfo(watched, cseq-1)
+	case evCallInfo:
+		info = c.callInfo(watched)
+	case evLineSeize:
+		if seized > 0 {
+			info = fmt.Sprintf("<sip:%s>;appearance-index=%d;appearance-state=%s", ep.client.Hostname(), seized, scaSeized)
+		}
 	}
 	first := c.subNotify(s, cseq, state, body)
+	if info != "" {
+		first.AppendHeader(sip.NewHeader("Call-Info", info))
+	}
 	c.mwi.mu.Lock()
 	c.queueNotify(s, first)
 	c.mwi.mu.Unlock()

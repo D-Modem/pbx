@@ -201,6 +201,8 @@ NOTIFY at each change:
   ([tenants.md](tenants.md)). An unknown user gets 404.
 - D-PBX shows the calls that go through D-PBX: calls from the phone,
   and calls that D-PBX makes to the phone.
+- For one extension on many phones, use a shared line
+  ([shared-lines.md](shared-lines.md)).
 
 ### Text messages
 
