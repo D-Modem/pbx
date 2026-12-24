@@ -77,3 +77,5 @@ td .actions { margin: 0; flex-wrap: wrap; }
 .lamp.dnd { border-color: var(--accent); } .lamp.dnd .dot { background: var(--accent); }
 .lamp.over { outline: 2px dashed var(--accent); }
 tr.call { cursor: grab; }
+/* A printed invoice has no menu and no links. */
+@media print { header, .noprint { display: none; } body, table { background: #fff; color: #000; } }

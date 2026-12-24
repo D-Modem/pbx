@@ -69,8 +69,40 @@ type Plan struct {
 // table is the rates of one trunk.
 type table struct {
 	Trunk
+	*Table
+}
+
+// Table is a rate table by number prefix. Least-cost routing has one
+// for each trunk, and billing has one for the prices to the users. It
+// does not change after NewTable.
+type Table struct {
 	rates  map[string]int64 // prefix to micro-units per minute
 	maxLen int              // the longest prefix
+}
+
+// NewTable makes a rate table.
+//
+//   - rates: the rates of the configuration.
+//   - file: a CSV file of more rates ("prefix,rate[,name]"); empty for
+//     none. A rate in the file replaces a rate with the same prefix.
+func NewTable(rates []Rate, file string) (*Table, error) {
+	t := &Table{rates: map[string]int64{}}
+	for _, r := range rates {
+		if err := t.add(r.Prefix, micro(r.Rate)); err != nil {
+			return nil, err
+		}
+	}
+	if file != "" {
+		f, err := os.Open(file)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		if err := t.readCSV(f); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+	}
+	return t, nil
 }
 
 // micro returns a price in 1/1000000 of the currency.
@@ -94,30 +126,17 @@ func New(cfg Config) (*Plan, error) {
 		if t.Minimum < 0 || t.Increment < 0 {
 			return nil, fmt.Errorf("lcr: trunk %s: minimum and increment cannot be less than 0", t.Name)
 		}
-		tb := table{Trunk: t, rates: map[string]int64{}}
-		for _, r := range t.Rates {
-			if err := tb.add(r.Prefix, micro(r.Rate)); err != nil {
-				return nil, fmt.Errorf("lcr: trunk %s: %w", t.Name, err)
-			}
+		rates, err := NewTable(t.Rates, t.File)
+		if err != nil {
+			return nil, fmt.Errorf("lcr: trunk %s: %w", t.Name, err)
 		}
-		if t.File != "" {
-			f, err := os.Open(t.File)
-			if err != nil {
-				return nil, fmt.Errorf("lcr: trunk %s: %w", t.Name, err)
-			}
-			err = tb.readCSV(f)
-			f.Close()
-			if err != nil {
-				return nil, fmt.Errorf("lcr: trunk %s: %s: %w", t.Name, t.File, err)
-			}
-		}
-		p.trunks = append(p.trunks, tb)
+		p.trunks = append(p.trunks, table{Trunk: t, Table: rates})
 	}
 	return p, nil
 }
 
 // add adds a rate. A prefix has only digits.
-func (t *table) add(prefix string, rate int64) error {
+func (t *Table) add(prefix string, rate int64) error {
 	if strings.Trim(prefix, "0123456789") != "" {
 		return fmt.Errorf("prefix %q has a character that is not a digit", prefix)
 	}
@@ -131,7 +150,7 @@ func (t *table) add(prefix string, rate int64) error {
 
 // readCSV adds the rates of a CSV file: "prefix,rate[,name]". A first
 // line whose rate is not a number is a header.
-func (t *table) readCSV(r io.Reader) error {
+func (t *Table) readCSV(r io.Reader) error {
 	sc := bufio.NewScanner(r)
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())
@@ -157,8 +176,11 @@ func (t *table) readCSV(r io.Reader) error {
 	return sc.Err()
 }
 
-// lookup returns the rate of the longest prefix that matches a number.
-func (t *table) lookup(number string) (int64, bool) {
+// Lookup returns the rate of the longest prefix that matches a number,
+// in 1/1000000 of the currency per minute.
+//
+//   - number: the digits of the number, with no "+".
+func (t *Table) Lookup(number string) (int64, bool) {
 	for l := min(len(number), t.maxLen); l >= 0; l-- {
 		if r, ok := t.rates[number[:l]]; ok {
 			return r, true
@@ -183,7 +205,7 @@ func (p *Plan) Choose(number string) ([]Choice, error) {
 	}
 	var out []Choice
 	for _, t := range p.trunks {
-		r, ok := t.lookup(digits)
+		r, ok := t.Lookup(digits)
 		if !ok || (p.maxRate > 0 && r > p.maxRate) {
 			continue
 		}

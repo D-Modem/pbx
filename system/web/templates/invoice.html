@@ -1,0 +1,23 @@
+{{define "content"}}
+{{with .Status}}
+<h1>Invoice{{if .Account}} for {{.Account}}{{end}}</h1>
+<p>Calls from {{.From.Format "2 January 2006"}} to {{(.To.AddDate 0 0 -1).Format "2 January 2006"}}. <a class="noprint" href="/billing?month={{.From.Format "2006-01"}}">Back to billing</a></p>
+<table>
+  <thead><tr><th>Started</th><th>Caller</th><th>Number</th><th>Talk time</th><th>Rate per minute</th><th>Cost ({{.Currency}})</th></tr></thead>
+  <tbody>
+  {{range .Lines}}
+    <tr>
+      <td class="nowrap">{{when .Started}}</td><td class="mono">{{.Src}}</td><td class="mono">{{.Number}}</td>
+      <td>{{dur .Talk}}</td><td class="mono">{{if .Rated}}{{rate .Rate}}{{else}}<span class="bad">No rate</span>{{end}}</td>
+      <td class="mono">{{money .Cost}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+  <tfoot>
+    <tr><th colspan="5">Calls</th><th class="mono">{{money .Subtotal}}</th></tr>
+    <tr><th colspan="5">Tax</th><th class="mono">{{money .Tax}}</th></tr>
+    <tr><th colspan="5">Total</th><th class="mono">{{money .Total}}</th></tr>
+  </tfoot>
+</table>
+{{end}}
+{{end}}

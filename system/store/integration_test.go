@@ -119,6 +119,7 @@ func checkBackend(t *testing.T, name, dsn string) {
 	}
 
 	checkTranscripts(t, ctx, s, tenant, now)
+	checkBilling(t, ctx, s, tenant, now)
 
 	// The unique index on (tenant_id, name) must refuse a second trunk
 	// with the same name.
@@ -130,6 +131,27 @@ func checkBackend(t *testing.T, name, dsn string) {
 
 	checkConfig(t, ctx, s)
 	checkDump(t, ctx, s)
+}
+
+// checkBilling reads the calls that billing rates: answered, and not
+// from a trunk. The calls of checkBackend and checkTranscripts are in
+// the table too.
+func checkBilling(t *testing.T, ctx context.Context, s *store.Store, tenant int64, now time.Time) {
+	cols := []string{"tenant_id", "call_id", "started", "answered", "ended", "src", "dst", "peer", "disposition", "cause", "mode", "bytes_in", "bytes_out", "account"}
+	if _, err := s.Insert(ctx, "pbx_cdr", cols, tenant, "b1", now, now, now.Add(90*time.Second), "201", "915551234567", "sip:+15551234567@pstn", "answered", 16, "voice", int64(0), int64(0), "4711"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Insert(ctx, "pbx_cdr", cols, tenant, "b2", now, nil, nil, "201", "915550000000", nil, "no-answer", 19, "voice", int64(0), int64(0), nil); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err := s.BillCalls(ctx, tenant, now.Add(-time.Hour), now.Add(time.Hour), func(b store.BillCall) error {
+		got = append(got, b.Src+" "+b.Peer+" "+b.Account+" "+b.Ended.Sub(b.Answered).String())
+		return nil
+	})
+	if want := "7770001 sip:202  1m0s|201 sip:+15551234567@pstn 4711 1m30s"; err != nil || strings.Join(got, "|") != want {
+		t.Fatalf("BillCalls: %q %v, want %q", got, err, want)
+	}
 }
 
 // checkDump dumps the database, loads the dump back over the rows,

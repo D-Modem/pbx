@@ -52,6 +52,7 @@ nav:
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
   - Least-cost routing: lcr.md
+  - Call billing: billing.md
   - Clustering and failover: cluster.md
   - Control API: api.md
   - Call me web form: callme.md
