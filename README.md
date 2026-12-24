@@ -100,6 +100,8 @@ exactly as it arrives. Fax can also go as T.38.
   and night mode, door buttons and click-to-call.
 - Alerts in Slack, Teams, Discord and other chat rooms for missed
   calls, new voicemail and emergency calls.
+- Helpdesk tickets in Zendesk, Freshdesk, ServiceNow or Jira for
+  missed calls and voicemail, so that the team calls back.
 - Calendars from Microsoft 365, Google, CalDAV or iCal: presence shows
   "In a meeting", and holiday calendars close the office hours.
 - Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,

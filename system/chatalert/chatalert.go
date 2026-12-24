@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/system/api"
+	"github.com/D-Modem/pbx/system/notice"
 	"github.com/D-Modem/pbx/system/webhook"
 )
 
@@ -40,10 +41,10 @@ type Config struct {
 }
 
 // Kinds are the alerts.
-var Kinds = []string{"missed", "voicemail", "emergency", "quality", "call"}
+var Kinds = notice.Kinds
 
 // defaultKinds are the alerts of a room with no "alerts".
-var defaultKinds = []string{"missed", "voicemail", "emergency"}
+var defaultKinds = []string{notice.Missed, notice.Voicemail, notice.Emergency}
 
 // formats make the JSON body of a message for each type of room.
 var formats = map[string]func(text string) any{
@@ -113,49 +114,32 @@ func Start(ctx context.Context, hub *api.Hub, cfgs []Config, log *slog.Logger) (
 // start is Start with an HTTP client. Tests give a client that trusts
 // their server.
 func start(ctx context.Context, hub *api.Hub, cfgs []Config, log *slog.Logger, client *http.Client) (wait func()) {
-	done := make(chan struct{})
-	n := len(cfgs)
+	var handlers []func(context.Context, api.Event)
 	for _, c := range cfgs {
 		if len(c.Alerts) == 0 {
 			c.Alerts = defaultKinds
 		}
 		c.MinMOS = cmp.Or(c.MinMOS, 3.5)
-		r := &room{Config: c, client: client, log: log}
-		ch, stop := hub.Subscribe(256, nil)
-		go func() {
-			defer func() { stop(); done <- struct{}{} }()
-			r.run(ctx, ch)
-		}()
+		handlers = append(handlers, (&room{Config: c, client: client, log: log}).post)
 	}
-	return func() {
-		for range n {
-			<-done
-		}
-	}
+	return notice.Start(ctx, hub, handlers)
 }
 
-// run posts the alert of each event of ch that the room wants.
-func (r *room) run(ctx context.Context, ch <-chan api.Event) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case e := <-ch:
-			text, ok := r.alert(e)
-			if !ok {
-				continue
-			}
-			if r.Prefix != "" {
-				text = r.Prefix + " " + text
-			}
-			body, err := json.Marshal(formats[r.Type](text))
-			if err == nil {
-				err = webhook.Post(ctx, r.client, r.URL, nil, body)
-			}
-			if err != nil {
-				r.log.Warn("chat_alerts: the alert was not posted", "type", r.Type, "event", e.Type, "err", err)
-			}
-		}
+// post posts the alert of an event, if the room wants it.
+func (r *room) post(ctx context.Context, e api.Event) {
+	text, ok := r.alert(e)
+	if !ok {
+		return
+	}
+	if r.Prefix != "" {
+		text = r.Prefix + " " + text
+	}
+	body, err := json.Marshal(formats[r.Type](text))
+	if err == nil {
+		err = webhook.Post(ctx, r.client, r.URL, nil, body)
+	}
+	if err != nil {
+		r.log.Warn("chat_alerts: the alert was not posted", "type", r.Type, "event", e.Type, "err", err)
 	}
 }
 
@@ -165,69 +149,17 @@ func (r *room) wants(kind, number string) bool {
 	return slices.Contains(r.Alerts, kind) && (len(r.Numbers) == 0 || number == "" || slices.Contains(r.Numbers, number))
 }
 
+// icons start the text of each kind of alert.
+var icons = map[string]string{
+	notice.Call: "📞", notice.Missed: "📵", notice.Quality: "⚠️", notice.Voicemail: "📼", notice.Emergency: "🚨",
+}
+
 // alert returns the text of the alert of an event, and false if the
 // room does not post one.
 func (r *room) alert(e api.Event) (string, bool) {
-	switch {
-	case e.Type == "call.start" && e.Call != nil && e.Call.Trunk != "":
-		c := e.Call
-		if !r.wants("call", c.Dest) {
-			return "", false
-		}
-		return fmt.Sprintf("📞 Call from %s to %s", caller(c.From), c.Dest), true
-	case e.Type == "call.end" && e.Record != nil:
-		rec := e.Record
-		if rec.Trunk != "" && rec.Answered == nil && rec.Mode != "data" && r.wants("missed", rec.Dst) {
-			return fmt.Sprintf("📵 Missed call from %s to %s at %s", caller(rec.Src), rec.Dst, rec.Started.Local().Format("15:04")), true
-		}
-		if q := worst(rec); q > 0 && q < r.MinMOS && r.wants("quality", "") {
-			return fmt.Sprintf("⚠️ Poor call quality (MOS %.1f): %s to %s, %s", q, caller(rec.Src), rec.Dst, rec.Ended.Sub(rec.Started).Round(time.Second)), true
-		}
-	case e.Type == "voicemail.message":
-		var m struct {
-			Mailbox  string `json:"mailbox"`
-			From     string `json:"from"`
-			FromName string `json:"from_name"`
-			Seconds  int    `json:"seconds"`
-		}
-		if !decode(e.Data, &m) || !r.wants("voicemail", m.Mailbox) {
-			return "", false
-		}
-		from := caller(m.From)
-		if m.FromName != "" {
-			from = m.FromName + " (" + from + ")"
-		}
-		return fmt.Sprintf("📼 New voicemail for %s from %s, %d s", m.Mailbox, from, m.Seconds), true
-	case e.Type == "emergency.call":
-		var m struct {
-			Text string `json:"text"`
-		}
-		if !decode(e.Data, &m) || !r.wants("emergency", "") {
-			return "", false
-		}
-		return "🚨 " + m.Text, true
+	n, ok := notice.From(e, r.MinMOS)
+	if !ok || !r.wants(n.Kind, n.Number) {
+		return "", false
 	}
-	return "", false
-}
-
-// worst returns the lower MOS of the two legs of a call, or 0 if not
-// known.
-func worst(rec *api.Record) float64 {
-	var out float64
-	for _, q := range []*api.Quality{rec.Quality, rec.PeerQuality} {
-		if q != nil && q.MOS > 0 && (out == 0 || q.MOS < out) {
-			out = q.MOS
-		}
-	}
-	return out
-}
-
-// caller returns a caller ID for a message.
-func caller(s string) string { return cmp.Or(s, "an unknown number") }
-
-// decode copies the data of an app event into v through JSON. The
-// data is a struct of a different package.
-func decode(data any, v any) bool {
-	b, err := json.Marshal(data)
-	return err == nil && json.Unmarshal(b, v) == nil
+	return icons[n.Kind] + " " + n.Text, true
 }
