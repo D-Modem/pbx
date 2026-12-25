@@ -5,7 +5,7 @@
 # Usage: build.sh BINARY GOARCH [GOARM]
 #
 # Run it from the repository root, on any Linux machine with nfpm
-# (go install github.com/goreleaser/nfpm/v2/cmd/nfpm). nfpm needs no
+# (https://github.com/goreleaser/nfpm/releases). nfpm needs no
 # tools of the target distributions, so one machine makes the packages
 # of all the arches. BINARY is the dpbx program for that arch. GOARCH
 # and GOARM are the values that built it. The packages go to

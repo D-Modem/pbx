@@ -83,8 +83,9 @@ Debian does not permit `_` in a version, and Arch Linux does not permit
 The Packages workflow (`.github/workflows/packages.yml`) makes these
 packages in the same job as the Alpine packages, for each architecture:
 
-1. `go install` gets nFPM (`NFPM_VERSION`). The Go module cache keeps
-   it between runs.
+1. The job downloads the nFPM release binary (`NFPM_VERSION`) and
+   checks it with `NFPM_SHA256`. `go install` needs a newer Go than
+   `go.mod`.
 2. `packaging/linux/build.sh` makes the three packages from the `dpbx`
    program of the job. nFPM needs no tools of the distributions, so
    this step takes some seconds.
@@ -116,7 +117,7 @@ the `linux-latest` release. Each push replaces the release.
 ## Build on your computer
 
     CGO_ENABLED=0 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o out/dpbx ./cmd/dpbx
-    go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+    # nfpm: download from https://github.com/goreleaser/nfpm/releases
     DPBX_PKGVER=0_git$(date -u +%Y%m%d%H%M%S) packaging/linux/build.sh out/dpbx amd64
     docker run --rm -v "$PWD:/work" debian:stable-slim /work/packaging/linux/test.sh out/linux/amd64
 

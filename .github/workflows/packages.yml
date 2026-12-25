@@ -32,7 +32,10 @@ concurrency:
 
 env:
   ABUILD_KEY_NAME: d-modem-alpine
-  NFPM_VERSION: v2.49.2
+  # nfpm makes the deb, rpm and Arch Linux packages. The checksum is the
+  # one of nfpm_<version>_Linux_x86_64.tar.gz in checksums.txt of the release.
+  NFPM_VERSION: 2.49.2
+  NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
 
 jobs:
   plan:
@@ -148,9 +151,12 @@ jobs:
         env:
           DPBX_PKGVER: ${{ needs.plan.outputs.version }}
         run: |
-          # nfpm comes from the Go module cache of setup-go after the first run.
-          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
-          packaging/linux/build.sh "out/bin/dpbx-${{ matrix.arch }}" "${{ matrix.goarch }}" "${{ matrix.goarm }}"
+          # The release binary: "go install" needs a newer Go than go.mod.
+          curl -fsSL -o /tmp/nfpm.tar.gz \
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          NFPM=/tmp/nfpm packaging/linux/build.sh "out/bin/dpbx-${{ matrix.arch }}" "${{ matrix.goarch }}" "${{ matrix.goarm }}"
       - name: Test on Debian, Ubuntu, Fedora, AlmaLinux, openSUSE and Arch Linux
         env:
           PLATFORM: ${{ matrix.platform }}
