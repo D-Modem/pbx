@@ -77,6 +77,16 @@ func (s Severity) Color() string {
 	return levels[s].color
 }
 
+// Title returns the name of the severity for a person, for example
+// "Critical". Cleared is "Normal": no alarm.
+func (s Severity) Title() string {
+	if s == Cleared {
+		return "Normal"
+	}
+	n := s.String()
+	return strings.ToUpper(n[:1]) + n[1:]
+}
+
 // ParseSeverity returns the severity of a name or a code, in any case.
 func ParseSeverity(name string) (Severity, error) {
 	for s, l := range levels {
@@ -138,6 +148,7 @@ const (
 
 // Event is one change of the board.
 type Event struct {
+	Time  time.Time
 	Kind  string // Raise, Change, Clear or Ack
 	Alarm Alarm  // the alarm after the change
 	From  Severity
@@ -170,6 +181,7 @@ type Board struct {
 	active  map[key]*Alarm
 	history []Alarm // the cleared alarms, the oldest first
 	keep    int     // the size of the history
+	log     []Event // the last events, the oldest first, for the status log
 	next    int64   // the last ID
 	notify  []func(Event)
 	now     func() time.Time
@@ -195,11 +207,18 @@ func (b *Board) Notify(f func(Event)) {
 	b.mu.Unlock()
 }
 
-// send gives the events to the functions. The caller does not hold
-// the lock.
+// logSize is the number of events of the status log.
+const logSize = 1000
+
+// send keeps the events in the status log and gives them to the
+// functions. The caller does not hold the lock.
 func (b *Board) send(events ...Event) {
 	b.mu.Lock()
 	fs := b.notify
+	b.log = append(b.log, events...)
+	if over := len(b.log) - logSize; over > 0 {
+		b.log = slices.Delete(b.log, 0, over)
+	}
 	b.mu.Unlock()
 	for _, e := range events {
 		for _, f := range fs {
@@ -230,7 +249,7 @@ func (b *Board) Set(source, object string, sev Severity, text string) {
 		b.next++
 		a = &Alarm{ID: b.next, Source: source, Object: object, Severity: sev, Severest: sev, Text: text, Raised: now, Changed: now}
 		b.active[k] = a
-		e = Event{Kind: Raise, Alarm: *a}
+		e = Event{Time: now, Kind: Raise, Alarm: *a}
 	case a.Severity == sev && a.Text == text:
 		b.mu.Unlock()
 		return
@@ -241,7 +260,7 @@ func (b *Board) Set(source, object string, sev Severity, text string) {
 		}
 		a.Severity, a.Text, a.Changed = sev, text, now
 		a.Severest = max(a.Severest, sev)
-		e.Kind, e.Alarm = Change, *a
+		e.Time, e.Kind, e.Alarm = now, Change, *a
 	}
 	b.mu.Unlock()
 	b.send(e)
@@ -259,6 +278,7 @@ func (b *Board) Clear(source, object string) {
 	delete(b.active, k)
 	e := Event{Kind: Clear, From: a.Severity}
 	a.Cleared = b.now()
+	e.Time = a.Cleared
 	a.Severity = Cleared
 	b.history = append(b.history, *a)
 	if over := len(b.history) - b.keep; over > 0 {
@@ -291,7 +311,7 @@ func (b *Board) Ack(id int64, by string) bool {
 		return true
 	}
 	found.Acked, found.AckedBy, found.AckedAt = true, by, b.now()
-	e := Event{Kind: Ack, Alarm: *found, From: found.Severity}
+	e := Event{Time: found.AckedAt, Kind: Ack, Alarm: *found, From: found.Severity}
 	b.mu.Unlock()
 	b.send(e)
 	return true
@@ -321,6 +341,19 @@ func (b *Board) History(n int) []Alarm {
 		n = len(b.history)
 	}
 	out := slices.Clone(b.history[len(b.history)-n:])
+	slices.Reverse(out)
+	return out
+}
+
+// Log returns the last n events of the status log, the newest first.
+// n <= 0 returns all of them, up to 1000.
+func (b *Board) Log(n int) []Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n <= 0 || n > len(b.log) {
+		n = len(b.log)
+	}
+	out := slices.Clone(b.log[len(b.log)-n:])
 	slices.Reverse(out)
 	return out
 }

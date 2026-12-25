@@ -21,6 +21,7 @@
 {{else if .User}}
 <header>
   <a class="home" href="/">D-PBX</a>
+  {{if ge .Alarms 0}}<a class="light sev-{{.AlarmLevel}}" href="/alarms/log" title="{{.AlarmTitle}}" aria-label="System status: {{.AlarmTitle}}"></a>{{end}}
   <nav aria-label="Main">
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
     {{if ge .Alarms 0}}<a href="/alarms" {{if eq .Title "Alarms"}}aria-current="page"{{end}}>Alarms{{if ne .AlarmLevel "cleared"}} <span class="badge sev-{{.AlarmLevel}}">{{.Alarms}}</span>{{end}}</a>{{end}}

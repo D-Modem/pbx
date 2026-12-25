@@ -325,6 +325,7 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 	s.handle("GET /api/v1/alarms", s.alarms)
+	s.handle("GET /api/v1/alarms/log", s.alarmLog)
 	s.handle("POST /api/v1/alarms/{id}/ack", s.ackAlarm)
 	s.handle("GET /api/v1/health", s.health)
 }

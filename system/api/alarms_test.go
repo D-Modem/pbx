@@ -29,6 +29,9 @@ func TestAlarms(t *testing.T) {
 	if code, _ := do(t, ts, "POST", "/api/v1/alarms/"+id+"/ack", ""); code != 204 || !b.Active()[0].Acked {
 		t.Errorf("ack: %d", code)
 	}
+	if code, body := do(t, ts, "GET", "/api/v1/alarms/log", ""); code != 200 || !strings.Contains(body, `"kind":"ack"`) {
+		t.Errorf("GET /alarms/log: %d %s", code, body)
+	}
 	if code, _ := do(t, ts, "POST", "/api/v1/alarms/99/ack", ""); code != 404 {
 		t.Errorf("ack 99: %d", code)
 	}

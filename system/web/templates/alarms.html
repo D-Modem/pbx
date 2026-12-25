@@ -1,5 +1,6 @@
 {{define "content"}}
 <h1>Alarms</h1>
+<p><a href="/alarms/log">Status log</a>: every alarm that was raised, changed, acknowledged or cleared.</p>
 {{with .Item}}
 <div class="tiles">
   {{range .Levels}}<div class="tile sev-{{.}}"><span class="value">{{index $.Item.Counts .}}</span><span class="label">{{.}} ({{.Code}})</span></div>{{end}}

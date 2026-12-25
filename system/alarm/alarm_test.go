@@ -125,3 +125,30 @@ func TestEmail(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 }
+
+// TestTitle checks the names for a person.
+func TestTitle(t *testing.T) {
+	for s, want := range map[Severity]string{Cleared: "Normal", Warning: "Warning", Minor: "Minor", Major: "Major", Critical: "Critical"} {
+		if got := s.Title(); got != want {
+			t.Errorf("%v.Title() = %q, want %q", int(s), got, want)
+		}
+	}
+}
+
+// TestLog checks the status log.
+func TestLog(t *testing.T) {
+	b := New(0)
+	b.Set("disk", "/", Minor, "82% used")
+	b.Ack(b.Active()[0].ID, "ann")
+	b.Clear("disk", "/")
+	l := b.Log(0)
+	if len(l) != 3 || l[0].Kind != Clear || l[2].Kind != Raise || l[1].Alarm.AckedBy != "ann" || l[0].Time.IsZero() {
+		t.Fatalf("log = %+v", l)
+	}
+	if got := l[1].Text(); got != "MINOR alarm acknowledged by ann: disk /" {
+		t.Errorf("ack text = %q", got)
+	}
+	if len(b.Log(1)) != 1 {
+		t.Error("Log(1)")
+	}
+}

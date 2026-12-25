@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/D-Modem/pbx/system/alarm"
 )
@@ -26,6 +27,28 @@ func (s *Server) alarms(w http.ResponseWriter, _ *http.Request) {
 	c := b.Counts()
 	for _, sev := range alarm.Severities {
 		out.Counts[sev.String()] = c[sev]
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// logEvent is one event of the status log in the API.
+type logEvent struct {
+	Time  time.Time   `json:"time"`
+	Kind  string      `json:"kind"` // "raise", "change", "clear" or "ack"
+	Alarm alarm.Alarm `json:"alarm"`
+	From  string      `json:"from"` // the severity before the event
+}
+
+// alarmLog answers GET /api/v1/alarms/log: the last 1000 events of the
+// alarms, the newest first.
+func (s *Server) alarmLog(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.Alarms == nil {
+		notImplemented(w)
+		return
+	}
+	out := []logEvent{}
+	for _, e := range s.deps.Alarms.Log(0) {
+		out = append(out, logEvent{Time: e.Time, Kind: e.Kind, Alarm: e.Alarm, From: e.From.String()})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

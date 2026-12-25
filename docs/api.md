@@ -81,6 +81,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
 | `DELETE /api/v1/hotdesks/{desk}` | Logs out the user of a desk. 204, or 404 if no user is at the desk. |
 | `GET /api/v1/alarms` | The alarms ([alarms.md](alarms.md)): `counts` (the active alarms of each level), `active` (the most severe first) and `cleared` (the last 100, the newest first) |
+| `GET /api/v1/alarms/log` | The status log: the last 1000 events of the alarms, the newest first: `time`, `kind` (`raise`, `change`, `clear` or `ack`), `alarm` and `from` (the level before the event) |
 | `POST /api/v1/alarms/{id}/ack` | Acknowledges an active alarm in the name of `api`: 204, or 404 for an alarm that is not active |
 | `GET /api/v1/health` | The last run of each health check: `name`, `title`, `severity`, `results` (`object`, `severity`, `text`), `checked` and `took_ns` |
 | `GET /api/v1/cluster` | The nodes of the cluster, this node first: `name`, `self`, `up`, `active`, `priority`, `last_seen`. 501 with no cluster. See [cluster.md](cluster.md). |

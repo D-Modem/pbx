@@ -60,6 +60,9 @@ type page struct {
 	// highest severity of all the active alarms, for the color.
 	Alarms     int
 	AlarmLevel string
+	// AlarmTitle is the text of the status light, for example
+	// "Critical: 3 active alarms" or "Normal: no alarms".
+	AlarmTitle string
 }
 
 // routes registers the handlers.
@@ -168,8 +171,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	}
 	p.Alarms = -1
 	if b := s.deps.Alarms; b != nil {
+		c := b.Counts()
 		p.Alarms = b.Unacked().Total()
-		p.AlarmLevel = b.Counts().Highest().String()
+		p.AlarmLevel = c.Highest().String()
+		p.AlarmTitle = c.Highest().Title() + ": no alarms"
+		if n := c.Total(); n > 0 {
+			p.AlarmTitle = fmt.Sprintf("%s: %d active alarms", c.Highest().Title(), n)
+		}
 	}
 	p.Updates = -1
 	if s.deps.Updates != nil {

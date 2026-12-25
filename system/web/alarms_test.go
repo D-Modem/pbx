@@ -31,7 +31,7 @@ func TestAlarmsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := body(t, res)
-	for _, want := range []string{`badge sev-critical">2<`, `sev sev-critical">CR<`, "registration failed: 403", "T1/E1 spans", "yellow alarm", "Cleared alarms", `sev sev-major">MJ<`, "no answer"} {
+	for _, want := range []string{`badge sev-critical">2<`, `sev sev-critical">CR<`, "registration failed: 403", "T1/E1 spans", "yellow alarm", "Cleared alarms", `sev sev-major">MJ<`, "no answer", `class="light sev-critical" href="/alarms/log" title="Critical: 2 active alarms"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the alarms page has no %q", want)
 		}
@@ -53,5 +53,15 @@ func TestAlarmsPage(t *testing.T) {
 	res, _ = c.PostForm(srv.URL+"/alarms/999/ack", url.Values{"csrf": {csrf}})
 	if body(t, res); res.StatusCode != 404 {
 		t.Errorf("unknown alarm: %s", res.Status)
+	}
+	res, err = c.Get(srv.URL + "/alarms/log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = body(t, res)
+	for _, want := range []string{"<strong>Critical</strong>:", `1 CR`, "Acknowledged by admin", "Cleared", `title="Major">MJ<`, `href="/alarms/log" title="Critical: 2 active alarms"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the status log has no %q", want)
+		}
 	}
 }

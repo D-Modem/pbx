@@ -12,10 +12,24 @@ operations center know them at once.
 | Minor | MN | Yellow | Service works. Correct the fault to stop a worse one. |
 | Warning | WN | Blue | A fault can come. Service is not affected. |
 
-The checks run with no configuration. The **Alarms** page of the web
-GUI shows the active alarms, the health checks and the cleared alarms.
-The status screen of the console (tty1) shows the number of alarms of
-each level.
+The checks run with no configuration.
+
+## Where to see the status
+
+- **The status light** is in the header of each page of the web GUI.
+  It is green when there is no alarm. Else it has the color of the
+  worst alarm, and it flashes for a critical alarm. Put the pointer on
+  it to see the level, for example "Critical: 3 active alarms". Click
+  it to open the status log.
+- **The status log** has the status now and the last 1000 events of
+  the alarms: each raise, change, acknowledgement and clear, the newest
+  first.
+- **The Alarms page** has the active alarms with the Acknowledge
+  buttons, the result of each health check, and the cleared alarms.
+  The menu link has the number of the alarms that nobody acknowledged,
+  in the color of the worst alarm.
+- **The console** (tty1) shows the number of alarms of each level on
+  its status screen.
 
 ## The life of an alarm
 

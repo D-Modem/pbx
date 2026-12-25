@@ -25,6 +25,42 @@ func (s *Server) alarmsRoutes() {
 	s.mux.HandleFunc("GET /alarms", s.auth(s.alarmsPage))
 	s.mux.HandleFunc("POST /alarms/{id}/ack", s.auth(s.ackAlarm))
 	s.mux.HandleFunc("POST /alarms/ack", s.auth(s.ackAlarms))
+	s.mux.HandleFunc("GET /alarms/log", s.auth(s.statusLog))
+}
+
+// logView is the data of the status log page.
+type logView struct {
+	Level  alarm.Severity // the worst active alarm
+	Counts alarm.Counts
+	Levels []alarm.Severity
+	Events []logRow
+}
+
+// logRow is one event of the status log.
+type logRow struct {
+	alarm.Event
+	Verb  string         // "Raised", "Changed", "Cleared" or "Acknowledged"
+	Level alarm.Severity // the severity of the row: the old one for a clear
+}
+
+// verbs are the words of the kinds of events.
+var verbs = map[string]string{alarm.Raise: "Raised", alarm.Change: "Changed", alarm.Clear: "Cleared", alarm.Ack: "Acknowledged"}
+
+// statusLog shows the status of the system and the last 1000 events of
+// the alarms, the newest first. The status light of the header opens
+// it.
+func (s *Server) statusLog(w http.ResponseWriter, r *http.Request) {
+	b := s.deps.Alarms
+	c := b.Counts()
+	v := logView{Level: c.Highest(), Counts: c, Levels: alarm.Severities}
+	for _, e := range b.Log(0) {
+		row := logRow{Event: e, Verb: verbs[e.Kind], Level: e.Alarm.Severity}
+		if e.Kind == alarm.Clear {
+			row.Level = e.From
+		}
+		v.Events = append(v.Events, row)
+	}
+	s.render(w, r, "status-log", page{Title: "Status log", Item: v, Refresh: 15})
 }
 
 // alarmsPage shows the active alarms, the health checks and the last
