@@ -14,12 +14,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/hotel"
+	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/guard"
@@ -28,6 +30,7 @@ import (
 	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/alarm"
+	"github.com/D-Modem/pbx/system/capture"
 	"github.com/D-Modem/pbx/system/health"
 	"github.com/D-Modem/pbx/system/scim"
 	"github.com/D-Modem/pbx/system/sso"
@@ -184,7 +187,12 @@ type Deps struct {
 	// Health returns the last run of each health check, for the alarms
 	// page. nil: the page shows only the alarms.
 	Health func() []health.State
-	Log    *slog.Logger
+	// SIPTrace keeps the SIP messages of the last calls. nil: no SIP
+	// trace pages.
+	SIPTrace *siptrace.Recorder
+	// Captures runs the packet captures. nil: no capture pages.
+	Captures *capture.Manager
+	Log      *slog.Logger
 }
 
 // Call is a call that runs now, for the calls page.
@@ -333,14 +341,14 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
-	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b },
+	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }, "urlPath": url.PathEscape,
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
 		"secs":    func(n int) string { return duration(time.Duration(n) * time.Second) },
 		"presets": func() []sipprov.Preset { return sipprov.Presets },
 		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

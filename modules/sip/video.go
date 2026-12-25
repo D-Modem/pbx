@@ -183,6 +183,7 @@ func (c *call) answerVideo(answer *sdp.Session, sess *rtp.Session) error {
 		return err
 	}
 	c.video = v
+	c.ch.tapRTP(v, c.ID())
 	answer.Video = videoAnswer(c.offer.Video, netip.AddrPortFrom(c.local, v.LocalAddr().Port()), c.videoCodecs)
 	return nil
 }

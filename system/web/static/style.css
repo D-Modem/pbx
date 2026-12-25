@@ -119,3 +119,16 @@ tr.unacked td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 
 /* The trend of the modem speed. */
 .trend-down { color: var(--bad); } .trend-up { color: var(--ok); }
+/* The call ladder of the SIP trace. */
+.ladder { overflow-x: auto; background: var(--panel); border-radius: 6px; padding: 0.5rem; }
+.ladder svg { font: 12px ui-monospace, monospace; }
+.ladder .col { fill: var(--muted); } .ladder .col.pbx { fill: var(--accent); font-weight: 700; }
+.ladder .life { stroke: var(--muted); stroke-dasharray: 3 4; }
+.ladder .arrow line { stroke-width: 1.5; }
+.ladder .arrow text { fill: var(--text); } .ladder .arrow .at { fill: var(--muted); }
+.ladder .req line { stroke: var(--text); } .ladder .prov line { stroke: var(--warning); }
+.ladder .ok line { stroke: var(--ok); } .ladder .err line { stroke: var(--bad); }
+.ladder a:hover text { text-decoration: underline; }
+details pre { background: var(--panel); padding: 0.6rem; overflow-x: auto; white-space: pre-wrap; }
+form.capture label { display: inline-block; margin: 0 1rem 0.5rem 0; }
+td audio { height: 2rem; vertical-align: middle; }

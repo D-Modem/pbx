@@ -157,13 +157,14 @@ var codecsByName = map[string]sdp.Codec{
 
 // Channel is the SIP channel driver.
 type Channel struct {
-	cfg     Config
-	log     *slog.Logger
-	host    netip.Addr // from Config.Host; not valid if empty
-	trusted []netip.Prefix
-	onSite  []netip.Prefix // from Config.Premises
-	prefer  []sdp.Codec
-	eps     []*endpoint // the SIP sockets; eps[0] is the default
+	cfg      Config
+	mediaTap atomic.Pointer[MediaTap] // gets the RTP packets for a capture; nil for none (capture.go)
+	log      *slog.Logger
+	host     netip.Addr // from Config.Host; not valid if empty
+	trusted  []netip.Prefix
+	onSite   []netip.Prefix // from Config.Premises
+	prefer   []sdp.Codec
+	eps      []*endpoint // the SIP sockets; eps[0] is the default
 
 	pubMu      sync.Mutex
 	pubChanged chan struct{}      // closed when the public address changes

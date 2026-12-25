@@ -49,8 +49,10 @@ hangup of the caller or of the BBS is not a fault.
 
 ## Packet capture
 
-When capture is on for a call, D-PBX writes its SIP and RTP packets to
-a pcap file. Wireshark and tcpdump read the file. For example:
+Start a capture on the **Captures** page of the web GUI
+([sip-trace.md](sip-trace.md)). D-PBX writes the SIP and RTP packets of
+the call to a pcap file. Wireshark and tcpdump read the file. For
+example:
 
     tcpdump -vv -r call.pcap -T rtp
 
