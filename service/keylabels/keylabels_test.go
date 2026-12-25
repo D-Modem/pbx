@@ -94,9 +94,26 @@ func TestRenderIsStable(t *testing.T) {
 	if !bytes.Equal(a.Bytes(), b.Bytes()) {
 		t.Fatal("two renders are different")
 	}
-	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17 to 32", "(" + creditLong + ") Tj", "(" + creditShort + ") Tj"} {
+	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17 to 32", "(" + creditLong + ") Tj"} {
 		if !bytes.Contains(a.Bytes(), []byte(want)) {
 			t.Errorf("no %q in the PDF", want)
+		}
+	}
+}
+
+// TestCredit checks that the short product mark goes next to the
+// caption of a wide strip, and not next to the caption of a narrow one.
+func TestCredit(t *testing.T) {
+	c, _ := Load("")
+	paper, _ := ParsePaper("letter", false)
+	mark := []byte("(" + creditShort + ") Tj")
+	for name, want := range map[string]bool{"hotel-faceplate": true, "cisco-spa500s": false} {
+		var b bytes.Buffer
+		if err := Render(&b, c.Template(name), sampleKeys(2), Options{Paper: paper}); err != nil {
+			t.Fatal(err)
+		}
+		if got := bytes.Contains(b.Bytes(), mark); got != want {
+			t.Errorf("%s: short mark %v, want %v", name, got, want)
 		}
 	}
 }
