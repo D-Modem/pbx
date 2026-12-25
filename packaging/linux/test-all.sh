@@ -13,6 +13,8 @@
 # Environment:
 #   JOBS                 The number of containers at the same time
 #                        (default: the number of CPUs).
+#   SKIP                 IMAGE=PLATFORM words for tests to skip, for
+#                        example a port with a broken repository.
 #   DOCKER_RUN_ARGS      More arguments of "docker run", for example a
 #                        volume with the CA certificates of a proxy.
 #   GITHUB_STEP_SUMMARY  If set, the script writes a table of the results
@@ -21,11 +23,17 @@ set -eu
 
 # test_one - test one image and write its log and its result.
 #   $1: the platform. $2: the folder of the packages. $3: the image.
-#   $4: the folder of the logs. The result file has "pass", "FAIL" or
-#   "no image".
+#   $4: the folder of the logs. The result file has "pass", "FAIL",
+#   "no image" or "skipped".
 test_one() {
 	platform=$1 dir=$2 image=$3 logs=$4
 	name=$(echo "$image" | tr '/:' '__')
+	for skip in ${SKIP:-}; do
+		if [ "$skip" = "$image=$platform" ]; then
+			echo "skipped" > "$logs/$name.result"
+			return 0
+		fi
+	done
 	# linux/arm/v7 -> architecture "arm", variant "v7".
 	arch=$(echo "$platform" | cut -d/ -f2)
 	variant=$(echo "$platform" | cut -d/ -f3)

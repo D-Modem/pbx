@@ -169,6 +169,9 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           IMAGES: ${{ needs.plan.outputs.linux_images }}
+          # The armv7 port of Tumbleweed is a community port, and its
+          # repository serves files that do not match its index.
+          SKIP: opensuse/tumbleweed:latest=linux/arm/v7
         run: |
           # test-all.sh skips an image that has no build for the platform.
           # shellcheck disable=SC2046 # one argument for each image

@@ -145,9 +145,12 @@ at the next run, and a release goes out of it at its end of life.
 | openSUSE Tumbleweed | `opensuse/tumbleweed:latest` | Rolling |
 
 `packaging/linux/test-all.sh` skips a container that has no image for
-the architecture (`docker manifest inspect`). For example, only Debian
-has x86 images, and Fedora has no armv7 images. The step summary of each
-job shows a table of the results.
+the architecture (`docker manifest inspect`). For example, Ubuntu and
+Fedora have no x86 images, and Fedora has no armv7 images. `SKIP` in the workflow
+names the tests that the job does not run: the armv7 port of
+Tumbleweed is a community port, and its repository serves files that
+do not match its index. The step summary of each job shows a table of
+the results.
 
 The test:
 
