@@ -287,7 +287,9 @@ list of GUI users with a role, or a role for each LDAP group.
 
 A screen that is 48em (768 px at the default font size) or less wide is a
 phone screen. `app.css` and `js/components/shell.js` change the layout for
-it. The server pages (`static/style.css`) do not change.
+it. The menu drawer and the scroll box of the tables are in
+`static/style.css`, so the server pages (with `static/menu.js`) have them
+too.
 
 - The menu is a drawer at the left. Each menu of the menu bar is a
   heading over its pages. The "Menu" button opens it. A new

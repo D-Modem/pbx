@@ -20,16 +20,19 @@
 </header>
 {{else if .User}}
 <header>
+  <button type="button" class="menu-toggle" aria-controls="drawer" aria-expanded="false"><span aria-hidden="true">☰</span> Menu</button>
   <a class="home" href="/">D-PBX</a>
   {{if ge .Alarms 0}}<a class="light sev-{{.AlarmLevel}}" href="/alarms/log" title="{{.AlarmTitle}}" aria-label="System status: {{.AlarmTitle}}"></a>{{end}}
+  <div id="drawer" class="drawer">
   <nav aria-label="Main" class="menu">
     {{range .Menu}}<div class="group{{if .Current}} current{{end}}">
       <button type="button" class="group-label" aria-expanded="false">{{.Title}}{{template "badge" .}}</button>
       <ul class="sub">{{range .Items}}<li><a href="{{.Href}}" {{if .Current}}aria-current="page"{{end}}>{{.Title}}{{template "badge" .}}</a></li>{{end}}</ul>
     </div>{{end}}
   </nav>
-  <script src="/static/menu.js" defer></script>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
+  </div>
+  <script src="/static/menu.js" defer></script>
 </header>
 {{end}}
 <main>

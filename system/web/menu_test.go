@@ -1,6 +1,9 @@
 package web
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestMenuGroups checks the groups of the main menu: the links that show
 // for the features, the current item, the badges and the empty groups.
@@ -41,6 +44,24 @@ func TestMenuGroups(t *testing.T) {
 			if it.Current != (it.Href == "/queues/report") {
 				t.Errorf("on /queues/report, %s current = %v", it.Href, it.Current)
 			}
+		}
+	}
+}
+
+// TestMenuLayout checks that a page of the administrator GUI has the menu
+// bar, the drawer and its button for phone screens, and the current item.
+func TestMenuLayout(t *testing.T) {
+	srv, _, _, _ := testGUI(t)
+	c := client(t)
+	logIn(t, c, srv.URL)
+	page := getOK(t, c, srv.URL+"/trunks/new")
+	for _, want := range []string{
+		`class="menu-toggle" aria-controls="drawer"`, `<div id="drawer" class="drawer">`,
+		`<nav aria-label="Main" class="menu">`, `<div class="group current">`,
+		`href="/trunks" aria-current="page"`, `<script src="/static/menu.js" defer></script>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page does not have %s", want)
 		}
 	}
 }

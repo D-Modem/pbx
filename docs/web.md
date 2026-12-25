@@ -59,6 +59,10 @@ pointer on a menu, or click it, to see its pages. The Escape key or a
 click outside the menu closes it. A line under a menu shows the group of
 the page that is open now.
 
+On a phone, the "Menu" button opens the menu at the left of the screen.
+Each menu is a heading over its pages. A tap on a page, a tap outside the
+menu or the Escape key closes it. A wide table scrolls to the side.
+
 | Menu | Pages |
 | --- | --- |
 | Dashboard | Status, Alarms, Status log |
