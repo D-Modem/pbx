@@ -57,6 +57,9 @@ type Config struct {
 	// example with the palette of the Linux console. nil: the console
 	// draws a dim copy of the screen in gray.
 	Dim func(on bool)
+	// Linux tells that the terminal is the Linux console. Refer to
+	// Canvas.Linux.
+	Linux bool
 }
 
 // App is the state of the console: the view on the screen, and the
@@ -136,6 +139,7 @@ func (a *App) refresh(ctx context.Context) {
 // Draw draws the current view on a new canvas.
 func (a *App) Draw() *Canvas {
 	c := NewCanvas(a.w, a.h)
+	c.Linux = a.cfg.Linux
 	a.view.draw(a, c)
 	if a.dimmed && a.cfg.Dim == nil {
 		c.Dim()
@@ -370,7 +374,7 @@ func (a *App) hardware() string {
 func (home) draw(a *App, c *Canvas) {
 	h := a.cfg.Home
 	top := c.H / 2
-	st, stB := h.topStyles()
+	st, stB := h.topStyles(a.status.Alarms)
 	c.Fill(0, 0, c.W, top, st)
 	title := h.Title
 	if title == "" {
@@ -436,17 +440,37 @@ func (home) status(a *App, c *Canvas, y int) {
 	}
 }
 
-// alarmLevels are the severities of the alarms, the most severe
-// first, with their codes and the style of their count. The VGA
-// palette has no orange: yellow with no bold is dark yellow.
-var alarmLevels = []struct {
+// alarmLevel is one severity of the alarms.
+type alarmLevel struct {
 	name, code string
-	style      Style
-}{
-	{"critical", "CR", Style{FG: Red, BG: Black, Bold: true}},
-	{"major", "MJ", Style{FG: Yellow, BG: Black}},
-	{"minor", "MN", Style{FG: Yellow, BG: Black, Bold: true}},
-	{"warning", "WN", Style{FG: Cyan, BG: Black, Bold: true}},
+	style      Style // the style of the count
+	// top is the background of the top half of the status screen while
+	// an alarm of this severity is active. A zero top keeps the
+	// background: a warning does not change it.
+	top Style
+	// color is the color of the severity in the MOTD.
+	color color
+}
+
+// alarmLevels are the severities of the alarms, the most severe
+// first. In the D-PBX palette, yellow with no bold is orange.
+var alarmLevels = []alarmLevel{
+	{"critical", "CR", Style{FG: Red, BG: Black, Bold: true}, Style{FG: White, BG: Red}, cRed},
+	{"major", "MJ", Style{FG: Yellow, BG: Black}, Style{FG: Black, BG: Yellow}, cOrange},
+	{"minor", "MN", Style{FG: Yellow, BG: Black, Bold: true}, Style{FG: Black, BG: Yellow, Bright: true}, cYellow},
+	{"warning", "WN", Style{FG: Cyan, BG: Black, Bold: true}, Style{}, cBlue},
+}
+
+// worstAlarm returns the most severe level with an active alarm.
+//
+//   - al: the active alarms of each severity.
+func worstAlarm(al map[string]int) (alarmLevel, bool) {
+	for _, l := range alarmLevels {
+		if al[l.name] > 0 {
+			return l, true
+		}
+	}
+	return alarmLevel{}, false
 }
 
 // alarms draws the count of the active alarms of each severity, in

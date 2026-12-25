@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -31,6 +32,9 @@ const (
 type Style struct {
 	FG, BG Color
 	Bold   bool
+	// Bright uses the bright form of BG, for example bright yellow in
+	// place of the dark yellow (orange in the D-PBX palette).
+	Bright bool
 }
 
 // cell is one character position of the screen.
@@ -44,6 +48,11 @@ type cell struct {
 type Canvas struct {
 	W, H  int
 	cells []cell
+	// Linux tells that the terminal is the Linux console. It has no
+	// bright backgrounds, but it shows blinking text on a bright
+	// background (the framebuffer console never blinks). Other
+	// terminals get the bright backgrounds of xterm (SGR 100-107).
+	Linux bool
 }
 
 // NewCanvas returns a canvas of w x h spaces in white on black.
@@ -153,7 +162,9 @@ func (c *Canvas) Render(w io.Writer) error {
 				if cl.s.Bold {
 					bold = 1
 				}
-				fmt.Fprintf(&b, "\x1b[%d;%d;%dm", bold, 30+cl.s.FG, 40+cl.s.BG)
+				fmt.Fprintf(&b, "\x1b[%d;%d;", bold, 30+cl.s.FG)
+				c.background(&b, cl.s, last)
+				b.WriteByte('m')
 				last, first = cl.s, false
 			}
 			b.WriteRune(cl.r)
@@ -161,6 +172,28 @@ func (c *Canvas) Render(w io.Writer) error {
 	}
 	_, err := w.Write(b.Bytes())
 	return err
+}
+
+// background writes the SGR parameters of the background of a style.
+// On the Linux console they also turn blink on, or off after a bright
+// background.
+//
+//   - b: the output.
+//   - s: the style.
+//   - last: the style before s.
+func (c *Canvas) background(b *bytes.Buffer, s, last Style) {
+	switch {
+	case s.Bright && c.Linux:
+		b.WriteString(strconv.Itoa(40 + int(s.BG)))
+		b.WriteString(";5")
+	case s.Bright:
+		b.WriteString(strconv.Itoa(100 + int(s.BG)))
+	default:
+		b.WriteString(strconv.Itoa(40 + int(s.BG)))
+		if last.Bright && c.Linux {
+			b.WriteString(";25")
+		}
+	}
 }
 
 // HTML writes the canvas as an HTML page that looks as the Linux
@@ -183,8 +216,12 @@ func (c *Canvas) HTML(w io.Writer, palette [16]uint32) error {
 			if s.Bold {
 				fg += 8
 			}
+			bg := int(s.BG)
+			if s.Bright {
+				bg += 8
+			}
 			fmt.Fprintf(&b, "<span style=\"color:#%06x;background:#%06x;font-weight:%s\">",
-				palette[fg], palette[s.BG], map[bool]string{true: "bold", false: "normal"}[s.Bold])
+				palette[fg], palette[bg], map[bool]string{true: "bold", false: "normal"}[s.Bold])
 			for ; x < c.W && c.cells[y*c.W+x].s == s; x++ {
 				switch r := c.cells[y*c.W+x].r; r {
 				case '<':
