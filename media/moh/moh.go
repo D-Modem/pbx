@@ -35,11 +35,15 @@ type ClassConfig struct {
 	// Shuffle plays the files in a random order.
 	Shuffle bool `json:"shuffle"`
 	// URL is a stream, for example an Internet radio station. D-PBX runs
-	// ffmpeg to decode it, so any format that ffmpeg reads works.
+	// ffmpeg to decode it, so any format that ffmpeg reads works. ffmpeg
+	// runs in the sandbox profile "stream", which has the network.
 	URL string `json:"url"`
 	// Command is a program and its arguments. It must write 8000 Hz
 	// 16-bit little-endian mono samples to its standard output.
 	Command []string `json:"command"`
+	// Network gives the network to Command: it runs in the sandbox
+	// profile "stream" and not in "media".
+	Network bool `json:"network"`
 }
 
 // DefaultClass is the class of a hold with no class name.
@@ -116,6 +120,9 @@ func opener(c ClassConfig, log *slog.Logger) (func(ctx context.Context) (source,
 	if set != 1 {
 		return nil, errors.New("set one of files, url and command")
 	}
+	if c.Network && len(c.Command) == 0 {
+		return nil, errors.New("network is only for command")
+	}
 	switch {
 	case c.Files != "":
 		return func(context.Context) (source, error) { return openFiles(c.Files, c.Shuffle) }, nil
@@ -123,13 +130,32 @@ func opener(c ClassConfig, log *slog.Logger) (func(ctx context.Context) (source,
 		if !strings.HasPrefix(c.URL, "http://") && !strings.HasPrefix(c.URL, "https://") {
 			return nil, errors.New("url must start with http:// or https://")
 		}
-		args := []string{"ffmpeg", "-nostdin", "-loglevel", "error", "-reconnect", "1", "-reconnect_streamed", "1",
-			"-i", c.URL, "-f", "s16le", "-ar", "8000", "-ac", "1", "-"}
-		return func(ctx context.Context) (source, error) { return openCommand(ctx, args, log) }, nil
+		args := streamArgs(c.URL)
+		return func(ctx context.Context) (source, error) { return openCommand(ctx, args, sandbox.Stream, log) }, nil
 	default:
 		args := slices.Clone(c.Command)
-		return func(ctx context.Context) (source, error) { return openCommand(ctx, args, log) }, nil
+		profile := sandbox.Media
+		if c.Network {
+			profile = sandbox.Stream
+		}
+		return func(ctx context.Context) (source, error) { return openCommand(ctx, args, profile, log) }, nil
 	}
+}
+
+// streamProtocols are the only protocols that ffmpeg may open for a
+// stream. A playlist (HLS, M3U) at the URL can name other addresses, and
+// with this list it cannot make ffmpeg read a local file.
+const streamProtocols = "http,https,tcp,tls,crypto"
+
+// streamArgs returns the ffmpeg command that decodes a stream to 8000 Hz
+// 16-bit mono samples on its standard output.
+//
+//   - url: the stream, http:// or https://.
+func streamArgs(url string) []string {
+	return []string{"ffmpeg", "-nostdin", "-loglevel", "error",
+		"-protocol_whitelist", streamProtocols,
+		"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10",
+		"-i", url, "-vn", "-f", "s16le", "-ar", "8000", "-ac", "1", "-"}
 }
 
 // files plays the WAV files of a folder.
@@ -194,10 +220,11 @@ type command struct {
 // openCommand starts a program and reads its standard output.
 //
 //   - args: the program and its arguments.
-func openCommand(ctx context.Context, args []string, log *slog.Logger) (source, error) {
+//   - profile: the sandbox profile of the program.
+func openCommand(ctx context.Context, args []string, profile string, log *slog.Logger) (source, error) {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Stderr = os.Stderr
-	done := sandbox.Apply(cmd, sandbox.Media)
+	done := sandbox.Apply(cmd, profile)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		done()
@@ -207,7 +234,7 @@ func openCommand(ctx context.Context, args []string, log *slog.Logger) (source, 
 		done()
 		return nil, err
 	}
-	log.Info("moh: program started", "program", args[0], "pid", cmd.Process.Pid)
+	log.Info("moh: program started", "program", args[0], "profile", profile, "pid", cmd.Process.Pid)
 	return &command{Source: tone.Stream(out), cmd: cmd, done: done}, nil
 }
 

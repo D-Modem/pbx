@@ -4,13 +4,17 @@ import (
 	"encoding/binary"
 	"log/slog"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/system/sandbox"
 )
 
 // toneSamples returns seconds of a 440 Hz tone at 8000 Hz.
@@ -67,7 +71,7 @@ func heard(t *testing.T, fill func(media.Codec, []byte) bool) bool {
 
 func TestConfig(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
-	for _, bad := range []ClassConfig{{}, {Files: "a", URL: "http://x"}, {URL: "ftp://x"}} {
+	for _, bad := range []ClassConfig{{}, {Files: "a", URL: "http://x"}, {URL: "ftp://x"}, {Files: "a", Network: true}} {
 		if _, err := New(map[string]ClassConfig{"x": bad}, log); err == nil {
 			t.Errorf("no error for %+v", bad)
 		}
@@ -171,5 +175,56 @@ func BenchmarkFanOut(b *testing.B) {
 			l.push(ck)
 			l.Fill(media.CodecPCMU, p)
 		}
+	}
+}
+
+// TestStreamArgs checks that ffmpeg may open only network protocols.
+func TestStreamArgs(t *testing.T) {
+	args := streamArgs("https://radio.example.org/a.mp3")
+	i := slices.Index(args, "-protocol_whitelist")
+	if i < 0 || args[i+1] != streamProtocols || slices.Index(args, "-i") < i {
+		t.Fatalf("%q", args)
+	}
+}
+
+// TestURLSandbox plays a stream from an HTTP server on this host, with
+// the sandbox on. The stream must play: the profile "stream" has the
+// network. A program in the profile "media" must not reach the server
+// when the system has network namespaces.
+func TestURLSandbox(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	linger = 50 * time.Millisecond
+	dir := t.TempDir()
+	writeWAV(t, filepath.Join(dir, "a.wav"), toneSamples(5))
+	srv := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	defer srv.Close()
+	sandbox.Setup(sandbox.Config{}, nil)
+	defer sandbox.Setup(sandbox.Config{Off: true}, nil)
+	_, _, netns := sandbox.Status()
+	t.Logf("network namespaces %v", netns)
+
+	log := slog.New(slog.DiscardHandler)
+	s, err := New(map[string]ClassConfig{"default": {URL: srv.URL + "/a.wav"}}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, _ := s.Listen("")
+	defer l.Close()
+	if !heard(t, l.Fill) {
+		t.Fatal("no music from the stream")
+	}
+
+	// The same server is not available to the profile "media".
+	if !netns {
+		return
+	}
+	cmd := exec.Command("ffmpeg", "-nostdin", "-loglevel", "error", "-i", srv.URL+"/a.wav", "-f", "null", "-")
+	done := sandbox.Apply(cmd, sandbox.Media)
+	err = cmd.Run()
+	done()
+	if err == nil {
+		t.Error("a program in the profile media reached the network")
 	}
 }

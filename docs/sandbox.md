@@ -25,7 +25,8 @@ audio in memory, so a container for each module would only add delay.
 
 | Profile | Programs | Memory | CPU | Processes | Network |
 | --- | --- | --- | --- | --- | --- |
-| `media` | ffmpeg, sox and ghostscript: music on hold, faxes, prompts, the speaking clock | 512 MiB | 100% | 64 | no |
+| `media` | ffmpeg, sox and ghostscript: music on hold from files and programs, faxes, prompts, the speaking clock | 512 MiB | 100% | 64 | no |
+| `stream` | ffmpeg for a music-on-hold `url`, and a music-on-hold `command` with `"network": true` ([moh.md](moh.md)) | 256 MiB | 50% | 32 | yes |
 | `speech` | Text to speech (`tts`) | 256 MiB | 50% | 32 | no |
 | `asr` | Speech recognition (`asr` with a command) | 2048 MiB | 200% | 64 | no |
 | `script` | The programs of modem profiles (`exec`), the cluster hooks | 256 MiB | 50% | 64 | yes |
@@ -74,6 +75,7 @@ because a cgroup v2 with child cgroups cannot have processes:
     ├── main                     D-PBX and its supervisor
     └── helpers
         ├── media
+        ├── stream
         ├── speech
         ├── asr
         ├── script

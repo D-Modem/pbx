@@ -25,10 +25,23 @@ gives no class.
 | --- | --- |
 | `files` | A folder of WAV files: 16-bit PCM, any sample rate, mono or stereo. D-PBX plays them in name order, then again from the start. |
 | `shuffle` | With `files`: play the files in a random order |
-| `url` | A stream, for example an Internet radio station (`http://` or `https://`). D-PBX runs `ffmpeg` to decode it, so `ffmpeg` must be on the `PATH`. Any format that `ffmpeg` reads works. |
+| `url` | A stream, for example an Internet radio station (`http://` or `https://`). D-PBX runs `ffmpeg` to decode it, so `ffmpeg` must be on the `PATH`. Any format that `ffmpeg` reads works, also an HLS playlist. |
 | `command` | A program and its arguments. The program must write 8000 Hz, 16-bit, little-endian, mono samples to its standard output. |
+| `network` | With `command`: give the network to the program. Use it for a program that gets its music from the network. |
 
 Set one of `files`, `url` and `command` for each class.
+
+## Sandbox
+
+The programs of music on hold run in the sandbox ([sandbox.md](sandbox.md)):
+
+- `ffmpeg` for a `url` runs in the profile `stream`. This profile has
+  the network. Its limits are not shared with the faxes and the prompts,
+  so a stream cannot slow them.
+- `ffmpeg` can open only the protocols `http`, `https`, `tcp`, `tls`
+  and `crypto`. A playlist at the URL cannot make it read a local file.
+- A `command` runs in the profile `media`, with no network. With
+  `"network": true`, it runs in the profile `stream`.
 
 If a source cannot open or stops in less than one second, D-PBX sends
 silence and tries again after 5 seconds. The log tells the reason. At
