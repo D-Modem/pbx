@@ -1,0 +1,21 @@
+{
+  "extends": "cisco",
+  "models": [
+    "6961"
+  ],
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 58,
+      "rows": 6
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 58,
+      "rows": 6,
+      "first": 7
+    }
+  ]
+}

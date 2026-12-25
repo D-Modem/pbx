@@ -1,0 +1,22 @@
+{
+  "extends": "western-electric",
+  "models": [
+    "1A2 10-button key set (2830)"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "order": "across",
+    "lines": 2,
+    "font": 6,
+    "align": "center"
+  },
+  "strips": [
+    {
+      "name": "Line buttons",
+      "width": 80,
+      "height": 24,
+      "rows": 2,
+      "columns": 5
+    }
+  ]
+}

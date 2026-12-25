@@ -1,0 +1,23 @@
+{
+  "extends": "nec",
+  "models": [
+    "Dterm DTH-32D",
+    "DTR-32D"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 140,
+      "rows": 16
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 140,
+      "rows": 16,
+      "first": 17
+    }
+  ]
+}

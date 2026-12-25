@@ -1,0 +1,15 @@
+{
+  "extends": "cisco",
+  "models": [
+    "6941",
+    "6945"
+  ],
+  "strips": [
+    {
+      "name": "Line keys",
+      "width": 20,
+      "height": 40,
+      "rows": 4
+    }
+  ]
+}

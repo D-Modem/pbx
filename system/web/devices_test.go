@@ -108,6 +108,19 @@ func TestDevices(t *testing.T) {
 	if code != 200 || !strings.Contains(b, "Provisioning URL") || !strings.Contains(b, "cfg000b82123456.xml") || !strings.Contains(b, "ipei_0123456789.xml") || strings.Contains(b, saved.AdminSecret) {
 		t.Fatalf("device page: %d\n%s", code, b)
 	}
+	// The key labels page gets the labels of the lines and of the
+	// "label.N" settings.
+	if !strings.Contains(b, "/labels?device=") {
+		t.Error("the device page has no link to the key labels")
+	}
+	form.Set("port.2", strconv.FormatInt(lines[1].Extension.ID, 10))
+	form.Set("extra", "label.4=Lobby|100")
+	if code, _, _ := post(t, c, base, csrf, form); code != http.StatusSeeOther {
+		t.Fatalf("save label.4: %d", code)
+	}
+	if code, _, b := get(t, c, srv.URL+"/labels?device="+itoa(id)); code != 200 || !strings.Contains(b, "DECT handset 1|401\nDECT handset 2|402\n\nLobby|100\n") {
+		t.Errorf("labels of the device: %d\n%s", code, b)
+	}
 	if _, _, b := get(t, c, base+"?reveal=1"); !strings.Contains(b, saved.AdminSecret) {
 		t.Error("reveal does not show the admin password")
 	}

@@ -1,0 +1,17 @@
+{
+  "extends": "toshiba",
+  "models": [
+    "DKT2010-SD",
+    "DKT3010-SD",
+    "DKT3010-S"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 20,
+      "height": 85,
+      "rows": 10
+    }
+  ]
+}

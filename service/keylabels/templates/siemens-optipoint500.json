@@ -1,0 +1,38 @@
+{
+  "extends": "unify",
+  "models": [
+    "optiPoint 410 standard",
+    "optiPoint 410 advance",
+    "optiPoint 420 standard",
+    "optiPoint 420 advance",
+    "optiPoint 500 standard",
+    "optiPoint 500 advance"
+  ],
+  "status": "published",
+  "source": "Key label templates of tkns.de (Word), made to fit the phone",
+  "defaults": {
+    "margin": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "strips": [
+    {
+      "name": "Upper keys",
+      "width": 28,
+      "height": 134.9,
+      "rows": 8,
+      "gap": 10.9
+    },
+    {
+      "name": "Lower keys",
+      "width": 28,
+      "height": 61.7,
+      "rows": 4,
+      "gap": 10.9,
+      "first": 9
+    }
+  ]
+}

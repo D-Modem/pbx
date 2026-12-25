@@ -1,0 +1,22 @@
+{
+  "extends": "avaya",
+  "models": [
+    "1616",
+    "1616-I"
+  ],
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 18,
+      "height": 68,
+      "rows": 8
+    },
+    {
+      "name": "Right keys",
+      "width": 18,
+      "height": 68,
+      "rows": 8,
+      "first": 9
+    }
+  ]
+}

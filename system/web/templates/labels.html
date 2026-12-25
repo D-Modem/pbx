@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$v := .Item}}{{$t := $v.Template}}
+<h1>Key labels</h1>
+<p class="hint">Make a PDF of the paper labels of the keys of a phone or a key module. Print it at actual size (100 %), cut the strips on the lines, and put them under the clear cover of the keys.</p>
+<form class="inline" method="get" action="/labels">
+  <label for="pick">Phone</label>
+  <select id="pick" name="template">
+    {{range $v.Vendors}}<optgroup label="{{.Vendor}}">
+      {{range .Templates}}<option value="{{.Name}}" {{if and $t (eq .Name $t.Name)}}selected{{end}}>{{.Title}} ({{.Keys}} keys){{if eq .Status "untested"}}, estimated size{{end}}</option>{{end}}
+    </optgroup>{{end}}
+  </select>
+  <button>Select</button>
+</form>
+{{if $t}}
+<p class="hint">{{$t.Title}}: {{$t.Keys}} keys on {{len $t.Strips}} strip{{if ne (len $t.Strips) 1}}s{{end}}.
+  {{if eq $t.Status "untested"}}The sizes of this template are an estimate. Print one sheet and compare the strips with the phone before you print more.{{else if eq $t.Status "published"}}The sizes come from: {{$t.Source}}.{{end}}
+  {{if $t.Note}}{{$t.Note}}{{end}}</p>
+<form class="grid" method="post" action="/labels" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="template" value="{{$t.Name}}">
+  <label for="keys">Labels</label>
+  <textarea id="keys" name="keys" rows="12" placeholder="Reception|200&#10;Sales|300">{{$v.Keys}}</textarea>
+  <p class="hint">One key on each line, from key 1. Put "|" between the lines of one label, for example "Reception|200". An empty line is a key with no label.{{if $v.Device}} The labels come from the lines of device {{$v.Device}} and its "label.N" settings.{{end}}</p>
+  <label for="paper">Paper</label>
+  <select id="paper" name="paper">
+    {{range $v.Papers}}<option value="{{.Name}}" {{if eq .Name $v.Paper}}selected{{end}}>{{.Name}} ({{printf "%g" .W}} x {{printf "%g" .H}} mm)</option>{{end}}
+    <option value="custom" {{if $v.CustomPaper}}selected{{end}}>Custom size</option>
+  </select>
+  <label for="custom">Custom size</label><input id="custom" name="custom" value="{{$v.CustomPaper}}" placeholder="100x150 or 4x6in">
+  <p class="hint">Width x height in mm, or in inches with "in". Select "Custom size" above to use it.</p>
+  <label for="landscape">Landscape</label><input id="landscape" name="landscape" type="checkbox" {{if $v.Landscape}}checked{{end}}>
+  <label for="copies">Copies</label><input id="copies" name="copies" type="number" min="1" max="100" value="{{$v.Copies}}">
+  <p class="hint">The number of sets of strips, for example one for each phone of a team.</p>
+  <label for="brand">Company name</label><input id="brand" name="brand" value="{{$v.Brand}}">
+  <label for="color">Brand colour</label><input id="color" name="color" type="color" value="{{$v.Color}}">
+  <label for="logo">Logo</label><input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/gif">
+  <p class="hint">PNG, JPEG or GIF.{{if $v.HasLogo}} Empty: the logo of the configuration. <label><input type="checkbox" name="no_logo"> No logo</label>{{end}}
+    The logo and the name go in the brand band of strips that have one. The page footer always shows the name.</p>
+  <div class="buttons"><button class="primary">Make the PDF</button></div>
+</form>
+{{end}}
+{{end}}

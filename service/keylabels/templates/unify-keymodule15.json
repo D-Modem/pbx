@@ -1,0 +1,24 @@
+{
+  "extends": "unify",
+  "models": [
+    "OpenStage Key Module 15"
+  ],
+  "status": "published",
+  "source": "Key label templates of tkns.de (Word), made to fit the phone",
+  "defaults": {
+    "margin": [
+      0,
+      0.5,
+      0,
+      0.5
+    ]
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 36,
+      "height": 146.4,
+      "rows": 18
+    }
+  ]
+}

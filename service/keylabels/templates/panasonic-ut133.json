@@ -1,0 +1,15 @@
+{
+  "extends": "panasonic",
+  "models": [
+    "KX-UT133"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Flexible keys",
+      "width": 20,
+      "height": 104,
+      "rows": 12
+    }
+  ]
+}

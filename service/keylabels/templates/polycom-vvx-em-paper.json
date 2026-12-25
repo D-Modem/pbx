@@ -1,0 +1,27 @@
+{
+  "extends": "polycom",
+  "models": [
+    "VVX Paper Expansion Module"
+  ],
+  "profiles": [
+    "polycom-vvx"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 22,
+      "height": 172,
+      "rows": 20
+    },
+    {
+      "name": "Right keys",
+      "width": 22,
+      "height": 172,
+      "rows": 20,
+      "first": 21
+    }
+  ]
+}

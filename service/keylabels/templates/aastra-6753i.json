@@ -1,0 +1,23 @@
+{
+  "extends": "aastra",
+  "models": [
+    "6751i",
+    "6753i"
+  ],
+  "status": "published",
+  "source": "Aastra 6700i family designation labels, document eud-0981 version 1.3 (2009)",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 79,
+      "height": 49.5,
+      "rows": 6,
+      "margin": [
+        0.7,
+        2.5,
+        1.4,
+        2.5
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "extends": "mitel",
+  "models": [
+    "SUPERSET 4",
+    "SUPERSET 4DN"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 22,
+      "height": 120,
+      "rows": 15
+    }
+  ]
+}

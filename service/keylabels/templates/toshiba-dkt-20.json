@@ -1,0 +1,23 @@
+{
+  "extends": "toshiba",
+  "models": [
+    "DKT2020-SD",
+    "DKT3020-SD"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 85,
+      "rows": 10
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 85,
+      "rows": 10,
+      "first": 11
+    }
+  ]
+}

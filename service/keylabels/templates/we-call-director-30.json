@@ -1,0 +1,22 @@
+{
+  "extends": "western-electric",
+  "models": [
+    "Call Director 30-button"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "order": "across",
+    "lines": 2,
+    "font": 6,
+    "align": "center"
+  },
+  "strips": [
+    {
+      "name": "Buttons",
+      "width": 96,
+      "height": 60,
+      "rows": 5,
+      "columns": 6
+    }
+  ]
+}

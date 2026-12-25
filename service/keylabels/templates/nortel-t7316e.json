@@ -1,0 +1,23 @@
+{
+  "extends": "nortel",
+  "models": [
+    "Norstar T7316E",
+    "BCM T7316E"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 75,
+      "rows": 8
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 75,
+      "rows": 8,
+      "first": 9
+    }
+  ]
+}

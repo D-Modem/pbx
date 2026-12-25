@@ -1,0 +1,25 @@
+{
+  "extends": "nortel",
+  "models": [
+    "Norstar M7324"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 110,
+      "rows": 12
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 110,
+      "rows": 12,
+      "first": 13
+    }
+  ]
+}

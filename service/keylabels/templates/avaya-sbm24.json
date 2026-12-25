@@ -1,0 +1,24 @@
+{
+  "extends": "avaya",
+  "models": [
+    "SBM24"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 22,
+      "height": 118,
+      "rows": 12
+    },
+    {
+      "name": "Right keys",
+      "width": 22,
+      "height": 118,
+      "rows": 12,
+      "first": 13
+    }
+  ]
+}

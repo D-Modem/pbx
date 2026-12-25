@@ -66,6 +66,10 @@
   </tbody>
 </table>
 
+<h2>Key labels</h2>
+<p><a href="/labels?device={{$d.ID}}">Print the key labels of this device</a></p>
+<p class="hint">Key N gets the extension of line N. The setting "label.N" in Other settings replaces the label of key N, for example "label.13=Reception|200".</p>
+
 <h2>Make extensions</h2>
 <form class="inline" method="post" action="/devices/{{$d.ID}}/extensions">
   <input type="hidden" name="csrf" value="{{$csrf}}">

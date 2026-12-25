@@ -1,0 +1,15 @@
+{
+  "extends": "snom",
+  "models": [
+    "300"
+  ],
+  "strips": [
+    {
+      "name": "Function keys",
+      "width": 40,
+      "height": 27,
+      "rows": 3,
+      "columns": 2
+    }
+  ]
+}

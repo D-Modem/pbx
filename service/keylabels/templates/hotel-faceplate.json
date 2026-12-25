@@ -1,0 +1,25 @@
+{
+  "extends": "single-line",
+  "models": [
+    "Hotel phone faceplate card (Teledex, Cetis, Bittel and others)"
+  ],
+  "note": "Measure the window of your phone. If it is different, make a template with the correct size. Use one line for each service, for example \"Front desk|0\".",
+  "defaults": {
+    "header": 14,
+    "font": 9,
+    "margin": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "strips": [
+    {
+      "name": "Faceplate",
+      "width": 60,
+      "height": 90,
+      "rows": 6
+    }
+  ]
+}

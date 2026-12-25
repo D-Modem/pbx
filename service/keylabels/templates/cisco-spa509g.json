@@ -1,0 +1,21 @@
+{
+  "extends": "cisco",
+  "models": [
+    "SPA509G"
+  ],
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 22,
+      "height": 56,
+      "rows": 6
+    },
+    {
+      "name": "Right keys",
+      "width": 22,
+      "height": 56,
+      "rows": 6,
+      "first": 7
+    }
+  ]
+}

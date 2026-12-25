@@ -81,6 +81,9 @@ type Config struct {
 	WallboardKey string `json:"wallboard_key"`
 	// Meet opens the meeting page of the user portal (meet.go).
 	Meet MeetConfig `json:"meet"`
+	// KeyLabels sets the templates and the default brand of the key
+	// labels page (labels.go).
+	KeyLabels KeyLabelsConfig `json:"key_labels"`
 }
 
 // Registration is the current address of a registered SIP user.
@@ -225,6 +228,8 @@ type Server struct {
 	tls   *tls.Config   // nil for HTTP
 	sso   *sso.Provider // nil without single sign-on
 	scim  http.Handler  // nil without SCIM
+	// labels is the catalog of the key labels page.
+	labels *keyLabels
 }
 
 // New checks the configuration and makes the server.
@@ -252,11 +257,15 @@ func New(cfg Config, deps Deps) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	labels, err := loadKeyLabels(cfg.KeyLabels)
+	if err != nil {
+		return nil, err
+	}
 	if tc != nil {
 		cfg.Secure = true // the cookies go only over HTTPS
 	}
 	s := &Server{
-		tls: tc,
+		tls: tc, labels: labels,
 		cfg: cfg, deps: deps, pages: pages,
 		sess:  newSessions(cfg.Secure, sessionCookie, "/"),
 		csess: newSessions(cfg.Secure, clientCookie, "/me"),
@@ -353,7 +362,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

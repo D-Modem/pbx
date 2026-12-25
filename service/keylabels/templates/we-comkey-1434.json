@@ -1,0 +1,22 @@
+{
+  "extends": "western-electric",
+  "models": [
+    "COM KEY 416, 718, 1434 sets"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "order": "across",
+    "lines": 2,
+    "font": 6,
+    "align": "center"
+  },
+  "strips": [
+    {
+      "name": "Buttons",
+      "width": 80,
+      "height": 46,
+      "rows": 4,
+      "columns": 5
+    }
+  ]
+}

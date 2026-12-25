@@ -1,0 +1,4 @@
+/* The extra rules of the browser version of the key labels page. */
+.labels-layout { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.labels-layout form.grid { flex: 1 1 30rem; }
+#preview { flex: 1 1 30rem; min-height: 40rem; border: 1px solid var(--muted); background: #fff; }

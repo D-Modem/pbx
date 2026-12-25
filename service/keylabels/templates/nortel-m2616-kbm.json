@@ -1,0 +1,18 @@
+{
+  "extends": "nortel",
+  "models": [
+    "Meridian M2616 key-based module (22 keys)"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 22,
+      "height": 176,
+      "rows": 22
+    }
+  ]
+}

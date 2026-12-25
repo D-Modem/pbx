@@ -1,0 +1,23 @@
+{
+  "extends": "mitel",
+  "models": [
+    "5224",
+    "5324"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 20,
+      "height": 100,
+      "rows": 12
+    },
+    {
+      "name": "Right keys",
+      "width": 20,
+      "height": 100,
+      "rows": 12,
+      "first": 13
+    }
+  ]
+}

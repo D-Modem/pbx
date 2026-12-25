@@ -1,0 +1,24 @@
+{
+  "extends": "yealink",
+  "models": [
+    "EXP38"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 24,
+      "height": 190,
+      "rows": 19
+    },
+    {
+      "name": "Right keys",
+      "width": 24,
+      "height": 190,
+      "rows": 19,
+      "first": 20
+    }
+  ]
+}

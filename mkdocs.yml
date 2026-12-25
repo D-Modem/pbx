@@ -61,6 +61,7 @@ nav:
   - Control API: api.md
   - Call me web form: callme.md
   - Device provisioning: provisioning.md
+  - Key labels: key-labels.md
   - PPP: ppp.md
   - Clients: clients.md
   - dmodem-login and the BBS: login-bbs.md
