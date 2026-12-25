@@ -1,0 +1,14 @@
+{
+  "extends": "unify",
+  "models": [
+    "OpenStage 15"
+  ],
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 20,
+      "height": 72,
+      "rows": 8
+    }
+  ]
+}

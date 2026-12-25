@@ -1,0 +1,14 @@
+{
+  "extends": "aastra",
+  "models": [
+    "6753i"
+  ],
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 20,
+      "height": 56,
+      "rows": 6
+    }
+  ]
+}

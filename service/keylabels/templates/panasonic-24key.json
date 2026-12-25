@@ -1,0 +1,21 @@
+{
+  "extends": "panasonic",
+  "models": [
+    "KX-DT346",
+    "KX-NT346",
+    "KX-HDV230",
+    "KX-UT136"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Flexible keys",
+      "width": 40,
+      "height": 104,
+      "rows": 12,
+      "columns": 2
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "extends": "panasonic",
+  "models": [
+    "KX-DT343",
+    "KX-NT343",
+    "KX-T7730"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Flexible keys",
+      "width": 20,
+      "height": 104,
+      "rows": 12
+    }
+  ]
+}

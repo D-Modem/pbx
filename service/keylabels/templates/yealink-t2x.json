@@ -1,0 +1,16 @@
+{
+  "extends": "yealink",
+  "models": [
+    "T26P",
+    "T28P",
+    "T38G"
+  ],
+  "strips": [
+    {
+      "name": "Memory keys",
+      "width": 19,
+      "height": 80,
+      "rows": 10
+    }
+  ]
+}

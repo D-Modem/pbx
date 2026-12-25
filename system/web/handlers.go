@@ -75,6 +75,7 @@ func (s *Server) routes() {
 	s.onlineRoutes()
 	s.portalRoutes()
 	s.deviceRoutes()
+	s.labelRoutes()
 	s.wallboardRoutes()
 	s.faxRoutes()
 	s.historyRoutes()

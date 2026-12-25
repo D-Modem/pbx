@@ -1,0 +1,14 @@
+{
+  "extends": "cisco",
+  "models": [
+    "SPA501G"
+  ],
+  "strips": [
+    {
+      "name": "Line keys",
+      "width": 22,
+      "height": 72,
+      "rows": 8
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "avaya",
+  "models": [
+    "6416D+M"
+  ],
+  "strips": [
+    {
+      "name": "Feature keys",
+      "width": 46,
+      "height": 88,
+      "rows": 8,
+      "columns": 2
+    }
+  ]
+}

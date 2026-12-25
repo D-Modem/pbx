@@ -1,0 +1,15 @@
+{
+  "abstract": true,
+  "status": "untested",
+  "defaults": {
+    "lines": 2,
+    "font": 7,
+    "margin": [
+      1,
+      0.5,
+      1,
+      0.5
+    ],
+    "bold_first": true
+  }
+}

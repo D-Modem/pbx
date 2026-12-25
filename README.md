@@ -43,6 +43,9 @@ exactly as it arrives. Fax can also go as T.38.
 
 - SIP phones, ATAs, DECT bases and browser phones (WebRTC). Phones get
   their configuration from D-PBX.
+- Paper key labels for 27 desk phones and key modules, with your
+  company name and logo, as a PDF on any paper size. Make them in the
+  web GUI or [in your browser](https://d-modem.github.io/pbx/labels/).
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key labels · D-PBX</title>
+<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="labels.css">
+</head>
+<body>
+<header>
+  <a class="home" href="../">D-PBX</a>
+  <nav aria-label="Main"><a href="./" aria-current="page">Key labels</a><a href="../key-labels/">Help</a></nav>
+</header>
+<main>
+<h1>Key labels</h1>
+<p class="hint">Make a PDF of the paper labels of the keys of a phone or a key module. Print it at actual size (100 %), cut the strips on the lines, and put them under the clear cover of the keys. Your labels and your logo stay in this browser: this page sends nothing to a server.</p>
+<p id="loading" class="notice" role="status">Loading…</p>
+<p id="error" class="error" role="alert" hidden></p>
+<div class="labels-layout">
+<form id="form" class="grid" hidden>
+  <label for="template">Phone</label>
+  <select id="template" name="template"></select>
+  <p id="info" class="hint"></p>
+  <label for="keys">Labels</label>
+  <textarea id="keys" name="keys" rows="12" placeholder="Reception|200&#10;Sales|300"></textarea>
+  <p class="hint">One key on each line, from key 1. Put "|" between the lines of one label, for example "Reception|200". An empty line is a key with no label.</p>
+  <label for="paper">Paper</label>
+  <select id="paper" name="paper"></select>
+  <label for="custom">Custom size</label>
+  <input id="custom" name="custom" placeholder="100x150 or 4x6in">
+  <p class="hint">Width x height in mm, or in inches with "in". Select "Custom size" above to use it.</p>
+  <label for="landscape">Landscape</label><input id="landscape" name="landscape" type="checkbox">
+  <label for="copies">Copies</label><input id="copies" name="copies" type="number" min="1" max="100" value="1">
+  <label for="brand">Company name</label><input id="brand" name="brand">
+  <label for="color">Brand colour</label><input id="color" name="color" type="color" value="#000000">
+  <label for="logo">Logo</label><input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/gif">
+  <p class="hint">PNG, JPEG or GIF. The logo and the name go in the brand band of strips that have one. The page footer always shows the name.</p>
+  <label for="templates">Your templates</label>
+  <textarea id="templates" name="templates" rows="4" placeholder='{"my-phone": {"extends": "base", "vendor": "Acme", "models": ["X1"], "strips": [{"name": "Keys", "width": 20, "height": 80, "rows": 8}]}}'></textarea>
+  <p class="hint">Optional. A JSON object of template name to template, in the format of the help page. A name of a built-in template replaces it.</p>
+  <div class="buttons"><button class="primary" type="submit">Make the PDF</button><a id="download" hidden download="key-labels.pdf">Download the PDF</a></div>
+</form>
+<iframe id="preview" title="Preview of the PDF" hidden></iframe>
+</div>
+</main>
+<script src="wasm_exec.js"></script>
+<script src="labels.js"></script>
+</body>
+</html>

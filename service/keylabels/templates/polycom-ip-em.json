@@ -1,0 +1,17 @@
+{
+  "extends": "polycom",
+  "models": [
+    "SoundPoint IP Expansion Module"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 25,
+      "height": 130,
+      "rows": 14
+    }
+  ]
+}

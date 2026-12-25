@@ -1,0 +1,25 @@
+{
+  "extends": "aastra",
+  "models": [
+    "M670i",
+    "M675i paper"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 22,
+      "height": 160,
+      "rows": 18
+    },
+    {
+      "name": "Right keys",
+      "width": 22,
+      "height": 160,
+      "rows": 18,
+      "first": 19
+    }
+  ]
+}

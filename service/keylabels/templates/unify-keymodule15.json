@@ -1,0 +1,17 @@
+{
+  "extends": "unify",
+  "models": [
+    "OpenStage Key Module 15"
+  ],
+  "defaults": {
+    "header": 10
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 22,
+      "height": 120,
+      "rows": 12
+    }
+  ]
+}

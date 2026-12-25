@@ -1,0 +1,15 @@
+{
+  "extends": "avaya",
+  "models": [
+    "1608",
+    "1608-I"
+  ],
+  "strips": [
+    {
+      "name": "Line keys",
+      "width": 18,
+      "height": 68,
+      "rows": 8
+    }
+  ]
+}

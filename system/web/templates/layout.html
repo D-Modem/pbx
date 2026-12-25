@@ -37,6 +37,7 @@
     <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>
     {{if .Fax}}<a href="/fax" {{if eq .Title "Fax"}}aria-current="page"{{end}}>Fax</a>{{end}}
     {{if .Devices}}<a href="/devices" {{if eq .Title "Devices"}}aria-current="page"{{end}}>Devices</a>{{end}}
+    <a href="/labels" {{if eq .Title "Key labels"}}aria-current="page"{{end}}>Key labels</a>
     {{if .Clients}}<a href="/clients" {{if eq .Title "Clients"}}aria-current="page"{{end}}>Clients</a>{{end}}
     {{if .Clients}}<a href="/online" {{if eq .Title "Online"}}aria-current="page"{{end}}>Online</a>{{end}}
     {{range .Addons}}<a href="/addons/{{.Name}}" {{if eq $.Title .Title}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}

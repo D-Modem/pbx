@@ -6,14 +6,16 @@
 #
 # The prepare step copies the single-page GUI (system/web/app) to
 # docs/demo, so that the site has the GUI demo at
-# https://d-modem.github.io/pbx/demo/.
+# https://d-modem.github.io/pbx/demo/. The second step builds the
+# browser version of the key labels page (WebAssembly) into docs/labels,
+# for https://d-modem.github.io/pbx/labels/.
 name: Pages
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'system/web/app/**', 'system/web/static/style.css', '.github/workflows/pages.yml']
+    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'system/web/app/**', 'system/web/static/style.css', 'service/keylabels/**', 'cmd/dpbx-labels/**', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'system/web/app/**', 'system/web/static/style.css', '.github/workflows/pages.yml']
+    paths: ['docs/**', 'README.md', 'mkdocs.yml', 'system/web/app/**', 'system/web/static/style.css', 'service/keylabels/**', 'cmd/dpbx-labels/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,4 +28,5 @@ jobs:
   site:
     uses: D-Modem/brand/.github/workflows/site.yml@main
     with:
-      prepare: sh system/web/app/tools/stage.sh docs/demo
+      go-version: stable
+      prepare: sh system/web/app/tools/stage.sh docs/demo && sh cmd/dpbx-labels/web/stage.sh docs/labels
