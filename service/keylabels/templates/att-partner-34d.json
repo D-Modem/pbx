@@ -1,0 +1,17 @@
+{
+  "extends": "att",
+  "models": [
+    "Partner 34D",
+    "Partner MLS-34D"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 40,
+      "height": 105,
+      "rows": 12,
+      "columns": 2
+    }
+  ]
+}

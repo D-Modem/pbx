@@ -41,11 +41,12 @@ paper.
 Long labels get a smaller font, down to 4 points. A label that does not
 fit at 4 points ends with "...". The first line of each label is bold.
 
-> **Caution:** No template is tested on a real phone yet. The sizes come
-> from photos and from the label templates of the vendors. Print one
-> sheet on plain paper and compare the strips with the phone before you
-> print more. If a size is not correct, make a template with the correct
-> size ([Templates](#templates)) and tell us the correct size.
+> **Caution:** No template is tested on a real phone yet. Some sizes
+> come from published label templates, and the others are estimates
+> ([Built-in templates](#built-in-templates)). Print one sheet on plain
+> paper and compare the strips with the phone before you print more. If
+> a size is not correct, make a template with the correct size
+> ([Templates](#templates)) and tell us the correct size.
 
 ## Labels from a device
 
@@ -60,6 +61,19 @@ The Key labels page then gets these labels:
 If a template has the provisioning profile of the device in
 `profiles`, the page selects that template. For example, the Poly VVX
 paper expansion module has the profile `polycom-vvx`.
+
+## Number cards
+
+Single-line phones (for example 2500-style desk phones, wall phones
+and hotel phones) have a paper card with the telephone number. The
+`number-card-2500`, `number-card-wall` and `hotel-faceplate` templates
+make these cards. Type the lines of the card on one line, with `|`
+between them, for example `555-0100|Room 214`. The hotel faceplate has
+one line for each service, for example `Front desk|0`, and a brand band
+for the logo of the hotel.
+
+The windows of these phones are not all the same size. Measure the
+window, and make a template if the size is different.
 
 ## Company brand
 
@@ -115,35 +129,97 @@ or landscape. A custom size can be 50 to 1200 mm on each side.
 
 ## Built-in templates
 
-| Template | Phones | Keys |
-| --- | --- | --- |
-| `aastra-6731i` | Aastra / Mitel 6731i, 6730i | 8 |
-| `aastra-6753i` | Aastra / Mitel 6753i | 6 |
-| `aastra-m670i` | Aastra / Mitel M670i | 36 |
-| `avaya-1608` | Avaya 1608, 1608-I | 8 |
-| `avaya-1616` | Avaya 1616, 1616-I | 16 |
-| `avaya-6416` | Avaya 6416D+M | 16 |
-| `avaya-6424` | Avaya 6424D+M | 24 |
-| `avaya-bm32` | Avaya BM32 | 32 |
-| `avaya-sbm24` | Avaya SBM24 | 24 |
-| `cisco-6941` | Cisco 6941, 6945 | 4 |
-| `cisco-6961` | Cisco 6961 | 12 |
-| `cisco-7861` | Cisco 7861 | 16 |
-| `cisco-spa500s` | Cisco SPA500S | 32 |
-| `cisco-spa501g` | Cisco SPA501G | 8 |
-| `cisco-spa509g` | Cisco SPA509G | 12 |
-| `panasonic-12key` | Panasonic KX-DT343, KX-NT343, KX-T7730 | 12 |
-| `panasonic-24key` | Panasonic KX-DT346, KX-NT346, KX-HDV230, KX-UT136 | 24 |
-| `polycom-ip-em` | Poly SoundPoint IP Expansion Module | 14 |
-| `polycom-vvx-em-paper` | Poly VVX Paper Expansion Module | 40 |
-| `siemens-optipoint410` | Unify (Siemens) optiPoint 410, 420 | 12 |
-| `snom-300` | Snom 300 | 6 |
-| `snom-320` | Snom 320, 360, 370 | 12 |
-| `snom-d7` | Snom D7 | 18 |
-| `unify-keymodule15` | Unify OpenStage Key Module 15 | 12 |
-| `unify-openstage15` | Unify OpenStage 15 | 8 |
-| `yealink-exp38` | Yealink EXP38 | 38 |
-| `yealink-t2x` | Yealink T26P, T28P, T38G | 10 |
+The "Sizes" column tells where the sizes of a template come from:
+
+- **Published template**: measured from a label template of the
+  vendor, or from a template that a dealer made to fit the phone. The
+  `source` of the template names the document.
+- **Estimate**: no published size was found. The size comes from the
+  usual key spacing and from photos.
+
+| Template | Phones | Keys | Sizes |
+| --- | --- | --- | --- |
+| `att-definity-7406d` | AT&T / Lucent Definity 7406D, 7406D+ | 6 | Estimate |
+| `att-definity-8410d` | AT&T / Lucent Definity 8410D, 8410B | 10 | Estimate |
+| `att-definity-8434dx` | AT&T / Lucent Definity 8434D, 8434DX, 7434D | 34 | Estimate |
+| `att-partner-18d` | AT&T / Lucent Partner 18D, Partner MLS-18D | 12 | Estimate |
+| `att-partner-34d` | AT&T / Lucent Partner 34D, Partner MLS-34D | 24 | Estimate |
+| `aastra-6731i` | Aastra / Mitel 6730i, 6731i | 8 | Published template |
+| `aastra-6753i` | Aastra / Mitel 6751i, 6753i | 6 | Published template |
+| `aastra-6755i` | Aastra / Mitel 6755i | 6 | Published template |
+| `aastra-m670i` | Aastra / Mitel M670i | 36 | Published template |
+| `mitel-6865i` | Aastra / Mitel Mitel 6865i | 8 | Estimate |
+| `alcatel-4028` | Alcatel-Lucent IP Touch 4028, IP Touch 4029, 8028 Premium, 8029 Premium | 10 | Estimate |
+| `avaya-1608` | Avaya 1608, 1608-I | 8 | Estimate |
+| `avaya-1616` | Avaya 1616, 1616-I | 16 | Estimate |
+| `avaya-4406` | Avaya 4406D+, 4606 | 6 | Published template |
+| `avaya-4412` | Avaya 4412D+, 4424D+, 4624 | 12 | Published template |
+| `avaya-4450` | Avaya 4450 DSS unit | 14 | Published template |
+| `avaya-4612` | Avaya 4612 | 6 | Published template |
+| `avaya-6408` | Avaya 6408D, 6408D+ | 8 | Published template |
+| `avaya-6416` | Avaya 6416D+M | 17 | Published template |
+| `avaya-6424` | Avaya 6424D+M | 24 | Published template |
+| `avaya-bm32` | Avaya BM32 | 32 | Estimate |
+| `avaya-sbm24` | Avaya SBM24 | 24 | Estimate |
+| `avaya-xm24` | Avaya XM24 expansion module | 24 | Published template |
+| `cisco-6941` | Cisco 6941, 6945 | 4 | Estimate |
+| `cisco-6961` | Cisco 6961 | 12 | Estimate |
+| `cisco-7861` | Cisco 7861 | 16 | Estimate |
+| `cisco-spa500s` | Cisco SPA500S | 32 | Published template |
+| `cisco-spa501g` | Cisco SPA501G | 8 | Estimate |
+| `cisco-spa509g` | Cisco SPA509G | 12 | Estimate |
+| `intertel-8520` | Inter-Tel Axxess 8520, Eclipse 8520 | 11 | Estimate |
+| `intertel-8560` | Inter-Tel Axxess 8560, Axxess 8660, Eclipse 8560 | 16 | Estimate |
+| `mitel-5212` | Mitel 5212, 5312 | 12 | Estimate |
+| `mitel-5224` | Mitel 5224, 5324 | 24 | Estimate |
+| `mitel-superset-4dn` | Mitel SUPERSET 4, SUPERSET 4DN | 15 | Estimate |
+| `nec-dterm-16` | NEC Dterm DTH-16D, DTR-16D, DTL-12D | 16 | Estimate |
+| `nec-dterm-32` | NEC Dterm DTH-32D, DTR-32D | 32 | Estimate |
+| `nec-dterm-8` | NEC Dterm DTH-8D, DTR-8D | 8 | Estimate |
+| `nortel-m2006` | Nortel Meridian M2006 | 6 | Estimate |
+| `nortel-m2008` | Nortel Meridian M2008, M2008HF | 8 | Estimate |
+| `nortel-m2616` | Nortel Meridian M2616 | 16 | Estimate |
+| `nortel-m2616-kbm` | Nortel Meridian M2616 key-based module (22 keys) | 22 | Estimate |
+| `nortel-m7310` | Nortel Norstar M7310, Norstar T7316 | 12 | Estimate |
+| `nortel-m7324` | Nortel Norstar M7324 | 24 | Estimate |
+| `nortel-t7316e` | Nortel Norstar T7316E, BCM T7316E | 16 | Estimate |
+| `panasonic-12key` | Panasonic KX-DT343, KX-NT343, KX-T7730 | 12 | Estimate |
+| `panasonic-24key` | Panasonic KX-DT346, KX-NT346, KX-HDV230, KX-UT136 | 24 | Estimate |
+| `panasonic-ut133` | Panasonic KX-UT133 | 12 | Estimate |
+| `polycom-ip-em` | Poly SoundPoint IP Expansion Module | 14 | Estimate |
+| `polycom-vvx-em-paper` | Poly VVX Paper Expansion Module | 40 | Estimate |
+| `hotel-faceplate` | Single-line phones Hotel phone faceplate card (Teledex, Cetis, Bittel and others) | 6 | Estimate |
+| `number-card-2500` | Single-line phones 2500-style desk phone number card (Western Electric, ITT, Cortelco) | 1 | Estimate |
+| `number-card-wall` | Single-line phones Wall phone number card (2554-style) | 1 | Estimate |
+| `snom-300` | Snom 300 | 6 | Estimate |
+| `snom-320` | Snom 320, 360, 370 | 12 | Estimate |
+| `snom-d7` | Snom D7 | 18 | Estimate |
+| `toshiba-dkt-10` | Toshiba DKT2010-SD, DKT3010-SD, DKT3010-S | 10 | Estimate |
+| `toshiba-dkt-20` | Toshiba DKT2020-SD, DKT3020-SD | 20 | Estimate |
+| `siemens-optipoint500` | Unify (Siemens) optiPoint 410 standard, optiPoint 410 advance, optiPoint 420 standard, optiPoint 420 advance, optiPoint 500 standard, optiPoint 500 advance | 12 | Published template |
+| `siemens-optiset-e-basic` | Unify (Siemens) optiset E basic | 8 | Published template |
+| `siemens-optiset-e-standard` | Unify (Siemens) optiset E standard, optiset E advance, optiset E memory | 8 | Published template |
+| `unify-keymodule15` | Unify (Siemens) OpenStage Key Module 15 | 18 | Published template |
+| `unify-openstage15` | Unify (Siemens) OpenStage 15, OpenStage 30 T | 8 | Published template |
+| `we-1a2-10button` | Western Electric / Bell System 1A2 10-button key set (2830) | 10 | Estimate |
+| `we-1a2-6button` | Western Electric / Bell System 1A2 6-button key set (565HK, 2565HK) | 6 | Estimate |
+| `we-call-director-18` | Western Electric / Bell System Call Director 18-button | 18 | Estimate |
+| `we-call-director-30` | Western Electric / Bell System Call Director 30-button | 30 | Estimate |
+| `we-comkey-1434` | Western Electric / Bell System COM KEY 416, 718, 1434 sets | 20 | Estimate |
+| `yealink-exp38` | Yealink EXP38 | 38 | Estimate |
+| `yealink-t2x` | Yealink T26P, T28P, T38G | 10 | Estimate |
+
+The published sizes come from these documents:
+
+- Avaya IP Office DSS key label templates (`dss_key_label_template.zip`,
+  Word, 2005): the 4400, 4600 and 6400 sets, the 4450 and the XM24.
+- Aastra 6700i family designation labels, document eud-0981 version
+  1.3 (2009): the 6730i, 6731i, 6751i, 6753i, 6755i and M670i.
+- The SPA500S sidecar template of paperstreetonline.com (2015), at its
+  own print scale of 90 %.
+- The key label templates of tkns.de (Word): the OpenStage 15, the
+  OpenStage Key Module 15, the optiPoint 410, 420 and 500, and the
+  optiset E.
 
 Phones that show their key labels on a screen (for example the Yealink
 T4x and the Poly VVX phones) have no paper labels. They have no
@@ -174,13 +250,15 @@ family for each vendor, for example `cisco`.
 | `abstract` | `true` for a family template |
 | `vendor`, `models` | The vendor and the model names |
 | `profiles` | The provisioning profiles of the phone, for the device page |
-| `status` | `tested` or `untested` |
+| `status` | `tested` (checked on a real phone), `published` (from a published label template) or `untested` (an estimate) |
+| `source` | The document that the sizes come from |
 | `note` | A note for the sysop, for example how to put in the strips |
 | `defaults` | Strip values that each strip gets if it does not set them |
 | `strips` | The strips (refer to the next table) |
 
 Each strip has a grid of cells: `columns` cells across and `rows` cells
-down, inside the margins and under the brand band. All sizes are in
+down, inside the margins and under the brand band. A `gap` puts space
+between the rows. All sizes are in
 millimetres.
 
 | Key | Default | Description |
@@ -193,6 +271,7 @@ millimetres.
 | `order` | `down` | `down`: down each column, then the next column. `across`: across each row, then the next row. |
 | `margin` | `[0, 0, 0, 0]` (`base`: `[1, 0.5, 1, 0.5]`) | The margins of the grid: top, right, bottom, left |
 | `header` | `0` | The height of the brand band at the top. `0` for no band. |
+| `gap` | `0` | The space between two rows of cells, for a strip with space between its labels |
 | `align` | `left` | `left`, `center` or `right` |
 | `lines` | `2` | The most lines of text in a cell |
 | `font` | `8` (`base`: `7`) | The largest font size, in points |

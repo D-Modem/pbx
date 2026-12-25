@@ -1,0 +1,16 @@
+{
+  "extends": "att",
+  "models": [
+    "Definity 8410D",
+    "8410B"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Call appearances",
+      "width": 20,
+      "height": 90,
+      "rows": 10
+    }
+  ]
+}

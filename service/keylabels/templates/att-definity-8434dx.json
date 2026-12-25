@@ -1,0 +1,25 @@
+{
+  "extends": "att",
+  "models": [
+    "Definity 8434D",
+    "8434DX",
+    "7434D"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Call appearances",
+      "width": 20,
+      "height": 90,
+      "rows": 10
+    },
+    {
+      "name": "Feature keys",
+      "width": 40,
+      "height": 105,
+      "rows": 12,
+      "columns": 2,
+      "first": 11
+    }
+  ]
+}

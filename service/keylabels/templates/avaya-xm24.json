@@ -1,0 +1,31 @@
+{
+  "extends": "avaya",
+  "models": [
+    "XM24 expansion module"
+  ],
+  "status": "published",
+  "source": "Avaya IP Office DSS key label templates (dss_key_label_template.zip, Word, 2005)",
+  "defaults": {
+    "margin": [
+      0,
+      0.5,
+      0,
+      0.5
+    ]
+  },
+  "strips": [
+    {
+      "name": "Left keys",
+      "width": 25,
+      "height": 130.8,
+      "rows": 12
+    },
+    {
+      "name": "Right keys",
+      "width": 25,
+      "height": 130.8,
+      "rows": 12,
+      "first": 13
+    }
+  ]
+}

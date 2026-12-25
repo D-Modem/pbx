@@ -1,0 +1,15 @@
+{
+  "extends": "nortel",
+  "models": [
+    "Meridian M2006"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 20,
+      "height": 60,
+      "rows": 6
+    }
+  ]
+}

@@ -94,7 +94,7 @@ func TestRenderIsStable(t *testing.T) {
 	if !bytes.Equal(a.Bytes(), b.Bytes()) {
 		t.Fatal("two renders are different")
 	}
-	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17-32"} {
+	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17 to 32"} {
 		if !bytes.Contains(a.Bytes(), []byte(want)) {
 			t.Errorf("no %q in the PDF", want)
 		}
@@ -277,14 +277,14 @@ func TestBrand(t *testing.T) {
 	paper, _ := ParsePaper("a4", false)
 	var out bytes.Buffer
 	brand := &Brand{Name: "Acme Telephone", Logo: logo}
-	if err := Render(&out, c.Template("cisco-spa500s"), nil, Options{Paper: paper, Brand: brand}); err != nil {
+	if err := Render(&out, c.Template("aastra-m670i"), nil, Options{Paper: paper, Brand: brand}); err != nil {
 		t.Fatal(err)
 	}
 	checkPDF(t, out.Bytes())
 	if n := bytes.Count(out.Bytes(), []byte("(Acme Telephone) Tj")); n != 2 {
 		t.Errorf("the name is in %d strip bands, not 2", n)
 	}
-	if !bytes.Contains(out.Bytes(), []byte("(Acme Telephone, Cisco SPA500S.")) || !bytes.Contains(out.Bytes(), []byte("/Im1 Do")) {
+	if !bytes.Contains(out.Bytes(), []byte("(Acme Telephone, Aastra / Mitel M670i.")) || !bytes.Contains(out.Bytes(), []byte("/Im1 Do")) {
 		t.Error("no name in the footer, or no logo")
 	}
 }

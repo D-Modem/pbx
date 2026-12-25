@@ -1,0 +1,22 @@
+{
+  "extends": "avaya",
+  "models": [
+    "4450 DSS unit"
+  ],
+  "status": "published",
+  "source": "Avaya IP Office DSS key label templates (dss_key_label_template.zip, Word, 2005)",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 18,
+      "height": 139.3,
+      "rows": 14,
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

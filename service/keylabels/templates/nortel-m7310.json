@@ -1,0 +1,16 @@
+{
+  "extends": "nortel",
+  "models": [
+    "Norstar M7310",
+    "Norstar T7316"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Line keys",
+      "width": 20,
+      "height": 100,
+      "rows": 12
+    }
+  ]
+}

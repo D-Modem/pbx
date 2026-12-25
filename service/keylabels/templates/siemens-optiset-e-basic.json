@@ -1,0 +1,25 @@
+{
+  "extends": "unify",
+  "models": [
+    "optiset E basic"
+  ],
+  "status": "published",
+  "source": "Key label templates of tkns.de (Word), made to fit the phone",
+  "defaults": {
+    "margin": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 30,
+      "height": 72.1,
+      "rows": 8,
+      "gap": 2.3
+    }
+  ]
+}

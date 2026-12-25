@@ -45,7 +45,7 @@ func TestKeyLabels(t *testing.T) {
 
 	var logo bytes.Buffer
 	png.Encode(&logo, image.NewGray(image.Rect(0, 0, 8, 4)))
-	res := postLabels(t, c, srv.URL, csrf, map[string]string{"template": "cisco-spa500s", "paper": "custom", "custom": "8x12in",
+	res := postLabels(t, c, srv.URL, csrf, map[string]string{"template": "aastra-m670i", "paper": "custom", "custom": "8x12in",
 		"keys": "Reception|200\n\nSales|300", "brand": "Acme", "color": "#336699", "copies": "2"}, logo.Bytes())
 	pdf := body(t, res)
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(pdf, "%PDF-1.4") ||

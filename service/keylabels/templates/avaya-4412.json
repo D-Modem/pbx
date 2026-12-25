@@ -1,0 +1,27 @@
+{
+  "extends": "avaya",
+  "models": [
+    "4412D+",
+    "4424D+",
+    "4624"
+  ],
+  "status": "published",
+  "source": "Avaya IP Office DSS key label templates (dss_key_label_template.zip, Word, 2005)",
+  "note": "The area under the keys is for the extension number.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 33,
+      "height": 66.4,
+      "rows": 6,
+      "columns": 2,
+      "gap": 2,
+      "margin": [
+        0,
+        0,
+        8.4,
+        0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "extends": "single-line",
+  "models": [
+    "Wall phone number card (2554-style)"
+  ],
+  "note": "Measure the window of your phone. If it is different, make a template with the correct size.",
+  "defaults": {
+    "lines": 3,
+    "font": 12,
+    "align": "center",
+    "dividers": "none",
+    "bold_first": true
+  },
+  "strips": [
+    {
+      "name": "Number card",
+      "width": 50,
+      "height": 25,
+      "rows": 1
+    }
+  ]
+}

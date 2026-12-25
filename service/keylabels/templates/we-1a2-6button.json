@@ -1,0 +1,22 @@
+{
+  "extends": "western-electric",
+  "models": [
+    "1A2 6-button key set (565HK, 2565HK)"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "defaults": {
+    "order": "across",
+    "lines": 2,
+    "font": 6,
+    "align": "center"
+  },
+  "strips": [
+    {
+      "name": "Line buttons",
+      "width": 96,
+      "height": 12,
+      "rows": 1,
+      "columns": 6
+    }
+  ]
+}

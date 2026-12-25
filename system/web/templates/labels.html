@@ -6,14 +6,14 @@
   <label for="pick">Phone</label>
   <select id="pick" name="template">
     {{range $v.Vendors}}<optgroup label="{{.Vendor}}">
-      {{range .Templates}}<option value="{{.Name}}" {{if and $t (eq .Name $t.Name)}}selected{{end}}>{{.Title}} ({{.Keys}} keys){{if eq .Status "untested"}}, not tested{{end}}</option>{{end}}
+      {{range .Templates}}<option value="{{.Name}}" {{if and $t (eq .Name $t.Name)}}selected{{end}}>{{.Title}} ({{.Keys}} keys){{if eq .Status "untested"}}, estimated size{{end}}</option>{{end}}
     </optgroup>{{end}}
   </select>
   <button>Select</button>
 </form>
 {{if $t}}
 <p class="hint">{{$t.Title}}: {{$t.Keys}} keys on {{len $t.Strips}} strip{{if ne (len $t.Strips) 1}}s{{end}}.
-  {{if eq $t.Status "untested"}}The sizes of this template are not tested on a real phone. Print one sheet and compare the strips with the phone before you print more.{{end}}
+  {{if eq $t.Status "untested"}}The sizes of this template are an estimate. Print one sheet and compare the strips with the phone before you print more.{{else if eq $t.Status "published"}}The sizes come from: {{$t.Source}}.{{end}}
   {{if $t.Note}}{{$t.Note}}{{end}}</p>
 <form class="grid" method="post" action="/labels" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="{{.CSRF}}">

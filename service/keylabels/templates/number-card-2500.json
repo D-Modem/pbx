@@ -1,0 +1,22 @@
+{
+  "extends": "single-line",
+  "models": [
+    "2500-style desk phone number card (Western Electric, ITT, Cortelco)"
+  ],
+  "note": "Measure the window of your phone. If it is different, make a template with the correct size.",
+  "defaults": {
+    "lines": 3,
+    "font": 12,
+    "align": "center",
+    "dividers": "none",
+    "bold_first": true
+  },
+  "strips": [
+    {
+      "name": "Number card",
+      "width": 45,
+      "height": 22,
+      "rows": 1
+    }
+  ]
+}

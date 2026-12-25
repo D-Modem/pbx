@@ -1,0 +1,27 @@
+{
+  "extends": "unify",
+  "models": [
+    "optiset E standard",
+    "optiset E advance",
+    "optiset E memory"
+  ],
+  "status": "published",
+  "source": "Key label templates of tkns.de (Word), made to fit the phone",
+  "defaults": {
+    "margin": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 30,
+      "height": 138.6,
+      "rows": 8,
+      "gap": 11.8
+    }
+  ]
+}

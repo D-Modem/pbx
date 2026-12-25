@@ -31,7 +31,7 @@ function fillLists() {
       group.label = t.vendor;
       sel.append(group);
     }
-    const o = new Option(`${t.title} (${t.keys} keys)${t.status === "untested" ? ", not tested" : ""}`, t.name);
+    const o = new Option(`${t.title} (${t.keys} keys)${t.status === "untested" ? ", estimated size" : ""}`, t.name);
     o.dataset.info = JSON.stringify(t);
     group.append(o);
   }
@@ -52,7 +52,8 @@ function showInfo() {
   if (!o) return;
   const t = JSON.parse(o.dataset.info);
   let text = `${t.title}: ${t.keys} keys on ${t.strips} strip${t.strips === 1 ? "" : "s"}.`;
-  if (t.status === "untested") text += " The sizes of this template are not tested on a real phone. Print one sheet and compare the strips with the phone before you print more.";
+  if (t.status === "untested") text += " The sizes of this template are an estimate. Print one sheet and compare the strips with the phone before you print more.";
+  else if (t.status === "published") text += ` The sizes come from: ${t.source}.`;
   if (t.note) text += " " + t.note;
   $("info").textContent = text;
   $("keys").value = store.getItem("labels.keys." + t.name) || "";

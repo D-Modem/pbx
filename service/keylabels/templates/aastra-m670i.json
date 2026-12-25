@@ -1,23 +1,30 @@
 {
   "extends": "aastra",
   "models": [
-    "M670i",
-    "M675i paper"
+    "M670i"
   ],
+  "status": "published",
+  "source": "Aastra 6700i family designation labels, document eud-0981 version 1.3 (2009)",
   "defaults": {
-    "header": 10
+    "header": 8.3,
+    "margin": [
+      0,
+      2.3,
+      3.9,
+      2.3
+    ]
   },
   "strips": [
     {
-      "name": "Left keys",
-      "width": 22,
-      "height": 160,
+      "name": "Left side",
+      "width": 47.1,
+      "height": 159.2,
       "rows": 18
     },
     {
-      "name": "Right keys",
-      "width": 22,
-      "height": 160,
+      "name": "Right side",
+      "width": 47.1,
+      "height": 159.2,
       "rows": 18,
       "first": 19
     }

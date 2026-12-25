@@ -1,0 +1,15 @@
+{
+  "extends": "aastra",
+  "models": [
+    "Mitel 6865i"
+  ],
+  "note": "The sizes are an estimate. Measure the strip of your phone before you print many.",
+  "strips": [
+    {
+      "name": "Keys",
+      "width": 20,
+      "height": 72,
+      "rows": 8
+    }
+  ]
+}

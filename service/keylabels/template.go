@@ -19,8 +19,13 @@ type Template struct {
 	// Profiles are the provisioning profiles of the phone. The device
 	// page uses them to select the template of a device.
 	Profiles []string `json:"profiles"`
-	Status   string   `json:"status"` // "tested" or "untested"
-	Note     string   `json:"note"`   // a note for the sysop, for example how to put in the strip
+	// Status tells where the sizes come from: "tested" (checked on a
+	// real phone), "published" (measured from a label template of the
+	// vendor, or a template made to fit the phone; Source tells which)
+	// or "untested" (an estimate).
+	Status string `json:"status"`
+	Source string `json:"source"` // the document that the sizes come from
+	Note   string `json:"note"`   // a note for the sysop, for example how to put in the strip
 	// Defaults are the strip values that each strip gets if it does not
 	// set them.
 	Defaults Strip   `json:"defaults"`
@@ -43,6 +48,9 @@ type Strip struct {
 	Order string `json:"order"`
 	// Margins of the cell grid in mm: [top, right, bottom, left].
 	Margin []float64 `json:"margin"`
+	// Gap is the space in mm between two rows of cells, for a strip
+	// whose labels have space between them; default 0.
+	Gap float64 `json:"gap"`
 	// Header is the height in mm of a band at the top of the strip,
 	// above the keys, for the company brand; 0 for none. Set it only if
 	// the cover of the phone has a clear area there.
@@ -62,6 +70,7 @@ type Strip struct {
 
 // The known values of the strip fields.
 var (
+	knownStatus   = []string{"tested", "published", "untested"}
 	knownOrder    = []string{"down", "across"}
 	knownAlign    = []string{"left", "center", "right"}
 	knownDividers = []string{"lines", "none"}
@@ -74,6 +83,7 @@ func merge(parent, child Template) Template {
 	out := child
 	fill(&out.Vendor, parent.Vendor)
 	fill(&out.Status, parent.Status)
+	fill(&out.Source, parent.Source)
 	fill(&out.Note, parent.Note)
 	fillSlice(&out.Models, parent.Models)
 	fillSlice(&out.Profiles, parent.Profiles)
@@ -98,6 +108,7 @@ func (s Strip) over(base Strip) Strip {
 	fill(&s.Lines, base.Lines)
 	fill(&s.Font, base.Font)
 	fill(&s.Header, base.Header)
+	fill(&s.Gap, base.Gap)
 	fillSlice(&s.Margin, base.Margin)
 	fill(&s.BoldFirst, base.BoldFirst)
 	return s
@@ -173,6 +184,9 @@ func (t *Template) validate() error {
 	if len(t.Strips) == 0 {
 		bad("no strips")
 	}
+	if !slices.Contains(knownStatus, t.Status) {
+		bad("status %q is not tested, published or untested", t.Status)
+	}
 	for i, s := range t.resolved() {
 		where := fmt.Sprintf("strip %d (%s)", i+1, s.Name)
 		if s.Width <= 0 || s.Height <= 0 || s.Width > maxPaper || s.Height > maxPaper {
@@ -183,7 +197,7 @@ func (t *Template) validate() error {
 		}
 		if len(s.Margin) != 4 {
 			bad("%s: margin must have 4 values", where)
-		} else if s.Header < 0 || s.Margin[0]+s.Header+s.Margin[2] >= s.Height || s.Margin[1]+s.Margin[3] >= s.Width {
+		} else if s.Gap < 0 || s.Gap*float64(s.Rows-1) >= s.Height-s.Margin[0]-s.Header-s.Margin[2] || s.Header < 0 || s.Margin[0]+s.Header+s.Margin[2] >= s.Height || s.Margin[1]+s.Margin[3] >= s.Width {
 			bad("%s: the margins are larger than the strip", where)
 		}
 		if !slices.Contains(knownOrder, s.Order) {

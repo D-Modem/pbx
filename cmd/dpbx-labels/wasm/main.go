@@ -36,6 +36,7 @@ type templateInfo struct {
 	Keys   int    `json:"keys"`
 	Strips int    `json:"strips"`
 	Status string `json:"status"`
+	Source string `json:"source"`
 	Note   string `json:"note"`
 }
 
@@ -71,7 +72,7 @@ func list(_ js.Value, args []js.Value) any {
 		Papers    []keylabels.Paper `json:"papers"`
 	}{Papers: keylabels.Papers}
 	for _, t := range c.Templates() {
-		out.Templates = append(out.Templates, templateInfo{t.Name, t.Title(), t.Vendor, t.Keys(), len(t.Strips), t.Status, t.Note})
+		out.Templates = append(out.Templates, templateInfo{t.Name, t.Title(), t.Vendor, t.Keys(), len(t.Strips), t.Status, t.Source, t.Note})
 	}
 	b, _ := json.Marshal(out)
 	return js.ValueOf(map[string]any{"json": string(b)})

@@ -211,7 +211,9 @@ func drawPlacement(pg *pdfPage, p placement, title string, keys []Key, brand *Br
 func drawStrip(pg *pdfPage, s Strip, keys []Key, brand *Brand) {
 	top, right, bottom, left := s.Margin[0], s.Margin[1], s.Margin[2], s.Margin[3]
 	gridW, gridH := s.Width-left-right, s.Height-top-s.Header-bottom
-	cellW, cellH := gridW/float64(s.Columns), gridH/float64(s.Rows)
+	cellW := gridW / float64(s.Columns)
+	cellH := (gridH - s.Gap*float64(s.Rows-1)) / float64(s.Rows)
+	pitch := cellH + s.Gap // the distance from the top of a cell to the top of the next cell
 
 	pg.stroke(cutLine, 0)
 	pg.rect(0, 0, s.Width, s.Height)
@@ -229,9 +231,14 @@ func drawStrip(pg *pdfPage, s Strip, keys []Key, brand *Brand) {
 	}
 	if s.Dividers == "lines" {
 		pg.stroke(dividerLine, 0.6)
+		// With no gap, one line between two rows. With a gap, a line at
+		// the top and the bottom of each row, as on the vendor templates.
 		for r := 1; r < s.Rows; r++ {
-			y := bottom + float64(r)*cellH
+			y := bottom + gridH - float64(r)*pitch
 			pg.line(left, y, left+gridW, y)
+			if s.Gap > 0 {
+				pg.line(left, y+s.Gap, left+gridW, y+s.Gap)
+			}
 		}
 		for c := 1; c < s.Columns; c++ {
 			x := left + float64(c)*cellW
@@ -249,7 +256,7 @@ func drawStrip(pg *pdfPage, s Strip, keys []Key, brand *Brand) {
 			col, row = i%s.Columns, i/s.Columns
 		}
 		x := left + float64(col)*cellW
-		yTop := bottom + gridH - float64(row)*cellH
+		yTop := bottom + gridH - float64(row)*pitch
 		drawCell(pg, s, keys[n-1], x, yTop, cellW, cellH)
 	}
 }

@@ -1,15 +1,25 @@
 {
   "extends": "aastra",
   "models": [
-    "6731i",
-    "6730i"
+    "6730i",
+    "6731i"
   ],
+  "status": "published",
+  "source": "Aastra 6700i family designation labels, document eud-0981 version 1.3 (2009)",
+  "note": "The vendor card has tabs at the top. Cut on the outline.",
   "strips": [
     {
       "name": "Keys",
-      "width": 20,
-      "height": 74,
-      "rows": 8
+      "width": 56,
+      "height": 44,
+      "rows": 4,
+      "columns": 2,
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ]
     }
   ]
 }
