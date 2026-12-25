@@ -80,6 +80,9 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `POST /api/v1/doors/{name}/open` | Opens a door. 204, 404 for an unknown door, or 502 when the door station fails. |
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
 | `DELETE /api/v1/hotdesks/{desk}` | Logs out the user of a desk. 204, or 404 if no user is at the desk. |
+| `GET /api/v1/alarms` | The alarms ([alarms.md](alarms.md)): `counts` (the active alarms of each level), `active` (the most severe first) and `cleared` (the last 100, the newest first) |
+| `POST /api/v1/alarms/{id}/ack` | Acknowledges an active alarm in the name of `api`: 204, or 404 for an alarm that is not active |
+| `GET /api/v1/health` | The last run of each health check: `name`, `title`, `severity`, `results` (`object`, `severity`, `text`), `checked` and `took_ns` |
 | `GET /api/v1/cluster` | The nodes of the cluster, this node first: `name`, `self`, `up`, `active`, `priority`, `last_seen`. 501 with no cluster. See [cluster.md](cluster.md). |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
 | `GET /api/v1/events` | The call events. See [Events](#events). |
@@ -127,6 +130,7 @@ a type and one line of JSON:
 | `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
 | `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
 | `alert.sent` | `data`: a mass notification ended: `name`, `text`, `by`, `time`, `paged`, `texted` and `answered` ([alerts.md](alerts.md)) |
+| `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` | `data`: the alarm ([alarms.md](alarms.md)): `id`, `source`, `object`, `severity` (`critical`, `major`, `minor`, `warning` or `cleared`), `text`, `raised`, `changed`, `cleared`, `acked`, `acked_by`, `acked_at`, `severest`, and `from`, the level before the change |
 | `espa.call` | `data`: a call from a nurse call system: `link`, `address`, `message`, `priority` (`alarm`, `high` or `normal`), `reset` and `delivered` ([espa.md](espa.md)) |
 | `emergency.call` | `data`: an emergency call from the site: `user`, `number`, `callback`, `location`, `location_source` and `text` ([emergency.md](emergency.md)) |
 | `call.end` | `record`: the call record, with the fields of [cdr.md](cdr.md#the-fields). `quality` and `peer_quality` have `received`, `lost`, `jitter_ms` and `mos` of each leg ([cdr.md](cdr.md#call-quality)), when known. |
@@ -150,7 +154,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `espa.call` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `espa.call`, `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |

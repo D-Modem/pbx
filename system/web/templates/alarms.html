@@ -1,0 +1,47 @@
+{{define "content"}}
+<h1>Alarms</h1>
+{{with .Item}}
+<div class="tiles">
+  {{range .Levels}}<div class="tile sev-{{.}}"><span class="value">{{index $.Item.Counts .}}</span><span class="label">{{.}} ({{.Code}})</span></div>{{end}}
+</div>
+<h2>Active alarms</h2>
+{{if .Active}}<form class="inline" method="post" action="/alarms/ack"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Acknowledge all</button></form>{{end}}
+<table>
+  <thead><tr><th>Severity</th><th>Source</th><th>Item</th><th>Fault</th><th>Raised</th><th>Acknowledged</th></tr></thead>
+  <tbody>
+  {{range .Active}}
+    <tr class="{{if not .Acked}}unacked{{end}}"><td><span class="sev sev-{{.Severity}}">{{.Severity.Code}}</span></td><td>{{.Source}}</td><td class="mono">{{.Object}}</td><td>{{.Text}}</td>
+      <td>{{.Raised.Format "2006-01-02 15:04:05"}}<div class="hint">{{since .Raised}} ago</div></td>
+      <td>{{if .Acked}}{{.AckedBy}}<div class="hint">{{.AckedAt.Format "15:04:05"}}</div>{{else}}<form class="inline" method="post" action="/alarms/{{.ID}}/ack"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Acknowledge</button></form>{{end}}</td></tr>
+  {{else}}
+    <tr><td colspan="6">No active alarms.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .Checks}}
+<h2>Health checks</h2>
+<table>
+  <thead><tr><th>Check</th><th>State</th><th>Items</th><th>Checked</th></tr></thead>
+  <tbody>
+  {{range .Checks}}
+    <tr><td>{{.Title}}</td><td>{{if .Checked.IsZero}}<span class="sev">..</span>{{else}}<span class="sev sev-{{.Severity}}">{{if eq .Severity.Code "CL"}}OK{{else}}{{.Severity.Code}}{{end}}</span>{{end}}</td>
+      <td>{{range .Results}}<div>{{if ne .Severity.Code "CL"}}<span class="sev sev-{{.Severity}}">{{.Severity.Code}}</span> {{end}}{{with .Object}}<span class="mono">{{.}}</span>: {{end}}{{.Text}}</div>{{else}}<span class="no">Nothing to check.</span>{{end}}</td>
+      <td>{{if .Checked.IsZero}}not yet{{else}}{{since .Checked}} ago<div class="hint">{{ms .Took}}</div>{{end}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+<h2>Cleared alarms</h2>
+<table>
+  <thead><tr><th>Severity</th><th>Source</th><th>Item</th><th>Last fault</th><th>Raised</th><th>Cleared</th></tr></thead>
+  <tbody>
+  {{range .History}}
+    <tr><td><span class="sev sev-{{.Severest}}">{{.Severest.Code}}</span></td><td>{{.Source}}</td><td class="mono">{{.Object}}</td><td>{{.Text}}</td><td>{{.Raised.Format "2006-01-02 15:04:05"}}</td><td>{{.Cleared.Format "2006-01-02 15:04:05"}}</td></tr>
+  {{else}}
+    <tr><td colspan="6">No cleared alarms since D-PBX started.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">Critical (CR): service is lost. Major (MJ): service is degraded. Minor (MN): service works; correct the fault to stop a worse one. Warning (WN): a fault can come. A fault raises an alarm when two checks in a row find it, and the alarm clears after two good checks. This page loads again every 15 seconds.</p>
+{{end}}
+{{end}}

@@ -24,6 +24,9 @@ type Sources struct {
 	Conferences   func() []Conference    // the conference rooms that have members
 	Cluster       func() []Node          // the nodes of the cluster; nil for no cluster
 	Sites         func() []Site          // the branch offices; nil for none
+	// Alarms gives the number of active alarms of each severity, by
+	// name, for example "critical"; nil for none.
+	Alarms func() map[string]int
 }
 
 // Site is the bandwidth of the WAN link of one branch office
@@ -145,6 +148,9 @@ var (
 	answerBounds   = []float64{1, 2, 5, 10, 20, 30, 60, 120}
 	mosBounds      = []float64{2.6, 3.1, 3.6, 4.0, 4.3, 4.5}
 )
+
+// SetAlarms sets Sources.Alarms. Call it before Serve and WriteTo.
+func (c *Collector) SetAlarms(f func() map[string]int) { c.src.Alarms = f }
 
 // New makes a collector.
 //

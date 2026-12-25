@@ -13,7 +13,9 @@ import (
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/api"
+	"github.com/D-Modem/pbx/system/notice"
 )
 
 func testRoom(c Config) *room {
@@ -124,5 +126,33 @@ func TestPost(t *testing.T) {
 func TestTruncate(t *testing.T) {
 	if got := truncate("ab€", 3); got != "ab" {
 		t.Errorf("truncate %q", got)
+	}
+}
+
+// TestAlarmAlerts checks the alarm alerts and min_severity.
+func TestAlarmAlerts(t *testing.T) {
+	r := &room{Config: Config{Alerts: []string{notice.Alarm}, MinSeverity: "major"}}
+	r.minSev = alarm.Major
+	ev := func(kind string, sev, from alarm.Severity) api.Event {
+		return api.Event{Type: "alarm." + kind, Data: notice.AlarmEvent{Alarm: alarm.Alarm{Source: "trunk", Object: "telnyx", Severity: sev, Text: "registration failed: 403"}, From: from}}
+	}
+	cases := []struct {
+		e    api.Event
+		want string
+	}{
+		{ev(alarm.Raise, alarm.Critical, 0), "🔴 CRITICAL alarm: trunk telnyx: registration failed: 403"},
+		{ev(alarm.Raise, alarm.Minor, 0), ""},
+		{ev(alarm.Change, alarm.Minor, alarm.Major), "🟡 MINOR alarm (was MAJOR): trunk telnyx: registration failed: 403"},
+		{ev(alarm.Clear, alarm.Cleared, alarm.Critical), "✅ Cleared CRITICAL alarm: trunk telnyx"},
+		{ev(alarm.Ack, alarm.Critical, alarm.Critical), ""},
+	}
+	for _, c := range cases {
+		got, ok := r.alert(c.e)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s: %q, want %q", c.e.Type, got, c.want)
+		}
+	}
+	if err := (Config{Type: "slack", URL: "https://x", MinSeverity: "red"}).Validate(); err == nil {
+		t.Error("min_severity red is accepted")
 	}
 }

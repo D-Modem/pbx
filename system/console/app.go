@@ -405,6 +405,9 @@ func (home) draw(a *App, c *Canvas) {
 	if h.shows("status") {
 		home{}.status(a, c, y)
 	}
+	if h.shows("alarms") {
+		home{}.alarms(a, c, y+2)
+	}
 	y += 3
 	if h.shows("web") {
 		home{}.web(a, c, y)
@@ -430,6 +433,51 @@ func (home) status(a *App, c *Canvas, y int) {
 			role = "active"
 		}
 		c.Center(y+1, "Cluster node: "+role, stBody)
+	}
+}
+
+// alarmLevels are the severities of the alarms, the most severe
+// first, with their codes and the style of their count. The VGA
+// palette has no orange: yellow with no bold is dark yellow.
+var alarmLevels = []struct {
+	name, code string
+	style      Style
+}{
+	{"critical", "CR", Style{FG: Red, BG: Black, Bold: true}},
+	{"major", "MJ", Style{FG: Yellow, BG: Black}},
+	{"minor", "MN", Style{FG: Yellow, BG: Black, Bold: true}},
+	{"warning", "WN", Style{FG: Cyan, BG: Black, Bold: true}},
+}
+
+// alarms draws the count of the active alarms of each severity, in
+// the colors of the severities, for example "Alarms: 1 CR  2 MJ".
+//
+//   - y: the row.
+func (home) alarms(a *App, c *Canvas, y int) {
+	al := a.status.Alarms
+	if al == nil {
+		return // D-PBX does not run, or gives no alarms
+	}
+	type part struct {
+		text  string
+		style Style
+	}
+	parts := []part{{"Alarms:", stBody}}
+	for _, l := range alarmLevels {
+		if n := al[l.name]; n > 0 {
+			parts = append(parts, part{fmt.Sprintf("%d %s", n, l.code), l.style})
+		}
+	}
+	if len(parts) == 1 {
+		parts = append(parts, part{"none", Style{FG: Green, BG: Black, Bold: true}})
+	}
+	width := len(parts) - 1
+	for _, p := range parts {
+		width += len(p.text)
+	}
+	x := max(0, (c.W-width)/2)
+	for _, p := range parts {
+		x = c.Text(x, y, p.text, p.style) + 1
 	}
 }
 

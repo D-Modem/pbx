@@ -55,6 +55,11 @@ type page struct {
 	SSO string
 	// Addons are the installed add-ons, for the links in the menu.
 	Addons []*addon.Addon
+	// Alarms is the number of alarms that no operator acknowledged,
+	// for the link in the menu; -1: no alarms page. AlarmLevel is the
+	// highest severity of all the active alarms, for the color.
+	Alarms     int
+	AlarmLevel string
 }
 
 // routes registers the handlers.
@@ -70,6 +75,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /calls/end", s.auth(s.endCall("/calls")))
 	s.switchboardRoutes()
 	s.updatesRoutes()
+	s.alarmsRoutes()
 	s.addonRoutes()
 	s.clientRoutes()
 	s.onlineRoutes()
@@ -159,6 +165,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	if s.deps.Addons != nil {
 		p.Addons = s.deps.Addons.Installed()
+	}
+	p.Alarms = -1
+	if b := s.deps.Alarms; b != nil {
+		p.Alarms = b.Unacked().Total()
+		p.AlarmLevel = b.Counts().Highest().String()
 	}
 	p.Updates = -1
 	if s.deps.Updates != nil {
@@ -297,6 +308,7 @@ func (s *Server) reload(ctx context.Context) error {
 // Only these fixed texts show, so that a link cannot put its own text
 // on a page.
 var notices = map[string]string{
+	"acked":      "Acknowledged.",
 	"saved":      "Saved. D-PBX uses the new configuration.",
 	"deleted":    "Deleted. D-PBX uses the new configuration.",
 	"reloaded":   "D-PBX uses the configuration in the database.",

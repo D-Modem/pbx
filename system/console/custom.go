@@ -23,7 +23,7 @@ type Home struct {
 }
 
 // HomeItems are the items of the status screen that Home.Hide can hide.
-var HomeItems = []string{"asset_tag", "hostname", "hardware", "uptime", "status", "web"}
+var HomeItems = []string{"asset_tag", "hostname", "hardware", "uptime", "status", "alarms", "web"}
 
 // colorNames are the names of the colors, in the order of Color.
 var colorNames = []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"}

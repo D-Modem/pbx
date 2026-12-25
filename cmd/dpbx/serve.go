@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -225,14 +226,19 @@ type fileConfig struct {
 	// MDNS announces D-PBX on the LAN with multicast DNS; nil for
 	// none.
 	MDNS *mdns.Config `json:"mdns"`
+	// Alarms sets the health checks and sends the alarms by email
+	// (docs/alarms.md). nil: the checks run with the defaults.
+	Alarms *alarmsConfig `json:"alarms,omitempty"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
 	storeContacts []module.Contact
 	// updater looks for system updates; nil for none.
 	updater *updates.Checker
-	book    *phonebook.Book
-	path    string // the file of the configuration (set by readConfig), for the backups
+	// diag are the alarms and the health checks (set by serve).
+	diag *diagnostics
+	book *phonebook.Book
+	path string // the file of the configuration (set by readConfig), for the backups
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -308,6 +314,9 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		}
 	}
 	if _, _, err := cfg.Console.setting(); err != nil {
+		return err
+	}
+	if err := cfg.Alarms.validate(); err != nil {
 		return err
 	}
 	if cfg.Screen != nil { // check it before a reload changes anything
@@ -715,6 +724,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The collector counts every call for the wallboard and /metrics.
 	collector := newCollector(sw, dp, m, node, siteSet)
 	recorders := []module.CallRecorder{collector}
+	// The alarms and the health checks; they start after the hub.
+	var leaf func() *x509.Certificate
+	if nsvc.acme != nil {
+		leaf = nsvc.acme.Leaf
+	}
+	if cfg.diag, err = newDiagnostics(cfg, m, node, leaf, collector, log); err != nil {
+		return err
+	}
 	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, log); err != nil {
 		return err
 	}
@@ -732,6 +749,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		dp.SetObserver(hub)
 		sw.SetEvents(hub)
 	}
+	cfg.diag.start(ctx, cfg, hub, log)
 	if len(cfg.Webhooks) > 0 {
 		for _, w := range cfg.Webhooks {
 			if err := w.Validate(); err != nil {
@@ -1092,6 +1110,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		// The pages of dmodem-login and the BBS show when their packages
 		// are installed.
 		Addons: addon.New(addon.Defaults, nil)}
+	if d := cfg.diag; d != nil {
+		deps.Alarms, deps.Health = d.board, d.health
+	}
 	if cfg.updater != nil {
 		deps.Updates = cfg.updater // not a nil pointer in the interface
 	}

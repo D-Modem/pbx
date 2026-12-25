@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo"
@@ -61,7 +63,64 @@ type trunk struct {
 	prefer []sdp.Codec    // nil: the codecs of the channel
 	policy guard.Policy
 	limits *guard.Trunk
-	hops   *hops // the servers to send requests to
+	hops   *hops                    // the servers to send requests to
+	reg    atomic.Pointer[regState] // the last REGISTER; nil before the first
+}
+
+// regState is the result of the last REGISTER of a trunk.
+type regState struct {
+	ok    bool
+	err   string // why it failed
+	fails int    // the failures in a row
+	since time.Time
+}
+
+// TrunkStatus is the registration state of a trunk, for the health
+// checks.
+type TrunkStatus struct {
+	Name       string
+	Host       string    // the host of the provider, for the DNS check
+	Register   bool      // the trunk registers with the provider
+	Registered bool      // the last REGISTER succeeded
+	Error      string    // why the last REGISTER failed
+	Fails      int       // the failures in a row
+	Since      time.Time // when the state started; zero before the first REGISTER
+	Standby    bool      // a standby node of a cluster: the trunk does not register here
+}
+
+// TrunkStatus returns the registration state of each trunk, sorted by
+// name.
+func (c *Channel) TrunkStatus() []TrunkStatus {
+	c.loopsMu.Lock()
+	standby := c.standby
+	c.loopsMu.Unlock()
+	var out []TrunkStatus
+	for name, t := range *c.trunks.Load() {
+		s := TrunkStatus{Name: name, Host: t.host, Register: t.cfg.Register, Standby: standby}
+		if r := t.reg.Load(); r != nil {
+			s.Registered, s.Error, s.Fails, s.Since = r.ok, r.err, r.fails, r.since
+		}
+		out = append(out, s)
+	}
+	slices.SortFunc(out, func(a, b TrunkStatus) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// setReg keeps the result of a REGISTER.
+func (t *trunk) setReg(err error) {
+	old := t.reg.Load()
+	n := &regState{ok: err == nil, since: time.Now()}
+	if err != nil {
+		n.err = err.Error()
+		n.fails = 1
+		if old != nil {
+			n.fails = old.fails + 1
+		}
+	}
+	if old != nil && old.ok == n.ok {
+		n.since = old.since
+	}
+	t.reg.Store(n)
 }
 
 // lookupTimeout is the time that newTrunk waits for DNS.
@@ -262,6 +321,9 @@ func (c *Channel) registerLoop(ctx context.Context, t *trunk) {
 	for {
 		changed := c.publicChanged() // before the REGISTER, so that no change is lost
 		expires, err := c.registerOnce(ctx, t, t.cfg.Expires)
+		if ctx.Err() == nil {
+			t.setReg(err)
+		}
 		wait := time.Duration(expires) * time.Second / 2
 		if err != nil {
 			c.log.Warn("sip: trunk registration failed", "trunk", t.name, "err", err)

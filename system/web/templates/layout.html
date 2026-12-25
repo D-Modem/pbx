@@ -23,6 +23,7 @@
   <a class="home" href="/">D-PBX</a>
   <nav aria-label="Main">
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
+    {{if ge .Alarms 0}}<a href="/alarms" {{if eq .Title "Alarms"}}aria-current="page"{{end}}>Alarms{{if ne .AlarmLevel "cleared"}} <span class="badge sev-{{.AlarmLevel}}">{{.Alarms}}</span>{{end}}</a>{{end}}
     <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
     <a href="/switchboard" {{if eq .Title "Switchboard"}}aria-current="page"{{end}}>Switchboard</a>
     <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>

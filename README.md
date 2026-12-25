@@ -62,6 +62,9 @@ exactly as it arrives. Fax can also go as T.38.
 - Two or more servers make a cluster. When one stops, another takes its
   place in seconds.
 - Daily backups in one file restore onto a new server.
+- Health checks watch the trunks, T1/E1 lines, disks, certificates,
+  backups and more. A fault raises a critical, major or minor alarm, as
+  on a telephone exchange, on the web GUI, the console, email and chat.
 - Helper programs run in a sandbox, so a bad file cannot slow the calls.
 
 ### Built for ISPs and BBSes

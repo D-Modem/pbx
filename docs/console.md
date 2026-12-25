@@ -59,7 +59,7 @@ screen. All keys are optional.
 | `title` | The first line. The default is `D-PBX` and the version. |
 | `lines` | More lines of text under the uptime, for example a support number or a location. The top half shows as many as fit. |
 | `color` | The background of the top half: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`. The default is `magenta`, the purple of D-PBX. On `yellow`, `cyan` and `white`, the text is black. |
-| `hide` | The items that the screen does not show: `asset_tag`, `hostname`, `hardware`, `uptime`, `status` (the state of D-PBX and of the cluster node) and `web` (the addresses of the web GUI). |
+| `hide` | The items that the screen does not show: `asset_tag`, `hostname`, `hardware`, `uptime`, `status` (the state of D-PBX and of the cluster node), `alarms` (the number of active alarms of each level, in the color of the level, from `metrics`) and `web` (the addresses of the web GUI). |
 | `dim_minutes` | The time with no key, in minutes, after which the screen dims. The default is 1. `0` turns dimming off. A fraction is permitted, for example `0.5`. |
 
 D-PBX checks the object when it starts. A wrong color or item stops

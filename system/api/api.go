@@ -25,6 +25,8 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/system/alarm"
+	"github.com/D-Modem/pbx/system/health"
 )
 
 // Config is the "api" object of the configuration file.
@@ -240,6 +242,10 @@ type Deps struct {
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
 	Events *Hub
+	// Alarms are the system alarms; nil for none.
+	Alarms *alarm.Board
+	// Health returns the last run of each health check; nil for none.
+	Health func() []health.State
 }
 
 // Server is the HTTP server of the API.
@@ -318,6 +324,9 @@ func (s *Server) routes() {
 	s.handle("PUT /api/v1/rooms/{room}", s.setRoom)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
+	s.handle("GET /api/v1/alarms", s.alarms)
+	s.handle("POST /api/v1/alarms/{id}/ack", s.ackAlarm)
+	s.handle("GET /api/v1/health", s.health)
 }
 
 // handle registers an endpoint behind the token check.

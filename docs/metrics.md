@@ -57,6 +57,7 @@ The Prometheus configuration:
 | `dpbx_queue_waiting` | gauge | `queue` | The callers that wait in each queue |
 | `dpbx_queue_longest_wait_seconds` | gauge | `queue` | The longest wait in each queue |
 | `dpbx_queue_members` | gauge | `queue`, `state` | The members of each queue: `state` is `idle` or `busy` |
+| `dpbx_alarms` | gauge | `severity` | The active alarms of each level: `critical`, `major`, `minor` and `warning` ([alarms.md](alarms.md)) |
 | `dpbx_conference_members` | gauge | `room` | The members of each conference room |
 | `dpbx_calls_total` | counter | `origin`, `disposition`, `mode` | The calls that ended. `disposition` is `answered`, `busy`, `no-answer` or `failed`. `mode` is `voice` or `data`. |
 | `dpbx_trunk_calls_total` | counter | `trunk`, `disposition` | The calls from each trunk that ended |

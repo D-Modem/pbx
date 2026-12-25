@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/notice"
 	"github.com/D-Modem/pbx/system/webhook"
@@ -196,7 +197,7 @@ func start(ctx context.Context, hub *api.Hub, cfgs []Config, log *slog.Logger, c
 // does not want one.
 func (d *desk) ticketOf(e api.Event) (ticket, bool) {
 	n, ok := notice.From(e, d.MinMOS)
-	if !ok || !slices.Contains(d.Notices, n.Kind) ||
+	if !ok || !slices.Contains(d.Notices, n.Kind) || (n.Kind == notice.Alarm && n.Event != alarm.Raise) ||
 		(len(d.Numbers) > 0 && n.Number != "" && !slices.Contains(d.Numbers, n.Number)) {
 		return ticket{}, false
 	}
