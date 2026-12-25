@@ -22,31 +22,13 @@
 <header>
   <a class="home" href="/">D-PBX</a>
   {{if ge .Alarms 0}}<a class="light sev-{{.AlarmLevel}}" href="/alarms/log" title="{{.AlarmTitle}}" aria-label="System status: {{.AlarmTitle}}"></a>{{end}}
-  <nav aria-label="Main">
-    <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
-    {{if ge .Alarms 0}}<a href="/alarms" {{if eq .Title "Alarms"}}aria-current="page"{{end}}>Alarms{{if ne .AlarmLevel "cleared"}} <span class="badge sev-{{.AlarmLevel}}">{{.Alarms}}</span>{{end}}</a>{{end}}
-    <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
-    {{if .Trace}}<a href="/sip-trace" {{if eq .Title "SIP trace"}}aria-current="page"{{end}}>SIP trace</a>{{end}}
-    {{if .Captures}}<a href="/captures" {{if eq .Title "Captures"}}aria-current="page"{{end}}>Captures</a>{{end}}
-    <a href="/switchboard" {{if eq .Title "Switchboard"}}aria-current="page"{{end}}>Switchboard</a>
-    <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>
-    {{if .History}}<a href="/history" {{if eq .Title "History"}}aria-current="page"{{end}}>History</a>{{end}}
-    {{if .Hotel}}<a href="/hotel" {{if eq .Title "Hotel"}}aria-current="page"{{end}}>Hotel</a>{{end}}
-    {{if .Billing}}<a href="/billing" {{if eq .Title "Billing"}}aria-current="page"{{end}}>Billing</a>{{end}}
-    {{if .Voicemail}}<a href="/voicemail" {{if eq .Title "Voicemail"}}aria-current="page"{{end}}>Voicemail</a>{{end}}
-    {{if .Queues}}<a href="/queues" {{if eq .Title "Queues"}}aria-current="page"{{end}}>Queues</a>{{end}}
-    {{if .Conferences}}<a href="/conferences" {{if eq .Title "Conferences"}}aria-current="page"{{end}}>Conferences</a>{{end}}
-    <a href="/extensions" {{if eq .Title "Extensions"}}aria-current="page"{{end}}>Extensions</a>
-    <a href="/trunks" {{if eq .Title "Trunks"}}aria-current="page"{{end}}>Trunks</a>
-    <a href="/routes" {{if eq .Title "Routes"}}aria-current="page"{{end}}>Routes</a>
-    {{if .Fax}}<a href="/fax" {{if eq .Title "Fax"}}aria-current="page"{{end}}>Fax</a>{{end}}
-    {{if .Devices}}<a href="/devices" {{if eq .Title "Devices"}}aria-current="page"{{end}}>Devices</a>{{end}}
-    <a href="/labels" {{if eq .Title "Key labels"}}aria-current="page"{{end}}>Key labels</a>
-    {{if .Clients}}<a href="/clients" {{if eq .Title "Clients"}}aria-current="page"{{end}}>Clients</a>{{end}}
-    {{if .Clients}}<a href="/online" {{if eq .Title "Online"}}aria-current="page"{{end}}>Online</a>{{end}}
-    {{range .Addons}}<a href="/addons/{{.Name}}" {{if eq $.Title .Title}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
-    {{if ge .Updates 0}}<a href="/updates" {{if eq .Title "Updates"}}aria-current="page"{{end}}>Updates{{if gt .Updates 0}} <span class="badge">{{.Updates}}</span>{{end}}</a>{{end}}
+  <nav aria-label="Main" class="menu">
+    {{range .Menu}}<div class="group{{if .Current}} current{{end}}">
+      <button type="button" class="group-label" aria-expanded="false">{{.Title}}{{template "badge" .}}</button>
+      <ul class="sub">{{range .Items}}<li><a href="{{.Href}}" {{if .Current}}aria-current="page"{{end}}>{{.Title}}{{template "badge" .}}</a></li>{{end}}</ul>
+    </div>{{end}}
   </nav>
+  <script src="/static/menu.js" defer></script>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
 </header>
 {{end}}
@@ -59,3 +41,5 @@
 </html>
 {{/* summary shows the summary of a call and a link to its transcript: (list summary state address). */}}
 {{define "summary"}}{{$state := index . 1}}{{if eq $state "done"}}<div class="hint">{{with index . 0}}{{.}} {{end}}<a href="{{index . 2}}">Transcript</a></div>{{else if eq $state "failed"}}<div class="hint">No transcript: the AI server failed.</div>{{end}}{{end}}
+{{/* badge shows the count of a menu item or group: a menuItem or menuGroup. */}}
+{{define "badge"}}{{if gt .Badge 0}} <span class="badge{{with .Level}} sev-{{.}}{{end}}">{{.Badge}}</span>{{end}}{{end}}

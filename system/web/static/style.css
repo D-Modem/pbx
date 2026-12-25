@@ -147,3 +147,24 @@ figure.chart .fail, .fail-key { fill: var(--bad); color: var(--bad); font-weight
 details pre { background: var(--panel); padding: 0.6rem; overflow-x: auto; white-space: pre-wrap; }
 form.capture label { display: inline-block; margin: 0 1rem 0.5rem 0; }
 td audio { height: 2rem; vertical-align: middle; }
+/* The main menu: a bar of menus, each with a submenu (as in FreePBX). The
+   submenu opens when the pointer is on the menu or when a click or the
+   Enter key opens it (static/menu.js). It stays open while the keyboard
+   focus is in it. */
+nav.menu { gap: 0.2rem; align-items: center; }
+nav.menu .group { position: relative; }
+nav.menu .group-label { background: none; border: 0; color: var(--muted); padding: 0.35rem 0.6rem; }
+nav.menu button.group-label::after { content: "▾"; margin-left: 0.3em; font-size: 0.75em; }
+nav.menu .group.open .group-label, nav.menu .group-label:focus-visible { color: var(--text); background: var(--bg); }
+nav.menu .group.current .group-label { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+nav.menu .sub { display: none; position: absolute; top: 100%; left: 0; z-index: 50; min-width: 12rem; margin: 0; padding: 0.3rem 0; list-style: none;
+  background: var(--panel); border: 1px solid var(--bg); border-top: 3px solid var(--accent); border-radius: 0 0 4px 4px; box-shadow: 0 8px 24px rgb(0 0 0 / 45%); }
+nav.menu .group:nth-last-child(-n+2) .sub { left: auto; right: 0; }
+nav.menu .group.open .sub, nav.menu .group:has(.sub :focus-visible) .sub { display: block; }
+@media (hover: hover) {
+  nav.menu:not(:has(.open)) .group:hover .sub { display: block; }
+  nav.menu:not(:has(.open)) .group:hover .group-label { color: var(--text); background: var(--bg); }
+}
+nav.menu .sub a { display: block; padding: 0.4rem 0.9rem; white-space: nowrap; }
+nav.menu .sub a:hover, nav.menu .sub a:focus-visible { background: var(--bg); }
+nav.menu .sub a[aria-current="page"] { border-left: 3px solid var(--accent); padding-left: calc(0.9rem - 3px); }

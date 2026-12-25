@@ -289,7 +289,8 @@ A screen that is 48em (768 px at the default font size) or less wide is a
 phone screen. `app.css` and `js/components/shell.js` change the layout for
 it. The server pages (`static/style.css`) do not change.
 
-- The menu is a drawer at the left. The "Menu" button opens it. A new
+- The menu is a drawer at the left. Each menu of the menu bar is a
+  heading over its pages. The "Menu" button opens it. A new
   page, the Escape key or a tap outside the drawer closes it. While the
   drawer is closed, it has the `inert` attribute, so its links cannot get
   the focus.

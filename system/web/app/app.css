@@ -37,6 +37,11 @@ fieldset.contents { display: contents; }
   .drawer nav { flex: none; flex-direction: column; gap: 0.1rem; }
   .drawer nav a { padding: 0.55rem 0.5rem; border-radius: 4px; }
   .drawer nav a[aria-current="page"] { background: var(--bg); }
+  /* In the drawer each menu is a heading over its submenu, which is open. */
+  .drawer nav.menu { align-items: stretch; gap: 0.8rem; }
+  .drawer nav.menu .group-label { display: block; padding: 0 0.5rem 0.2rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: none; box-shadow: none; }
+  .drawer nav.menu .group.current .group-label { color: var(--text); box-shadow: none; }
+  .drawer nav.menu .sub { display: block; position: static; min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; }
   .drawer > button { align-self: flex-start; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgb(0 0 0 / 50%); }
   .demo-bar { padding: 0.35rem 0.8rem; }
