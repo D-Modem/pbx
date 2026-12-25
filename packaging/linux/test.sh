@@ -9,7 +9,8 @@
 # example out/linux/amd64. The script finds the package manager:
 # apt-get (deb), dnf or zypper (rpm), or pacman (Arch Linux). The
 # packages have no signature, so the test installs the files directly.
-# dpbx needs no other packages, so the test uses no repositories.
+# The package manager gets the dependencies from the repositories of the
+# distribution.
 set -eu
 
 dir=/work/${1:?usage: test.sh DIR}
@@ -20,20 +21,45 @@ fail() {
 	exit 1
 }
 
-# The install and remove commands of each package manager.
+# The install and remove commands of each package manager. The
+# container images turn off the weak dependencies (Recommends) of dnf
+# and zypper, but a usual system installs them, so the test turns them
+# on. The install must add all the helper programs of nfpm.yaml.
+helpers="ffmpeg gs flite espeak-ng sox"
 if command -v apt-get >/dev/null; then
-	install() { apt-get install -y -q "$dir"/*.deb; }
+	# The upgrade first: on an old image, apt and dnf can drop a
+	# Recommends that needs a newer version of an installed package. A
+	# usual system is up to date.
+	install() {
+		export DEBIAN_FRONTEND=noninteractive
+		apt-get update -q && apt-get upgrade -y -q && apt-get install -y -q "$dir"/*.deb
+	}
 	remove() { apt-get remove -y -q dpbx; }
 elif command -v dnf >/dev/null; then
-	install() { dnf install -y -q --disablerepo="*" "$dir"/*.rpm; }
-	remove() { dnf remove -y -q --disablerepo="*" dpbx; }
+	# RHEL and its clones get some helpers from EPEL and RPM Fusion, as
+	# docs/linux-packages.md tells.
+	if [ "$(. /etc/os-release && echo "$ID")" != fedora ]; then
+		rhel=$(rpm -E %rhel)
+		dnf install -y -q dnf-plugins-core epel-release
+		if [ "$rhel" = 8 ]; then
+			dnf config-manager --set-enabled powertools
+		else
+			dnf config-manager --set-enabled crb
+		fi
+		dnf install -y -q "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-$rhel.noarch.rpm"
+	fi
+	install() { dnf upgrade -y -q && dnf install -y -q --setopt=install_weak_deps=True "$dir"/*.rpm; }
+	remove() { dnf remove -y -q dpbx; }
 elif command -v zypper >/dev/null; then
-	# Exit code 106: zypper could not refresh a repository. The test
-	# does not need the repositories.
-	install() { zypper --non-interactive --no-refresh install --allow-unsigned-rpm "$dir"/*.rpm || [ $? -eq 106 ]; }
-	remove() { zypper --non-interactive --no-refresh remove dpbx || [ $? -eq 106 ]; }
+	# Exit code 106: zypper could not refresh a repository. The other
+	# repositories have the packages.
+	install() {
+		zypper --non-interactive --gpg-auto-import-keys install --recommends --allow-unsigned-rpm "$dir"/*.rpm ||
+			[ $? -eq 106 ]
+	}
+	remove() { zypper --non-interactive remove dpbx || [ $? -eq 106 ]; }
 elif command -v pacman >/dev/null; then
-	install() { pacman -U --noconfirm "$dir"/*.pkg.tar.zst; }
+	install() { pacman -Syu --noconfirm && pacman -U --noconfirm "$dir"/*.pkg.tar.zst; }
 	remove() { pacman -R --noconfirm dpbx; }
 else
 	fail "no known package manager"
@@ -54,6 +80,15 @@ done
 	fail "no settings file of the service"
 [ "$(stat -c %a /etc/dpbx/dpbx.json)" = 600 ] || fail "/etc/dpbx/dpbx.json is not mode 600"
 dpbx -modules | grep -q . || fail "dpbx -modules wrote nothing"
+
+# The dependencies: the CA certificates, the time zone data and the
+# helper programs.
+[ -s /etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/pki/tls/certs/ca-bundle.crt ] ||
+	[ -s /etc/ssl/ca-bundle.pem ] || fail "no CA certificates"
+[ -f /usr/share/zoneinfo/Europe/Paris ] || fail "no time zone data"
+for p in $helpers; do
+	command -v "$p" >/dev/null || fail "the install did not add the helper $p"
+done
 
 # The unit file, where the distribution has systemd-analyze.
 if command -v systemd-analyze >/dev/null; then

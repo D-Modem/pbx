@@ -88,8 +88,8 @@ The steps for each architecture:
 1. `go build` makes a static `dpbx` and `dpbx-setup`.
    The Go module cache stays between runs.
 2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
-   the newest stable branch. QEMU runs the containers of `aarch64` and
-   `armv7`.
+   the newest stable branch. The `aarch64` job runs on an ARM runner.
+   QEMU runs the containers of `armv7`.
 3. `packaging/alpine/test.sh` installs the packages in a clean container
    of each branch. `apk` checks the signatures. Then the test runs
    `dpbx -modules`, and checks that `dpbx-setup` stops on a system that

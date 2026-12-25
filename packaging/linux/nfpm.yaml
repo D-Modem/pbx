@@ -26,13 +26,56 @@ description: |-
   It has a web GUI with a setup wizard, voicemail, fax, conference rooms,
   call queues, dial-up internet with PPP, and SIP, IAX2 and ISDN trunks.
 
-# The helper programs that some functions use. The package managers show
-# them, but do not install them.
+# The dependencies, for each format. dpbx is a static program, but it
+# needs the CA certificates for TLS and the time zone data. The helper
+# programs are the ones of a new D-PBX system on Alpine
+# (system/installer/engine.go): ffmpeg (music on hold, prompts),
+# ghostscript (fax), flite and espeak-ng (text-to-speech) and sox.
+#
+# - deb: apt installs Recommends by default. All the helpers are in
+#   Debian main and Ubuntu universe.
+# - rpm: dnf and zypper install Recommends by default, and skip the ones
+#   that no enabled repository has. ffmpeg has other names: "ffmpeg"
+#   (RPM Fusion), "ffmpeg-free" (Fedora) and "ffmpeg-7" (openSUSE, found
+#   by the file name). dnf 5 does not find a weak dependency by its file
+#   name, so the names come first. RHEL, AlmaLinux and Rocky Linux need
+#   EPEL and RPM Fusion for some helpers. openSUSE has "timezone" for
+#   "tzdata".
+# - Arch Linux: pacman does not install optional dependencies, so the
+#   helpers are dependencies. All are in the "extra" repository.
 suggests:
-  - ffmpeg
-  - sox
-  - ghostscript
   - dahdi-tools
+
+overrides:
+  deb:
+    depends:
+      - ca-certificates
+      - tzdata
+    recommends:
+      - ffmpeg
+      - ghostscript
+      - flite
+      - espeak-ng
+      - sox
+  rpm:
+    depends:
+      - ca-certificates
+      - (tzdata or timezone)
+    recommends:
+      - (ffmpeg or ffmpeg-free or /usr/bin/ffmpeg)
+      - ghostscript
+      - flite
+      - espeak-ng
+      - sox
+  archlinux:
+    depends:
+      - ca-certificates
+      - tzdata
+      - ffmpeg
+      - ghostscript
+      - flite
+      - espeak-ng
+      - sox
 
 contents:
   - src: out/linux/stage/dpbx

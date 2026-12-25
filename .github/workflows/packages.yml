@@ -32,10 +32,11 @@ concurrency:
 
 env:
   ABUILD_KEY_NAME: d-modem-alpine
-  # nfpm makes the deb, rpm and Arch Linux packages. The checksum is the
-  # one of nfpm_<version>_Linux_x86_64.tar.gz in checksums.txt of the release.
+  # nfpm makes the deb, rpm and Arch Linux packages. The checksums are the
+  # ones of nfpm_<version>_Linux_<arch>.tar.gz in checksums.txt of the release.
   NFPM_VERSION: 2.49.2
-  NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+  NFPM_SHA256_x86_64: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+  NFPM_SHA256_arm64: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
 
 jobs:
   plan:
@@ -46,6 +47,7 @@ jobs:
       stable: ${{ steps.plan.outputs.stable }}
       version: ${{ steps.plan.outputs.version }}
       publish: ${{ steps.plan.outputs.publish }}
+      linux_images: ${{ steps.plan.outputs.linux_images }}
     steps:
       - uses: actions/checkout@v7
       - id: plan
@@ -70,13 +72,17 @@ jobs:
           if [ "$EVENT" != pull_request ] && [ "$HAS_KEY" = true ]; then
             publish=true
           fi
+          # The test containers of the deb, rpm and Arch Linux packages:
+          # each release that is not at end of life (endoflife.date).
+          linux_images=$(python3 packaging/linux/distros.py)
           {
-            echo "branches=$branches"
+            echo "linux_images=$linux_images"
             echo "stable=$stable"
             echo "version=$version"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
           echo "Version $version for $branches. Publish: $publish." >> "$GITHUB_STEP_SUMMARY"
+          echo "Linux test containers: $linux_images" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: plan
@@ -84,31 +90,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # distros: the containers that test the deb, rpm and Arch Linux
-          # packages. Each has an image for the platform.
           - arch: x86_64
             goarch: amd64
             goarm: ''
             platform: linux/amd64
-            distros: debian:stable-slim ubuntu:latest fedora:latest almalinux:latest opensuse/leap:latest archlinux:latest
           - arch: x86
             goarch: '386'
             goarm: ''
             platform: linux/386
-            distros: debian:stable-slim
+          # A native ARM runner: QEMU is too slow for the containers of all
+          # the distributions. The runners have no 32-bit ARM, so armv7
+          # stays on QEMU.
           - arch: aarch64
             goarch: arm64
             goarm: ''
             platform: linux/arm64
-            distros: debian:stable-slim ubuntu:latest fedora:latest
+            runner: ubuntu-24.04-arm
           - arch: armv7
             goarch: arm
             goarm: '7'
             platform: linux/arm/v7
-            distros: debian:stable-slim ubuntu:latest
     name: ${{ matrix.arch }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -124,7 +128,7 @@ jobs:
         run: |
           go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
           go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-setup-${{ matrix.arch }}" ./cmd/dpbx-setup
-      - if: matrix.arch != 'x86_64' && matrix.arch != 'x86'
+      - if: matrix.arch == 'armv7'
         uses: docker/setup-qemu-action@v4
       - name: Package
         env:
@@ -152,22 +156,24 @@ jobs:
           DPBX_PKGVER: ${{ needs.plan.outputs.version }}
         run: |
           # The release binary: "go install" needs a newer Go than go.mod.
+          case "$(uname -m)" in
+            x86_64) host=x86_64 sum=$NFPM_SHA256_x86_64 ;;
+            aarch64) host=arm64 sum=$NFPM_SHA256_arm64 ;;
+          esac
           curl -fsSL -o /tmp/nfpm.tar.gz \
-            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-          echo "$NFPM_SHA256  /tmp/nfpm.tar.gz" | sha256sum -c -
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_${host}.tar.gz"
+          echo "$sum  /tmp/nfpm.tar.gz" | sha256sum -c -
           tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
           NFPM=/tmp/nfpm packaging/linux/build.sh "out/bin/dpbx-${{ matrix.arch }}" "${{ matrix.goarch }}" "${{ matrix.goarm }}"
-      - name: Test on Debian, Ubuntu, Fedora, AlmaLinux, openSUSE and Arch Linux
+      - name: Test the deb, rpm and Arch Linux packages on each supported release
         env:
           PLATFORM: ${{ matrix.platform }}
-          DISTROS: ${{ matrix.distros }}
-          DIR: out/linux/${{ matrix.goarch }}${{ matrix.goarm }}
+          IMAGES: ${{ needs.plan.outputs.linux_images }}
         run: |
-          for image in $DISTROS; do
-            echo "::group::$image"
-            docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/linux/test.sh "$DIR"
-            echo "::endgroup::"
-          done
+          # test-all.sh skips an image that has no build for the platform.
+          # shellcheck disable=SC2046 # one argument for each image
+          packaging/linux/test-all.sh "$PLATFORM" "out/linux/${{ matrix.goarch }}${{ matrix.goarm }}" \
+            $(echo "$IMAGES" | jq -r '.[]')
       - name: Let the runner read the packages
         run: sudo chown -R "$(id -u)" out
       - uses: actions/upload-artifact@v7

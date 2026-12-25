@@ -11,6 +11,8 @@ own page ([packages.md](packages.md)).
 | --- | --- |
 | `packaging/linux/nfpm.yaml` | The [nFPM](https://nfpm.goreleaser.com/) configuration. One file makes the three formats. |
 | `packaging/linux/build.sh` | Runs nFPM for one architecture. |
+| `packaging/linux/distros.py` | Prints the test containers: each release that is not at end of life. |
+| `packaging/linux/test-all.sh` | Runs `test.sh` in each container that has the architecture. |
 | `packaging/linux/test.sh` | Installs, checks and removes the package in a container of a distribution. |
 | `packaging/linux/scripts/` | The scripts that the package managers run at install, upgrade and removal. |
 | `packaging/linux/dpbx.json` | The default configuration. It starts the setup wizard. |
@@ -21,7 +23,7 @@ own page ([packages.md](packages.md)).
 
 | Path | Contents |
 | --- | --- |
-| `/usr/bin/dpbx`, `/usr/bin/dpbx-console` | The programs. `dpbx` is a static Go program, so the package has no dependencies. |
+| `/usr/bin/dpbx`, `/usr/bin/dpbx-console` | The programs. `dpbx` is a static Go program. |
 | `/usr/lib/systemd/system/dpbx.service` | The systemd unit |
 | `/etc/dpbx/dpbx.json` | The default configuration (mode 0600). An upgrade does not replace it. |
 | `/etc/default/dpbx` (deb), `/etc/sysconfig/dpbx` (rpm), `/etc/conf.d/dpbx` (Arch) | `DPBX_CONFIG` and `DPBX_ARGS` of the service |
@@ -29,8 +31,36 @@ own page ([packages.md](packages.md)).
 | `/usr/share/bash-completion/completions/dpbx` | The bash completion |
 | `/usr/share/dpbx/`, `/usr/share/btop/themes/dpbx.theme` | The colors of nano, screen and btop |
 
-The packages suggest `ffmpeg`, `sox`, `ghostscript` and `dahdi-tools`.
-The package managers do not install them.
+## Dependencies
+
+`dpbx` is a static program, but it needs the CA certificates (TLS) and
+the time zone data of the system. The helper programs are the same as
+on a new D-PBX system on Alpine (`BasePackages` in
+`system/installer/engine.go`).
+
+| Program | Use | deb | rpm | Arch Linux |
+| --- | --- | --- | --- | --- |
+| CA certificates | TLS | `Depends: ca-certificates` | `Requires: ca-certificates` | `depends` |
+| Time zone data | Time conditions, call records | `Depends: tzdata` | `Requires: (tzdata or timezone)` | `depends` |
+| `ffmpeg` | Music on hold, prompts | `Recommends` | `Recommends: (ffmpeg or ffmpeg-free or /usr/bin/ffmpeg)` | `depends` |
+| `gs` (Ghostscript) | Fax | `Recommends` | `Recommends` | `depends` |
+| `flite`, `espeak-ng` | Text-to-speech | `Recommends` | `Recommends` | `depends` |
+| `sox` | Audio conversion | `Recommends` | `Recommends` | `depends` |
+| `dahdi-tools` | Telephony cards | `Suggests` | `Suggests` | `optdepends` |
+
+- apt, dnf and zypper install `Recommends` by default. The
+  administrator can leave them out (`apt install --no-install-recommends`,
+  `dnf install --setopt=install_weak_deps=False`).
+- dnf and zypper skip a `Recommends` that no enabled repository has, so
+  the install never stops. ffmpeg has other names: `ffmpeg` in RPM
+  Fusion, `ffmpeg-free` in Fedora, and `ffmpeg-7` in openSUSE, which
+  zypper finds by the file name. dnf 5 does not find a weak dependency
+  by its file name, so the package names come first. openSUSE has
+  `timezone` in place of `tzdata`.
+- RHEL, AlmaLinux and Rocky Linux have ffmpeg, Flite and SoX only in
+  EPEL and RPM Fusion.
+- pacman does not install optional dependencies, so the helpers are
+  `depends` on Arch Linux.
 
 The packages do not have the boot logo, the bash prompt, the message of
 the day and the setup wizard of the install CD. These files are only for
@@ -89,21 +119,45 @@ packages in the same job as the Alpine packages, for each architecture:
 2. `packaging/linux/build.sh` makes the three packages from the `dpbx`
    program of the job. nFPM needs no tools of the distributions, so
    this step takes some seconds.
-3. `packaging/linux/test.sh` runs in a container of each distribution
-   of the architecture. QEMU runs the ARM containers.
+3. `packaging/linux/test-all.sh` runs `packaging/linux/test.sh` in a
+   container of each distribution of the architecture. It runs one
+   container for each CPU at the same time (`JOBS`). The `aarch64` job
+   runs on an ARM runner (`ubuntu-24.04-arm`), because QEMU is too slow
+   for all the containers. The runners have no 32-bit ARM, so QEMU runs
+   the `armv7` containers.
 
-| Architecture | Test containers |
-| --- | --- |
-| x86_64 | `debian:stable-slim`, `ubuntu:latest`, `fedora:latest`, `almalinux:latest`, `opensuse/leap:latest`, `archlinux:latest` |
-| x86 | `debian:stable-slim` |
-| aarch64 | `debian:stable-slim`, `ubuntu:latest`, `fedora:latest` |
-| armv7 | `debian:stable-slim`, `ubuntu:latest` |
+`packaging/linux/distros.py` makes the list of test containers in the
+`plan` job. It reads the releases that are not at end of life from the
+[endoflife.date](https://endoflife.date) API, as the Alpine branches
+come from `releases.json` of Alpine. A new release goes into the test
+at the next run, and a release goes out of it at its end of life.
+
+| Distribution | Container image | Releases |
+| --- | --- | --- |
+| Debian | `debian:<release>-slim` | Each release that is not at end of life |
+| Ubuntu | `ubuntu:<release>` | The same |
+| Fedora | `fedora:<release>` | The same |
+| AlmaLinux | `almalinux:<release>` | The same |
+| Rocky Linux | `rockylinux/rockylinux:<release>` | The same |
+| openSUSE Leap | `opensuse/leap:<release>` | The same |
+| Arch Linux | `archlinux:latest` | Rolling |
+| openSUSE Tumbleweed | `opensuse/tumbleweed:latest` | Rolling |
+
+`packaging/linux/test-all.sh` skips a container that has no image for
+the architecture (`docker manifest inspect`). For example, only Debian
+has x86 images, and Fedora has no armv7 images. The step summary of each
+job shows a table of the results.
 
 The test:
 
-1. Installs the package with the package manager of the distribution,
-   with no repositories.
-2. Checks the files and their modes, and runs `dpbx -modules`.
+1. Upgrades the container, as on a usual system that is up to date.
+   Then it installs the package with the package manager of the
+   distribution, which gets the dependencies from the repositories of
+   the distribution. On RHEL clones, the test first turns on EPEL, CRB
+   (PowerTools on version 8) and RPM Fusion. The container images turn
+   off `Recommends` for dnf and zypper, so the test turns them on.
+2. Checks the files and their modes, the CA certificates, the time zone
+   data and the helper programs, and runs `dpbx -modules`.
 3. Checks the unit with `systemd-analyze verify`, where the container
    has it.
 4. Starts `dpbx` with the default configuration, and waits until the
