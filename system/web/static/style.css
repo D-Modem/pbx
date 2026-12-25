@@ -128,6 +128,7 @@ figure.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
 figure.chart .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
 figure.chart .hit { fill: transparent; }
 figure.chart .pt:hover .dot { r: 6; }
+figure.chart.dense .dot { r: 0; } figure.chart.dense .pt:hover .dot { r: 5; }
 .fail-key { display: block; }
 figure.chart .fail, .fail-key { fill: var(--bad); color: var(--bad); font-weight: 700; }
 .sev-ok { background: var(--ok); color: #000; }

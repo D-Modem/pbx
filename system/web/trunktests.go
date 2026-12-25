@@ -53,6 +53,9 @@ type chart struct {
 	Right     int // the x of the right end of the plot
 	Bottom    int // the y of the axis
 	FailLabel string
+	// Dense hides the dots of a long line; a dot shows when the
+	// pointer is on it.
+	Dense bool
 }
 
 // chartPoint is one test on a chart.
@@ -174,6 +177,7 @@ func lineChart(title string, list []trunkmon.Result, from, to time.Time, value f
 		c.Points = append(c.Points, chartPoint{X: px, Y: py, Title: when + ": " + fmt.Sprintf(format, v)})
 	}
 	c.Path = strings.TrimSpace(path.String())
+	c.Dense = len(c.Points) > 48
 	for i := range 3 {
 		v := lo + (hi-lo)*float64(i)/2
 		c.YTicks = append(c.YTicks, chartTick{At: yOf(v), Label: trimFloat(v)})
