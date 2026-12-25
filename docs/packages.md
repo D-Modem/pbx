@@ -8,6 +8,9 @@ stores them in the `gh-pages` branch of this repository. Then the
 shared repository collects them. The D-PBX distribution uses
 the shared repository. You can also add it to a standard Alpine system.
 
+For Debian, Ubuntu, Fedora, RHEL, openSUSE and Arch Linux, see
+[Linux packages](linux-packages.md).
+
 ## Install
 
 1. Get the public signing key. Put it in `/etc/apk/keys`:

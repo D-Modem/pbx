@@ -1,0 +1,39 @@
+# The D-PBX service for systemd (Debian, Ubuntu, Fedora, RHEL, openSUSE,
+# Arch Linux). The settings are in /etc/default/dpbx (deb),
+# /etc/sysconfig/dpbx (rpm) or /etc/conf.d/dpbx (Arch Linux). The OpenRC
+# service of Alpine Linux is packaging/openrc/dpbx.initd.
+
+[Unit]
+Description=D-PBX phone system
+Documentation=https://d-modem.github.io/pbx/
+Wants=network-online.target
+After=network-online.target time-sync.target dahdi.service
+
+[Service]
+Type=simple
+# The settings file of the distribution can change these values.
+Environment=DPBX_CONFIG=/etc/dpbx/dpbx.json
+EnvironmentFile=-/etc/default/dpbx
+EnvironmentFile=-/etc/sysconfig/dpbx
+EnvironmentFile=-/etc/conf.d/dpbx
+ExecStart=/usr/bin/dpbx -config ${DPBX_CONFIG} $DPBX_ARGS
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=2
+StateDirectory=dpbx
+StateDirectoryMode=0750
+LimitNOFILE=1048576
+
+# D-PBX puts its helper programs (ffmpeg, ghostscript, the speech
+# programs, whisper) in child cgroups with their own limits ("sandbox" in
+# the configuration file). Delegate gives D-PBX its cgroup subtree.
+Delegate=yes
+# The calls get the CPU before other programs (the default weight is
+# 100). The kernel takes memory from D-PBX last. Set MemoryHigh to about
+# 3/4 of the memory of the machine with "systemctl edit dpbx".
+CPUWeight=1000
+MemoryLow=256M
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

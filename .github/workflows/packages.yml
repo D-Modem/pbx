@@ -1,12 +1,14 @@
-# Build, test and publish the D-PBX apk packages (docs/packages.md) and
-# the install CD (docs/install-details.md).
+# Build, test and publish the D-PBX apk packages (docs/packages.md), the
+# deb, rpm and Arch Linux packages (docs/linux-packages.md) and the
+# install CD (docs/install-details.md).
 #
 # - A pull request that changes the packaging builds and tests the
 #   packages with a throwaway key. It publishes nothing.
 # - A push to main builds, tests and signs the packages with
 #   APK_BUILD_PRIVATE_KEY, then stores them for each supported Alpine
 #   branch in the gh-pages branch. It starts the shared repository of the
-#   suite, https://d-modem.github.io/apk/, which serves them.
+#   suite, https://d-modem.github.io/apk/, which serves them. It puts the
+#   deb, rpm and Arch Linux packages on the "linux-latest" release.
 # - Both make the x86_64 install CD and boot it in QEMU with BIOS and
 #   UEFI. A push to main puts the CD on the "iso-latest" release.
 # - "Run workflow" does the same as a push to main. alpine-watch.yml
@@ -30,6 +32,7 @@ concurrency:
 
 env:
   ABUILD_KEY_NAME: d-modem-alpine
+  NFPM_VERSION: v2.49.2
 
 jobs:
   plan:
@@ -78,10 +81,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, goarch: amd64, goarm: '', platform: linux/amd64 }
-          - { arch: x86, goarch: '386', goarm: '', platform: linux/386 }
-          - { arch: aarch64, goarch: arm64, goarm: '', platform: linux/arm64 }
-          - { arch: armv7, goarch: arm, goarm: '7', platform: linux/arm/v7 }
+          # distros: the containers that test the deb, rpm and Arch Linux
+          # packages. Each has an image for the platform.
+          - arch: x86_64
+            goarch: amd64
+            goarm: ''
+            platform: linux/amd64
+            distros: debian:stable-slim ubuntu:latest fedora:latest almalinux:latest opensuse/leap:latest archlinux:latest
+          - arch: x86
+            goarch: '386'
+            goarm: ''
+            platform: linux/386
+            distros: debian:stable-slim
+          - arch: aarch64
+            goarch: arm64
+            goarm: ''
+            platform: linux/arm64
+            distros: debian:stable-slim ubuntu:latest fedora:latest
+          - arch: armv7
+            goarch: arm
+            goarm: '7'
+            platform: linux/arm/v7
+            distros: debian:stable-slim ubuntu:latest
     name: ${{ matrix.arch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -123,6 +144,24 @@ jobs:
             image=alpine:${branch#v}
             docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/alpine/test.sh
           done
+      - name: Make the deb, rpm and Arch Linux packages
+        env:
+          DPBX_PKGVER: ${{ needs.plan.outputs.version }}
+        run: |
+          # nfpm comes from the Go module cache of setup-go after the first run.
+          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          packaging/linux/build.sh "out/bin/dpbx-${{ matrix.arch }}" "${{ matrix.goarch }}" "${{ matrix.goarm }}"
+      - name: Test on Debian, Ubuntu, Fedora, AlmaLinux, openSUSE and Arch Linux
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          DISTROS: ${{ matrix.distros }}
+          DIR: out/linux/${{ matrix.goarch }}${{ matrix.goarm }}
+        run: |
+          for image in $DISTROS; do
+            echo "::group::$image"
+            docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/linux/test.sh "$DIR"
+            echo "::endgroup::"
+          done
       - name: Let the runner read the packages
         run: sudo chown -R "$(id -u)" out
       - uses: actions/upload-artifact@v7
@@ -132,6 +171,13 @@ jobs:
             out/apk/
             out/keys/
           retention-days: 14
+      # Not "packages-*": the publish job merges those into the apk repository.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages-${{ matrix.arch }}
+          path: out/linux/
+          retention-days: 14
+          compression-level: 0
       - if: matrix.arch == 'x86_64'
         uses: actions/upload-artifact@v7
         with:
@@ -273,3 +319,35 @@ jobs:
             https://api.github.com/repos/D-Modem/d-modem.github.io/dispatches \
             -d '{"event_type":"apk-published","client_payload":{"repository":"D-Modem/pbx"}}' ||
             echo "::warning::Could not start apk.yml of D-Modem/d-modem.github.io"
+
+  linux-release:
+    needs: [plan, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: linux-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-packages-*
+          path: out
+          merge-multiple: true
+      - name: Put the packages on the linux-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir release
+          find out -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' \) -exec mv {} release/ \;
+          (cd release && sha256sum * > SHA256SUMS)
+          cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          # One release that each push to main replaces: old packages do not stay.
+          gh release delete linux-latest --yes --cleanup-tag || true
+          gh release create linux-latest release/* --prerelease --target "$GITHUB_SHA" \
+            --title "D-PBX Linux packages $VERSION" \
+            --notes "The deb, rpm and Arch Linux packages of D-PBX $VERSION, from commit $GITHUB_SHA. See docs/linux-packages.md."
