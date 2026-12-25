@@ -90,3 +90,29 @@ tr.call { cursor: grab; }
 .meet-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.5rem; margin-top: 0.5rem; }
 .meet-tiles figure { margin: 0; }
 .meet-tiles video { width: 100%; aspect-ratio: 4 / 3; background: #111; border-radius: 6px; display: block; }
+td .hint { color: var(--muted); font-size: 0.8rem; }
+/* Alarms: the colors of the severities (red, orange, yellow, blue). */
+:root { --critical: #ff4d5e; --major: #ff9f43; --minor: #ffd84d; --warning: #4dabff; }
+.sev { display: inline-block; min-width: 2.2rem; text-align: center; font-family: var(--mono); font-weight: 700; padding: 0 0.3rem; border-radius: 3px; border: 1px solid var(--muted); color: var(--muted); }
+.sev.sev-critical { background: var(--critical); border-color: var(--critical); color: var(--bg); }
+.sev.sev-major { background: var(--major); border-color: var(--major); color: var(--bg); }
+.sev.sev-minor { background: var(--minor); border-color: var(--minor); color: var(--bg); }
+.sev.sev-warning { background: var(--warning); border-color: var(--warning); color: var(--bg); }
+.sev.sev-cleared { border-color: var(--ok); color: var(--ok); }
+.tile.sev-critical { border-color: var(--critical); } .tile.sev-major { border-color: var(--major); }
+.tile.sev-minor { border-color: var(--minor); } .tile.sev-warning { border-color: var(--warning); }
+/* The status light of the header: green with no alarm, else the color
+   of the worst alarm. A critical alarm flashes, as on an exchange. */
+a.light { display: inline-block; width: 0.95rem; height: 0.95rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0.5rem var(--ok); flex: none; }
+a.light.sev-warning { background: var(--warning); box-shadow: 0 0 0.5rem var(--warning); }
+a.light.sev-minor { background: var(--minor); box-shadow: 0 0 0.5rem var(--minor); }
+a.light.sev-major { background: var(--major); box-shadow: 0 0 0.6rem var(--major); }
+a.light.sev-critical { background: var(--critical); box-shadow: 0 0 0.7rem var(--critical); animation: flash 1s steps(2, start) infinite; }
+span.light.big { display: inline-block; width: 1.4rem; height: 1.4rem; border-radius: 50%; vertical-align: middle; background: var(--ok); box-shadow: 0 0 0.6rem var(--ok); }
+span.light.big.sev-warning { background: var(--warning); } span.light.big.sev-minor { background: var(--minor); }
+span.light.big.sev-major { background: var(--major); } span.light.big.sev-critical { background: var(--critical); }
+@keyframes flash { to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { a.light.sev-critical { animation: none; } }
+tr.unacked td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.badge.sev-critical { background: var(--critical); } .badge.sev-major { background: var(--major); }
+.badge.sev-minor { background: var(--minor); color: var(--bg); } .badge.sev-warning { background: var(--warning); }

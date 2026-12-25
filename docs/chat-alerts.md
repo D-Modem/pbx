@@ -1,7 +1,7 @@
 # Chat alerts
 
 D-PBX can post short alerts to a chat room: missed calls, new
-voicemail, emergency calls and calls with poor sound. It posts to the
+voicemail, emergency calls, calls with poor sound and system alarms. It posts to the
 incoming webhook of the room. These rooms work:
 
 | `type` | Room | Get the webhook address |
@@ -31,6 +31,7 @@ incoming webhook of the room. These rooms work:
 | `alerts` | `missed`, `voicemail`, `emergency`, `alert` | The alerts to post. See below. |
 | `numbers` | all | For `missed`, `voicemail` and `call`: only the calls to these numbers, or the messages of these mailboxes |
 | `min_mos` | 3.5 | For `quality`: post a call with a MOS below this value |
+| `min_severity` | `major` | For `alarm`: the lowest level of the alarms to post: `critical`, `major`, `minor` or `warning` |
 | `prefix` | none | Text before each alert, for example the name of the site |
 
 ## Alerts
@@ -43,6 +44,7 @@ incoming webhook of the room. These rooms work:
 | `quality` | A call ends with a MOS below `min_mos` on one leg | ⚠️ Poor call quality (MOS 2.9): +15550001111 to 201, 3m12s |
 | `call` | A call from a trunk starts | 📞 Call from +15550001111 to 15552234567 |
 | `alert` | A mass notification was sent ([alerts.md](alerts.md)) | 📢 Alert "lockdown" sent by 201: Lockdown. Stay in your room and lock the door. |
+| `alarm` | A system alarm of `min_severity` or higher is raised, changes or clears ([alarms.md](alarms.md)). The icon is the color of the level. | 🔴 CRITICAL alarm: span span 1: red alarm: no signal or no framing from the line (LOS/LOF) |
 
 Times are in the time zone of the server.
 

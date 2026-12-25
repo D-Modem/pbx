@@ -27,6 +27,8 @@ import (
 	"github.com/D-Modem/pbx/service/pin"
 	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
+	"github.com/D-Modem/pbx/system/alarm"
+	"github.com/D-Modem/pbx/system/health"
 	"github.com/D-Modem/pbx/system/scim"
 	"github.com/D-Modem/pbx/system/sso"
 	"github.com/D-Modem/pbx/system/store"
@@ -177,6 +179,11 @@ type Deps struct {
 	// Addons configures dmodem-login and the BBS. nil: no add-on
 	// pages.
 	Addons *addon.Manager
+	// Alarms are the system alarms. nil: no alarms page.
+	Alarms *alarm.Board
+	// Health returns the last run of each health check, for the alarms
+	// page. nil: the page shows only the alarms.
+	Health func() []health.State
 	Log    *slog.Logger
 }
 
@@ -333,7 +340,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

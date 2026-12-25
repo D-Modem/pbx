@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Status log</h1>
+{{with .Item}}
+<p class="status-now"><span class="light big sev-{{.Level}}" aria-hidden="true"></span>
+  <strong>{{.Level.Title}}</strong>{{if .Counts.Total}}:{{range $l := .Levels}}{{with index $.Item.Counts $l}} <span class="sev sev-{{$l}}">{{.}} {{$l.Code}}</span>{{end}}{{end}}{{else}}: no active alarms{{end}}.
+  <a href="/alarms">Active alarms and health checks</a></p>
+<table>
+  <thead><tr><th>Time</th><th>Event</th><th>Severity</th><th>Source</th><th>Item</th><th>Fault</th></tr></thead>
+  <tbody>
+  {{range .Events}}
+    <tr><td>{{.Time.Format "2006-01-02 15:04:05"}}</td><td>{{.Verb}}{{if eq .Kind "ack"}} by {{.Alarm.AckedBy}}{{end}}{{if eq .Kind "change"}}<div class="hint">was {{.From.Title}}</div>{{end}}</td>
+      <td><span class="sev sev-{{.Level}}" title="{{.Level.Title}}">{{.Level.Code}}</span></td><td>{{.Alarm.Source}}</td><td class="mono">{{.Alarm.Object}}</td><td>{{.Alarm.Text}}</td></tr>
+  {{else}}
+    <tr><td colspan="6">No alarm events since D-PBX started.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">The log keeps the last 1000 events while D-PBX runs. The log of the system has all of them. This page loads again every 15 seconds.</p>
+{{end}}
+{{end}}

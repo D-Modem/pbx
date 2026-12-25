@@ -8,9 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/api"
 )
 
@@ -22,10 +24,19 @@ const (
 	Quality   = "quality"   // a call with a low MOS
 	Call      = "call"      // a call from a trunk, when it starts
 	Alert     = "alert"     // a mass notification of app.alert
+	Alarm     = "alarm"     // a system alarm is raised, changes or clears
 )
 
 // Kinds are all the kinds, in the order of the docs.
-var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert}
+var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert, Alarm}
+
+// AlarmEvent is the data of the "alarm.raise", "alarm.change",
+// "alarm.clear" and "alarm.ack" events of the hub.
+type AlarmEvent struct {
+	alarm.Alarm
+	// From is the severity before the change.
+	From alarm.Severity `json:"from"`
+}
 
 // Notice is one thing that happened.
 type Notice struct {
@@ -36,6 +47,23 @@ type Notice struct {
 	Time     time.Time // when it happened
 	Text     string    // one line, for example "Missed call from 5551234 to 200 at 14:05"
 	Seconds  int       // the length of the call or of the message; 0 if not known
+	// Severity is the level of an alarm notice: the higher of the
+	// severity before and after the change, so that a room that gets
+	// an alarm also gets its clear.
+	Severity alarm.Severity
+	Current  alarm.Severity // the severity of an alarm after the change; Cleared after a clear
+	Event    string         // for an alarm: alarm.Raise, alarm.Change or alarm.Clear
+}
+
+// alarmIcons start the text of an alarm, by severity.
+var alarmIcons = [...]string{alarm.Cleared: "✅", alarm.Warning: "🔵", alarm.Minor: "🟡", alarm.Major: "🟠", alarm.Critical: "🔴"}
+
+// Icon returns the icon of an alarm notice, or "".
+func (n Notice) Icon() string {
+	if n.Kind != Alarm {
+		return ""
+	}
+	return alarmIcons[n.Current]
 }
 
 // Caller returns the caller for a text: the name and the number, the
@@ -94,6 +122,12 @@ func From(e api.Event, minMOS float64) (Notice, bool) {
 			return Notice{}, false
 		}
 		return Notice{Kind: Emergency, Time: e.Time, Text: m.Text}, true
+	case strings.HasPrefix(e.Type, "alarm.") && e.Type != "alarm.ack":
+		var a AlarmEvent
+		if !decode(e.Data, &a) {
+			return Notice{}, false
+		}
+		return alarmNotice(e, a), true
 	case e.Type == "alert.sent":
 		var m struct {
 			Name string `json:"name"`
@@ -110,6 +144,13 @@ func From(e api.Event, minMOS float64) (Notice, bool) {
 		return Notice{Kind: Alert, Time: e.Time, Text: text}, true
 	}
 	return Notice{}, false
+}
+
+// alarmNotice returns the notice of a change of an alarm.
+func alarmNotice(e api.Event, a AlarmEvent) Notice {
+	n := Notice{Kind: Alarm, Time: e.Time, Severity: max(a.Severity, a.From), Current: a.Severity, Event: strings.TrimPrefix(e.Type, "alarm.")}
+	n.Text = alarm.Event{Kind: n.Event, Alarm: a.Alarm, From: a.From}.Text()
+	return n
 }
 
 // worst returns the lower MOS of the two legs of a call, or 0 if not

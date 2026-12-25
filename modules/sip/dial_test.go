@@ -358,7 +358,7 @@ func TestTrunkRegister(t *testing.T) {
 	tc := cfg.Trunks["itsp"]
 	tc.Register = true
 	cfg.Trunks["itsp"] = tc
-	startPBX(t, cfg)
+	ch := startPBX(t, cfg)
 	select {
 	case u := <-users:
 		if u != "acct" {
@@ -367,6 +367,17 @@ func TestTrunkRegister(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("D-PBX did not register with the trunk")
 	}
+	// The health check sees the registration.
+	for range 100 {
+		if st := ch.TrunkStatus(); len(st) == 1 && st[0].Registered {
+			if !st[0].Register || st[0].Since.IsZero() || st[0].Fails != 0 {
+				t.Fatalf("status = %+v", st[0])
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("status = %+v", ch.TrunkStatus())
 }
 
 // TestOfferCodecs checks that a voice leg offers comfort noise and a
