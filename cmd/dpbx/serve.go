@@ -65,6 +65,7 @@ import (
 	"github.com/D-Modem/pbx/system/mqtt"
 	"github.com/D-Modem/pbx/system/network"
 	"github.com/D-Modem/pbx/system/sandbox"
+	"github.com/D-Modem/pbx/system/snmp"
 	"github.com/D-Modem/pbx/system/store"
 	"github.com/D-Modem/pbx/system/updates"
 	"github.com/D-Modem/pbx/system/web"
@@ -229,6 +230,9 @@ type fileConfig struct {
 	// Alarms sets the health checks and sends the alarms by email
 	// (docs/alarms.md). nil: the checks run with the defaults.
 	Alarms *alarmsConfig `json:"alarms,omitempty"`
+	// SNMP serves the status and the alarms to a network monitor and
+	// sends alarm traps (docs/snmp.md); nil for none.
+	SNMP *snmp.Config `json:"snmp,omitempty"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -318,6 +322,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if err := cfg.Alarms.validate(); err != nil {
 		return err
+	}
+	if cfg.SNMP != nil {
+		if err := cfg.SNMP.Validate(); err != nil {
+			return err
+		}
 	}
 	if cfg.Screen != nil { // check it before a reload changes anything
 		if _, err := screen.New(*cfg.Screen, log); err != nil {
@@ -750,6 +759,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		sw.SetEvents(hub)
 	}
 	cfg.diag.start(ctx, cfg, hub, log)
+	if err := startSNMP(ctx, cfg, cfg.diag.board, log); err != nil {
+		return err
+	}
 	if len(cfg.Webhooks) > 0 {
 		for _, w := range cfg.Webhooks {
 			if err := w.Validate(); err != nil {
