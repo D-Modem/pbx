@@ -40,6 +40,8 @@ type page struct {
 	Fax     bool // the GUI has the fax page
 	Billing bool // the GUI has the billing page
 	Hotel   bool // the GUI has the hotel page
+	// TrunkTests: the GUI has the trunk tests page.
+	TrunkTests bool
 	// Trace and Captures: the GUI has the SIP trace and the capture pages.
 	Trace, Captures bool
 	// TrunkTest: the trunk pages have the test of the servers.
@@ -81,6 +83,7 @@ func (s *Server) routes() {
 	s.switchboardRoutes()
 	s.updatesRoutes()
 	s.alarmsRoutes()
+	s.trunkTestRoutes()
 	s.traceRoutes()
 	s.addonRoutes()
 	s.clientRoutes()
@@ -169,6 +172,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
 	p.Billing, p.Hotel = s.billing(), s.deps.Hotel != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
+	p.TrunkTests = s.deps.TrunkTests != nil
 	p.Trace, p.Captures = s.deps.SIPTrace != nil, s.deps.Captures != nil
 	if s.deps.Addons != nil {
 		p.Addons = s.deps.Addons.Installed()

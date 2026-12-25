@@ -117,6 +117,20 @@ tr.unacked td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 .badge.sev-critical { background: var(--critical); } .badge.sev-major { background: var(--major); }
 .badge.sev-minor { background: var(--minor); color: var(--bg); } .badge.sev-warning { background: var(--warning); }
 
+/* The charts of the trunk tests: one series, a recessive grid. */
+figure.chart { margin: 0.5rem 0 1rem; max-width: 100%; overflow-x: auto; }
+figure.chart figcaption { color: var(--muted); margin-bottom: 0.2rem; }
+figure.chart svg { font: 11px ui-monospace, monospace; }
+figure.chart .grid { stroke: var(--muted); stroke-opacity: 0.25; }
+figure.chart .limit { stroke: var(--muted); stroke-dasharray: 4 4; }
+figure.chart .tick { fill: var(--muted); }
+figure.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+figure.chart .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+figure.chart .hit { fill: transparent; }
+figure.chart .pt:hover .dot { r: 6; }
+.fail-key { display: block; }
+figure.chart .fail, .fail-key { fill: var(--bad); color: var(--bad); font-weight: 700; }
+.sev-ok { background: var(--ok); color: #000; }
 /* The trend of the modem speed. */
 .trend-down { color: var(--bad); } .trend-up { color: var(--ok); }
 /* The call ladder of the SIP trace. */

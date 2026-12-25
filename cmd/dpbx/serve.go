@@ -69,6 +69,7 @@ import (
 	"github.com/D-Modem/pbx/system/sandbox"
 	"github.com/D-Modem/pbx/system/snmp"
 	"github.com/D-Modem/pbx/system/store"
+	"github.com/D-Modem/pbx/system/trunkmon"
 	"github.com/D-Modem/pbx/system/updates"
 	"github.com/D-Modem/pbx/system/web"
 	"github.com/D-Modem/pbx/system/webhook"
@@ -239,6 +240,9 @@ type fileConfig struct {
 	// SNMP serves the status and the alarms to a network monitor and
 	// sends alarm traps (docs/snmp.md); nil for none.
 	SNMP *snmp.Config `json:"snmp,omitempty"`
+	// TrunkTests tests the trunks on a schedule with OPTIONS and test
+	// calls (docs/alarms.md); nil for none.
+	TrunkTests *trunkmon.Config `json:"trunk_tests,omitempty"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
@@ -247,6 +251,8 @@ type fileConfig struct {
 	updater *updates.Checker
 	// diag are the alarms and the health checks (set by serve).
 	diag *diagnostics
+	// trunkTests runs the trunk tests (set by serve); nil for none.
+	trunkTests *trunkmon.Monitor
 	// trace and captures are the SIP trace and the packet captures
 	// (set by serve); nil when the trace is off.
 	trace    *siptrace.Recorder
@@ -338,6 +344,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if cfg.SNMP != nil {
 		if err := cfg.SNMP.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.TrunkTests != nil {
+		if err := cfg.TrunkTests.Validate(); err != nil {
 			return err
 		}
 	}
@@ -783,6 +794,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if err := startSNMP(ctx, cfg, cfg.diag.board, log); err != nil {
 		return err
 	}
+	cfg.trunkTests = startTrunkTests(ctx, cfg, m, sw, cfg.diag.board)
 	if len(cfg.Webhooks) > 0 {
 		for _, w := range cfg.Webhooks {
 			if err := w.Validate(); err != nil {
@@ -1145,6 +1157,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		Addons: addon.New(addon.Defaults, nil)}
 	if d := cfg.diag; d != nil {
 		deps.Alarms, deps.Health = d.board, d.health
+	}
+	if cfg.trunkTests != nil {
+		deps.TrunkTests = cfg.trunkTests
 	}
 	if cfg.trace != nil {
 		deps.SIPTrace, deps.Captures = cfg.trace, cfg.captures
