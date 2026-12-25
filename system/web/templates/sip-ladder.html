@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .Item}}
+<h1>Call ladder</h1>
+<p class="mono">{{range $i, $id := .IDs}}{{if $i}}, {{end}}{{$id}}{{end}}</p>
+<p><a href="{{.PCAP}}">Download as pcap</a>
+  {{if .Captures}} · <a href="/captures?call_id={{index .IDs 0}}">Capture this call with its audio</a>{{end}}
+  · <a href="/sip-trace">All dialogs</a></p>
+<div class="ladder">
+<svg width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="Call ladder">
+  <defs><marker id="head" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+  {{range .Columns}}
+  <text x="{{.X}}" y="20" text-anchor="middle" class="col{{if .PBX}} pbx{{end}}">{{.Name}}</text>
+  <line x1="{{.X}}" y1="30" x2="{{.X}}" y2="{{$.Item.Height}}" class="life"/>
+  {{end}}
+  {{range .Arrows}}
+  <a href="#m{{.N}}"><g class="arrow {{.Class}}">
+    <text x="10" y="{{.Y}}" class="at">{{.At}}</text>
+    <line x1="{{.X1}}" y1="{{.Y}}" x2="{{.X2}}" y2="{{.Y}}" marker-end="url(#head)"/>
+    <text x="{{.TextX}}" y="{{.Y}}" dy="-5" text-anchor="middle">{{.Label}}</text>
+  </g></a>
+  {{end}}
+</svg>
+</div>
+{{if .Near}}
+<h2>Other calls at the same time</h2>
+<p class="hint">D-PBX gives each leg of a call its own Call-ID. Add the other leg to see both on one ladder.</p>
+<ul>
+{{range .Near}}<li><a href="{{.Href}}">Add</a> {{.Start.Format "15:04:05"}} {{.From}} → {{.To}} <span class="mono">{{.Remote}}</span></li>{{end}}
+</ul>
+{{end}}
+<h2>Messages</h2>
+{{range .Messages}}
+<details id="m{{.N}}"><summary>{{.N}}. {{.Time.Format "15:04:05.000"}} {{.Dir}}: <strong>{{.Label}}</strong></summary><pre>{{.Raw}}</pre></details>
+{{end}}
+{{end}}
+{{end}}

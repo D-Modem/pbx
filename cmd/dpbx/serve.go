@@ -33,6 +33,7 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
+	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/protocol/ss7"
 	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ai"
@@ -59,6 +60,7 @@ import (
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/callme"
+	"github.com/D-Modem/pbx/system/capture"
 	"github.com/D-Modem/pbx/system/chatalert"
 	"github.com/D-Modem/pbx/system/csta"
 	"github.com/D-Modem/pbx/system/helpdesk"
@@ -231,6 +233,10 @@ type fileConfig struct {
 	// Alarms sets the health checks and sends the alarms by email
 	// (docs/alarms.md). nil: the checks run with the defaults.
 	Alarms *alarmsConfig `json:"alarms,omitempty"`
+	// SIPTrace keeps the SIP messages of the last calls for the call
+	// ladder, and runs the packet captures (docs/sip-trace.md). nil:
+	// the defaults.
+	SIPTrace *traceConfig `json:"sip_trace,omitempty"`
 	// SNMP serves the status and the alarms to a network monitor and
 	// sends alarm traps (docs/snmp.md); nil for none.
 	SNMP *snmp.Config `json:"snmp,omitempty"`
@@ -247,8 +253,12 @@ type fileConfig struct {
 	diag *diagnostics
 	// trunkTests runs the trunk tests (set by serve); nil for none.
 	trunkTests *trunkmon.Monitor
-	book       *phonebook.Book
-	path       string // the file of the configuration (set by readConfig), for the backups
+	// trace and captures are the SIP trace and the packet captures
+	// (set by serve); nil when the trace is off.
+	trace    *siptrace.Recorder
+	captures *capture.Manager
+	book     *phonebook.Book
+	path     string // the file of the configuration (set by readConfig), for the backups
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -327,6 +337,9 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		return err
 	}
 	if err := cfg.Alarms.validate(); err != nil {
+		return err
+	}
+	if err := cfg.SIPTrace.validate(); err != nil {
 		return err
 	}
 	if cfg.SNMP != nil {
@@ -623,10 +636,18 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if records != nil {
 		defer func() { err = errors.Join(err, records.Close()) }()
 	}
+	trace, caps, err := startTrace(cfg)
+	if err != nil {
+		log.Warn("dpbx: no SIP trace", "err", err)
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err
 	}
+	if s, ok := m.(*sip.Channel); ok && caps != nil {
+		s.SetMediaTap(caps.RTP)
+	}
+	cfg.trace, cfg.captures = trace, caps
 	defer func() { err = errors.Join(err, module.Close(m)) }()
 	ch, ok := m.(module.Channel)
 	recv, ok2 := m.(module.Receiver)
@@ -1139,6 +1160,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	}
 	if cfg.trunkTests != nil {
 		deps.TrunkTests = cfg.trunkTests
+	}
+	if cfg.trace != nil {
+		deps.SIPTrace, deps.Captures = cfg.trace, cfg.captures
 	}
 	if cfg.updater != nil {
 		deps.Updates = cfg.updater // not a nil pointer in the interface

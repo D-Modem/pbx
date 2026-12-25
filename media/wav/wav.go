@@ -204,7 +204,17 @@ func blackman(x float64) float64 {
 //   - samples: the audio.
 //   - rate: the sample rate in Hz.
 func Encode(w io.Writer, samples []int16, rate int) error {
-	b := header(make([]byte, 0, 44+2*len(samples)), rate, 1, 2*len(samples))
+	return EncodeChannels(w, samples, rate, 1)
+}
+
+// EncodeChannels writes samples as a 16-bit WAV file.
+//
+//   - w: the destination.
+//   - samples: the audio. In stereo, the samples alternate left and right.
+//   - rate: the sample rate in Hz.
+//   - channels: 1 (mono) or 2 (stereo).
+func EncodeChannels(w io.Writer, samples []int16, rate, channels int) error {
+	b := header(make([]byte, 0, 44+2*len(samples)), rate, channels, 2*len(samples))
 	for _, s := range samples {
 		b = binary.LittleEndian.AppendUint16(b, uint16(s))
 	}
