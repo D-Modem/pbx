@@ -229,6 +229,7 @@ func (c *call) Answer(ctx context.Context) error {
 		c.reject(500, "Server Internal Error")
 		return err
 	}
+	c.ch.tapRTP(sess, c.ID())
 	answer := &sdp.Session{
 		Origin: "dpbx", ID: uint64(time.Now().Unix()),
 		Addr:   netip.AddrPortFrom(c.local, sess.LocalAddr().Port()),

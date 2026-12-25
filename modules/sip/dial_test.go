@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -257,12 +259,25 @@ func twoPhones(t *testing.T, cfg Config, answer2 *answerOpts) (*Channel, *phone,
 
 func TestDialPhoneToPhone(t *testing.T) {
 	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 200, hangAfter: 50})
+	// The media tap sees the packets of both legs, in both directions.
+	var mu sync.Mutex
+	tapped := map[string]int{}
+	ch.SetMediaTap(func(callID string, out bool, local, remote netip.AddrPort, pkt []byte) {
+		mu.Lock()
+		tapped[callID+strconv.FormatBool(out)]++
+		mu.Unlock()
+	})
 
 	dlg, m, err := dataCall(t, ch, p1, "202", "a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	echoFrames(t, m, 50)
+	mu.Lock()
+	if len(tapped) != 4 {
+		t.Errorf("tapped = %v, want 2 legs in 2 directions", tapped)
+	}
+	mu.Unlock()
 
 	// 202 hangs up after 50 frames; D-PBX must send BYE to 201.
 	select {

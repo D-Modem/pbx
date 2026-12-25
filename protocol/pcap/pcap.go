@@ -50,6 +50,29 @@ func NewWriter(w io.Writer) (*Writer, error) {
 	return &Writer{w: w, buf: make([]byte, 0, 2048)}, nil
 }
 
+// WriteLocal writes one UDP datagram that a local socket sent or
+// received. A local address of the other IP version than the remote
+// address, for example the "[::]" of a socket on all addresses, becomes
+// the unspecified address of the version of the remote address.
+//
+//   - t: the time of the packet.
+//   - out: the local socket sent the packet.
+//   - local, remote: the addresses of the socket and of the peer.
+//   - payload: the UDP payload.
+func (w *Writer) WriteLocal(t time.Time, out bool, local, remote netip.AddrPort, payload []byte) error {
+	if !local.Addr().IsValid() || local.Addr().Unmap().Is4() != remote.Addr().Unmap().Is4() {
+		any := netip.IPv4Unspecified()
+		if !remote.Addr().Unmap().Is4() {
+			any = netip.IPv6Unspecified()
+		}
+		local = netip.AddrPortFrom(any, local.Port())
+	}
+	if out {
+		return w.WriteUDP(t, local, remote, payload)
+	}
+	return w.WriteUDP(t, remote, local, payload)
+}
+
 // WriteUDP writes one UDP datagram.
 //
 //   - t: the time of the packet.

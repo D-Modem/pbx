@@ -39,6 +39,7 @@ type Session struct {
 	checker atomic.Pointer[Checker]
 	dtls    atomic.Pointer[DTLSHandler]
 	bundle  atomic.Pointer[Bundle] // the bundled video; nil for none (bundle.go)
+	tap     atomic.Pointer[Tap]    // gets each packet for a capture; nil for none
 
 	// Reader state. readMu is held for all of a read.
 	readMu  sync.Mutex
@@ -167,8 +168,35 @@ func (s *Session) WritePacket(pkt []byte, to netip.AddrPort) error {
 	if !to.IsValid() {
 		return nil
 	}
-	_, err := s.conn.WriteToUDPAddrPort(pkt, to)
+	_, err := s.send(pkt, to)
 	return err
+}
+
+// Tap gets each packet that a session sends or receives, as it is on
+// the network (encrypted for SRTP), for a packet capture. It runs in
+// the goroutine of the reader or the writer: it must be fast and must
+// not keep pkt.
+//
+//   - out: the session sent the packet.
+//   - local, remote: the addresses of the packet.
+type Tap func(out bool, local, remote netip.AddrPort, pkt []byte)
+
+// SetTap sets the tap of the session; nil removes it.
+func (s *Session) SetTap(t Tap) {
+	if t == nil {
+		s.tap.Store(nil)
+		return
+	}
+	s.tap.Store(&t)
+}
+
+// send writes one packet to the socket and gives it to the tap.
+func (s *Session) send(pkt []byte, to netip.AddrPort) (int, error) {
+	n, err := s.conn.WriteToUDPAddrPort(pkt, to)
+	if t := s.tap.Load(); t != nil && err == nil {
+		(*t)(true, s.LocalAddr(), to, pkt)
+	}
+	return n, err
 }
 
 // SetChecker sets the ICE checker of the session. nil drops STUN
@@ -401,7 +429,7 @@ func (s *Session) WriteDatagram(_ context.Context, pkt []byte) error {
 	if !remote.IsValid() {
 		return nil
 	}
-	_, err := s.conn.WriteToUDPAddrPort(pkt, remote)
+	_, err := s.send(pkt, remote)
 	if errors.Is(err, net.ErrClosed) {
 		return media.ErrClosed
 	}
@@ -423,7 +451,7 @@ func (s *Session) check(pkt []byte, from netip.AddrPort) {
 	if err != nil {
 		return
 	}
-	s.conn.WriteToUDPAddrPort(res, from)
+	s.send(res, from)
 	if nominate {
 		if cur := s.remote.Load(); *cur != from {
 			s.SetRemote(from)
@@ -481,7 +509,7 @@ func (s *Session) WriteFrame(_ context.Context, f *media.Frame) error {
 		}
 		out = s.ebuf
 	}
-	_, err := s.conn.WriteToUDPAddrPort(out, remote)
+	_, err := s.send(out, remote)
 	if errors.Is(err, net.ErrClosed) {
 		return media.ErrClosed
 	}
@@ -533,6 +561,9 @@ func (s *Session) recv(ctx context.Context, buf []byte) (int, netip.AddrPort, er
 	}
 	s.conn.SetReadDeadline(time.Now().Add(pollInterval))
 	n, from, err := s.conn.ReadFromUDPAddrPort(buf)
+	if t := s.tap.Load(); t != nil && err == nil {
+		(*t)(false, s.LocalAddr(), from, buf[:n])
+	}
 	if err != nil {
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {

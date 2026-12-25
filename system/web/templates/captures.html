@@ -1,0 +1,33 @@
+{{define "content"}}
+<h1>Captures</h1>
+{{with .Item}}
+<form method="post" action="/captures" class="capture">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <fieldset><legend>Start a capture</legend>
+  <p class="hint">The capture keeps the SIP messages and the RTP packets of the calls that match one of the fields. Leave all fields empty to capture all calls.</p>
+  <label>Call-ID <input name="call_id" value="{{.Filter.CallID}}"></label>
+  <label>Number or extension <input name="user" value="{{.Filter.User}}"></label>
+  <label>IP address <input name="addr" value="{{if .Filter.Addr.IsValid}}{{.Filter.Addr}}{{end}}" placeholder="phone or trunk"></label>
+  <label>Minutes <input name="minutes" type="number" min="1" max="1440" value="10"></label>
+  <label>Size limit (MB) <input name="mb" type="number" min="1" max="1024" value="50"></label>
+  <button>Start</button>
+  </fieldset>
+</form>
+<table>
+  <thead><tr><th>Started</th><th>Filter</th><th>Calls</th><th>Packets</th><th>Size</th><th>State</th><th></th></tr></thead>
+  <tbody>
+  {{range .Captures}}
+    <tr><td>{{.Started.Format "2006-01-02 15:04:05"}}{{if .By}}<div class="hint">by {{.By}}</div>{{end}}</td><td>{{.Filter}}</td><td>{{.Calls}}</td><td>{{.Packets}}</td><td>{{bytes .Bytes}}</td>
+      <td>{{if .Running}}Running until {{.Until.Format "15:04:05"}}{{else}}Stopped: {{.Reason}}{{end}}</td>
+      <td>{{if .Running}}<form class="inline" method="post" action="/captures/{{.ID}}/stop"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Stop</button></form>
+      {{else}}<a href="/captures/{{.ID}}.pcap">Download</a>
+        <audio controls preload="none" src="/captures/{{.ID}}.wav" aria-label="Audio of the capture"></audio>
+        <form class="inline" method="post" action="/captures/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Delete</button></form>{{end}}</td></tr>
+  {{else}}
+    <tr><td colspan="7">No captures.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">Open the pcap file in Wireshark. The player plays the G.711 audio: one side of the call on the left, the other side on the right. Encrypted audio (SRTP) does not play.</p>
+{{end}}
+{{end}}
