@@ -27,6 +27,7 @@ import (
 // The profiles of the helpers.
 const (
 	Media  = "media"  // ffmpeg, sox, ghostscript, the speaking clock
+	Stream = "stream" // the music-on-hold streams (ffmpeg on a URL); with network
 	Speech = "speech" // the text-to-speech programs
 	ASR    = "asr"    // the speech recognition programs (whisper)
 	Script = "script" // the modem programs and the cluster hooks; with network
@@ -58,6 +59,7 @@ type Config struct {
 // Defaults are the default limits of the profiles.
 var Defaults = map[string]Limits{
 	Media:  {MemoryMB: 512, CPUPercent: 100, Pids: 64},
+	Stream: {MemoryMB: 256, CPUPercent: 50, Pids: 32, Network: true},
 	Speech: {MemoryMB: 256, CPUPercent: 50, Pids: 32},
 	ASR:    {MemoryMB: 2048, CPUPercent: 200, Pids: 64},
 	Script: {MemoryMB: 256, CPUPercent: 50, Pids: 64, Network: true},
@@ -110,7 +112,7 @@ func Setup(cfg Config, log *slog.Logger) {
 // nothing.
 //
 //   - cmd: the command; Apply changes its SysProcAttr and its Env.
-//   - profile: Media, Speech, ASR, Script or Login.
+//   - profile: Media, Stream, Speech, ASR, Script or Login.
 func Apply(cmd *exec.Cmd, profile string) (done func()) {
 	mu.RLock()
 	b := current
