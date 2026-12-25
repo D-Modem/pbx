@@ -13,7 +13,7 @@ import (
 )
 
 // Version is the lowest migration of the store that StoreSink needs.
-const Version = 12
+const Version = 17
 
 // storeColumns are the columns that StoreSink writes in pbx_cdr.
 var storeColumns = []string{
@@ -21,6 +21,7 @@ var storeColumns = []string{
 	"disposition", "cause", "mode", "bytes_in", "bytes_out", "context", "app", "peer", "recording",
 	"rtp_received", "rtp_lost", "jitter_ms", "mos", "peer_rtp_received", "peer_rtp_lost", "peer_jitter_ms", "peer_mos",
 	"account", "queue", "queue_result", "queue_wait",
+	"modem_modulation", "modem_rx_rate", "modem_tx_rate", "modem_protocol", "modem_compression", "modem_handshake_ms", "modem_reason",
 }
 
 // StoreSink writes records to the table pbx_cdr.
@@ -89,15 +90,27 @@ func (s *StoreSink) args(ctx context.Context, r module.CallRecord) []any {
 	}
 	a := []any{
 		s.tenant, r.ID, r.Started.UTC(), nullTime(r.Answered), r.Ended.UTC(), r.Src, r.Dst, trunk,
-		r.Disposition, r.Cause, r.Mode, int64(0), int64(0),
+		r.Disposition, r.Cause, r.Mode, r.Modem.BytesIn, r.Modem.BytesOut,
 		nullString(r.Context), nullString(r.App), nullString(r.Peer), nullString(r.Recording),
 	}
 	a = append(a, append(qualityArgs(r.Quality), qualityArgs(r.PeerQuality)...)...)
 	a = append(a, nullString(r.Account), nullString(r.Queue), nullString(r.QueueResult))
 	if r.Queue == "" {
-		return append(a, nil)
+		a = append(a, nil)
+	} else {
+		a = append(a, int64(r.QueueWait/time.Second))
 	}
-	return append(a, int64(r.QueueWait/time.Second))
+	return append(a, modemArgs(r.Modem)...)
+}
+
+// modemArgs returns the values of the modem columns: all NULL for a
+// call that is not a modem call.
+func modemArgs(m module.ModemNote) []any {
+	if !m.Known() {
+		return []any{nil, nil, nil, nil, nil, nil, nil}
+	}
+	return []any{m.Modulation, int64(m.RxRate), int64(m.TxRate), nullString(m.Protocol), nullString(m.Compression),
+		int64(m.Handshake / time.Millisecond), m.Reason}
 }
 
 // qualityArgs returns the values of the quality columns of one leg:

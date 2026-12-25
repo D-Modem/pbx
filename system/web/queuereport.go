@@ -17,6 +17,24 @@ type queueReportView struct {
 	Disabled bool       // the call records are not in the database
 }
 
+// period returns the period of the "from" and "to" fields of a report
+// (dates in local time; "to" is included).
+//
+//   - q: the query.
+//   - days: the days up to the end of today when a field is empty.
+func period(q url.Values, days int) (from, to time.Time) {
+	today := time.Now().In(time.Local)
+	to = time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.Local).AddDate(0, 0, 1)
+	from = to.AddDate(0, 0, -days)
+	if t, err := time.ParseInLocation(dateForm, q.Get("from"), time.Local); err == nil {
+		from = t
+	}
+	if t, err := time.ParseInLocation(dateForm, q.Get("to"), time.Local); err == nil {
+		to = t.AddDate(0, 0, 1)
+	}
+	return from, to
+}
+
 // queueReport shows the statistics of each queue in a period: the
 // counts, the service level, the waits and the members. The query has
 // "from" and "to" (dates, local time, "to" included; the default is
@@ -28,15 +46,7 @@ func (s *Server) queueReport(w http.ResponseWriter, r *http.Request) {
 	if n, err := strconv.Atoi(q.Get("level")); err == nil && n > 0 {
 		v.Level = n
 	}
-	today := time.Now().In(time.Local)
-	from := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.Local)
-	to := from.AddDate(0, 0, 1)
-	if t, err := time.ParseInLocation(dateForm, q.Get("from"), time.Local); err == nil {
-		from = t
-	}
-	if t, err := time.ParseInLocation(dateForm, q.Get("to"), time.Local); err == nil {
-		to = t.AddDate(0, 0, 1) // "to" is included
-	}
+	from, to := period(q, 1)
 	if !v.Disabled {
 		calls, err := s.deps.Store.QueueCalls(r.Context(), s.deps.Tenant, from, to)
 		if err != nil {

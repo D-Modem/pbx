@@ -16,6 +16,7 @@ import (
 type details struct {
 	channel, callerID, dialed string
 	rate                      string // tx/rx bit/s, for example "2400/2400" or "1200/75"
+	txRate, rxRate            int
 	modulation                string // for example "V.22bis"
 	protocol, compression     string // "LAPM" or "NONE", "V42bis" or "NONE"
 	connected                 time.Time
@@ -28,6 +29,7 @@ func (d *details) connect(e dmodem.Event, at time.Time) {
 		tx = 1200 // the answerer sends the 1200 bit/s channel and gets 75 bit/s
 	}
 	d.rate = fmt.Sprintf("%d/%d", tx, e.Rate)
+	d.txRate, d.rxRate = tx, e.Rate
 	d.modulation = e.Modulation.String()
 	d.protocol, d.compression, d.connected = e.Protocol, e.Compression, at
 }
