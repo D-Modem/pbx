@@ -58,7 +58,8 @@ on a new D-PBX system on Alpine (`BasePackages` in
   by its file name, so the package names come first. openSUSE has
   `timezone` in place of `tzdata`.
 - RHEL, AlmaLinux and Rocky Linux have ffmpeg, Flite and SoX only in
-  EPEL and RPM Fusion.
+  EPEL and RPM Fusion. These have no 32-bit packages, so on the 32-bit
+  x86 images of AlmaLinux the test only expects Ghostscript.
 - pacman does not install optional dependencies, so the helpers are
   `depends` on Arch Linux.
 

@@ -47,6 +47,9 @@ elif command -v dnf >/dev/null; then
 			dnf config-manager --set-enabled crb
 		fi
 		dnf install -y -q "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-$rhel.noarch.rpm"
+		# EPEL and RPM Fusion have no 32-bit packages (AlmaLinux has
+		# 32-bit x86 images). Only ghostscript is in the base.
+		if [ "$(getconf LONG_BIT)" = 32 ]; then helpers=gs; fi
 	fi
 	install() { dnf upgrade -y -q && dnf install -y -q --setopt=install_weak_deps=True "$dir"/*.rpm; }
 	remove() { dnf remove -y -q dpbx; }
