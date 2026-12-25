@@ -60,16 +60,28 @@ func (h Home) Validate() error {
 //   - item: a name of HomeItems.
 func (h Home) shows(item string) bool { return !slices.Contains(h.Hide, item) }
 
-// topStyles returns the styles of the top half: plain and bold. The
-// text is black on a white or yellow background, so that it can be read.
-func (h Home) topStyles() (Style, Style) {
-	bg, err := ParseColor(h.Color)
-	if err != nil {
-		bg = Magenta
+// topStyles returns the styles of the top half: plain and bold. A
+// critical, major or minor alarm sets the background to red, orange or
+// yellow; else it is Color. The text is black on a light background, so
+// that it can be read. Black text is never bold, because bold black is
+// gray on the Linux console.
+//
+//   - al: the active alarms of each severity, or nil.
+func (h Home) topStyles(al map[string]int) (Style, Style) {
+	var st Style
+	if l, ok := worstAlarm(al); ok && l.top != (Style{}) {
+		st = l.top
+	} else {
+		bg, err := ParseColor(h.Color)
+		if err != nil {
+			bg = Magenta
+		}
+		st = Style{FG: White, BG: bg}
+		if bg == White || bg == Yellow || bg == Cyan {
+			st.FG = Black
+		}
 	}
-	fg := White
-	if bg == White || bg == Yellow || bg == Cyan {
-		fg = Black
-	}
-	return Style{FG: fg, BG: bg}, Style{FG: fg, BG: bg, Bold: true}
+	stB := st
+	stB.Bold = st.FG != Black
+	return st, stB
 }

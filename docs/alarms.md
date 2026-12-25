@@ -29,7 +29,12 @@ The checks run with no configuration.
   The menu link has the number of the alarms that nobody acknowledged,
   in the color of the worst alarm.
 - **The console** (tty1) shows the number of alarms of each level on
-  its status screen.
+  its status screen. A critical, major or minor alarm makes the top
+  half red, orange or yellow. A warning does not change the color.
+  Refer to [Alarm colors](console.md#alarm-colors).
+- **The message of the day** at each shell log-in shows the alarm
+  count. A critical, major or minor alarm makes its top bar red,
+  orange or yellow.
 
 ## The life of an alarm
 

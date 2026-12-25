@@ -147,6 +147,9 @@ func runConsole(path string) error {
 		return err
 	}
 	cc.Dim = consoleDimmer(os.Stdout)
+	// The palette ioctl works only on the Linux console. tty1 can have
+	// no TERM.
+	cc.Linux = cc.Dim != nil || os.Getenv("TERM") == "linux"
 	if login := ldapLogin(cfg, slog.New(slog.DiscardHandler)); login != nil {
 		cc.Login = func(user, password string) bool {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
