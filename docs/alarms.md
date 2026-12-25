@@ -124,5 +124,7 @@ telnyx: registration failed: 403 Forbidden".
   and `GET /api/v1/health` ([api.md](api.md)).
 - **Prometheus:** the gauge `dpbx_alarms` with the label `severity`
   ([metrics.md](metrics.md)).
+- **SNMP:** the status light, the alarm counts and the alarm table, and
+  a trap for each alarm ([snmp.md](snmp.md)).
 - **Log:** each raise and change is a warning; each clear and
   acknowledgement is an information line.

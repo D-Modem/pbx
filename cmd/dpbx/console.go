@@ -23,6 +23,18 @@ import (
 // module.
 var version string
 
+// buildVersion returns version, or the version of the Go module when
+// the build did not set it.
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.Main.Version
+	}
+	return ""
+}
+
 // consoleFile is the "console" object of the configuration file.
 type consoleFile struct {
 	Title string   `json:"title"` // the first line; empty: D-PBX and the version
@@ -62,11 +74,8 @@ func (f *consoleFile) setting() (console.Home, time.Duration, error) {
 //
 //   - cfg: the configuration file.
 func consoleConfig(cfg *fileConfig) console.Config {
-	c := console.Config{AssetTag: cfg.AssetTag, Version: version,
+	c := console.Config{AssetTag: cfg.AssetTag, Version: buildVersion(),
 		Uptime: &console.UptimeRecord{Path: "/var/lib/dpbx/uptime-record"}}
-	if bi, ok := debug.ReadBuildInfo(); ok && c.Version == "" {
-		c.Version = bi.Main.Version
-	}
 	if w := cfg.Web; w != nil {
 		addr := w.Addr
 		if addr == "" {

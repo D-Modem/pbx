@@ -1,0 +1,205 @@
+D-PBX-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE,
+    Integer32, Gauge32, enterprises       FROM SNMPv2-SMI
+    DisplayString, DateAndTime, TruthValue FROM SNMPv2-TC
+    MODULE-COMPLIANCE, OBJECT-GROUP,
+    NOTIFICATION-GROUP                     FROM SNMPv2-CONF
+    ItuPerceivedSeverity                   FROM ITU-ALARM-TC-MIB;
+
+-- The number 32473 is the private enterprise number for
+-- documentation (RFC 5612). Change it to the number in the "enterprise"
+-- key of the "snmp" object, if you set one.
+
+dpbx MODULE-IDENTITY
+    LAST-UPDATED "202612250000Z"
+    ORGANIZATION "D-Modem project"
+    CONTACT-INFO "https://github.com/D-Modem/pbx"
+    DESCRIPTION
+        "The status and the active alarms of D-PBX. The severities
+        are the values of ItuPerceivedSeverity: cleared(1),
+        critical(3), major(4), minor(5) and warning(6)."
+    REVISION "202612250000Z"
+    DESCRIPTION "The first version."
+    ::= { enterprises 32473 1 }
+
+dpbxObjects       OBJECT IDENTIFIER ::= { dpbx 1 }
+dpbxNotifications OBJECT IDENTIFIER ::= { dpbx 2 }
+dpbxNotifyPrefix  OBJECT IDENTIFIER ::= { dpbxNotifications 0 }
+dpbxConformance   OBJECT IDENTIFIER ::= { dpbx 3 }
+
+dpbxStatus OBJECT-TYPE
+    SYNTAX      ItuPerceivedSeverity
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "The status light: the severity of the worst active alarm, or
+        cleared(1) when there is no alarm."
+    ::= { dpbxObjects 1 }
+
+dpbxStatusText OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "The name of dpbxStatus: Normal, Critical, Major, Minor or
+        Warning."
+    ::= { dpbxObjects 2 }
+
+dpbxAlarmsCritical OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The number of active critical alarms."
+    ::= { dpbxObjects 3 }
+
+dpbxAlarmsMajor OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The number of active major alarms."
+    ::= { dpbxObjects 4 }
+
+dpbxAlarmsMinor OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The number of active minor alarms."
+    ::= { dpbxObjects 5 }
+
+dpbxAlarmsWarning OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The number of active warning alarms."
+    ::= { dpbxObjects 6 }
+
+dpbxAlarmTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF DpbxAlarmEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The active alarms."
+    ::= { dpbxObjects 7 }
+
+dpbxAlarmEntry OBJECT-TYPE
+    SYNTAX      DpbxAlarmEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One active alarm."
+    INDEX       { dpbxAlarmIndex }
+    ::= { dpbxAlarmTable 1 }
+
+DpbxAlarmEntry ::= SEQUENCE {
+    dpbxAlarmIndex    Integer32,
+    dpbxAlarmSeverity ItuPerceivedSeverity,
+    dpbxAlarmSource   DisplayString,
+    dpbxAlarmObject   DisplayString,
+    dpbxAlarmText     DisplayString,
+    dpbxAlarmRaised   DateAndTime,
+    dpbxAlarmAcked    TruthValue
+}
+
+dpbxAlarmIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "The ID of the alarm. It does not repeat while D-PBX runs. It is
+        the ID of the web GUI and of the control API."
+    ::= { dpbxAlarmEntry 1 }
+
+dpbxAlarmSeverity OBJECT-TYPE
+    SYNTAX      ItuPerceivedSeverity
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The severity of the alarm."
+    ::= { dpbxAlarmEntry 2 }
+
+dpbxAlarmSource OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "The check that raised the alarm, for example trunk, span,
+        disk or cert."
+    ::= { dpbxAlarmEntry 3 }
+
+dpbxAlarmObject OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION
+        "The item of the alarm, for example the name of a trunk or
+        span 1. Empty for the whole check."
+    ::= { dpbxAlarmEntry 4 }
+
+dpbxAlarmText OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What is wrong."
+    ::= { dpbxAlarmEntry 5 }
+
+dpbxAlarmRaised OBJECT-TYPE
+    SYNTAX      DateAndTime
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "When the alarm was raised, in UTC."
+    ::= { dpbxAlarmEntry 6 }
+
+dpbxAlarmAcked OBJECT-TYPE
+    SYNTAX      TruthValue
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "true if an operator acknowledged the alarm."
+    ::= { dpbxAlarmEntry 7 }
+
+dpbxAlarmRaisedNotify NOTIFICATION-TYPE
+    OBJECTS     { dpbxAlarmSeverity, dpbxAlarmSource, dpbxAlarmObject, dpbxAlarmText }
+    STATUS      current
+    DESCRIPTION "A new alarm. The index of the objects is the ID of the alarm."
+    ::= { dpbxNotifyPrefix 1 }
+
+dpbxAlarmChangedNotify NOTIFICATION-TYPE
+    OBJECTS     { dpbxAlarmSeverity, dpbxAlarmSource, dpbxAlarmObject, dpbxAlarmText }
+    STATUS      current
+    DESCRIPTION "The severity or the text of an alarm changed."
+    ::= { dpbxNotifyPrefix 2 }
+
+dpbxAlarmClearedNotify NOTIFICATION-TYPE
+    OBJECTS     { dpbxAlarmSeverity, dpbxAlarmSource, dpbxAlarmObject, dpbxAlarmText }
+    STATUS      current
+    DESCRIPTION
+        "An alarm cleared. dpbxAlarmSeverity is cleared(1), and
+        dpbxAlarmText is the last text of the alarm."
+    ::= { dpbxNotifyPrefix 3 }
+
+dpbxCompliances OBJECT IDENTIFIER ::= { dpbxConformance 1 }
+dpbxGroups      OBJECT IDENTIFIER ::= { dpbxConformance 2 }
+
+dpbxCompliance MODULE-COMPLIANCE
+    STATUS      current
+    DESCRIPTION "The objects of D-PBX."
+    MODULE
+        MANDATORY-GROUPS { dpbxStatusGroup, dpbxNotifyGroup }
+    ::= { dpbxCompliances 1 }
+
+dpbxStatusGroup OBJECT-GROUP
+    OBJECTS {
+        dpbxStatus, dpbxStatusText, dpbxAlarmsCritical, dpbxAlarmsMajor,
+        dpbxAlarmsMinor, dpbxAlarmsWarning, dpbxAlarmIndex,
+        dpbxAlarmSeverity, dpbxAlarmSource, dpbxAlarmObject,
+        dpbxAlarmText, dpbxAlarmRaised, dpbxAlarmAcked
+    }
+    STATUS      current
+    DESCRIPTION "The status and the active alarms."
+    ::= { dpbxGroups 1 }
+
+dpbxNotifyGroup NOTIFICATION-GROUP
+    NOTIFICATIONS { dpbxAlarmRaisedNotify, dpbxAlarmChangedNotify, dpbxAlarmClearedNotify }
+    STATUS      current
+    DESCRIPTION "The alarm notifications."
+    ::= { dpbxGroups 2 }
+
+END
