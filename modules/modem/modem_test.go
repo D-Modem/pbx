@@ -11,6 +11,7 @@ import (
 	"github.com/D-Modem/dmodem-go/pump"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/module/moduletest"
 )
 
@@ -24,8 +25,9 @@ func TestCall(t *testing.T) {
 	call := moduletest.NewMediaCall()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	notes := &module.Notes{}
 	done := make(chan error, 1)
-	go func() { done <- a.Run(ctx, call, []string{"exec=cat"}) }()
+	go func() { done <- a.Run(module.WithNotes(ctx, notes), call, []string{"exec=cat"}) }()
 
 	var tx async.Tx
 	var got []byte
@@ -87,6 +89,12 @@ func TestCall(t *testing.T) {
 			}
 			if call.Cause != causeNormal {
 				t.Errorf("cause %d", call.Cause)
+			}
+			// The line report of the call record.
+			n := notes.Modem()
+			if n.Modulation != "V.22bis" || n.RxRate != 2400 || n.TxRate != 2400 || n.Reason != "NO CARRIER" ||
+				n.Handshake <= 0 || n.Handshake > 10*time.Second || n.BytesIn < int64(len(msg)) || n.BytesOut < int64(len(msg)) {
+				t.Errorf("modem note = %+v", n)
 			}
 			return
 		default:

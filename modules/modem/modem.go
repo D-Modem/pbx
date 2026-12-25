@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	dmodem "github.com/D-Modem/dmodem-go"
@@ -215,12 +216,14 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, Automode: true, OnEvent: s.event})
 	defer m.Close()
 	s.m = m
+	s.answered = time.Now()
 	m.Answer()
 	go s.dataSide(ctx)
 	defer s.closePeer()
 
 	reason, err := s.media(ctx, ep, format)
 	log.Info("app.modem: call ended", "reason", reason)
+	module.NotesFrom(ctx).SetModem(s.note(reason))
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}
@@ -238,9 +241,44 @@ type session struct {
 	once      sync.Once
 	connected chan struct{}
 	details   details // complete when connected closes
+	answered  time.Time
+
+	// The bytes from the caller's modem to the data side, and back.
+	bytesIn, bytesOut atomic.Int64
 
 	mu   sync.Mutex
 	peer io.ReadWriteCloser
+}
+
+// note returns the line report of the call for its call record.
+//
+//   - reason: how the call ended.
+func (s *session) note(reason string) module.ModemNote {
+	n := module.ModemNote{Reason: reason, BytesIn: s.bytesIn.Load(), BytesOut: s.bytesOut.Load()}
+	select {
+	case <-s.connected:
+	default:
+		n.Reason = "no connect" // the handshake did not end
+		return n
+	}
+	d := s.details
+	n.Modulation, n.Protocol, n.Compression = d.modulation, d.protocol, d.compression
+	n.TxRate, n.RxRate = d.txRate, d.rxRate
+	n.Handshake = d.connected.Sub(s.answered)
+	return n
+}
+
+// counter counts the bytes that go through a writer.
+type counter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+// Write writes b and counts the bytes written.
+func (c counter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 // event takes an event of the modem. It runs in Process: it must not
@@ -308,8 +346,8 @@ func (s *session) dataSide(ctx context.Context) {
 	if s.cfg.Parity == "even" || s.cfg.Parity == "odd" {
 		line = &parity{rw: s.m, odd: s.cfg.Parity == "odd"}
 	}
-	go io.Copy(p, line)
-	io.Copy(line, p)
+	go io.Copy(counter{p, &s.bytesIn}, line)
+	io.Copy(counter{line, &s.bytesOut}, p)
 	// The server or the program ended: hang up.
 	s.m.Hangup()
 }

@@ -22,6 +22,31 @@ the last values.
 Drift is not in RFC 3550. D-PBX calculates it from the RTP timestamps
 and the arrival times after the first second of the call.
 
+## Modem line report
+
+The web GUI has a report of the modem calls: open **History**, then
+**Modem lines report**. It reads the call records in the database, so
+set `"database": true` in the `cdr` object ([cdr.md](cdr.md)).
+
+For a period (default the last 30 days), the report shows:
+
+- All modem calls: the calls, the calls that connected, the calls that
+  lost the carrier, the average speed and the average handshake time.
+- One row for each caller: the same values, the lowest and highest
+  speed, the modulation of most calls, and the calls with error
+  correction (LAPM). Click a caller to see only that caller.
+- One row for each modulation.
+- The last 100 calls: the connect line, the handshake time, the data
+  bytes and how the call ended.
+
+**Last 5 calls** is the average speed of the last 5 connected calls of
+a caller. A red ▼ shows a speed 10% or more under the average of the
+period: the line of that caller gets worse. Look for lost packets and
+slips in the RTP statistics of the calls.
+
+"Lost carrier" counts only the calls that ended with NO CARRIER. A
+hangup of the caller or of the BBS is not a fault.
+
 ## Packet capture
 
 When capture is on for a call, D-PBX writes its SIP and RTP packets to

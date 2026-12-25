@@ -125,6 +125,7 @@ func (c *recordedCall) record(ctx context.Context) module.CallRecord {
 	r.Account = c.notes.Account()
 	qn := c.notes.Queue()
 	r.Queue, r.QueueResult, r.QueueWait = qn.Name, qn.Result, qn.Wait
+	r.Modem = c.notes.Modem()
 	if m, ok := module.As[module.MediaReporter](c.Call); ok {
 		r.Quality = m.MediaQuality()
 	}

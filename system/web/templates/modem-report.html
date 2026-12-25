@@ -1,0 +1,63 @@
+{{define "content"}}
+<h1>Modem lines</h1>
+{{with .Items}}
+{{if .Disabled}}
+<p>The modem report reads the call records in the database. Set <code>"database": true</code> in the <code>"cdr"</code> object.</p>
+{{else}}
+<form class="grid" method="get" action="/history/modems">
+  <label for="from">From</label><input id="from" name="from" type="date" value="{{.Filter.Get "from"}}">
+  <label for="to">To</label><input id="to" name="to" type="date" value="{{.Filter.Get "to"}}">
+  <label for="number">Caller</label><input id="number" name="number" value="{{.Filter.Get "number"}}" placeholder="All callers">
+  <div class="buttons"><button class="primary">Show</button> <a href="/history/modems">Last 30 days</a></div>
+</form>
+{{with .All}}
+<div class="tiles">
+  <div class="tile"><span class="value">{{.Calls}}</span><span class="label">modem calls</span></div>
+  <div class="tile"><span class="value">{{printf "%.0f" .ConnectPct}}%</span><span class="label">connected</span></div>
+  <div class="tile"><span class="value">{{printf "%.0f" .DropPct}}%</span><span class="label">lost the carrier</span></div>
+  <div class="tile"><span class="value">{{.AvgRate}}</span><span class="label">bit/s average</span></div>
+  <div class="tile"><span class="value">{{dur .AvgHandshake}}</span><span class="label">average handshake</span></div>
+</div>
+{{end}}
+<h2>Callers</h2>
+<table>
+  <thead><tr><th>Caller</th><th>Calls</th><th>Connected</th><th>Lost carrier</th><th>Speed (bit/s)</th><th>Last 5 calls</th><th>Modulation</th><th>LAPM</th><th>Handshake</th><th>Average time</th></tr></thead>
+  <tbody>
+  {{range .Callers}}
+    <tr><td><a href="/history/modems?number={{.Key}}&amp;from={{$.Items.Filter.Get "from"}}&amp;to={{$.Items.Filter.Get "to"}}">{{.Key}}</a></td><td>{{.Calls}}</td><td>{{printf "%.0f" .ConnectPct}}%</td>
+      <td>{{.Drops}}{{if .Drops}} ({{printf "%.0f" .DropPct}}%){{end}}</td><td>{{.AvgRate}}<div class="hint">{{.MinRate}} to {{.MaxRate}}</div></td>
+      <td>{{.RecentRate}}{{with .Trend}} <span class="trend-{{.}}" title="{{if eq . "down"}}Slower than the average: the line gets worse{{else}}Faster than the average{{end}}">{{if eq . "down"}}▼{{else}}▲{{end}}</span>{{end}}</td>
+      <td>{{.Modulation}}</td><td>{{printf "%.0f" .LAPMPct}}%</td><td>{{dur .AvgHandshake}}</td><td>{{dur .AvgTime}}</td></tr>
+  {{else}}
+    <tr><td colspan="10">No modem calls in this period.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .Modulations}}
+<h2>Modulations</h2>
+<table>
+  <thead><tr><th>Modulation</th><th>Calls</th><th>Lost carrier</th><th>Speed (bit/s)</th><th>LAPM</th><th>Handshake</th></tr></thead>
+  <tbody>
+  {{range .Modulations}}
+    <tr><td>{{.Key}}</td><td>{{.Connected}}</td><td>{{.Drops}}</td><td>{{.AvgRate}}<div class="hint">{{.MinRate}} to {{.MaxRate}}</div></td><td>{{printf "%.0f" .LAPMPct}}%</td><td>{{dur .AvgHandshake}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{if .Calls}}
+<h2>Last calls</h2>
+<table>
+  <thead><tr><th>Start</th><th>Caller</th><th>Number</th><th>Connect</th><th>Handshake</th><th>Time</th><th>Data</th><th>End</th></tr></thead>
+  <tbody>
+  {{range .Calls}}
+    <tr><td>{{.Started.Local.Format "2006-01-02 15:04"}}</td><td>{{.Src}}</td><td>{{.Dst}}</td>
+      <td>{{if .Modulation}}{{.Modulation}} {{.RxRate}}{{if ne .RxRate .TxRate}}/{{.TxRate}}{{end}}{{with .Protocol}} {{.}}{{end}}{{if eq .Compression "V42bis"}} V.42bis{{end}}{{else}}—{{end}}</td>
+      <td>{{if .Modulation}}{{dur .Handshake}}{{end}}</td><td>{{dur (.Ended.Sub .Started)}}</td><td>{{bytes .BytesIn}} in, {{bytes .BytesOut}} out</td><td>{{.Reason}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+<p class="hint">"Lost carrier" counts the connected calls that ended with NO CARRIER. A hangup of the caller or of the BBS is not a fault. A speed in the last 5 calls that is 10% under the average shows a line that gets worse.</p>
+{{end}}
+{{end}}
+{{end}}

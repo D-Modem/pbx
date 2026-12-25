@@ -48,9 +48,12 @@ type CallRecord struct {
 	// Quality is what D-PBX got from the caller, and PeerQuality is what
 	// it got from the peer that answered. The zero value is not known.
 	Quality, PeerQuality MediaQuality
-	Started              time.Time // when the dialplan got the call
-	Answered             time.Time // when the call was answered; zero if not
-	Ended                time.Time // when the call ended
+	// Modem is the line report of a modem call (app.modem); the zero
+	// value for other calls.
+	Modem    ModemNote
+	Started  time.Time // when the dialplan got the call
+	Answered time.Time // when the call was answered; zero if not
+	Ended    time.Time // when the call ended
 }
 
 // Duration returns the time from the start to the end of the call.
@@ -110,6 +113,7 @@ type Notes struct {
 	account   string
 	peerLeg   Leg
 	queue     QueueNote
+	modem     ModemNote
 	rang      []string // the local users whose phones rang
 	noWait    bool     // call waiting is off for the caller during this call
 	privacy   int      // 0: the setting of the caller; privacyHide or privacyShow for this call
@@ -276,6 +280,45 @@ func (n *Notes) SetQueue(q QueueNote) {
 		n.queue = q
 		n.mu.Unlock()
 	}
+}
+
+// ModemNote is the line report of a modem call.
+type ModemNote struct {
+	Modulation  string        // for example "V.32bis"; empty if the modems did not connect
+	RxRate      int           // the receive rate in bit/s
+	TxRate      int           // the send rate in bit/s
+	Protocol    string        // the error correction: "LAPM" or "NONE"
+	Compression string        // "V42bis" or "NONE"
+	Handshake   time.Duration // the time from the answer to the connect; 0 if no connect
+	Reason      string        // how the call ended, for example "NO CARRIER", "hangup" or "no connect"
+	BytesIn     int64         // the bytes from the caller's modem to the data side
+	BytesOut    int64         // the bytes from the data side to the caller's modem
+}
+
+// Known tells if the note has data: the call was a modem call.
+func (m ModemNote) Known() bool { return m.Reason != "" || m.Modulation != "" }
+
+// Connected tells if the modems connected.
+func (m ModemNote) Connected() bool { return m.Modulation != "" }
+
+// SetModem records the line report of a modem call.
+func (n *Notes) SetModem(m ModemNote) {
+	if n != nil {
+		n.mu.Lock()
+		n.modem = m
+		n.mu.Unlock()
+	}
+}
+
+// Modem returns the line report of a modem call; the zero value if
+// none.
+func (n *Notes) Modem() ModemNote {
+	if n == nil {
+		return ModemNote{}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.modem
 }
 
 // Queue returns the wait of the call in a call queue; the zero value
