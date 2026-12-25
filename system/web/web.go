@@ -349,7 +349,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

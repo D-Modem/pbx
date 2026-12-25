@@ -117,6 +117,8 @@ tr.unacked td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 .badge.sev-critical { background: var(--critical); } .badge.sev-major { background: var(--major); }
 .badge.sev-minor { background: var(--minor); color: var(--bg); } .badge.sev-warning { background: var(--warning); }
 
+/* The trend of the modem speed. */
+.trend-down { color: var(--bad); } .trend-up { color: var(--ok); }
 /* The call ladder of the SIP trace. */
 .ladder { overflow-x: auto; background: var(--panel); border-radius: 6px; padding: 0.5rem; }
 .ladder svg { font: 12px ui-monospace, monospace; }
