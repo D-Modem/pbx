@@ -58,6 +58,25 @@ const (
 	minFont       = 4.0  // the smallest font size, in points
 )
 
+// The product marks. The long mark goes in the ruler band, and the short
+// mark goes in the trim space next to the caption of each strip.
+const (
+	creditLong  = "Made with D-Modem D-PBX, d-modem.github.io/pbx"
+	creditShort = "D-Modem D-PBX"
+)
+
+// drawCredit writes the first mark of marks that fits between left and
+// right, aligned on the right side. It writes nothing if no mark fits.
+func drawCredit(pg *pdfPage, left, right, y, size float64, marks ...string) {
+	for _, m := range marks {
+		b := winAnsi(m)
+		if w := textWidth(b, size, false); w <= right-left {
+			pg.text(right-w, y, b, size, false, grey(0.55))
+			return
+		}
+	}
+}
+
 // placement is one strip at its position on a page.
 type placement struct {
 	page   int
@@ -170,6 +189,8 @@ func drawRuler(pg *pdfPage, opt Options, title string, n, pages int) {
 		size *= room / textWidth(note, size, false)
 	}
 	pg.text(x, y+3, note, size, false, grey(0.3))
+	// The product mark is on the ruler line, to the right of the ruler.
+	drawCredit(pg, x+rulerLength+gap, opt.Paper.W-opt.Margin, y, captionSize, creditLong, creditShort)
 	pg.pop()
 }
 
@@ -195,6 +216,8 @@ func drawPlacement(pg *pdfPage, p placement, title string, keys []Key, brand *Br
 	}
 	pg.push(0, 0, false)
 	pg.text(p.x, p.y+pageH+1, caption, size, false, grey(0.4))
+	// The short product mark goes in the trim space after the caption.
+	drawCredit(pg, p.x+textWidth(caption, size, false)+2, p.x+pageW, p.y+pageH+1, size, creditShort)
 	pg.pop()
 
 	if p.rotate {

@@ -34,6 +34,9 @@ programs.
    settings and print again.
 7. Cut each strip on its outline and put it under the cover.
 
+The D-Modem D-PBX mark is on the ruler line and next to the name above
+each strip. These marks are outside the outlines, so they are cut away.
+
 If a strip is longer than the page, D-PBX turns it 90 degrees. If a
 strip is larger than the page in the two directions, select larger
 paper.

@@ -94,7 +94,7 @@ func TestRenderIsStable(t *testing.T) {
 	if !bytes.Equal(a.Bytes(), b.Bytes()) {
 		t.Fatal("two renders are different")
 	}
-	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17 to 32"} {
+	for _, want := range []string{"(Person 1) Tj", "(231) Tj", "keys 17 to 32", "(" + creditLong + ") Tj", "(" + creditShort + ") Tj"} {
 		if !bytes.Contains(a.Bytes(), []byte(want)) {
 			t.Errorf("no %q in the PDF", want)
 		}
