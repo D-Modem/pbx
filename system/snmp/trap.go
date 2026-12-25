@@ -43,8 +43,12 @@ var (
 
 // validate checks one trap manager.
 func (t *TrapConfig) validate() error {
-	if _, _, err := net.SplitHostPort(t.addr()); err != nil {
+	_, port, err := net.SplitHostPort(t.addr())
+	if err != nil {
 		return fmt.Errorf("addr %q: %w", t.Addr, err)
+	}
+	if p, err := strconv.ParseUint(port, 10, 16); err != nil || p == 0 {
+		return fmt.Errorf("addr %q: the port is not 1 to 65535", t.Addr)
 	}
 	if t.MinSeverity != "" {
 		if s, err := alarm.ParseSeverity(t.MinSeverity); err != nil || s == alarm.Cleared {
@@ -85,7 +89,7 @@ func (t *TrapConfig) addr() string {
 // client returns the gosnmp client of the manager.
 func (t *TrapConfig) client(engineID string, boots uint32) *gosnmp.GoSNMP {
 	host, port, _ := net.SplitHostPort(t.addr())
-	p, _ := strconv.Atoi(port)
+	p, _ := strconv.ParseUint(port, 10, 16) // validate checks it
 	c := &gosnmp.GoSNMP{Target: host, Port: uint16(p), Transport: "udp", Timeout: 5 * time.Second, Retries: 1,
 		Version: gosnmp.Version2c, Community: cmp.Or(t.Community, "public"), MaxOids: gosnmp.MaxOids}
 	if t.Version == "3" {

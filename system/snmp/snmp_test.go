@@ -123,7 +123,7 @@ func TestTraps(t *testing.T) {
 
 // TestValidate checks the trap settings.
 func TestValidate(t *testing.T) {
-	for _, bad := range []TrapConfig{{Addr: "nms", Version: "1"}, {Addr: "nms", Version: "3"}, {Addr: "nms", Version: "3", User: "u", AuthPassword: "short"}, {Addr: "nms", MinSeverity: "red"}} {
+	for _, bad := range []TrapConfig{{Addr: "nms", Version: "1"}, {Addr: "nms", Version: "3"}, {Addr: "nms", Version: "3", User: "u", AuthPassword: "short"}, {Addr: "nms", MinSeverity: "red"}, {Addr: "nms:70000"}} {
 		c := Config{Traps: []TrapConfig{bad}}
 		if c.Validate() == nil {
 			t.Errorf("%+v is accepted", bad)
