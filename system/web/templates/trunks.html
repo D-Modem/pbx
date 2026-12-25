@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>Trunks</h1>
-<div class="actions"><a href="/trunks/new">Add a trunk</a></div>
+<div class="actions"><a href="/trunks/new">Add a trunk</a>{{if .TrunkTests}} · <a href="/trunks/tests">Trunk tests</a>{{end}}</div>
 <table>
   <thead><tr><th>Name</th><th>Host</th><th>Transport</th><th>Register</th><th>Codecs</th><th>Limits</th><th>Enabled</th><th></th></tr></thead>
   <tbody>

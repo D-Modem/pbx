@@ -76,3 +76,32 @@ func TestDim(t *testing.T) {
 		t.Error("DimAfter < 0 dims")
 	}
 }
+
+// TestHomeAlarms checks the alarm counts of the metrics on the status
+// screen, in the colors of the severities.
+func TestHomeAlarms(t *testing.T) {
+	st := ParseMetrics(strings.NewReader("# TYPE dpbx_alarms gauge\ndpbx_alarms{severity=\"critical\"} 1\ndpbx_alarms{severity=\"major\"} 2\ndpbx_alarms{severity=\"minor\"} 0\n"), "")
+	if st.Alarms["critical"] != 1 || st.Alarms["major"] != 2 {
+		t.Fatalf("alarms = %v", st.Alarms)
+	}
+	a, _ := newTest(t)
+	a.status = st
+	c := a.Draw()
+	s := screen(a)
+	if !strings.Contains(s, "Alarms: 1 CR 2 MJ") {
+		t.Fatalf("no alarm line:\n%s", s)
+	}
+	found := false
+	for _, cl := range c.cells {
+		if cl.r == 'C' && cl.s.FG == Red && cl.s.Bold {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("CR is not bold red")
+	}
+	a.status.Alarms = map[string]int{}
+	if s := screen(a); !strings.Contains(s, "Alarms: none") {
+		t.Errorf("no alarms:\n%s", s)
+	}
+}

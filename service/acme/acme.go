@@ -154,6 +154,15 @@ func (m *Manager) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	return nil, errors.New("acme: no certificate yet")
 }
 
+// Leaf returns the certificate, for the health checks; nil before the
+// first one.
+func (m *Manager) Leaf() *x509.Certificate {
+	if c := m.cert.Load(); c != nil {
+		return c.Leaf
+	}
+	return nil
+}
+
 // TLSConfig returns a server configuration with the certificate.
 func (m *Manager) TLSConfig() *tls.Config {
 	return &tls.Config{GetCertificate: m.GetCertificate, MinVersion: tls.VersionTLS12}

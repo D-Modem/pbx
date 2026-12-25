@@ -39,7 +39,11 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	if acfg.Addr, err = onNetwork(cfg.Networks, acfg.Network, acfg.Addr, "127.0.0.1:8090"); err != nil {
 		return nil, err
 	}
-	srv, err := api.New(acfg, apiDeps(sw, dp, ch, node, vm, hub, reload, pool, log))
+	deps := apiDeps(sw, dp, ch, node, vm, hub, reload, pool, log)
+	if d := cfg.diag; d != nil {
+		deps.Alarms, deps.Health = d.board, d.health
+	}
+	srv, err := api.New(acfg, deps)
 	if err != nil {
 		return nil, err
 	}

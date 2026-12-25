@@ -61,11 +61,19 @@ second record.
 | `queue` | `queue` | The call queue of `app.queue`, if the call waited in one |
 | `queue_result` | `queue_result` | How the wait ended: `answered`, `abandoned`, `timeout`, `full` or `callback` ([queues.md](queues.md#reports)) |
 | `queue_wait` | `queue_wait` | The seconds of the wait |
+| | `bytes_in`, `bytes_out` | The data bytes of a modem call: from the caller's modem to the BBS or the server, and back |
+| | `modem_modulation` | The modulation of a modem call, for example `V.32bis`. An empty value is a modem call that did not connect. NULL is not a modem call. |
+| | `modem_rx_rate`, `modem_tx_rate` | The receive and send rates of a modem call, in bit/s |
+| | `modem_protocol`, `modem_compression` | `LAPM` or `NONE`, and `V42bis` or `NONE` |
+| | `modem_handshake_ms` | The time from the answer to the connect, in ms |
+| | `modem_reason` | How a modem call ended: `NO CARRIER` (the carrier was lost), `hangup` (the caller or the BBS hung up) or `no connect` (the handshake did not end) |
 
 The CSV times are RFC 3339 in UTC. The database times are UTC.
 
 A caller that hangs up before an answer gives `no-answer`.
 
+The modem columns (database migration 17) are new on 25 December
+2026. The CSV file does not have them.
 The `account` column (database migration 11) and the queue columns
 (migration 12) are new on 24 December 2026. The quality columns are new on 23 December 2026 (database
 migration 10).

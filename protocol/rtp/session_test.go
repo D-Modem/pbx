@@ -269,3 +269,40 @@ func TestSessionComfortNoise(t *testing.T) {
 	}
 	got.Release()
 }
+
+// TestTap checks that a tap gets the packets that a session sends and
+// receives, and that nil removes it.
+func TestTap(t *testing.T) {
+	a, b := pair(t, true)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var sent, got int
+	a.SetTap(func(out bool, local, remote netip.AddrPort, pkt []byte) {
+		if out && remote == b.LocalAddr() && len(pkt) == 12+160 {
+			sent++
+		}
+	})
+	b.SetTap(func(out bool, local, remote netip.AddrPort, pkt []byte) {
+		if !out && local == b.LocalAddr() {
+			got++
+		}
+	})
+	for i := range 3 {
+		f := media.NewFrame(media.G711a20, 160)
+		f.Seq, f.Timestamp = uint16(i), uint32(i*160)
+		if i == 2 {
+			a.SetTap(nil)
+		}
+		if err := a.WriteFrame(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		r, err := b.ReadFrame(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Release()
+	}
+	if sent != 2 || got != 3 {
+		t.Errorf("sent %d, got %d; want 2 and 3", sent, got)
+	}
+}

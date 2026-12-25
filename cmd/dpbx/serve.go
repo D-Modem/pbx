@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
+	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/protocol/ss7"
 	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ai"
@@ -58,13 +60,16 @@ import (
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/backup"
 	"github.com/D-Modem/pbx/system/callme"
+	"github.com/D-Modem/pbx/system/capture"
 	"github.com/D-Modem/pbx/system/chatalert"
 	"github.com/D-Modem/pbx/system/csta"
 	"github.com/D-Modem/pbx/system/helpdesk"
 	"github.com/D-Modem/pbx/system/mqtt"
 	"github.com/D-Modem/pbx/system/network"
 	"github.com/D-Modem/pbx/system/sandbox"
+	"github.com/D-Modem/pbx/system/snmp"
 	"github.com/D-Modem/pbx/system/store"
+	"github.com/D-Modem/pbx/system/trunkmon"
 	"github.com/D-Modem/pbx/system/updates"
 	"github.com/D-Modem/pbx/system/web"
 	"github.com/D-Modem/pbx/system/webhook"
@@ -225,14 +230,35 @@ type fileConfig struct {
 	// MDNS announces D-PBX on the LAN with multicast DNS; nil for
 	// none.
 	MDNS *mdns.Config `json:"mdns"`
+	// Alarms sets the health checks and sends the alarms by email
+	// (docs/alarms.md). nil: the checks run with the defaults.
+	Alarms *alarmsConfig `json:"alarms,omitempty"`
+	// SIPTrace keeps the SIP messages of the last calls for the call
+	// ladder, and runs the packet captures (docs/sip-trace.md). nil:
+	// the defaults.
+	SIPTrace *traceConfig `json:"sip_trace,omitempty"`
+	// SNMP serves the status and the alarms to a network monitor and
+	// sends alarm traps (docs/snmp.md); nil for none.
+	SNMP *snmp.Config `json:"snmp,omitempty"`
+	// TrunkTests tests the trunks on a schedule with OPTIONS and test
+	// calls (docs/alarms.md); nil for none.
+	TrunkTests *trunkmon.Config `json:"trunk_tests,omitempty"`
 
 	// storeContacts are the extensions of the store with a name (set
 	// by loadStore); book is the phonebook (set by prepare).
 	storeContacts []module.Contact
 	// updater looks for system updates; nil for none.
 	updater *updates.Checker
-	book    *phonebook.Book
-	path    string // the file of the configuration (set by readConfig), for the backups
+	// diag are the alarms and the health checks (set by serve).
+	diag *diagnostics
+	// trunkTests runs the trunk tests (set by serve); nil for none.
+	trunkTests *trunkmon.Monitor
+	// trace and captures are the SIP trace and the packet captures
+	// (set by serve); nil when the trace is off.
+	trace    *siptrace.Recorder
+	captures *capture.Manager
+	book     *phonebook.Book
+	path     string // the file of the configuration (set by readConfig), for the backups
 }
 
 // jsonDecoder returns a decode function for a module's JSON
@@ -309,6 +335,22 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if _, _, err := cfg.Console.setting(); err != nil {
 		return err
+	}
+	if err := cfg.Alarms.validate(); err != nil {
+		return err
+	}
+	if err := cfg.SIPTrace.validate(); err != nil {
+		return err
+	}
+	if cfg.SNMP != nil {
+		if err := cfg.SNMP.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.TrunkTests != nil {
+		if err := cfg.TrunkTests.Validate(); err != nil {
+			return err
+		}
 	}
 	if cfg.Screen != nil { // check it before a reload changes anything
 		if _, err := screen.New(*cfg.Screen, log); err != nil {
@@ -594,10 +636,18 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if records != nil {
 		defer func() { err = errors.Join(err, records.Close()) }()
 	}
+	trace, caps, err := startTrace(cfg)
+	if err != nil {
+		log.Warn("dpbx: no SIP trace", "err", err)
+	}
 	m, err := module.Load("channel.sip", sw.Host("channel.sip", jsonDecoder(cfg.SIP)))
 	if err != nil {
 		return err
 	}
+	if s, ok := m.(*sip.Channel); ok && caps != nil {
+		s.SetMediaTap(caps.RTP)
+	}
+	cfg.trace, cfg.captures = trace, caps
 	defer func() { err = errors.Join(err, module.Close(m)) }()
 	ch, ok := m.(module.Channel)
 	recv, ok2 := m.(module.Receiver)
@@ -715,6 +765,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The collector counts every call for the wallboard and /metrics.
 	collector := newCollector(sw, dp, m, node, siteSet)
 	recorders := []module.CallRecorder{collector}
+	// The alarms and the health checks; they start after the hub.
+	var leaf func() *x509.Certificate
+	if nsvc.acme != nil {
+		leaf = nsvc.acme.Leaf
+	}
+	if cfg.diag, err = newDiagnostics(cfg, m, node, leaf, collector, log); err != nil {
+		return err
+	}
 	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, log); err != nil {
 		return err
 	}
@@ -732,6 +790,11 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		dp.SetObserver(hub)
 		sw.SetEvents(hub)
 	}
+	cfg.diag.start(ctx, cfg, hub, log)
+	if err := startSNMP(ctx, cfg, cfg.diag.board, log); err != nil {
+		return err
+	}
+	cfg.trunkTests = startTrunkTests(ctx, cfg, m, sw, cfg.diag.board)
 	if len(cfg.Webhooks) > 0 {
 		for _, w := range cfg.Webhooks {
 			if err := w.Validate(); err != nil {
@@ -1092,6 +1155,15 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		// The pages of dmodem-login and the BBS show when their packages
 		// are installed.
 		Addons: addon.New(addon.Defaults, nil)}
+	if d := cfg.diag; d != nil {
+		deps.Alarms, deps.Health = d.board, d.health
+	}
+	if cfg.trunkTests != nil {
+		deps.TrunkTests = cfg.trunkTests
+	}
+	if cfg.trace != nil {
+		deps.SIPTrace, deps.Captures = cfg.trace, cfg.captures
+	}
 	if cfg.updater != nil {
 		deps.Updates = cfg.updater // not a nil pointer in the interface
 	}

@@ -140,6 +140,14 @@ func (c *Collector) WriteTo(w io.Writer) (int64, error) {
 		}
 	}
 
+	if c.src.Alarms != nil {
+		al := c.src.Alarms()
+		p.family("dpbx_alarms", "gauge", "Active alarms, by severity.")
+		for _, sev := range sortedKeys(al, strings.Compare) {
+			p.sample("dpbx_alarms", float64(al[sev]), "severity", sev)
+		}
+	}
+
 	p.family("dpbx_queue_waiting", "gauge", "Callers that wait in each queue.")
 	for _, q := range s.Queues {
 		p.sample("dpbx_queue_waiting", float64(q.Waiting), "queue", q.Name)

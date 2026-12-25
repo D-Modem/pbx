@@ -17,12 +17,16 @@ const (
 	Depth16                // the 16 ANSI colors, for example the Linux console
 	Depth256               // the 256 xterm colors
 	DepthTrue              // 24-bit color
+	// DepthLinux is the Linux console: the 16 ANSI colors, and a
+	// bright background for blinking text, because the framebuffer
+	// console never blinks.
+	DepthLinux
 )
 
 // TermDepth finds the color depth of a terminal from its environment, as
 // most programs do: NO_COLOR and a dumb terminal turn the color off,
-// COLORTERM tells 24-bit color, and a TERM with "256color" tells 256
-// colors.
+// TERM "linux" is the Linux console, COLORTERM tells 24-bit color, and
+// a TERM with "256color" tells 256 colors.
 //
 //   - env: reads an environment variable, for example os.Getenv.
 func TermDepth(env func(string) string) Depth {
@@ -30,6 +34,8 @@ func TermDepth(env func(string) string) Depth {
 	switch {
 	case env("NO_COLOR") != "", term == "", term == "dumb":
 		return DepthNone
+	case term == "linux":
+		return DepthLinux
 	case env("COLORTERM") == "truecolor", env("COLORTERM") == "24bit":
 		return DepthTrue
 	case strings.Contains(term, "256color"):
@@ -44,17 +50,22 @@ type color struct {
 	rgb  uint32 // 24-bit color
 	x256 int    // the nearest of the 256 xterm colors
 	ansi int    // the SGR code of the nearest ANSI foreground color
+	// brightBG keeps a bright ansi color bright as a background. Else
+	// the background is the normal form, as the bars of tty1 use.
+	brightBG bool
 }
 
 // The colors of the D-PBX palette (the brand repository, docs/palette.md).
 var (
-	cPurple = color{0xa66bff, 141, 95}
-	cText   = color{0xe8f0ff, 255, 97}
-	cMuted  = color{0x7f8bab, 103, 37}
-	cBack   = color{0x0a0f1c, 234, 30}
-	cGreen  = color{0x3ddc84, 78, 92}
-	cYellow = color{0xffd23d, 221, 93}
-	cRed    = color{0xff4d5e, 203, 91}
+	cPurple = color{0xa66bff, 141, 95, false}
+	cText   = color{0xe8f0ff, 255, 97, false}
+	cMuted  = color{0x7f8bab, 103, 37, false}
+	cBack   = color{0x0a0f1c, 234, 30, false}
+	cGreen  = color{0x3ddc84, 78, 92, false}
+	cYellow = color{0xffd23d, 221, 93, true}
+	cOrange = color{0xff8a3d, 209, 33, false}
+	cRed    = color{0xff4d5e, 203, 91, false}
+	cBlue   = color{0x3d8bff, 75, 94, false}
 )
 
 // sgr returns the escape code that sets a color, or "" with no color.
@@ -71,14 +82,20 @@ func (c color) sgr(d Depth, bg bool) string {
 		return fmt.Sprintf("\x1b[%d;2;%d;%d;%dm", base, c.rgb>>16, c.rgb>>8&0xff, c.rgb&0xff)
 	case Depth256:
 		return fmt.Sprintf("\x1b[%d;5;%dm", base, c.x256)
-	case Depth16:
+	case Depth16, DepthLinux:
 		code := c.ansi
-		if bg {
-			// 30-37 become 40-47. The bright 90-97 become the normal
-			// 40-47 too: the Linux console has no bright backgrounds.
-			code = code%60 + 10
+		if !bg {
+			return fmt.Sprintf("\x1b[%dm", code)
 		}
-		return fmt.Sprintf("\x1b[%dm", code)
+		// 30-37 become 40-47, and the bright 90-97 become 100-107. The
+		// Linux console has no 100-107: blink gives the bright form.
+		switch {
+		case code < 90 || !c.brightBG:
+			return fmt.Sprintf("\x1b[%dm", code%60+10)
+		case d == DepthLinux:
+			return fmt.Sprintf("\x1b[%d;5m", code-50)
+		}
+		return fmt.Sprintf("\x1b[%dm", code+10)
 	}
 	return ""
 }
@@ -107,24 +124,30 @@ func (p painter) paint(c color, bold bool, text string) {
 }
 
 // bar writes a line of the given width with the left and right texts on
-// a purple background.
+// a background.
 //
+//   - bg: the background, for example the brand purple.
 //   - left, right: the texts at the two ends of the bar.
 //   - width: the width of the bar in columns.
-func (p painter) bar(left, right string, width int) {
+func (p painter) bar(bg color, left, right string, width int) {
 	gap := width - utf8.RuneCountInString(left) - utf8.RuneCountInString(right)
 	line := left + strings.Repeat(" ", max(gap, 1)) + right
 	if p.depth == DepthNone {
 		fmt.Fprintln(p.w, line)
 		return
 	}
-	// Dark text on the brand purple; white text on the darker magenta of
-	// the 16 colors, as on the status screen of tty1.
-	fg := cBack
-	if p.depth == Depth16 {
-		fg = cText
+	// Dark text on the bright colors. The 16 colors have a darker
+	// magenta and red: white text on them, as on the status screen of
+	// tty1.
+	// Bold black is gray on the 16 colors: the dark text is not bold.
+	fg, bold := cBack, "\x1b[1m"
+	if p.depth == Depth16 || p.depth == DepthLinux {
+		bold = ""
+		if bg == cPurple || bg == cRed {
+			fg, bold = cText, "\x1b[1m"
+		}
 	}
-	fmt.Fprintf(p.w, "\x1b[1m%s%s%s\x1b[0m\n", cPurple.sgr(p.depth, true), fg.sgr(p.depth, false), line)
+	fmt.Fprintf(p.w, "%s%s%s%s\x1b[0m\n", bold, bg.sgr(p.depth, true), fg.sgr(p.depth, false), line)
 }
 
 // row writes one line of the MOTD: a label in the muted color and a
@@ -156,7 +179,13 @@ func (a *App) MOTD(ctx context.Context, w io.Writer, depth Depth, width int) {
 	if name == "" {
 		name = a.sys.Hostname()
 	}
-	p.bar(" D-PBX "+a.cfg.Version, name+" ", width)
+	// A critical, major or minor alarm colors the bar, as the status
+	// screen of tty1.
+	bar := cPurple
+	if l, ok := worstAlarm(a.status.Alarms); ok && l.top != (Style{}) {
+		bar = l.color
+	}
+	p.bar(bar, " D-PBX "+a.cfg.Version, name+" ", width)
 	var about []string
 	if t := a.assetTag(); t != "" {
 		about = append(about, "Asset tag "+t)
@@ -178,6 +207,19 @@ func (a *App) MOTD(ctx context.Context, w io.Writer, depth Depth, width int) {
 		p.row("D-PBX", cGreen, "running")
 	default:
 		p.row("D-PBX", cRed, "not running. Start it with: rc-service dpbx start")
+	}
+	if al := a.status.Alarms; al != nil {
+		var parts []string
+		for _, l := range alarmLevels {
+			if n := al[l.name]; n > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", n, l.name))
+			}
+		}
+		if l, ok := worstAlarm(al); ok {
+			p.row("Alarms", l.color, strings.Join(parts, ", "))
+		} else {
+			p.row("Alarms", cGreen, "none")
+		}
 	}
 	if a.status.Cluster {
 		role := "standby"

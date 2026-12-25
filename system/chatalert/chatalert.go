@@ -11,6 +11,8 @@
 //   - emergency: an emergency call from the site.
 //   - quality: a call with a low MOS.
 //   - call: each call from a trunk, when it starts.
+//   - alarm: a system alarm of min_severity or higher is raised,
+//     changes or clears.
 package chatalert
 
 import (
@@ -25,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/notice"
 	"github.com/D-Modem/pbx/system/webhook"
@@ -38,6 +41,10 @@ type Config struct {
 	Numbers []string `json:"numbers"` // for missed and call: only calls to these numbers or mailboxes; empty: all
 	MinMOS  float64  `json:"min_mos"` // for quality: post a call under this MOS; default 3.5
 	Prefix  string   `json:"prefix"`  // the text before each alert, for example the name of the site
+	// MinSeverity is the lowest severity of the alarms to post;
+	// default "major".
+	MinSeverity string `json:"min_severity"`
+	minSev      alarm.Severity
 }
 
 // Kinds are the alerts.
@@ -88,6 +95,11 @@ func (c Config) Validate() error {
 	if u, err := url.Parse(c.URL); err != nil || u.Scheme != "https" || u.Host == "" {
 		return fmt.Errorf("chat_alerts: the %s url must be https", c.Type)
 	}
+	if c.MinSeverity != "" {
+		if s, err := alarm.ParseSeverity(c.MinSeverity); err != nil || s == alarm.Cleared {
+			return fmt.Errorf("chat_alerts: min_severity %q is not critical, major, minor or warning", c.MinSeverity)
+		}
+	}
 	for _, k := range c.Alerts {
 		if !slices.Contains(Kinds, k) {
 			return fmt.Errorf("chat_alerts: unknown alert %q; the alerts are %s", k, strings.Join(Kinds, ", "))
@@ -120,6 +132,7 @@ func start(ctx context.Context, hub *api.Hub, cfgs []Config, log *slog.Logger, c
 			c.Alerts = defaultKinds
 		}
 		c.MinMOS = cmp.Or(c.MinMOS, 3.5)
+		c.minSev, _ = alarm.ParseSeverity(cmp.Or(c.MinSeverity, "major"))
 		handlers = append(handlers, (&room{Config: c, client: client, log: log}).post)
 	}
 	return notice.Start(ctx, hub, handlers)
@@ -158,8 +171,8 @@ var icons = map[string]string{
 // room does not post one.
 func (r *room) alert(e api.Event) (string, bool) {
 	n, ok := notice.From(e, r.MinMOS)
-	if !ok || !r.wants(n.Kind, n.Number) {
+	if !ok || !r.wants(n.Kind, n.Number) || (n.Kind == notice.Alarm && n.Severity < r.minSev) {
 		return "", false
 	}
-	return icons[n.Kind] + " " + n.Text, true
+	return cmp.Or(n.Icon(), icons[n.Kind]) + " " + n.Text, true
 }

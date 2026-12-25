@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>SIP trace</h1>
+{{with .Item}}
+<form method="get" action="/sip-trace" class="search">
+  <label>Find <input name="q" value="{{.Query}}" placeholder="Call-ID, number or address"></label>
+  <button>Find</button>
+</form>
+<table>
+  <thead><tr><th>Start</th><th>Method</th><th>From</th><th>To</th><th>Address</th><th>Result</th><th>Messages</th></tr></thead>
+  <tbody>
+  {{range .Dialogs}}
+    <tr><td><a href="/sip-trace/{{urlPath .CallID}}">{{.Start.Format "2006-01-02 15:04:05"}}</a></td><td>{{.Method}}</td><td>{{.From}}</td><td>{{.To}}</td>
+      <td class="mono">{{.Remote}}</td><td>{{if .Status}}{{.Status}}{{else}}—{{end}}</td><td>{{.Messages}}</td></tr>
+  {{else}}
+    <tr><td colspan="7">{{if .Query}}No SIP dialog has "{{.Query}}".{{else}}No SIP messages since D-PBX started.{{end}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="hint">D-PBX keeps the SIP messages of the last 500 Call-IDs in memory. Click a time to see the call ladder.{{if .Captures}} To keep the audio too, start a <a href="/captures">capture</a>.{{end}}</p>
+{{end}}
+{{end}}

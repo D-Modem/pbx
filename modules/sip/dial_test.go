@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -257,12 +259,25 @@ func twoPhones(t *testing.T, cfg Config, answer2 *answerOpts) (*Channel, *phone,
 
 func TestDialPhoneToPhone(t *testing.T) {
 	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 200, hangAfter: 50})
+	// The media tap sees the packets of both legs, in both directions.
+	var mu sync.Mutex
+	tapped := map[string]int{}
+	ch.SetMediaTap(func(callID string, out bool, local, remote netip.AddrPort, pkt []byte) {
+		mu.Lock()
+		tapped[callID+strconv.FormatBool(out)]++
+		mu.Unlock()
+	})
 
 	dlg, m, err := dataCall(t, ch, p1, "202", "a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	echoFrames(t, m, 50)
+	mu.Lock()
+	if len(tapped) != 4 {
+		t.Errorf("tapped = %v, want 2 legs in 2 directions", tapped)
+	}
+	mu.Unlock()
 
 	// 202 hangs up after 50 frames; D-PBX must send BYE to 201.
 	select {
@@ -358,7 +373,7 @@ func TestTrunkRegister(t *testing.T) {
 	tc := cfg.Trunks["itsp"]
 	tc.Register = true
 	cfg.Trunks["itsp"] = tc
-	startPBX(t, cfg)
+	ch := startPBX(t, cfg)
 	select {
 	case u := <-users:
 		if u != "acct" {
@@ -367,6 +382,17 @@ func TestTrunkRegister(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("D-PBX did not register with the trunk")
 	}
+	// The health check sees the registration.
+	for range 100 {
+		if st := ch.TrunkStatus(); len(st) == 1 && st[0].Registered {
+			if !st[0].Register || st[0].Since.IsZero() || st[0].Fails != 0 {
+				t.Fatalf("status = %+v", st[0])
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("status = %+v", ch.TrunkStatus())
 }
 
 // TestOfferCodecs checks that a voice leg offers comfort noise and a

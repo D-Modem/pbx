@@ -19,6 +19,20 @@ type Status struct {
 	Started       time.Time
 	Active        bool // the active node of a cluster, or no cluster
 	Cluster       bool // the node is in a cluster
+	// Alarms are the active alarms of each severity, for example
+	// "critical"; nil when D-PBX gives no alarm count.
+	Alarms map[string]int
+}
+
+// label returns the value of a label of a sample, for example the
+// value of severity in `{severity="major"}`.
+func label(labels, name string) (string, bool) {
+	_, rest, ok := strings.Cut(labels, name+`="`)
+	if !ok {
+		return "", false
+	}
+	v, _, ok := strings.Cut(rest, `"`)
+	return v, ok
 }
 
 // Metrics reads Status from the /metrics page of D-PBX.
@@ -95,6 +109,13 @@ func ParseMetrics(r io.Reader, node string) Status {
 			s.Registrations = int(v)
 		case "dpbx_start_time_seconds":
 			s.Started = time.Unix(int64(v), 0)
+		case "dpbx_alarms":
+			if s.Alarms == nil {
+				s.Alarms = map[string]int{}
+			}
+			if sev, ok := label(labels, "severity"); ok {
+				s.Alarms[sev] = int(v)
+			}
 		case "dpbx_cluster_node_active":
 			// One line for each node of the cluster.
 			s.Cluster = true

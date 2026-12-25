@@ -63,7 +63,8 @@ func TestTermDepth(t *testing.T) {
 		env  map[string]string
 		want Depth
 	}{
-		{map[string]string{"TERM": "linux"}, Depth16},
+		{map[string]string{"TERM": "linux"}, DepthLinux},
+		{map[string]string{"TERM": "xterm"}, Depth16},
 		{map[string]string{"TERM": "xterm-256color"}, Depth256},
 		{map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"}, DepthTrue},
 		{map[string]string{"TERM": "xterm", "NO_COLOR": "1"}, DepthNone},

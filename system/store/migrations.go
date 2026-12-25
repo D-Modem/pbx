@@ -266,6 +266,15 @@ var Migrations = []Migration{
 		{Name: "directory_user", Type: TypeString, Null: true}, // the user at the identity provider (SSO and SCIM)
 		{Name: "external_id", Type: TypeString, Null: true},    // the ID of the user in the directory (SCIM externalId)
 	}}}},
+	{Version: 17, Name: "modem line reports", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "modem_modulation", Type: TypeString, Null: true},  // for example "V.32bis"; NULL: not a modem call, "" no connect
+		{Name: "modem_rx_rate", Type: TypeInt, Null: true},        // the receive rate in bit/s
+		{Name: "modem_tx_rate", Type: TypeInt, Null: true},        // the send rate in bit/s
+		{Name: "modem_protocol", Type: TypeString, Null: true},    // LAPM or NONE
+		{Name: "modem_compression", Type: TypeString, Null: true}, // V42bis or NONE
+		{Name: "modem_handshake_ms", Type: TypeInt, Null: true},   // the time from the answer to the connect
+		{Name: "modem_reason", Type: TypeString, Null: true},      // how the call ended
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

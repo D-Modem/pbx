@@ -27,6 +27,7 @@ func (s *Server) historyRoutes() {
 		return
 	}
 	s.mux.HandleFunc("GET /history", s.auth(s.history))
+	s.mux.HandleFunc("GET /history/modems", s.auth(s.modemReport))
 	s.mux.HandleFunc("GET /history/{id}/recording", s.auth(s.recording))
 	if s.deps.Transcripts {
 		s.mux.HandleFunc("GET /history/{id}/transcript", s.auth(func(w http.ResponseWriter, r *http.Request) {

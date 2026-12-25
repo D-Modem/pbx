@@ -1,5 +1,6 @@
 {{define "content"}}
 <h1>Call history</h1>
+<p><a href="/history/modems">Modem lines report</a></p>
 {{with .Items}}
 <form class="grid" method="get" action="/history">
   <label for="from">From</label><input id="from" name="from" type="date" value="{{.Filter.Get "from"}}">

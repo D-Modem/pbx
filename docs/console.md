@@ -39,6 +39,31 @@ cannot follow the log.
 
 The console reads the status again every 2 seconds.
 
+### Alarm colors
+
+![The status screen with a critical alarm](images/console-alarm.png)
+
+An active alarm changes the background of the top half to the color of
+the worst alarm:
+
+| Worst alarm | Background of the top half |
+| --- | --- |
+| Critical | Red, with white text |
+| Major | Orange, with black text |
+| Minor | Yellow, with black text |
+| Warning, or no alarm | No change: the `color` of the `console` object |
+
+When all alarms clear, the background goes back to `color`. The
+bottom half shows the number of alarms of each level. The alarm counts
+come from the `metrics` server of D-PBX. With no `metrics`, the colors
+do not change.
+
+The Linux console has 8 background colors. Its yellow is orange in the
+D-PBX palette, thus the console shows yellow as the bright form of
+orange. The Linux console shows this bright form for blinking text,
+because the framebuffer console never blinks. On another terminal, the
+console uses the bright backgrounds of xterm.
+
 ## Customize the status screen
 
 The `console` object of the configuration file changes the status
@@ -59,7 +84,7 @@ screen. All keys are optional.
 | `title` | The first line. The default is `D-PBX` and the version. |
 | `lines` | More lines of text under the uptime, for example a support number or a location. The top half shows as many as fit. |
 | `color` | The background of the top half: `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan` or `white`. The default is `magenta`, the purple of D-PBX. On `yellow`, `cyan` and `white`, the text is black. |
-| `hide` | The items that the screen does not show: `asset_tag`, `hostname`, `hardware`, `uptime`, `status` (the state of D-PBX and of the cluster node) and `web` (the addresses of the web GUI). |
+| `hide` | The items that the screen does not show: `asset_tag`, `hostname`, `hardware`, `uptime`, `status` (the state of D-PBX and of the cluster node), `alarms` (the number of active alarms of each level, in the color of the level, from `metrics`) and `web` (the addresses of the web GUI). |
 | `dim_minutes` | The time with no key, in minutes, after which the screen dims. The default is 1. `0` turns dimming off. A fraction is permitted, for example `0.5`. |
 
 D-PBX checks the object when it starts. A wrong color or item stops
@@ -164,9 +189,10 @@ At each log-in (SSH, a getty or the shell of the menu),
 
 | Line | Meaning |
 | --- | --- |
-| Bar | The version of D-PBX and the FQDN of the machine |
+| Bar | The version of D-PBX and the FQDN of the machine. The bar is purple. A critical, major or minor alarm makes it red, orange or yellow. |
 | Under the bar | The asset tag and the hardware |
 | D-PBX | The service and its calls, trunk calls and registered phones |
+| Alarms | The number of active alarms of each level, in the color of the worst alarm, or "none" in green. Only with `metrics`. |
 | Cluster | The role of this node, in a cluster only |
 | Uptime, Load, Memory | The time since the boot, the load average and the used memory. "(!)" follows an uptime that is longer than the uptime of each previous boot, or longer than 100 days. |
 | Disk | The used and free space of each file system |
@@ -174,6 +200,8 @@ At each log-in (SSH, a getty or the shell of the menu),
 | Interfaces | The addresses of each interface |
 | Web GUI or Setup | The addresses of the web GUI, or the setup code while the setup wizard waits |
 | Updates | The number of available updates, and a restart after a new kernel |
+
+![The message of the day with a major alarm](images/motd-alarm.png)
 
 The load, memory, disk and temperature lines are green below 75%,
 yellow below 90% and red at 90% or more. `DPBX_CONFIG` sets a different
@@ -192,7 +220,8 @@ fails shows its exit status in red before the next prompt.
 The prompt and the message of the day use the D-PBX palette. They use
 24-bit color when `COLORTERM` is `truecolor` or `24bit`, 256 colors
 when `TERM` contains `256color`, and the 16 colors of the Linux console
-in other terminals. `NO_COLOR` or a `dumb` terminal turns the color off.
+in other terminals. On the Linux console (`TERM` is `linux`), a bright
+background uses blink, as on the status screen. `NO_COLOR` or a `dumb` terminal turns the color off.
 
 ls, grep and ip use the colors of Debian and Ubuntu: the default colors
 of GNU `dircolors` and `--color=auto`. The file also sets:

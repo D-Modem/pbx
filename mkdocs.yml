@@ -50,6 +50,9 @@ nav:
   - Install CD details: install-details.md
   - Console: console.md
   - Directory users (LDAP): ldap.md
+  - Alarms and health checks: alarms.md
+  - SIP trace and captures: sip-trace.md
+  - SNMP: snmp.md
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
   - Least-cost routing: lcr.md
