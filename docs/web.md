@@ -52,6 +52,31 @@ On a new installation, the setup wizard does these steps for you
 
 ![The status page](images/gui-status.png)
 
+### The menu
+
+The menu bar at the top has a menu for each group of pages. Put the
+pointer on a menu, or click it, to see its pages. The Escape key or a
+click outside the menu closes it. A line under a menu shows the group of
+the page that is open now.
+
+On a phone, the "Menu" button opens the menu at the left of the screen.
+Each menu is a heading over its pages. A tap on a page, a tap outside the
+menu or the Escape key closes it. A wide table scrolls to the side.
+
+| Menu | Pages |
+| --- | --- |
+| Dashboard | Status, Alarms, Status log |
+| Operator | Calls, Switchboard, Wallboard, Queues, Conferences, Hotel, Voicemail, Fax |
+| Applications | Extensions, Devices, Key labels |
+| Connectivity | Trunks, Trunk tests, Routes |
+| Clients | Clients, Online, Billing |
+| Reports | History, Modem lines, Queue reports, SIP trace, Captures |
+| Admin | The add-on services (dmodem-login, BBS) and Updates |
+
+A page shows in the menu only when D-PBX has it. A menu with no pages
+does not show. The number on a menu is the sum of the numbers on its
+pages, for example the alarms that no operator acknowledged.
+
 | Page | Function |
 | --- | --- |
 | Status | The extensions, with their registrations (address and end time), and the trunks. "Apply the database now" applies changes that a different program made in the database. |
