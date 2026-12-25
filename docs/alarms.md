@@ -111,6 +111,60 @@ it clears. An acknowledgement sends no email.
 The subject is the alarm, for example "[D-PBX] CRITICAL alarm: trunk
 telnyx: registration failed: 403 Forbidden".
 
+## Trunk tests
+
+The health checks see if a trunk is registered. The trunk tests also
+see if the carrier answers and if the calls are good. Each run:
+
+1. Sends OPTIONS to each server of the trunk. A trunk passes if one
+   server answers.
+2. For a trunk with a test `number`, makes a test call to that number,
+   for example the echo test or the milliwatt line of the carrier.
+   D-PBX sends a quiet 1 kHz tone, and measures the setup time (from the
+   INVITE to the answer) and the MOS, the loss and the jitter of the
+   audio that comes back.
+
+| Result | Alarm |
+| --- | --- |
+| No server answers OPTIONS | Major |
+| The test call fails | Major |
+| The MOS is under `min_mos` | Minor |
+| The setup time is more than `max_setup` | Minor |
+| The test passes | The alarm of the trunk clears |
+
+The first run is 1 minute after the start of D-PBX. Then the tests run
+each hour. Open **Trunks**, then **Trunk tests** to see the last result
+and the graphs of each trunk: the setup time and the MOS of the test
+calls, or the OPTIONS response time. A ✕ on a graph is a failed test.
+Point to a dot or a ✕ to see its value. **Run the tests now** starts a
+run at once.
+
+```json
+"trunk_tests": {
+  "every": "1h",
+  "keep_days": 7,
+  "trunks": [
+    {"name": "telnyx", "number": "+18005551212", "seconds": 10, "max_setup": "5s", "min_mos": 3.6},
+    {"name": "backup"}
+  ]
+}
+```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `every` | `1h` | The time between two runs, 1 minute or more. |
+| `keep_days` | `7` | The days of results to keep for the graphs. |
+| `file` | `/var/lib/dpbx/trunk-tests.json` | The file that keeps the results after a restart. |
+| `caller` | the caller ID of the trunk | The caller ID of the test calls. |
+| `trunks` | all trunks, OPTIONS only | The trunks to test. |
+| `trunks[].number` | none | The number of the test call. With no number, the test sends only OPTIONS. |
+| `trunks[].seconds` | `10` | The length of the test call. |
+| `trunks[].max_setup` | `5s` | The longest good setup time. |
+| `trunks[].min_mos` | `3.6` | The lowest good MOS. |
+
+A test call is a real call. The carrier can bill it. Use a free test
+number of the carrier when it has one.
+
 ## Other places that get the alarms
 
 - **Chat rooms:** add `alarm` to the `alerts` of a room
