@@ -135,6 +135,31 @@ test("on a phone, the menu slides out and closes after a choice", async () => {
   await page.context().close();
 });
 
+test("on a wide screen, a menu opens its submenu, and the page marks its menu", async () => {
+  const page = await open();
+  await logIn(page, "/login", "root", "root");
+  await page.goto(base + "#/queues/report");
+  await page.locator("main h1", { hasText: "Queue reports" }).waitFor();
+  // The longest item that matches the path is the current item.
+  assert.equal((await page.locator("nav.menu a[aria-current=page]").textContent()).trim(), "Queue reports");
+  assert.equal((await page.locator("nav.menu .group.current .group-label").textContent()).trim(), "Reports");
+  const group = page.locator("nav.menu .group", { hasText: "Connectivity" });
+  await page.mouse.move(600, 500);
+  assert.equal(await group.locator(".sub").isVisible(), false);
+  await group.locator(".group-label").click();
+  assert.equal(await group.locator(".group-label").getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(600, 500);
+  assert.equal(await group.locator(".sub").isVisible(), false);
+  await group.locator(".group-label").click();
+  await group.locator("a", { hasText: "Trunks" }).click();
+  await page.locator("main h1", { hasText: "Trunks" }).waitFor();
+  await page.mouse.move(600, 500);
+  assert.equal(await group.locator(".sub").isVisible(), false);
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
 test("the demo bar hides, and the demo tab opens it again", async () => {
   const page = await open();
   await page.goto(base + "#/login");
@@ -192,7 +217,7 @@ test("the operator log-in opens the front desk only", async () => {
   await logIn(page, "/login", "operator", "operator");
   await page.locator("main h1", { hasText: "Switchboard" }).waitFor();
   const menu = await page.locator("header nav a").allTextContents();
-  assert.deepEqual(menu.map((s) => s.trim()), ["Calls", "Switchboard", "Wallboard", "History", "Hotel", "Voicemail", "Queues", "Conferences", "Fax"]);
+  assert.deepEqual(menu.map((s) => s.trim()), ["Calls", "Switchboard", "Wallboard", "Queues", "Conferences", "Hotel", "Voicemail", "Fax", "History", "Queue reports"]);
   // A page that is not of the front desk goes back to the switchboard.
   await page.goto(base + "#/extensions");
   await page.locator("main h1", { hasText: "Switchboard" }).waitFor();

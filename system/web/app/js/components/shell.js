@@ -4,15 +4,37 @@ import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { html, flash, session, useApi, act, loadSession, canOpen } from "../lib.js";
 
-// The items of the main menu: the path, the title, and the feature that
-// the item needs ("" for none).
+// The main menu: a bar of menus, each with a submenu, as in FreePBX (the
+// same groups as menu.go of the server pages). Each item is the path, the
+// title, and the feature that the item needs ("" for none). The Admin
+// menu gets the add-ons and the updates in AppHeader.
 const MENU = [
-  ["/", "Status", ""], ["/calls", "Calls", ""], ["/switchboard", "Switchboard", ""], ["/wallboard", "Wallboard", ""],
-  ["/history", "History", "history"], ["/hotel", "Hotel", "hotel"], ["/billing", "Billing", "billing"],
-  ["/voicemail", "Voicemail", "voicemail"], ["/queues", "Queues", "queues"], ["/conferences", "Conferences", "conferences"],
-  ["/extensions", "Extensions", ""], ["/trunks", "Trunks", ""], ["/routes", "Routes", ""], ["/fax", "Fax", "fax"],
-  ["/devices", "Devices", "devices"], ["/clients", "Clients", "clients"], ["/online", "Online", "clients"],
+  ["Dashboard", [["/", "Status", ""]]],
+  ["Operator", [["/calls", "Calls", ""], ["/switchboard", "Switchboard", ""], ["/wallboard", "Wallboard", ""],
+    ["/queues", "Queues", "queues"], ["/conferences", "Conferences", "conferences"], ["/hotel", "Hotel", "hotel"],
+    ["/voicemail", "Voicemail", "voicemail"], ["/fax", "Fax", "fax"]]],
+  ["Applications", [["/extensions", "Extensions", ""], ["/devices", "Devices", "devices"]]],
+  ["Connectivity", [["/trunks", "Trunks", ""], ["/routes", "Routes", ""]]],
+  ["Clients", [["/clients", "Clients", "clients"], ["/online", "Online", "clients"], ["/billing", "Billing", "billing"]]],
+  ["Reports", [["/history", "History", "history"], ["/queues/report", "Queue reports", "queues"]]],
+  ["Admin", []],
 ];
+
+// sectionOf returns the first segment of a path, for canOpen.
+const sectionOf = (path) => "/" + path.split("/")[1];
+
+// currentPath returns the path of the menu item of a page: the longest
+// item path that is the page path or a folder of it. "/" matches only
+// itself. Thus /queues/report is "Queue reports", and /queues is "Queues".
+//   - paths: the paths of the items in the menu; path: the page path.
+export function currentPath(paths, path) {
+  let best = null;
+  for (const p of paths) {
+    const match = path === p || (p !== "/" && path.startsWith(p + "/"));
+    if (match && (!best || p.length > best.length)) best = p;
+  }
+  return best;
+}
 
 // useMedia returns a ref that is true while a CSS media query matches.
 //   - query: the media query, for example "(max-width: 48em)".
@@ -35,10 +57,25 @@ const AppHeader = {
     const route = useRoute(), router = useRouter(), api = useApi();
     const area = computed(() => route.meta.area);
     const f = computed(() => session.features);
-    const menu = computed(() => MENU.filter(([path, , need]) => (!need || f.value[need]) && canOpen(path)));
-    // current is true for the menu item of the page: its first segment.
-    // (An add-on page has no section: its path names the add-on.)
-    const current = (path) => (route.meta.section ? route.meta.section === path : route.path.startsWith(path + "/") || route.path === path);
+    // menu is the list of the groups that have an item that this server
+    // has and that the log-in can open.
+    const menu = computed(() => MENU.map(([title, items]) => {
+      const links = items.filter(([path, , need]) => (!need || f.value[need]) && canOpen(sectionOf(path)))
+        .map(([path, label]) => ({ path, label, badge: 0 }));
+      if (title === "Admin") {
+        if (canOpen("/addons")) links.push(...(f.value.addons || []).map((a) => ({ path: "/addons/" + a.name, label: a.title, badge: 0 })));
+        if (canOpen("/updates")) links.push({ path: "/updates", label: "Updates", badge: f.value.updates > 0 ? f.value.updates : 0 });
+      }
+      return { title, links, badge: links.reduce((n, l) => n + l.badge, 0) };
+    }).filter((g) => g.links.length));
+    const here = computed(() => currentPath(menu.value.flatMap((g) => g.links.map((l) => l.path)), route.path));
+    const current = (path) => here.value === path;
+    const groupCurrent = (g) => g.links.some((l) => current(l.path));
+    // On a wide screen a click opens one submenu (opened: its title). A
+    // new page, a click outside the menu or the Escape key closes it.
+    const opened = ref("");
+    const toggle = (title) => (opened.value = opened.value === title ? "" : title);
+    const outside = (e) => !e.target.closest?.("nav.menu") && (opened.value = "");
     // logout ends the log-in of the area and goes to its log-in page.
     const logout = async (path, to) => {
       await act(() => api.post(path));
@@ -47,11 +84,17 @@ const AppHeader = {
     };
     // On a phone the menu is a drawer. A new page or the Escape key closes it.
     const phone = useMedia(PHONE), open = ref(false);
-    watch(() => route.fullPath, () => (open.value = false));
-    const escape = (e) => e.key === "Escape" && (open.value = false);
-    onMounted(() => document.addEventListener("keydown", escape));
-    onUnmounted(() => document.removeEventListener("keydown", escape));
-    return { area, session, menu, f, current, logout, canOpen, phone, open };
+    watch(() => route.fullPath, () => (open.value = false, opened.value = ""));
+    const escape = (e) => e.key === "Escape" && (open.value = false, opened.value = "");
+    onMounted(() => {
+      document.addEventListener("keydown", escape);
+      document.addEventListener("click", outside);
+    });
+    onUnmounted(() => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("click", outside);
+    });
+    return { area, session, menu, current, groupCurrent, opened, toggle, logout, phone, open };
   },
   template: html`
 <header v-if="area === 'phone' && session.phone">
@@ -67,10 +110,17 @@ const AppHeader = {
     <span aria-hidden="true">☰</span> Menu</button>
   <router-link class="home" :to="session.home">D-PBX</router-link>
   <div id="drawer" class="drawer" :class="{ open }" :inert="phone && !open">
-    <nav aria-label="Main">
-      <router-link v-for="[path, title] in menu" :key="path" :to="path" :aria-current="current(path) ? 'page' : null">{{ title }}</router-link>
-      <router-link v-for="a in canOpen('/addons') ? f.addons : []" :key="a.name" :to="'/addons/' + a.name" :aria-current="current('/addons/' + a.name) ? 'page' : null">{{ a.title }}</router-link>
-      <router-link v-if="canOpen('/updates')" to="/updates" :aria-current="current('/updates') ? 'page' : null">Updates <span v-if="f.updates > 0" class="badge">{{ f.updates }}</span></router-link>
+    <nav aria-label="Main" class="menu">
+      <div v-for="g in menu" :key="g.title" class="group" :class="{ current: groupCurrent(g), open: !phone && opened === g.title }"
+        @focusout="(e) => !e.currentTarget.contains(e.relatedTarget) && opened === g.title && (opened = '')">
+        <span v-if="phone" class="group-label">{{ g.title }}</span>
+        <button v-else type="button" class="group-label" :aria-expanded="opened === g.title" @click="toggle(g.title)">{{ g.title }}
+          <span v-if="g.badge" class="badge">{{ g.badge }}</span></button>
+        <ul class="sub">
+          <li v-for="l in g.links" :key="l.path"><router-link :to="l.path" :aria-current="current(l.path) ? 'page' : null">{{ l.label }}
+            <span v-if="l.badge" class="badge">{{ l.badge }}</span></router-link></li>
+        </ul>
+      </div>
     </nav>
     <button @click="logout('/logout', '/login')">Log out {{ session.admin }}</button>
   </div>

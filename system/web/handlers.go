@@ -19,7 +19,6 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/sipprov"
-	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -57,8 +56,8 @@ type page struct {
 	// SSO is the text of the single sign-on button of a log-in page;
 	// empty for none.
 	SSO string
-	// Addons are the installed add-ons, for the links in the menu.
-	Addons []*addon.Addon
+	// Menu is the main menu of the administrator GUI (menu.go).
+	Menu []menuGroup
 	// Alarms is the number of alarms that no operator acknowledged,
 	// for the link in the menu; -1: no alarms page. AlarmLevel is the
 	// highest severity of all the active alarms, for the color.
@@ -175,9 +174,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	p.TrunkTests = s.deps.TrunkTests != nil
 	p.Trace, p.Captures = s.deps.SIPTrace != nil, s.deps.Captures != nil
-	if s.deps.Addons != nil {
-		p.Addons = s.deps.Addons.Installed()
-	}
 	p.Alarms = -1
 	if b := s.deps.Alarms; b != nil {
 		c := b.Counts()
@@ -191,6 +187,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Updates = -1
 	if s.deps.Updates != nil {
 		p.Updates = len(s.deps.Updates.State().Packages)
+	}
+	if !p.Portal && !p.Phone {
+		var addons []menuItem
+		if s.deps.Addons != nil {
+			for _, a := range s.deps.Addons.Installed() {
+				addons = append(addons, menuItem{Href: "/addons/" + a.Name, Title: a.Title})
+			}
+		}
+		p.Menu = menuGroups(&p, r.URL.Path, addons)
 	}
 	if _, session, ok := sess.user(r); ok {
 		p.CSRF = sess.csrf(session)
