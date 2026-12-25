@@ -40,6 +40,8 @@ type page struct {
 	Fax     bool // the GUI has the fax page
 	Billing bool // the GUI has the billing page
 	Hotel   bool // the GUI has the hotel page
+	// Trace and Captures: the GUI has the SIP trace and the capture pages.
+	Trace, Captures bool
 	// TrunkTest: the trunk pages have the test of the servers.
 	TrunkTest bool
 	// The GUI has the call history, voicemail, queues and conferences
@@ -79,6 +81,7 @@ func (s *Server) routes() {
 	s.switchboardRoutes()
 	s.updatesRoutes()
 	s.alarmsRoutes()
+	s.traceRoutes()
 	s.addonRoutes()
 	s.clientRoutes()
 	s.onlineRoutes()
@@ -166,6 +169,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.History, p.Voicemail = s.deps.History, s.deps.Voicemail != nil
 	p.Billing, p.Hotel = s.billing(), s.deps.Hotel != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
+	p.Trace, p.Captures = s.deps.SIPTrace != nil, s.deps.Captures != nil
 	if s.deps.Addons != nil {
 		p.Addons = s.deps.Addons.Installed()
 	}
@@ -316,15 +320,18 @@ func (s *Server) reload(ctx context.Context) error {
 // Only these fixed texts show, so that a link cannot put its own text
 // on a page.
 var notices = map[string]string{
-	"acked":      "Acknowledged.",
-	"saved":      "Saved. D-PBX uses the new configuration.",
-	"deleted":    "Deleted. D-PBX uses the new configuration.",
-	"reloaded":   "D-PBX uses the configuration in the database.",
-	"ended":      "The call is ended.",
-	"moved":      "The call is moved.",
-	"gone":       "The call had ended already.",
-	"checked":    "The check for updates is done.",
-	"installing": "The install of the updates has started.",
+	"acked":           "Acknowledged.",
+	"saved":           "Saved. D-PBX uses the new configuration.",
+	"deleted":         "Deleted. D-PBX uses the new configuration.",
+	"reloaded":        "D-PBX uses the configuration in the database.",
+	"ended":           "The call is ended.",
+	"moved":           "The call is moved.",
+	"gone":            "The call had ended already.",
+	"checked":         "The check for updates is done.",
+	"installing":      "The install of the updates has started.",
+	"capture-started": "The capture has started.",
+	"capture-stopped": "The capture is stopped.",
+	"capture-deleted": "The capture is deleted.",
 }
 
 // calls shows the calls that run now. The page loads again every 5

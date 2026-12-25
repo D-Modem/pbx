@@ -26,6 +26,8 @@
     <a href="/" {{if eq .Title "Status"}}aria-current="page"{{end}}>Status</a>
     {{if ge .Alarms 0}}<a href="/alarms" {{if eq .Title "Alarms"}}aria-current="page"{{end}}>Alarms{{if ne .AlarmLevel "cleared"}} <span class="badge sev-{{.AlarmLevel}}">{{.Alarms}}</span>{{end}}</a>{{end}}
     <a href="/calls" {{if eq .Title "Calls"}}aria-current="page"{{end}}>Calls</a>
+    {{if .Trace}}<a href="/sip-trace" {{if eq .Title "SIP trace"}}aria-current="page"{{end}}>SIP trace</a>{{end}}
+    {{if .Captures}}<a href="/captures" {{if eq .Title "Captures"}}aria-current="page"{{end}}>Captures</a>{{end}}
     <a href="/switchboard" {{if eq .Title "Switchboard"}}aria-current="page"{{end}}>Switchboard</a>
     <a href="/wallboard" {{if eq .Title "Wallboard"}}aria-current="page"{{end}}>Wallboard</a>
     {{if .History}}<a href="/history" {{if eq .Title "History"}}aria-current="page"{{end}}>History</a>{{end}}

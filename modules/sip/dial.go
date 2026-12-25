@@ -427,6 +427,10 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		closeRTP(video)
 		return nil, hopFailed(t, &module.DialError{Cause: 38, Text: err.Error()})
 	}
+	if id := dlg.InviteRequest.CallID(); id != nil {
+		c.tapRTP(sess, id.Value())
+		c.tapRTP(video, id.Value())
+	}
 	var auth sipgo.AnswerOptions
 	if t != nil {
 		d := t.digest()

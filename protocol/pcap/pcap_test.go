@@ -3,6 +3,7 @@ package pcap
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 	"net/netip"
 	"testing"
 	"time"
@@ -82,3 +83,35 @@ func BenchmarkWriteUDP(b *testing.B) {
 type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
+
+// TestReader reads back what Writer writes, for IPv4 and IPv6.
+func TestReader(t *testing.T) {
+	var buf bytes.Buffer
+	w, _ := NewWriter(&buf)
+	t0 := time.Unix(1700000000, 123000)
+	pairs := [][2]string{{"192.0.2.1:5060", "198.51.100.2:5070"}, {"[2001:db8::1]:10000", "[2001:db8::2]:20000"}}
+	for i, p := range pairs {
+		if err := w.WriteUDP(t0.Add(time.Duration(i)*time.Second), netip.MustParseAddrPort(p[0]), netip.MustParseAddrPort(p[1]), []byte{byte(i), 1, 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := NewReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range pairs {
+		pkt, err := r.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pkt.Src.String() != p[0] || pkt.Dst.String() != p[1] || !bytes.Equal(pkt.Payload, []byte{byte(i), 1, 2}) || !pkt.Time.Equal(t0.Add(time.Duration(i)*time.Second)) {
+			t.Errorf("packet %d = %+v", i, pkt)
+		}
+	}
+	if _, err := r.Next(); err != io.EOF {
+		t.Errorf("end: %v", err)
+	}
+	if _, err := NewReader(bytes.NewReader(make([]byte, 24))); err != ErrFormat {
+		t.Errorf("bad header: %v", err)
+	}
+}
