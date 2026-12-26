@@ -1,0 +1,12 @@
+{
+  "url": "/originate",
+  "method": "POST",
+  "body": {
+    "target": "{{parameters.target}}",
+    "exten": "{{parameters.exten}}",
+    "ring": "{{ifempty(parameters.ring; undefined)}}"
+  },
+  "response": {
+    "output": "{{body}}"
+  }
+}

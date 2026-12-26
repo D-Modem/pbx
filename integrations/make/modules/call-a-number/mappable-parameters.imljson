@@ -1,0 +1,5 @@
+[
+  {"name": "target", "type": "text", "label": "Phone", "help": "What to ring first, for example sip:201.", "required": true},
+  {"name": "exten", "type": "text", "label": "Number", "help": "The number to call when the phone answers.", "required": true},
+  {"name": "ring", "type": "uinteger", "label": "Ring time (seconds)", "help": "Default 30, at most 300."}
+]

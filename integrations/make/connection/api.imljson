@@ -1,0 +1,10 @@
+{
+  "url": "{{parameters.baseUrl}}/api/v1/health",
+  "method": "GET",
+  "headers": {
+    "Authorization": "Bearer {{parameters.token}}"
+  },
+  "log": {
+    "sanitize": ["request.headers.authorization"]
+  }
+}

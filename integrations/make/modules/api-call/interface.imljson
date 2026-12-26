@@ -1,0 +1,4 @@
+[
+  {"name": "status", "type": "number", "label": "Status"},
+  {"name": "body", "type": "any", "label": "Body"}
+]

@@ -1,0 +1,40 @@
+{
+  "name": "D-PBX: web form calls the customer",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Call me",
+        "formDescription": "Type your number. Our sales team calls you now.",
+        "formFields": {"values": [{"fieldLabel": "Phone number", "requiredField": true}]},
+        "options": {}
+      },
+      "id": "c3f1c0de-0001-4000-8000-000000000001",
+      "name": "Call-me form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [0, 0],
+      "webhookId": "dpbx-call-me"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://pbx.example.com:8090/api/v1/originate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ target: 'sip:600', exten: $json['Phone number'].replace(/[^0-9+]/g, '') }) }}",
+        "options": {}
+      },
+      "id": "c3f1c0de-0002-4000-8000-000000000002",
+      "name": "Ring the sales queue, then call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0]
+    }
+  ],
+  "connections": {
+    "Call-me form": {"main": [[{"node": "Ring the sales queue, then call", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

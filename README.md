@@ -49,15 +49,19 @@ exactly as it arrives. Fax can also go as T.38.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
 - Call back when busy, for extensions and for outside numbers on SIP
-  trunks that offer call completion.
+  trunks and ISDN lines that offer call completion.
 - Executive and assistant: the calls of an executive ring the assistant
   first. The assistant transfers the calls that the executive must take.
 - Hotline and warm line phones that call one number when the user lifts
   the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and
-  chat rooms, a company phonebook, call records and call recording.
+  chat rooms, a company phonebook (also from Google Contacts and
+  CardDAV), call records and call recording.
 - Chat rooms, text messages and presence also on Matrix and XMPP.
 - Door phones: a feature code or the API opens the door.
+- Shared desk phones that log in and out with the user of the computer
+  next to them: a small agent for Windows, macOS and Linux, or a log-in
+  to the user portal.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
 - Real-time text (RTT) on SIP calls and in a browser phone: people see
@@ -97,6 +101,9 @@ exactly as it arrives. Fax can also go as T.38.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
   Dynamics 365, Odoo, SuiteCRM and vtiger. The user portal opens the page
   of the caller in the CRM when the phone rings.
+- Workflows with no code in Zapier, Make and n8n: a missed call, a
+  voicemail or an alarm starts a workflow, and a workflow can call a
+  number or open a door.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).

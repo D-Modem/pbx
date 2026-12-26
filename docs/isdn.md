@@ -47,6 +47,7 @@ Add an `"isdn"` object to the configuration file of `dpbx serve`:
 | `name` | | A unique name. Dial targets and incoming calls use it. |
 | `type` | `pri` | `pri` or `bri` |
 | `side` | `user` | `user` or `network` |
+| `call_completion` | false | On the user side, accept the call completion offers of the network (CCBS-T and CCNR-T). See [call completion](#call-completion). |
 | `ptmp` | false | On the user side of a basic rate line, ask the network for a TEI (point-to-multipoint). Without it, the TEI is 0 (point-to-point). |
 | `channel` | | The DAHDI channel number of timeslot 1 of the span. `dahdi_scan` shows it. |
 | `law` | `alaw` | `alaw` (E1 and most basic rate lines) or `ulaw` (T1) |
@@ -105,10 +106,34 @@ D-PBX reads the low layer compatibility element first, and then the
 bearer capability. Adapters often put the rate adaption only in the
 low layer compatibility.
 
+## Call completion
+
+A user can get a call back when a busy number on the ISDN line is free
+(CCBS). Set `call_completion` on the span, and add `campon` to the
+`app.dial` route ([features.md](features.md#call-back-when-busy)).
+The line must have the service of the telephone company: CCBS-T on a
+point-to-point line (ETSI EN 300 359).
+
+1. The network sends DISCONNECT with the cause 17 (busy) and the
+   CCBS-T-Available operation in a facility element.
+2. The user presses 1. D-PBX sends REGISTER with CCBS-T-Request: the
+   number, the bearer capability and the calling number.
+3. The network accepts the request. The REGISTER call reference stays
+   open, with no B channel.
+4. When the number is free, the network sends FACILITY with
+   CCBS-T-RemoteUserFree. D-PBX calls the user back.
+5. The user answers. D-PBX sends SETUP with CCBS-T-Call, and then
+   releases the REGISTER call reference.
+
+When the network offers the service in ALERTING, a call with no answer
+gets CCNR-T in the same way. D-PBX does not send CCBS-T-Suspend: it
+waits until the user is free before the call back.
+
 ## Limits
 
 - D-PBX sends all digits in SETUP. It does not do overlap sending.
-- There are no supplementary services, for example call transfer.
+- The only supplementary service is call completion on the user side.
+  For example, there is no call transfer.
 - On a basic rate line, the network side supports one terminal with
   TEI 0 (point-to-point).
 - Early media (tones before the answer) is not connected.

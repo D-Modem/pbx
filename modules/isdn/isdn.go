@@ -51,6 +51,9 @@ type SpanConfig struct {
 	// Context is the dialplan context of incoming calls; default
 	// "incoming".
 	Context string `json:"context,omitempty"`
+	// CallCompletion accepts the call completion offers of the network
+	// (CCBS-T and CCNR-T). Only the user side.
+	CallCompletion bool `json:"call_completion,omitempty"`
 }
 
 // bchan is a B channel: audio and a Close.
@@ -191,6 +194,9 @@ func (c *Channel) resolve(sc SpanConfig) (*span, error) {
 		network = true
 	default:
 		return bad("side %q is not user or network", sc.Side)
+	}
+	if sc.CallCompletion && network {
+		return bad("call_completion is only for the user side")
 	}
 	if sc.PTMP && (network || pri) {
 		return bad("ptmp is only for the user side of a basic rate line")
