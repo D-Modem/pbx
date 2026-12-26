@@ -197,3 +197,33 @@ func TestInvalidRoute(t *testing.T) {
 		t.Errorf("route: %v", r.args)
 	}
 }
+
+// TestUserContexts checks the line class of a user: its calls use its
+// context, the restrictor comes first, and an unknown context is
+// refused.
+func TestUserContexts(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{
+		ContextLocal: {Routes: map[string]Target{"1": to("local")}},
+		"payphone":   {Routes: map[string]Target{"1": to("pay")}},
+		"lobby":      {Routes: map[string]Target{"1": to("lobby")}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.SetUserContexts(map[string]string{"201": "payphone", "test": "payphone"}); err != nil {
+		t.Fatal(err)
+	}
+	for user, want := range map[string]string{"201": "pay", "202": "local"} {
+		if r := route(t, d, &guard.Caller{Authenticated: true, User: user}, "1"); r.args[0] != want {
+			t.Errorf("%s: %v, want %s", user, r.args, want)
+		}
+	}
+	d.SetRestrictor(roomRule{})
+	if r := route(t, d, &guard.Caller{Authenticated: true, User: "test"}, "1"); r.args[0] != "lobby" {
+		t.Errorf("restrictor first: %v", r.args)
+	}
+	if d.SetUserContexts(map[string]string{"201": "nowhere"}) == nil {
+		t.Error("unknown context passed")
+	}
+}

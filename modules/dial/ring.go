@@ -111,7 +111,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	for _, t := range dial {
 		go func() {
 			leg, err := a.sw.Dial(rctx, t, dopts)
-			if err == nil && a.needsConfirm(t, opts) && !a.confirm(cctx, leg) {
+			if err == nil && a.needsConfirm(t, opts) && !a.confirm(cctx, leg, opts) {
 				leg.Hangup(context.WithoutCancel(ctx), 16)
 				leg, err = nil, &module.DialError{Cause: causeNoAnswer, Text: "not accepted"}
 			}

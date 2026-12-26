@@ -64,6 +64,7 @@ nav:
   - Intercept messages: intercept.md
   - Call billing: billing.md
   - Prepaid accounts and calling cards: prepaid.md
+  - Payphones: payphone.md
   - Clustering and failover: cluster.md
   - Control API: api.md
   - Call me web form: callme.md

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media/dtmf"
-	"github.com/D-Modem/pbx/media/prompt"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
 )
@@ -55,19 +54,15 @@ func (a *App) needsConfirm(target string, opts options) bool {
 //
 //   - ctx: ends when another leg takes the call, or the caller hangs
 //     up.
-func (a *App) confirm(ctx context.Context, leg module.Leg) bool {
+//   - opts: the options of the call, for the text (offerText).
+func (a *App) confirm(ctx context.Context, leg module.Leg, opts options) bool {
 	ep := leg.Media()
 	keys := dtmf.NewReader(ctx, ep)
 	defer keys.Stop() // the bridge reads the media next
-	src := tone.Beep.Source()
-	if a.speaker != nil {
-		if s, err := prompt.SpeakOrBeep(ctx, a.speaker, confirmText, a.log); err == nil {
-			src = s
-		}
-	}
 	player := tone.NewPlayer(ep)
 	for range confirmTries {
-		if err := player.Play(ctx, src, 0); err != nil {
+		// A source plays once, so each try makes a new one.
+		if err := player.Play(ctx, a.offerText(ctx, opts), 0); err != nil {
 			return false
 		}
 		k, err := keys.Next(ctx, confirmWait)

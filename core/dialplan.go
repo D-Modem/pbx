@@ -80,6 +80,7 @@ type Dialplan struct {
 	emergency  atomic.Pointer[emergency]           // the handling of emergency numbers; nil: none
 	hotDesks   atomic.Pointer[module.HotDesks]     // the users at shared phones; nil: none
 	restrictor atomic.Pointer[Restrictor]          // the contexts of some local users; nil: none
+	userCtx    atomic.Pointer[map[string]string]   // the line class (context) of some local users; nil: none
 	lastCalls  lastCalls                           // the last calls of each local user
 	usersOnce  sync.Once                           // makes users at the first use
 	users      module.LocalUsers                   // the host that finds the local users; nil: none
