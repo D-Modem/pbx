@@ -2,7 +2,7 @@
 {{$csrf := .CSRF}}
 {{with .Item}}
 <h1>{{if .Ext.Name}}{{.Ext.Name}} ({{.Ext.Number}}){{else}}Extension {{.Ext.Number}}{{end}}</h1>
-{{if or .Dial .Team .Pop}}<p>{{if .Dial}}<a href="/phone/dial">Call a number</a>{{end}}{{if and .Dial .Team}} · {{end}}{{if .Team}}<a href="/phone/team">Team: status and messages</a>{{end}}{{if and .Pop (or .Dial .Team)}} · {{end}}{{if .Pop}}<a href="/phone/screenpop">Screen pop</a>{{end}}</p>{{end}}
+{{if or .Dial .Team .Pop .Queues}}<p>{{if .Dial}}<a href="/phone/dial">Call a number</a>{{end}}{{if and .Dial .Team}} · {{end}}{{if .Team}}<a href="/phone/team">Team: status and messages</a>{{end}}{{if and .Pop (or .Dial .Team)}} · {{end}}{{if .Pop}}<a href="/phone/screenpop">Screen pop</a>{{end}}{{if and .Queues (or .Dial .Team .Pop)}} · {{end}}{{if .Queues}}<a href="/phone/queues">Queues</a>{{end}}</p>{{end}}
 {{if $.Passkeys}}<p><a href="/phone/passkeys">Passkeys</a></p>{{end}}
 {{if .Settings}}
 <h2>Calls to your phone</h2>

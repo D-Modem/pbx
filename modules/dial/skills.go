@@ -83,8 +83,12 @@ func (q *queue) relaxed(w *waiter) bool {
 // qualifies tells if a member can take the call of a waiter: it has
 // each skill that the waiter needs, at the level or higher. Any member
 // qualifies for a nil waiter, for a waiter with no needs, and for a
-// waiter after the relax time.
+// waiter after the relax time. Only its member qualifies for a waiter
+// that a member picked.
 func (q *queue) qualifies(m *qmember, w *waiter) bool {
+	if w != nil && w.picked != "" {
+		return m.target == w.picked // a picked caller rings only its member
+	}
 	if w == nil || len(w.needs) == 0 {
 		return true
 	}
