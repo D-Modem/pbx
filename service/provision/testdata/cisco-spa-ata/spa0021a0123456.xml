@@ -23,4 +23,6 @@
   <Use_Pref_Codec_Only_2_ ua="na">Yes</Use_Pref_Codec_Only_2_>
   <Silence_Supp_Enable_2_ ua="na">No</Silence_Supp_Enable_2_>
   <Echo_Canc_Enable_2_ ua="na">No</Echo_Canc_Enable_2_>
+  <!-- No call waiting: its tone stops a modem -->
+  <CW_Setting_2_ ua="na">No</CW_Setting_2_>
 </flat-profile>

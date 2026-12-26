@@ -2,7 +2,7 @@
   "vendor": "Cisco",
   "status": "untested",
   "models": ["SPA112", "SPA122", "ATA191", "ATA192"],
-  "lines": {"kind": "fxs", "count": 2},
+  "lines": {"kind": "fxs", "count": 2, "settings": ["modem_on_hold"]},
   "identify": ["path-mac"],
   "transports": ["https", "http", "tftp"],
   "files": [

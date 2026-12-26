@@ -97,3 +97,36 @@ func TestPendingOUI(t *testing.T) {
 		t.Errorf("pending = %v", got)
 	}
 }
+
+// TestModemOnHold checks the call waiting of data lines on the Cisco
+// SPA ATAs: off by default, and on with caller ID when the line setting
+// modem_on_hold is yes. A voice line gets no call waiting setting.
+func TestModemOnHold(t *testing.T) {
+	c, err := LoadCatalog("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Profile("cisco-spa-ata")
+	lines := []store.DeviceLine{
+		{Port: 1, Extension: store.Extension{Number: "201", SIPUser: "201", ModemSafe: true}, Settings: map[string]string{"modem_on_hold": "Yes"}},
+		{Port: 2, Extension: store.Extension{Number: "202", SIPUser: "202"}, Settings: map[string]string{"modem_on_hold": "yes"}},
+	}
+	srv := Addresses{SIPHost: "10.20.0.1", SIPPort: 5060}.forScheme("http", "T")
+	data := newData(p, store.Device{MAC: "0021a0123456"}, lines, srv, nil, false)
+	if !data.Lines[0].ModemOnHold || data.Lines[1].ModemOnHold {
+		t.Fatalf("ModemOnHold: %v %v, want true false", data.Lines[0].ModemOnHold, data.Lines[1].ModemOnHold)
+	}
+	body, err := p.Render(p.Files[0], data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(body)
+	for _, want := range []string{`<CW_Setting_1_ ua="na">Yes`, `<CWCID_Setting_1_ ua="na">Yes`, `<Call_Waiting_Serv_1_ ua="na">Yes`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if strings.Contains(s, "CW_Setting_2_") {
+		t.Error("the voice line got a call waiting setting")
+	}
+}

@@ -189,6 +189,11 @@ func (a *App) connect(ctx context.Context, c *conn, ep media.Endpoint, open bus.
 	id := a.nextID.Add(1)
 	wc := c.open(id, ep.Format())
 	defer c.release(id)
+	wc.onHold = func(on bool) {
+		// A V.92 modem on hold (modem-on-hold): the ATA holds the call
+		// while its user takes a waiting call.
+		a.log.Info("app.worker: call hold", "call", id, "app", open.App, "caller", open.Caller, "held", on)
+	}
 	open.Format, open.Mode = ep.Format(), media.ModeData
 	if err := c.w.Write(id, &open); err != nil {
 		return "", err

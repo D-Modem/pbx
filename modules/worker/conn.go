@@ -146,6 +146,9 @@ type workerCall struct {
 	err    error
 
 	dropped atomic.Int64 // frames dropped because in was full
+	// onHold is called when the far end puts the call on hold (true)
+	// or takes it off hold (false); nil for none.
+	onHold func(on bool)
 	// fax is the Statistics event of a fax that the worker received,
 	// for example "fax=1 result=NO_ERROR pages=2 ... file=/x.tif".
 	fax atomic.Pointer[string]
@@ -168,6 +171,17 @@ func (wc *workerCall) deliver(m *bus.Audio) {
 	}
 }
 
+// pacedEndpoint is an endpoint whose reads come from a pacer.
+type pacedEndpoint struct {
+	media.Endpoint
+	p *pacer
+}
+
+// ReadFrame returns the next frame of the pacer.
+func (e pacedEndpoint) ReadFrame(ctx context.Context) (*media.Frame, error) {
+	return e.p.ReadFrame(ctx)
+}
+
 // finish ends the call with an error. It runs once.
 func (wc *workerCall) finish(err error) {
 	wc.once.Do(func() { wc.err = err; close(wc.done) })
@@ -180,11 +194,17 @@ func (wc *workerCall) run(ctx context.Context, ep media.Endpoint, w *bus.Writer)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// Call to worker.
+	// Call to worker. The pacer keeps the time of the worker while the
+	// call is on hold (modem-on-hold) or sends no frames.
+	var src media.Endpoint = ep
+	if p := newPacer(ctx, ep); p != nil {
+		p.onHold = wc.onHold
+		src = pacedEndpoint{ep, p}
+	}
 	upErr := make(chan error, 1)
 	go func() {
 		for {
-			f, err := ep.ReadFrame(ctx)
+			f, err := src.ReadFrame(ctx)
 			if err != nil {
 				upErr <- err
 				return

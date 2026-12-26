@@ -77,6 +77,8 @@ exactly as it arrives. Fax can also go as T.38.
 
 - Dial-up internet with no pppd: D-PBX answers the modem and starts
   PPP itself.
+- V.92 modem-on-hold: a dial-up user answers a waiting voice call, and
+  the internet session waits until the call ends.
 - Videotex: a Minitel or another videotex terminal dials in and reaches
   a videotex server on the internet.
 - dmodem-login and the D-Modem BBS come as packages, each with its own

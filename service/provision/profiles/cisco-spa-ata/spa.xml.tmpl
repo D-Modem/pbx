@@ -4,6 +4,10 @@ spa.xml.tmpl is the profile of a Cisco SPA112, SPA122, ATA191 or ATA192
 Rule of a new ATA to the URL of this file one time, on its web page:
 https://<server>/p/<token>/spa$MA.xml. After that, the file keeps the
 rule. The raw.<parameter> device settings are written last.
+
+A data line (modem_safe) gets call waiting off, unless its line setting
+modem_on_hold is yes: then it gets call waiting with caller ID, so that
+a V.92 modem can go on hold for a waiting call.
 */ -}}
 <flat-profile>
   <Provision_Enable ua="na">Yes</Provision_Enable>
@@ -26,6 +30,16 @@ rule. The raw.<parameter> device settings are written last.
   <Use_Pref_Codec_Only_{{.Port}}_ ua="na">Yes</Use_Pref_Codec_Only_{{.Port}}_>
   <Silence_Supp_Enable_{{.Port}}_ ua="na">No</Silence_Supp_Enable_{{.Port}}_>
   <Echo_Canc_Enable_{{.Port}}_ ua="na">No</Echo_Canc_Enable_{{.Port}}_>
+{{- if .ModemOnHold}}
+  <!-- V.92 modem-on-hold: call waiting with the caller ID of the waiting call -->
+  <Call_Waiting_Serv_{{.Port}}_ ua="na">Yes</Call_Waiting_Serv_{{.Port}}_>
+  <CWCID_Serv_{{.Port}}_ ua="na">Yes</CWCID_Serv_{{.Port}}_>
+  <CW_Setting_{{.Port}}_ ua="na">Yes</CW_Setting_{{.Port}}_>
+  <CWCID_Setting_{{.Port}}_ ua="na">Yes</CWCID_Setting_{{.Port}}_>
+{{- else}}
+  <!-- No call waiting: its tone stops a modem -->
+  <CW_Setting_{{.Port}}_ ua="na">No</CW_Setting_{{.Port}}_>
+{{- end}}
 {{- end}}
 {{- end}}
 {{- range $k, $v := .Raw}}

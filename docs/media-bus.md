@@ -62,6 +62,15 @@ of UTF-8. It has no terminating zero.
 | Event kind | 3 | Disconnect: the text is the reason |
 | Event kind | 4 | Statistics: the text is `key=value` pairs with spaces between them |
 
+## Audio while the call is on hold
+
+The modem of a worker sends one frame for each frame that it gets. While
+the far end holds the call, it sends no audio. Thus, the core sends one
+`Audio` message of G.711 silence each packet time to the worker. The
+core also sends silence after 200 ms with no audio from the call. The
+worker then keeps its time, for example for the hold time of V.92
+modem-on-hold. The core does not do this for `CLEARMODE` calls.
+
 ## Example
 
 A `Close` message for call ID `0x01020304`, with cause 16 and the
