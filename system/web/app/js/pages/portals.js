@@ -110,6 +110,10 @@ export const Phone = {
 </form>
 <p class="hint">The meeting opens in the browser with your camera and microphone. Callers on a phone can join the same room by number, with audio.</p>
 </template>
+<template v-if="data.meet">
+<h2>Browser phone</h2>
+<p><a href="/phone/call">Call a number from the browser</a>, with audio and real-time text.</p>
+</template>
 <template v-for="r in data.rooms" :key="r.name">
 <h2>Conference room {{ r.name }}</h2>
 <template v-if="can('operate', 'phone')">

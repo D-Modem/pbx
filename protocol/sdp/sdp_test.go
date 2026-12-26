@@ -194,7 +194,7 @@ func TestOtherMediaAndDTLS(t *testing.T) {
 	if s.Video == nil || s.Video.MID != "1" || s.Video.Proto != "UDP/TLS/RTP/SAVPF" {
 		t.Fatalf("the video of a browser: %+v", s.Video)
 	}
-	s.Video = nil // an answer that refuses the video
+	s.Video, s.Data = nil, nil // an answer that refuses the video and the data channels
 	out := string(s.Marshal())
 	v, a, d := strings.Index(out, "m=video 0 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n"), strings.Index(out, "m=audio 4000"), strings.Index(out, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2")
 	if v < 0 || a < v || d < a {
@@ -394,5 +394,35 @@ func TestText(t *testing.T) {
 	}
 	if _, _, ok := (&Video{Codecs: []VideoCodec{{PT: 96, Name: "H264"}}}).TextPTs(); ok {
 		t.Error("no T.140 must not be ok")
+	}
+}
+
+// TestData checks the data channel stream of a browser (RFC 8841): the
+// parse of the offer, and an answer that accepts it on the transport
+// of the audio.
+func TestData(t *testing.T) {
+	in := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1\r\n" +
+		"m=audio 9 UDP/TLS/RTP/SAVPF 0\r\nc=IN IP4 192.0.2.1\r\na=rtpmap:0 PCMU/8000\r\na=mid:0\r\na=rtcp-mux\r\n" +
+		"a=ice-ufrag:abcd\r\na=ice-pwd:0123456789012345678901\r\na=fingerprint:sha-256 AA:BB\r\na=setup:actpass\r\n" +
+		"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n"
+	s, err := Parse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := s.Data
+	if d == nil || d.Index != 1 || d.MID != "1" || d.SCTPPort != 5000 || d.MaxMessage != 262144 {
+		t.Fatalf("data %+v", d)
+	}
+	ans := &Session{ID: 2, Addr: netip.MustParseAddrPort("198.51.100.1:5000"), Codecs: []Codec{PCMU}, Other: s.Other,
+		MID: "0", Bundle: true, ICEUfrag: "wxyz", ICEPwd: "p", Fingerprint: "sha-256 CC:DD", Setup: "passive",
+		Data: &Data{Index: 1, MID: "1", MaxMessage: 65536}}
+	out := string(ans.Marshal())
+	for _, want := range []string{"a=group:BUNDLE 0 1\r\n", "m=application 5000 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:1\r\na=sctp-port:5000\r\na=max-message-size:65536\r\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "m=application 0") {
+		t.Errorf("the data stream is refused:\n%s", out)
 	}
 }

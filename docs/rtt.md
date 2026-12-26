@@ -12,6 +12,8 @@ D-PBX supports real-time text on SIP calls (T.140 in RTP, RFC 4103):
   tones, and the TTY tones to text (the TTY gateway).
 - A phone with real-time text and a user with a usual SIP phone: the
   TTY relay sends the text as text messages ([tty.md](tty.md)).
+- The browser phone of the user portal: the user types in the browser
+  ([browser phone](#browser-phone)).
 
 ## How an RTT call works
 
@@ -24,6 +26,14 @@ D-PBX supports real-time text on SIP calls (T.140 in RTP, RFC 4103):
 
 If the answering phone has no text, D-PBX refuses the text stream of
 the caller (port 0), and the call has audio only.
+
+## Browser phone
+
+The browser phone of the user portal (`/phone/call`) calls a number
+with audio and real-time text ([web.md](web.md#browser-phone)). The
+browser sends the text on a WebRTC data channel
+([webrtc.md](webrtc.md#real-time-text)). D-PBX relays it to a phone
+with real-time text, to a TTY with the TTY gateway, or to `app.tty`.
 
 ## The TTY gateway
 
@@ -61,7 +71,8 @@ the `"sip"` object. Then each leg refuses text, and offers none.
 
 - The text stream is plain RTP, also when the audio is SRTP. A call
   with the SRTP setting `required` has no text.
-- A browser phone (WebRTC) has no real-time text now.
+- A browser has real-time text only on its calls to D-PBX. A call
+  from D-PBX to a browser offers no text.
 - Text goes between two legs of `app.dial`. A transfer, a queue,
   voicemail and the other apps have audio only, except `app.tty`.
 - The TTY gateway needs the audio of the RTT side: it puts the tones
@@ -100,6 +111,12 @@ numbers.
 The line end of T.140 is U+2028 (LINE SEPARATOR). The erase character
 is U+0008 (BACKSPACE). The TTY gateway changes CR LF from the TTY to
 U+2028, and U+2028 to CR LF for the TTY.
+
+`protocol/datachannel` has the text of a browser (RFC 8865). The SCTP
+association uses the client role on the two sides, as WebRTC does, on
+the application data of the DTLS connection of the audio. Each
+message is UTF-8 text with no redundancy, because SCTP is reliable.
+The SCTP protocol comes from the `pion/sctp` library.
 
 | Benchmark (`./protocol/t140`) | Time | Allocations |
 | --- | --- | --- |

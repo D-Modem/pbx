@@ -103,6 +103,23 @@ with 10 video streams is small enough.
 The meeting page of the user portal is a browser client for video
 meetings ([web.md](web.md#meeting-page)).
 
+## Real-time text
+
+A browser sends real-time text on a WebRTC data channel (RFC 8865).
+The offer has a data channel stream (`m=application ... UDP/DTLS/SCTP
+webrtc-datachannel`) on the transport of the audio. D-PBX accepts it
+when the call can have text ([rtt.md](rtt.md)), and the SCTP
+association uses the DTLS connection of the audio.
+
+The text channel has the subprotocol `t140`. The browser can open it
+in two ways:
+
+- Negotiated on stream 0: `createDataChannel("rtt", {negotiated: true,
+  id: 0, protocol: "t140"})`. The browser phone of the user portal does
+  this ([web.md](web.md#browser-phone)).
+- With a `DATA_CHANNEL_OPEN` message (RFC 8832). D-PBX answers with
+  `DATA_CHANNEL_ACK`.
+
 ## NAT and firewalls
 
 D-PBX is an ICE-lite agent: it gives one host candidate, the address

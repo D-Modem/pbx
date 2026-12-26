@@ -98,3 +98,35 @@ func TestParseFingerprint(t *testing.T) {
 		t.Error("IsDTLS")
 	}
 }
+
+// TestAppConn sends application data in the two directions after the
+// handshake. A write before the end of the handshake waits for it.
+func TestAppConn(t *testing.T) {
+	_, fp, _ := Certificate()
+	srv, cli := pair(t, fp)
+	a, b := srv.AppConn(), cli.AppConn()
+	defer a.Close()
+	wrote := make(chan error, 1)
+	go func() {
+		_, err := b.Write([]byte("early"))
+		wrote <- err
+	}()
+	cli.Start(netip.MustParseAddrPort("192.0.2.1:1000"))
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 100)
+	if n, err := a.Read(buf); err != nil || string(buf[:n]) != "early" {
+		t.Fatalf("server read %q %v", buf[:n], err)
+	}
+	if _, err := a.Write([]byte("reply")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := b.Read(buf); err != nil || string(buf[:n]) != "reply" {
+		t.Fatalf("client read %q %v", buf[:n], err)
+	}
+	b.Close()
+	if _, err := b.Read(buf); err == nil {
+		t.Error("read after Close")
+	}
+}

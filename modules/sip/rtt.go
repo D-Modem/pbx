@@ -6,6 +6,8 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/protocol/datachannel"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
 	"github.com/D-Modem/pbx/protocol/rtp"
 	"github.com/D-Modem/pbx/protocol/sdp"
 	"github.com/D-Modem/pbx/protocol/t140"
@@ -13,8 +15,9 @@ import (
 
 // Real-time text (RTT): a call or leg with an m=text stream (RFC 4103)
 // has a socket of its own for the T.140 packets, as plain RTP video
-// has. The bridge relays the text of two legs, and app.tty gives it to
-// text messages.
+// has. A browser sends the text on a WebRTC data channel (RFC 8865), in
+// the DTLS connection of its audio. The bridge relays the text of two
+// legs, and app.tty gives it to text messages.
 
 // errNoText tells that AcceptRTT found no usable text stream in the
 // offer.
@@ -23,6 +26,16 @@ var errNoText = errors.New("sip: the offer has no usable text stream")
 // rttEnabled tells if the channel relays real-time text (the "rtt"
 // setting; default true).
 func (c *Channel) rttEnabled() bool { return c.cfg.RTT == nil || *c.cfg.RTT }
+
+// dataUsable tells if a channel can carry the text of a browser: the
+// offer has a data channel stream on the DTLS transport of its audio.
+//
+//   - s: the SDP of the far end.
+//   - mode: the SRTP setting of the call.
+func (c *Channel) dataUsable(s *sdp.Session, mode string) bool {
+	return s.Data != nil && c.rttEnabled() && mode != srtpOff && s.DTLS() && s.ICEUfrag != "" &&
+		s.Bundle && s.MID != "" && s.Data.MID != ""
+}
 
 // textUsable tells if a channel can carry the text stream of an SDP:
 // it has T.140, and the call can carry plain RTP.
@@ -37,12 +50,18 @@ func (c *Channel) textUsable(s *sdp.Session, mode string) bool {
 	return ok
 }
 
-// rttMedia is the text stream of a call or a leg: its socket and the
-// T.140 endpoint on it. The zero value has no text. Answer or Dial
-// sets it once, before the app reads it.
+// textEndpoint is the text of a call: T.140 in RTP, or a data channel.
+type textEndpoint interface {
+	media.TextEndpoint
+	Close()
+}
+
+// rttMedia is the text stream of a call or a leg: its socket, if it
+// has one, and the text endpoint. The zero value has no text. Answer
+// or Dial sets it once, before the app reads it.
 type rttMedia struct {
-	sock   *rtp.Session
-	stream *t140.Stream
+	sock *rtp.Session // nil for a data channel
+	ep   textEndpoint
 }
 
 // start starts the T.140 endpoint on a socket, with the payload types
@@ -52,21 +71,28 @@ type rttMedia struct {
 //   - remote: the text stream of the far end.
 func (r *rttMedia) start(sock *rtp.Session, remote *sdp.Video) {
 	pt, red, _ := remote.TextPTs()
-	r.sock, r.stream = sock, t140.NewStream(sock, t140.Config{PT: pt, RedPT: red})
+	r.sock, r.ep = sock, t140.NewStream(sock, t140.Config{PT: pt, RedPT: red})
+}
+
+// startData starts the text on the data channel of a browser.
+//
+//   - tr: the DTLS transport of the audio.
+func (r *rttMedia) startData(tr *dtlssrtp.Transport) {
+	r.ep = datachannel.Open(tr.AppConn())
 }
 
 // endpoint returns the text endpoint, or nil without text.
 func (r *rttMedia) endpoint() media.TextEndpoint {
-	if r.stream == nil {
+	if r.ep == nil {
 		return nil
 	}
-	return r.stream
+	return r.ep
 }
 
 // close stops the text stream and closes its socket.
 func (r *rttMedia) close() {
-	if r.stream != nil {
-		r.stream.Close()
+	if r.ep != nil {
+		r.ep.Close()
 	}
 	closeRTP(r.sock)
 }
@@ -88,7 +114,9 @@ func (l *leg) RTTMedia() media.TextEndpoint { return l.rtt.endpoint() }
 
 // RTTOffered tells if the offer of the call has a text stream that
 // the channel can accept (module.RTTCall).
-func (c *call) RTTOffered() bool { return c.ch.textUsable(c.offer, c.srtp) }
+func (c *call) RTTOffered() bool {
+	return c.ch.textUsable(c.offer, c.srtp) || c.ch.dataUsable(c.offer, c.srtp)
+}
 
 // AcceptRTT makes Answer accept the text stream of the offer
 // (module.RTTCall).
@@ -103,9 +131,15 @@ func (c *call) AcceptRTT() error {
 }
 
 // answerText opens the text socket and adds the text stream to the
-// answer, if AcceptRTT accepted it. c.mu is held.
+// answer, if AcceptRTT accepted it. A browser gets the data channel
+// stream: startText starts its text after answerDTLS. c.mu is held.
 func (c *call) answerText(answer *sdp.Session) error {
 	if !c.rttOn {
+		return nil
+	}
+	if c.ch.dataUsable(c.offer, c.srtp) {
+		d := c.offer.Data
+		answer.Data = &sdp.Data{Index: d.Index, MID: d.MID, SCTPPort: d.SCTPPort, MaxMessage: maxDataMessage}
 		return nil
 	}
 	off := c.offer.Text
@@ -119,6 +153,25 @@ func (c *call) answerText(answer *sdp.Session) error {
 	answer.Text.SendRecv, answer.Text.MID = answerDirection(off.SendRecv), off.MID
 	c.rtt.start(sock, off)
 	return nil
+}
+
+// maxDataMessage is the largest data channel message that D-PBX takes
+// (a=max-message-size).
+const maxDataMessage = 65536
+
+// startText starts the text of a browser on the DTLS transport of the
+// audio, if the answer has the data channel stream. c.mu is held.
+//
+//   - tr: the DTLS transport; nil without DTLS.
+func (c *call) startText(answer *sdp.Session, tr *dtlssrtp.Transport) {
+	if answer.Data == nil {
+		return
+	}
+	if tr == nil {
+		answer.Data = nil // no DTLS: the answer refuses the stream
+		return
+	}
+	c.rtt.startData(tr)
 }
 
 // offerText opens the text socket of a leg and adds a text stream to

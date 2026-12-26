@@ -64,6 +64,10 @@
 </form>
 <p class="hint">The meeting opens in the browser with your camera and microphone. Callers on a phone can join the same room by number, with audio.</p>
 {{end}}
+{{if .Meet}}
+<h2>Browser phone</h2>
+<p><a href="/phone/call">Call a number from the browser</a>, with audio and real-time text.</p>
+{{end}}
 {{range .Rooms}}
 {{$room := .Name}}
 <h2>Conference room {{.Name}}</h2>
