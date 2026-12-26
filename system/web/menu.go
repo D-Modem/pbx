@@ -61,7 +61,7 @@ func menuGroups(p *page, path string, addons []menuItem) []menuGroup {
 			item(p.History, "/history", "History"), item(p.History, "/history/modems", "Modem lines"),
 			item(p.Queues, "/queues/report", "Queue reports"), item(p.Analytics, "/analytics", "Call analytics"),
 			item(p.Trace, "/sip-trace", "SIP trace"), item(p.Captures, "/captures", "Captures"))},
-		{Title: "Admin", Items: join(addons, update)},
+		{Title: "Admin", Items: join(addons, update, item(p.Passkeys, "/passkeys", "Passkeys"))},
 	}
 	markCurrent(groups, path)
 	// Remove the empty groups, and add the badges of each group.

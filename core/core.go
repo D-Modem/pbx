@@ -132,6 +132,21 @@ func (s *Switch) ClientOf(ctx context.Context, number string) (string, bool) {
 	return "", false
 }
 
+// Login checks the password of a client (module.Logins). With no
+// client directory, or a directory that cannot check passwords, it
+// returns module.ErrNoLogins.
+//
+//   - user: the user name of the client.
+//   - password: the password, in clear text.
+func (s *Switch) Login(ctx context.Context, user, password string) ([]string, error) {
+	if c := s.clients.Load(); c != nil && *c != nil {
+		if l, ok := (*c).(module.Logins); ok {
+			return l.Login(ctx, user, password)
+		}
+	}
+	return nil, module.ErrNoLogins
+}
+
 // SetMusic sets the music on hold of the hosts.
 //
 //   - m: the music; nil for none.
@@ -249,7 +264,7 @@ func (s *Switch) Prompt(ctx context.Context, lang string, names ...string) ([]in
 }
 
 // Host returns the host of one module instance. The host implements
-// module.Switch, module.Directory, module.Clients, module.Speaker,
+// module.Switch, module.Directory, module.Clients, module.Logins, module.Speaker,
 // module.Recognizer, module.Prompts, module.Music, module.Features, module.Pickup,
 // module.Exchange, module.Monitor, module.Phonebook and module.Router.
 //
@@ -284,6 +299,11 @@ func (h *host) Credentials(user string) (module.Credentials, bool) { return h.sw
 // ClientOf returns the client of a phone number (module.Clients).
 func (h *host) ClientOf(ctx context.Context, number string) (string, bool) {
 	return h.sw.ClientOf(ctx, number)
+}
+
+// Login checks the password of a client (module.Logins).
+func (h *host) Login(ctx context.Context, user, password string) ([]string, error) {
+	return h.sw.Login(ctx, user, password)
 }
 
 // MusicOnHold returns the music on hold of a class (module.Music).

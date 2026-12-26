@@ -10,7 +10,7 @@ import (
 
 // AnalyticsVersion is the migration that adds the call analytics
 // columns of the call records.
-const AnalyticsVersion = 20
+const AnalyticsVersion = 21
 
 // PendingAnalysis is a call record with a transcript and no analysis.
 type PendingAnalysis struct {

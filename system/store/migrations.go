@@ -285,7 +285,24 @@ var Migrations = []Migration{
 		{Name: "contact_host", Type: TypeString, Null: true}, // the DNS name of D-PBX in Contact (Teams, Zoom)
 		{Name: "keepalive", Type: TypeInt, Null: true},       // seconds between keepalive OPTIONS; NULL: the preset
 	}}}},
-	{Version: 20, Name: "call analytics", Add: []Addition{{"pbx_cdr", []Column{
+	{Version: 20, Name: "passkeys", Tables: []Table{
+		{
+			// The passkeys (WebAuthn credentials) of the web GUI users.
+			Name: "pbx_passkeys",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "owner", Type: TypeString},                       // "admin:<user>" or "ext:<number>"
+				{Name: "credential_id", Type: TypeString, Unique: true}, // the credential ID, base64url
+				{Name: "name", Type: TypeString},                        // the name that the user gave
+				{Name: "data", Type: TypeText},                          // the credential, as JSON
+				{Name: "created", Type: TypeTime},
+				{Name: "last_used", Type: TypeTime, Null: true},
+			},
+			Indexes: []Index{{Name: "pbx_passkeys_owner", Columns: []string{"tenant_id", "owner"}}},
+		},
+	}},
+	{Version: 21, Name: "call analytics", Add: []Addition{{"pbx_cdr", []Column{
 		{Name: "analytics_state", Type: TypeString, Null: true}, // NULL: to do; "done", "failed" or "skipped"
 		{Name: "sentiment", Type: TypeInt, Null: true},          // the sentiment of the call, -100 (negative) to 100 (positive)
 		{Name: "caller_sentiment", Type: TypeInt, Null: true},   // the sentiment of the caller, -100 to 100

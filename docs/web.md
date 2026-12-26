@@ -47,6 +47,7 @@ On a new installation, the setup wizard does these steps for you
 | `user_portal` | false | Open the user portal at `/phone`: each user sets call forwarding and do not disturb, and sees the own voicemail and calls ([User portal](#user-portal)) |
 | `meet` | none | The meeting page of the user portal: `websocket` (the SIP WebSocket URL for the browser) and `turn` (the TURN servers) ([Meeting page](#meeting-page)) |
 | `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
+| `passkeys` | none | Log in with passkeys ([Passkeys](#passkeys)) |
 
 ## Pages
 
@@ -302,6 +303,53 @@ one minute.
 
 The browser asks for the camera and the microphone only on HTTPS or on
 `localhost`.
+
+## Passkeys
+
+A passkey logs a user in with the fingerprint, the face or the screen
+lock of a device, or with a security key. The browser keeps the
+private key. D-PBX keeps only the public key, in the table
+`pbx_passkeys` (migration 19). Run `dpbx -migrate`.
+
+Passkeys work for the administrators (`/passkeys`, in the **Admin**
+menu) and for the users of the user portal (`/phone/passkeys`).
+
+```json
+"web": {
+  "passkeys": {"rp_id": "pbx.example.com", "second_factor": true}
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `rp_id` | none | The DNS name of the GUI. Required. A passkey works only on this name and its subdomains. |
+| `origins` | `https://` and `rp_id` | The addresses of the GUI in the browser. Give them when the GUI has a port, for example `https://pbx.example.com:8443`. |
+| `second_factor` | false | A user with a passkey must also use it after the password or the PIN |
+
+Browsers permit passkeys only on HTTPS, and on `http://localhost` for
+tests.
+
+### Add a passkey
+
+1. Log in with the password or the PIN.
+2. Open **Passkeys**. Type a name for the device, for example
+   "Laptop".
+3. Click **Add a passkey** and do the step that the browser shows.
+
+### Log in with a passkey
+
+On the log-in page, click **Log in with a passkey**. The browser shows
+the passkeys for the site. A passkey is a full log-in: it needs no user
+name and no password.
+
+With `second_factor`, a user with a passkey types the password or the
+PIN first, and then uses the passkey. A user with no passkey logs in
+with the password or the PIN only. The passkey step must occur in 5
+minutes.
+
+A failed passkey log-in counts as a failed log-in for the ban of the
+address. To stop the access of a lost device, remove its passkey on
+the **Passkeys** page.
 
 ## Security
 

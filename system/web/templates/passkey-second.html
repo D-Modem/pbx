@@ -1,0 +1,9 @@
+{{define "content"}}
+<div class="login">
+<h1>D-PBX</h1>
+<p class="hint">Use your passkey to finish the log-in.</p>
+<p class="buttons"><button type="button" class="primary" data-passkey="login" data-begin="{{.Item.Base}}/login/second/begin" data-finish="{{.Item.Base}}/login/second/finish" autofocus>Use a passkey</button></p>
+<p class="error" role="alert" data-passkey-error hidden></p>
+</div>
+<script src="/static/passkey.js" defer></script>
+{{end}}

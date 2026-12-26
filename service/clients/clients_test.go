@@ -119,6 +119,13 @@ func TestNumbers(t *testing.T) {
 	if c, _ := d.Get(ctx, "SYDNEY"); c == nil || len(c.Numbers) != 1 {
 		t.Errorf("get: %+v", c)
 	}
+	// Login (module.Logins) gives the numbers of the client.
+	if nums, err := d.Login(ctx, "sydney", "pw"); err != nil || len(nums) != 1 || nums[0] != "+15551234567" {
+		t.Errorf("login: %q, %v", nums, err)
+	}
+	if _, err := d.Login(ctx, "sydney", "bad"); !errors.Is(err, ErrLogin) {
+		t.Errorf("login with a wrong password: %v", err)
+	}
 	if err := d.RemoveNumber(ctx, "SYDNEY", "+1 555 123 4567"); err != nil {
 		t.Fatal(err)
 	}

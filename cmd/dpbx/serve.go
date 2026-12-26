@@ -130,6 +130,9 @@ type fileConfig struct {
 	// Contexts are more named sets of routes, as contexts in Asterisk.
 	// Routes are added to "local" and Incoming to "incoming".
 	Contexts map[string]core.Context `json:"contexts"`
+	// UserContexts give some local users another context, as a line
+	// class, for example "payphone" (docs/payphone.md).
+	UserContexts map[string]string `json:"user_contexts"`
 	// Logins are the PINs of users for app.auth, by user number.
 	Logins map[string]module.Credentials `json:"logins"`
 	// Store is the database of the configuration; nil for none.
@@ -778,6 +781,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	defer func() { err = errors.Join(err, dp.Close()) }()
 	sw.SetRouter(dp) // a blind transfer of a leg routes it again
+	if err := dp.SetUserContexts(cfg.UserContexts); err != nil {
+		return err
+	}
 	if spool != nil {
 		// The notify calls of the boxes. They stop before the dialplan.
 		spool.SetOriginator(func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
@@ -1054,6 +1060,9 @@ func apply(ctx context.Context, rc reconfigurer, dp *core.Dialplan, sw *core.Swi
 		return err
 	}
 	if err := dp.SetContexts(dialplanContexts(cfg)); err != nil {
+		return err
+	}
+	if err := dp.SetUserContexts(cfg.UserContexts); err != nil {
 		return err
 	}
 	sw.SetDirectory(directory(cfg.Logins))

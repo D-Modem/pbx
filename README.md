@@ -41,6 +41,8 @@ exactly as it arrives. Fax can also go as T.38.
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
+- Payphone lines: free emergency, toll-free and operator calls, calling
+  cards, and collect calls that the called person accepts.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
 - Hotline and warm line phones that call one number when the user lifts
@@ -81,6 +83,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).
+  Passkeys for the web GUI and the user portal, as a log-in with no
+  password or as a second step after the password.
   SQLite, MariaDB, MySQL,
   PostgreSQL or SQL Server for the database.
 
@@ -103,6 +107,8 @@ exactly as it arrives. Fax can also go as T.38.
   PPP itself.
 - V.92 modem-on-hold: a dial-up user answers a waiting voice call, and
   the internet session waits until the call ends.
+- Dial-back security: a dial-up user logs in, and D-PBX calls the user
+  back on a known number before the session starts.
 - Videotex: a Minitel or another videotex terminal dials in and reaches
   a videotex server on the internet.
 - An X.25 PAD: a dial-up caller types X.28 commands and reaches X.25

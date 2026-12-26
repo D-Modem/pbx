@@ -64,6 +64,7 @@ nav:
   - Intercept messages: intercept.md
   - Call billing: billing.md
   - Prepaid accounts and calling cards: prepaid.md
+  - Payphones: payphone.md
   - Clustering and failover: cluster.md
   - Control API: api.md
   - Call me web form: callme.md
@@ -71,6 +72,7 @@ nav:
   - Key labels: key-labels.md
   - PPP: ppp.md
   - Modem-on-hold: modem-on-hold.md
+  - Dial-back security: dial-back.md
   - X.25 PAD: pad.md
   - Dial-out modem pool: modem-pool.md
   - Clients: clients.md

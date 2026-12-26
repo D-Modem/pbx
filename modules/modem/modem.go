@@ -78,6 +78,10 @@ type Config struct {
 	// to the data of the server. Empty or "none": 8-bit characters with
 	// no change. A Minitel uses "even".
 	Parity string `json:"parity"`
+	// DialBack turns on dial-back security: the caller logs in, the PBX
+	// hangs up and calls back a stored number. A route turns it off
+	// with the argument "dialback=no".
+	DialBack *DialBack `json:"dial_back"`
 }
 
 // modulations maps the +MS names to the pumps of the Go modem.
@@ -95,8 +99,16 @@ const (
 
 // App is the modem application.
 type App struct {
-	cfg Config
-	log *slog.Logger
+	cfg    Config
+	log    *slog.Logger
+	sw     module.Switch // makes the callbacks; nil in tests with no switch
+	logins module.Logins // checks the passwords of clients; nil for none
+
+	// The callbacks run after the end of the call that asked for them.
+	// Close stops them.
+	bg      context.Context
+	stop    context.CancelFunc
+	running sync.WaitGroup
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -105,17 +117,49 @@ func (*App) ModuleInfo() module.Info { return info }
 // Provision reads the configuration.
 func (a *App) Provision(host module.Host) error {
 	a.log = slog.New(slog.DiscardHandler)
+	a.bg, a.stop = context.WithCancel(context.Background())
 	if host == nil {
 		return nil
 	}
 	a.log = host.Logger()
+	a.sw, _ = host.(module.Switch)
+	a.logins, _ = host.(module.Logins)
 	return host.Decode(&a.cfg)
+}
+
+// Close stops the callbacks of dial-back and waits for their end.
+func (a *App) Close() error {
+	if a.stop != nil {
+		a.stop()
+	}
+	a.running.Wait()
+	return nil
+}
+
+// yesNo reads a boolean argument of a route: yes, no, or a value that
+// strconv.ParseBool reads.
+//
+//   - key: the name of the argument, for the error.
+//   - v: the value.
+func yesNo(key, v string) (bool, error) {
+	switch v {
+	case "yes":
+		return true, nil
+	case "no":
+		return false, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("app.modem: %s %q is not yes or no", key, v)
+	}
+	return b, nil
 }
 
 // settings returns the configuration with the key=value arguments of
 // the route applied.
 func (a *App) settings(args []string) (Config, pump.ID, error) {
 	cfg := a.cfg
+	dialBack := cfg.DialBack != nil
 	for _, arg := range args {
 		k, v, ok := strings.Cut(arg, "=")
 		if !ok {
@@ -135,14 +179,17 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 		case "sandbox":
 			cfg.Sandbox = v
 		case "header":
-			b, err := strconv.ParseBool(v)
-			if v == "yes" || v == "no" {
-				b, err = v == "yes", nil
-			}
+			b, err := yesNo(k, v)
 			if err != nil {
-				return cfg, 0, fmt.Errorf("app.modem: header %q is not yes or no", v)
+				return cfg, 0, err
 			}
 			cfg.Header = b
+		case "dialback":
+			b, err := yesNo(k, v)
+			if err != nil {
+				return cfg, 0, err
+			}
+			dialBack = b
 		case "modulation":
 			cfg.Modulation = v
 		case "parity":
@@ -174,6 +221,11 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 	if cfg.TCP == "" && cfg.Unix == "" && cfg.WS == "" && cfg.Exec == "" {
 		return cfg, 0, errors.New("app.modem: set tcp, unix, ws or exec")
 	}
+	if !dialBack {
+		cfg.DialBack = nil
+	} else if err := a.checkDialBack(cfg.DialBack); err != nil {
+		return cfg, 0, err
+	}
 	return cfg, id, nil
 }
 
@@ -182,7 +234,7 @@ func (a *App) settings(args []string) (Config, pump.ID, error) {
 //
 //   - call: the call.
 //   - args: "key=value" settings: tcp, unix, ws, exec, modulation,
-//     parity, header, dialed, sandbox.
+//     parity, header, dialed, sandbox, dialback.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	cfg, mod, err := a.settings(args)
 	if err != nil {
@@ -195,35 +247,32 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return err
 	}
 	ep := call.Media()
-	format := ep.Format()
-	law := g711.ULaw
-	switch format.Codec {
-	case media.CodecPCMU:
-	case media.CodecPCMA:
-		law = g711.ALaw
-	default:
+	law, ok := lawOf(ep.Format())
+	if !ok {
 		// CLEARMODE (an ISDN data call) needs a pump that the Go modem
 		// does not have yet.
-		return errors.Join(fmt.Errorf("app.modem: codec %v is not supported", format.Codec),
+		return errors.Join(fmt.Errorf("app.modem: codec %v is not supported", ep.Format().Codec),
 			call.Hangup(ctx, causeBearerNotImp))
 	}
 
-	log := a.log.With("call", call.ID())
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	s := &session{log: log, cfg: cfg, connected: make(chan struct{}),
-		details: details{channel: call.ID(), callerID: call.Caller().User, dialed: cfg.Dialed}}
-	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, Automode: true, OnEvent: s.event})
-	defer m.Close()
-	s.m = m
-	s.answered = time.Now()
-	m.Answer()
-	go s.dataSide(ctx)
-	defer s.closePeer()
-
-	reason, err := s.media(ctx, ep, format)
-	log.Info("app.modem: call ended", "reason", reason)
+	s := a.newSession(cfg, call.ID(), call.Caller().User, cfg.Dialed)
+	s.dialBack = cfg.DialBack != nil
+	reason, err := s.run(ctx, ep, law, mod, false)
+	back := s.callBack()
+	if back != nil {
+		reason = "dial-back"
+	}
+	s.log.Info("app.modem: call ended", "reason", reason)
 	module.NotesFrom(ctx).SetModem(s.note(reason))
+	if back != nil {
+		// The callback runs after the end of this call: the caller
+		// hangs up now.
+		a.running.Add(1)
+		go func() {
+			defer a.running.Done()
+			a.callBackRun(a.bg, cfg, mod, back)
+		}()
+	}
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}
@@ -233,8 +282,58 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	return call.Hangup(context.WithoutCancel(ctx), causeNormal)
 }
 
+// lawOf returns the G.711 law of a format, and false if the format is
+// not G.711.
+//
+//   - format: the format of the media of a call.
+func lawOf(format media.Format) (g711.Law, bool) {
+	switch format.Codec {
+	case media.CodecPCMU:
+		return g711.ULaw, true
+	case media.CodecPCMA:
+		return g711.ALaw, true
+	}
+	return g711.ULaw, false
+}
+
+// newSession makes the state of one modem call.
+//
+//   - cfg: the settings of the call.
+//   - id: the ID of the call, for the logs.
+//   - callerID: the caller ID, for the data side.
+//   - dialed: the dialled number, for the data side.
+func (a *App) newSession(cfg Config, id, callerID, dialed string) *session {
+	return &session{app: a, log: a.log.With("call", id), cfg: cfg, connected: make(chan struct{}),
+		details: details{channel: id, callerID: callerID, dialed: dialed}}
+}
+
+// run runs the modem on the media of a call until the call ends or the
+// modem loses the carrier. It returns the reason of the end.
+//
+//   - ep: the media of the call.
+//   - law: the G.711 law of the media.
+//   - mod: the fastest modulation.
+//   - caller: true when the PBX made the call (the calling handshake).
+func (s *session) run(ctx context.Context, ep media.Endpoint, law g711.Law, mod pump.ID, caller bool) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	m := dmodem.New(dmodem.Config{Law: law, Modulation: mod, Automode: true, OnEvent: s.event})
+	defer m.Close()
+	s.m = m
+	s.answered = time.Now()
+	if caller {
+		m.Dial()
+	} else {
+		m.Answer()
+	}
+	go s.dataSide(ctx)
+	defer s.closePeer()
+	return s.media(ctx, ep, ep.Format())
+}
+
 // session is the state of one call.
 type session struct {
+	app       *App
 	log       *slog.Logger
 	cfg       Config
 	m         *dmodem.Modem
@@ -246,8 +345,12 @@ type session struct {
 	// The bytes from the caller's modem to the data side, and back.
 	bytesIn, bytesOut atomic.Int64
 
+	// dialBack makes the data side a log-in for dial-back security.
+	dialBack bool
+
 	mu   sync.Mutex
 	peer io.ReadWriteCloser
+	back *callBack // the callback that the log-in asked for; nil for none
 }
 
 // note returns the line report of the call for its call record.
@@ -333,6 +436,10 @@ func (s *session) dataSide(ctx context.Context) {
 		return
 	case <-s.connected:
 	}
+	if s.dialBack {
+		s.login(ctx, s.line())
+		return
+	}
 	p, err := s.dial(ctx)
 	if err != nil {
 		s.log.Warn("app.modem: data side", "err", err)
@@ -342,14 +449,20 @@ func (s *session) dataSide(ctx context.Context) {
 	s.mu.Lock()
 	s.peer = p
 	s.mu.Unlock()
-	var line io.ReadWriter = s.m
-	if s.cfg.Parity == "even" || s.cfg.Parity == "odd" {
-		line = &parity{rw: s.m, odd: s.cfg.Parity == "odd"}
-	}
+	line := s.line()
 	go io.Copy(counter{p, &s.bytesIn}, line)
 	io.Copy(counter{line, &s.bytesOut}, p)
 	// The server or the program ended: hang up.
 	s.m.Hangup()
+}
+
+// line returns the data of the modem, with the parity of the
+// settings.
+func (s *session) line() io.ReadWriter {
+	if s.cfg.Parity == "even" || s.cfg.Parity == "odd" {
+		return &parity{rw: s.m, odd: s.cfg.Parity == "odd"}
+	}
+	return s.m
 }
 
 // closePeer closes the data side at the end of the call.

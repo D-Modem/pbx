@@ -86,7 +86,7 @@ func (s *Server) phoneAuth(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/phone/login", http.StatusSeeOther)
 			return
 		}
-		if r.Method == http.MethodPost && r.PostFormValue("csrf") != s.psess.csrf(session) {
+		if r.Method == http.MethodPost && formToken(r) != s.psess.csrf(session) {
 			http.Error(w, "the form is not valid: load the page again", http.StatusForbidden)
 			return
 		}
@@ -166,9 +166,8 @@ func (s *Server) phoneLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pban.Success(ip)
-	s.psess.start(w, e.Number)
 	s.deps.Log.Info("web: user portal log-in", "user", e.Number, "ip", ip)
-	http.Redirect(w, r, "/phone", http.StatusSeeOther)
+	s.loggedIn(w, r, s.phone, s.psess, "/phone", e.Number)
 }
 
 // phoneLogout ends the session.
