@@ -8,6 +8,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
+	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -124,6 +125,21 @@ func TestFXSExample(t *testing.T) {
 		t.Fatalf("fxs: %+v", cfg.FXS)
 	}
 	if _, err := fxsch.New(*cfg.FXS, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSCCPExample loads the SCCP phone example and its channel.
+func TestSCCPExample(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-sccp.json")
+	cfg, err := readConfig("../../examples/dpbx-sccp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SCCP == nil || len(cfg.SCCP.Devices) != 2 {
+		t.Fatalf("sccp: %+v", cfg.SCCP)
+	}
+	if _, err := sccpch.New(*cfg.SCCP, nil); err != nil {
 		t.Fatal(err)
 	}
 }

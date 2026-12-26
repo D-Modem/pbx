@@ -62,6 +62,8 @@ The packages in each folder:
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
+| `protocol/sccp/`, `modules/sccp/` | Cisco SCCP (Skinny) phones: the messages, and the `sccp` channel. One goroutine of each phone owns its state; the read loop of the TCP session gives it the messages ([sccp.md](sccp.md), [sccp-details.md](sccp-details.md)) |
+| `modules/internal/digitmap/` | The digit map of the phones that send one key at a time: tells when a number is complete ([fxs.md](fxs.md), [sccp.md](sccp.md)) |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `protocol/isdn/rose/`, `modules/isdn/completion.go` | ROSE components in the Q.932 facility element (BER, object identifier operation codes) and call completion on the user side: CCBS-T-Available in DISCONNECT or ALERTING, CCBS-T-Request or CCNR-T-Request in REGISTER, CCBS-T-RemoteUserFree in FACILITY, CCBS-T-Call in the recall SETUP ([isdn.md](isdn.md#call-completion)) |
@@ -287,6 +289,7 @@ Other benchmarks:
 | Encode and decode one MTP2 signal unit (`./protocol/ss7/mtp2`) | 24 ns | 0 |
 | Make, encode, decode and read one IAM (`./protocol/ss7/isup`) | 464 ns | 10 |
 | Encode and decode one Q.921 I frame (`./protocol/isdn/q921`) | 20 ns | 0 |
+| Read one SCCP message (`./protocol/sccp`) | 24 ns | 0 |
 | Decode one received SMS (`./protocol/mobile/pdu`) | 355 ns | 5 |
 | Screen one trunk call against 1,000 blocked numbers and two prefixes (`./screen`) | 186 ns | 2 |
 | Check if a dialled number is an emergency number (`./core`) | 26 ns | 0 |

@@ -1,0 +1,51 @@
+{{- /*
+sep.cnf.xml.tmpl is the configuration file of a Cisco 79xx phone with the
+SCCP firmware. The phone gets it over TFTP: DHCP option 150 (or 66) gives
+the address of the TFTP server of D-PBX. The file tells the phone the
+address of its call manager: channel.sccp of D-PBX. The lines and the
+speed dials come from the "sccp" object of the configuration file, not
+from this file. The file has no secrets.
+*/ -}}
+<?xml version="1.0" encoding="UTF-8"?>
+<device>
+  <deviceProtocol>SCCP</deviceProtocol>
+  <devicePool>
+    <dateTimeSetting>
+      <dateTemplate>{{xml (index .Settings "date_template")}}</dateTemplate>
+{{- if index .Settings "timezone"}}
+      <timeZone>{{xml (index .Settings "timezone")}}</timeZone>
+{{- end}}
+{{- if .Server.NTP}}
+      <ntps>
+        <ntp>
+          <name>{{xml .Server.NTP}}</name>
+          <ntpMode>Unicast</ntpMode>
+        </ntp>
+      </ntps>
+{{- end}}
+    </dateTimeSetting>
+    <callManagerGroup>
+      <members>
+        <member priority="0">
+          <callManager>
+            <ports>
+              <ethernetPhonePort>{{xml (index .Settings "sccp_port")}}</ethernetPhonePort>
+            </ports>
+            <processNodeName>{{xml .Server.SIPHost}}</processNodeName>
+          </callManager>
+        </member>
+      </members>
+    </callManagerGroup>
+  </devicePool>
+{{- if index .Settings "load"}}
+  <loadInformation>{{xml (index .Settings "load")}}</loadInformation>
+{{- end}}
+  <userLocale>
+    <name>{{xml (index .Settings "locale")}}</name>
+  </userLocale>
+  <networkLocale>{{xml (index .Settings "network_locale")}}</networkLocale>
+  <idleTimeout>0</idleTimeout>
+  <authenticationURL></authenticationURL>
+  <directoryURL></directoryURL>
+  <servicesURL></servicesURL>
+</device>
