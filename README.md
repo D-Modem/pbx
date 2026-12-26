@@ -101,6 +101,9 @@ exactly as it arrives. Fax can also go as T.38.
   a videotex server on the internet.
 - An X.25 PAD: a dial-up caller types X.28 commands and reaches X.25
   hosts over XOT.
+- A dial-out modem pool: a computer on the network connects with
+  Telnet, types AT commands, and calls out through the modems of
+  D-PBX.
 - dmodem-login and the D-Modem BBS come as packages, each with its own
   limits, so a busy BBS cannot slow the calls. The web GUI configures
   them.

@@ -69,6 +69,7 @@ nav:
   - PPP: ppp.md
   - Modem-on-hold: modem-on-hold.md
   - X.25 PAD: pad.md
+  - Dial-out modem pool: modem-pool.md
   - Clients: clients.md
   - dmodem-login and the BBS: login-bbs.md
   - RADIUS: radius.md

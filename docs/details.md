@@ -80,6 +80,7 @@ The packages in each folder:
 | `internal/typed/` | The configuration objects that select their kind with `"type"`: a registry of constructors, and a decoder that refuses unknown keys. The DNS providers and the PMS drivers use it. |
 | `internal/dnsclient/` | DNS queries that the Go resolver does not send: NAPTR records. It asks the name servers of `/etc/resolv.conf`. |
 | `protocol/x25/` | The X.25 packet layer, modulo 8, over XOT (RFC 1613): call request and answer, data with the M and Q bits, flow control with RR and RNR, reset, interrupt and clear. One TCP connection carries one virtual call ([pad.md](pad.md)) |
+| `service/modempool/` | The dial-out modem pool: Telnet or raw TCP clients, the log in, and an AT terminal of the Go modem for each client. `EvDial` of the modem makes the call through the switch. With no call, the modem gets 20 ms of silence each 20 ms (about 0.1 µs, with no allocations), so that call progress counts S7 while the call rings ([modem-pool.md](modem-pool.md)) |
 | `service/pad/` | The X.25 PAD: X.28 commands and service signals, the X.3 parameters, and X.29 messages from the host. A session runs on the TCP socket of a modem profile ([pad.md](pad.md)) |
 | `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
