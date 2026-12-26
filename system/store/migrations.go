@@ -280,6 +280,11 @@ var Migrations = []Migration{
 		{Name: "survey_score", Type: TypeInt, Null: true},     // the mean of the answered scores times 100; NULL: no answer
 		{Name: "survey_member", Type: TypeString, Null: true}, // the queue member that the survey scores
 	}}}},
+	{Version: 19, Name: "trunk provider presets", Add: []Addition{{"pbx_trunks", []Column{
+		{Name: "provider", Type: TypeString, Null: true},     // the preset of service/sipprov, for example "teams"
+		{Name: "contact_host", Type: TypeString, Null: true}, // the DNS name of D-PBX in Contact (Teams, Zoom)
+		{Name: "keepalive", Type: TypeInt, Null: true},       // seconds between keepalive OPTIONS; NULL: the preset
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

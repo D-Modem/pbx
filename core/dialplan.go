@@ -278,8 +278,13 @@ func (d *Dialplan) App(id string) (module.App, bool) {
 	return a, ok
 }
 
+// InvalidExten is the route of a context for the numbers that have no
+// route, as "i" in Asterisk.
+const InvalidExten = "i"
+
 // Route runs the app of the route for dest. If there is no route, it
-// rejects the call with cause 1 (unallocated number). If the app
+// runs the route InvalidExten of the context, or else rejects the call
+// with cause 1 (unallocated number). If the app
 // returns a *module.Goto, Route runs the route of the new context and
 // number, at most maxJumps times.
 //
@@ -330,6 +335,12 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 		if !ok && fallback != "" {
 			dest, fallback = fallback, ""
 			t, ok = d.lookup(name, dest)
+		}
+		if !ok {
+			// A number with no route goes to the route "i" (invalid) of
+			// the context, if there is one, for example an intercept
+			// message. ${EXTEN} stays the dialled number.
+			t, ok = d.lookup(name, InvalidExten)
 		}
 		if !ok {
 			return errors.Join(fmt.Errorf("%w for %q in context %q", ErrNoRoute, dest, name), call.Hangup(ctx, CauseUnallocated))

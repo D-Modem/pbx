@@ -74,7 +74,7 @@ var carrier = fakeDNS{
 }
 
 func TestLocate(t *testing.T) {
-	s := func(tr, ap string) server { return server{tr, netip.MustParseAddrPort(ap)} }
+	s := func(tr, ap string) server { return server{transport: tr, addr: netip.MustParseAddrPort(ap)} }
 	for _, c := range []struct {
 		host, transport string
 		port            int

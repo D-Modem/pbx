@@ -268,6 +268,11 @@ D-PBX finds the route in this order:
 2. The first pattern that matches. Patterns with no `.` or `!` come
    first. Then patterns with more literal characters come first. Thus,
    `_20X` comes before `_2XX`, and `_2XX` comes before `_NXX`.
+3. The route `i` (invalid) of the context. `${EXTEN}` stays the
+   dialled number. Use it for an intercept message
+   ([intercept.md](intercept.md)).
+
+With no route, the call ends with cause 1 (unallocated number).
 
 ## Apps
 
@@ -298,6 +303,7 @@ D-PBX finds the route in this order:
 | `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |
 | `app.starlark`, `app.lua` | script file, its arguments | Runs a dialplan script ([scripting.md](scripting.md)) |
 | `app.clock` | voice, time zone (optional), `time=` | The speaking clock ([time.md](time.md)) |
+| `app.intercept` | intercept (`auto`, `vacant`, `disconnected`, `changed`, `blocked`, `congestion`), number | Plays the special information tone and a message, then ends the call with the cause of the intercept ([intercept.md](intercept.md)) |
 | `app.hotline` | number, `delay=N`, `context=NAME` | Sends the call to a fixed number, at once or after N seconds of dial tone ([Hotline and warm line](features.md#hotline-and-warm-line)) |
 | `app.display` | text lines, `next=NUMBER`, `context=NAME` | Shows text on the display of an ADSI phone, then goes to the next route ([ADSI screens](features.md#adsi-screens)) |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |

@@ -89,6 +89,9 @@ and does not give a retry to the phones again.
   goes in more MESSAGE requests.
 - If a phone is not registered, it does not get the SMS. D-PBX does not
   keep the SMS, because the provider already has the answer 200.
+- A reply of one digit from 1 to 9 goes to the post-call survey of a
+  queue when the survey waits for an answer from that number
+  ([queues.md](queues.md#sms-survey)). All other SMS go to `sms_to`.
 - An SMS from a phone has at most 1600 characters. The provider cuts
   it into parts.
 - The phone gets 200 when the provider accepts the SMS, 403 when the

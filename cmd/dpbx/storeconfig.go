@@ -89,6 +89,7 @@ func mergeSIP(cfg *fileConfig, db *store.Config) error {
 			Codecs: t.Codecs, Match: t.Match, Allow: t.Allow, Deny: t.Deny,
 			MaxCalls: t.MaxCalls, MaxCallsHour: t.MaxCallsHour, MaxSpendDay: t.MaxSpendDay,
 			Context: t.Context, GIN: t.GIN,
+			Provider: t.Provider, ContactHost: t.ContactHost, Keepalive: t.Keepalive,
 		}
 	}
 	raw, err := json.Marshal(sc)

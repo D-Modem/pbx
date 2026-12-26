@@ -14,8 +14,8 @@ github.com/Azure/go-ntlmssp v0.1.1 h1:l+FM/EEMb0U9QZE7mKNEDw5Mu3mFiaa2GKOoTSsNDP
 github.com/Azure/go-ntlmssp v0.1.1/go.mod h1:NYqdhxd/8aAct/s4qSYZEerdPuH1liG2/X9DiVTbhpk=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.8.0 h1:Nljr4q1GRA/5vCrMONS+g4u4LRHNgOXVSh3O43J2CnI=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.8.0/go.mod h1:Y33QHnf0FfdVewFFISOGe20mkZbxX4H839o955/PoeI=
-github.com/D-Modem/dmodem-go v0.0.0-20261223022139-a7ec3b8f7872 h1:BrIucAWdNEcRdvwl5ZGeXSPBGBztULQ+cIrE3E9x6LU=
-github.com/D-Modem/dmodem-go v0.0.0-20261223022139-a7ec3b8f7872/go.mod h1:gYc0Pl5VCjF+Ffqff8dKIqW3iyx9OZVuIYBpBFu7m8U=
+github.com/D-Modem/dmodem-go v0.0.0-20261226113334-fbd9b27ff80e h1:08KbeqPmJu9yDsyeNCt4gFigjWFKxmQn8ylZPIEWzBE=
+github.com/D-Modem/dmodem-go v0.0.0-20261226113334-fbd9b27ff80e/go.mod h1:gYc0Pl5VCjF+Ffqff8dKIqW3iyx9OZVuIYBpBFu7m8U=
 github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e h1:4dAU9FXIyQktpoUAgOJK3OTFc/xug0PCXYCqU0FgDKI=
 github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e/go.mod h1:cEWa1LVoE5KvSD9ONXsZrj0z6KqySlCCNKHlLzbqAt4=
 github.com/coreos/go-oidc/v3 v3.22.0 h1:y8M77qLxyngarwgF2GyM8BNksxlcvofh5o/47cZNA+s=
