@@ -2,7 +2,7 @@
 {{$csrf := .CSRF}}
 {{with .Item}}
 <h1>{{if .Ext.Name}}{{.Ext.Name}} ({{.Ext.Number}}){{else}}Extension {{.Ext.Number}}{{end}}</h1>
-{{if or .Dial .Team .Pop}}<p>{{if .Dial}}<a href="/phone/dial">Call a number</a>{{end}}{{if and .Dial .Team}} · {{end}}{{if .Team}}<a href="/phone/team">Team: status and messages</a>{{end}}{{if and .Pop (or .Dial .Team)}} · {{end}}{{if .Pop}}<a href="/phone/screenpop">Screen pop</a>{{end}}</p>{{end}}
+{{if or .Dial .Team .Pop .Queues}}<p>{{if .Dial}}<a href="/phone/dial">Call a number</a>{{end}}{{if and .Dial .Team}} · {{end}}{{if .Team}}<a href="/phone/team">Team: status and messages</a>{{end}}{{if and .Pop (or .Dial .Team)}} · {{end}}{{if .Pop}}<a href="/phone/screenpop">Screen pop</a>{{end}}{{if and .Queues (or .Dial .Team .Pop)}} · {{end}}{{if .Queues}}<a href="/phone/queues">Queues</a>{{end}}</p>{{end}}
 {{if $.Passkeys}}<p><a href="/phone/passkeys">Passkeys</a></p>{{end}}
 {{with .TopUp}}
 <h2>Prepaid account</h2>
@@ -63,6 +63,10 @@
   <button class="primary">Join</button>
 </form>
 <p class="hint">The meeting opens in the browser with your camera and microphone. Callers on a phone can join the same room by number, with audio.</p>
+{{end}}
+{{if .Meet}}
+<h2>Browser phone</h2>
+<p><a href="/phone/call">Call a number from the browser</a>, with audio and real-time text.</p>
 {{end}}
 {{range .Rooms}}
 {{$room := .Name}}

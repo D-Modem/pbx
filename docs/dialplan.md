@@ -16,8 +16,11 @@ Each route maps a number to an app and its arguments:
     }
 
 In the arguments, `${EXTEN}` becomes the dialled number, `${CONTEXT}`
-the context, and `${CALLERID}` the caller ID. `${CALLERID}` keeps only
-digits, letters and `+ * #`, because a caller from outside sets it.
+the context, and `${CALLERID}` the caller ID. `${DIVERTED}` is the user
+or number that forwarded the call, or empty. It comes from call
+forwarding on D-PBX, from a QSIG tie line, or from the `Diversion`
+header of a trusted SIP trunk. `${CALLERID}` and `${DIVERTED}` keep only
+digits, letters and `+ * #`, because a caller from outside sets them.
 `${EXTEN:n}` is the dialled number without its first `n` characters.
 For example, for `*72202`, `${EXTEN:3}` is `202`.
 

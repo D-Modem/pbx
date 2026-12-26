@@ -107,7 +107,8 @@ func (s *StoreSink) sendQueueReport(ctx context.Context, cfg ReportConfig, at ti
 	text := ReportText(QueueReport(calls, level), from, to, level)
 	var errs []error
 	for _, rcpt := range cfg.To {
-		m := mailer.Message{To: rcpt, Subject: "Call queues on " + from.Format("2006-01-02"), Date: time.Now(), Text: text}
+		m := mailer.Message{To: rcpt, Subject: "Call queues on " + from.Format("2006-01-02"), Date: time.Now(), Text: text,
+			Kind: "report", Fields: map[string]string{"Day": from.Format("2006-01-02")}}
 		errs = append(errs, cfg.SMTP.Send(ctx, m))
 	}
 	return errors.Join(errs...)

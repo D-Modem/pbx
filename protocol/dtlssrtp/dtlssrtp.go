@@ -120,6 +120,9 @@ type Transport struct {
 	cipher atomic.Pointer[srtp.Cipher]
 	done   chan struct{} // closed when the handshake ends
 	err    error         // the result of the handshake; read after done
+	// app gets the application data of the DTLS connection, for
+	// AppConn: SCTP for WebRTC data channels.
+	app chan []byte
 }
 
 // packet is one DTLS packet with its source.
@@ -136,8 +139,12 @@ type packet struct {
 func New(remoteFP string, role Role, write func(pkt []byte, to netip.AddrPort) error) *Transport {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Transport{remoteFP: remoteFP, role: role, write: write, in: make(chan packet, 32),
-		ctx: ctx, cancel: cancel, done: make(chan struct{})}
+		ctx: ctx, cancel: cancel, done: make(chan struct{}), app: make(chan []byte, appQueue)}
 }
+
+// appQueue is the number of application data packets that wait for
+// AppConn. When it is full, a new packet is lost: SCTP sends it again.
+const appQueue = 64
 
 // Handle takes one DTLS packet that the RTP socket received. The first
 // packet starts the handshake of a server. Only the reader of the
@@ -180,13 +187,70 @@ func (t *Transport) run(to netip.AddrPort) {
 	if err != nil {
 		return
 	}
-	buf := make([]byte, 1500)
+	buf := make([]byte, 1<<16)
 	for {
-		if _, err := t.conn.Read(buf); err != nil {
+		n, err := t.conn.Read(buf)
+		if err != nil {
 			return
+		}
+		select {
+		case t.app <- append([]byte(nil), buf[:n]...):
+		default:
 		}
 	}
 }
+
+// AppConn returns the application data of the DTLS connection as a
+// net.Conn, for SCTP (the WebRTC data channels, RFC 8261). A write
+// waits for the end of the handshake. Close of the conn does not close
+// the transport.
+func (t *Transport) AppConn() net.Conn {
+	return &appConn{t: t, closed: make(chan struct{})}
+}
+
+// appConn is the application data of a transport. It has no deadlines.
+type appConn struct {
+	t      *Transport
+	once   sync.Once
+	closed chan struct{}
+}
+
+// Read returns the next application data packet.
+func (a *appConn) Read(b []byte) (int, error) {
+	select {
+	case pkt := <-a.t.app:
+		return copy(b, pkt), nil
+	case <-a.closed:
+		return 0, net.ErrClosed
+	case <-a.t.ctx.Done():
+		return 0, net.ErrClosed
+	}
+}
+
+// Write sends one application data packet, after the handshake.
+func (a *appConn) Write(b []byte) (int, error) {
+	select {
+	case <-a.t.done:
+	case <-a.closed:
+		return 0, net.ErrClosed
+	}
+	if a.t.err != nil {
+		return 0, a.t.err
+	}
+	return a.t.conn.Write(b)
+}
+
+// Close stops Read and Write.
+func (a *appConn) Close() error {
+	a.once.Do(func() { close(a.closed) })
+	return nil
+}
+
+func (a *appConn) LocalAddr() net.Addr              { return &net.UDPAddr{} }
+func (a *appConn) RemoteAddr() net.Addr             { return &net.UDPAddr{} }
+func (a *appConn) SetDeadline(time.Time) error      { return nil }
+func (a *appConn) SetReadDeadline(time.Time) error  { return nil }
+func (a *appConn) SetWriteDeadline(time.Time) error { return nil }
 
 // handshake does the DTLS handshake and makes the SRTP cipher.
 //

@@ -162,11 +162,27 @@ D-PBX supports these QSIG services:
 | --- | --- |
 | Basic calls (ECMA-143) | The calls of the ETSI line, with the same messages. If both sides take the same B channel, the master keeps it. |
 | Names (ECMA-164) | D-PBX sends the caller ID name in the SETUP (CallingName). If the caller hides the caller ID, the name is "presentation restricted". D-PBX shows the name of an incoming caller. Names are ISO 8859-1, 50 characters or fewer. |
+| Diversion information (ECMA-174) | When D-PBX forwards a call to the other PBX, the SETUP has DivertingLegInformation2: the user that forwarded the call and the reason (always, busy or no answer). D-PBX reads it from an incoming SETUP into `${DIVERTED}`. |
 | Message waiting (ECMA-242) | When the message count of a box in `mwi` changes, D-PBX sends MWIActivate (with the count) or MWIDeactivate to the phone on the other PBX. Each indication goes in a SETUP with no B channel. |
 
 D-PBX refuses a SETUP with no B channel from the other PBX (cause 69).
 Thus, the voicemail of the other PBX cannot light the lamps of D-PBX
 phones.
+
+D-PBX can be the voicemail of the other PBX. Set the phones of the
+other PBX to forward to a number on the tie line, for example `7000`.
+Then send the call to the box of the user that forwarded it:
+
+    "contexts": {
+      "from-old-pbx": {
+        "routes": {
+          "7000": { "app": "app.voicemail", "args": ["${DIVERTED}"] }
+        }
+      }
+    }
+
+Add the boxes to `mwi`, so that the lamps of the phones show the
+messages.
 
 ## Limits
 
@@ -174,7 +190,8 @@ phones.
 - The supplementary services are call completion on the user side of
   an ETSI line, and the QSIG services in
   [QSIG tie lines](#qsig-tie-lines). For example, there is no call
-  transfer and no call diversion information yet.
+  transfer information (ECMA-178) yet. A transferred call continues,
+  but the other PBX does not get the new name and number.
 - On a basic rate line, the network side supports one terminal with
   TEI 0 (point-to-point).
 - Early media (tones before the answer) is not connected.

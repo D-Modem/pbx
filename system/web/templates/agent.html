@@ -1,0 +1,45 @@
+{{define "content"}}
+{{$csrf := .CSRF}}
+{{with .Item}}
+{{$v := .}}
+<h1>Queues</h1>
+<p><a href="/phone">Back to your phone</a></p>
+<p class="hint">This page loads again every 5 seconds.</p>
+{{with .Today}}
+<div class="tiles">
+  <div class="tile"><span class="value">{{.Calls}}</span><span class="label">Calls answered today</span></div>
+  <div class="tile"><span class="value">{{secs .Talk}}</span><span class="label">Talk time today</span></div>
+  <div class="tile"><span class="value">{{if .Calls}}{{printf "%.0f" .ServicePct}}%{{else}}-{{end}}</span><span class="label">Service level today</span></div>
+  <div class="tile"><span class="value">{{if .Surveys}}{{printf "%.1f" .Score}}{{else}}-{{end}}</span><span class="label">Survey score today</span></div>
+</div>
+{{end}}
+<form method="post" action="/phone/queues/pause">
+  <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{.Target}}">
+  {{if .Paused}}<input type="hidden" name="paused" value="0"><button class="primary">I am ready</button> You are paused.
+  {{else}}<input type="hidden" name="paused" value="1"><button>Pause</button> A pause stops the calls of all your queues.{{end}}
+</form>
+{{range .Queues}}
+<h2>{{.Name}}</h2>
+<div>
+  {{with .Member}}You are in this queue: <span class="state-{{.State}}">{{agentState .State}}</span>, {{since .Since}}.{{else}}You are not in this queue.{{end}}
+  {{if not .Member}}
+  <form class="inline" method="post" action="/phone/queues/{{urlPath .Name}}/agent"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="in" value="1"><button>Log in</button></form>
+  {{else if .CanLeave}}
+  <form class="inline" method="post" action="/phone/queues/{{urlPath .Name}}/agent"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="in" value="0"><button>Log out</button></form>
+  {{end}}
+</div>
+<table>
+  <thead><tr><th>Caller</th><th>Number</th><th>Wait</th><th></th></tr></thead>
+  <tbody>
+  {{$q := .}}
+  {{range .Callers}}
+    <tr><td>{{or .Name "-"}}</td><td class="mono">{{or .Number "-"}}</td><td>{{dur .Wait}}</td>
+      <td>{{if .Picked}}Picked{{if eq .Picked $v.Target}} by you{{end}}{{else if $q.Member}}
+        <form class="inline" method="post" action="/phone/queues/{{urlPath $q.Name}}/pick"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{$v.Target}}"><input type="hidden" name="id" value="{{.ID}}"><button>Pick</button></form>{{end}}</td></tr>
+  {{else}}<tr><td colspan="4">No callers wait.</td></tr>{{end}}
+  </tbody>
+</table>
+{{else}}<p>D-PBX has no queues.</p>{{end}}
+<p class="hint">"Pick" rings your phone for that caller at the next try, also when you are paused. If you do not answer, the caller waits as before.</p>
+{{end}}
+{{end}}

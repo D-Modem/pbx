@@ -16,6 +16,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,6 +50,40 @@ type Message struct {
 	Date        time.Time
 	Text        string // the body, plain text; lines end with "\n" or "\r\n"
 	Attachments []Attachment
+	// Kind is the kind of the email for the templates of the site, for
+	// example "voicemail"; empty for none (SetTemplates).
+	Kind string
+	// Fields are the values of the email for the templates, for example
+	// "from" and "box".
+	Fields map[string]string
+}
+
+// Templates change the subject and the text of the emails of a kind,
+// for the brand of a site (service/brand).
+type Templates interface {
+	// Mail returns the subject and the text of an email of a kind.
+	Mail(kind string, fields map[string]string, subject, text string) (string, string)
+}
+
+// templates are the email templates of the process; nil for none.
+var templates atomic.Pointer[Templates]
+
+// SetTemplates sets the email templates of the process; nil for none.
+func SetTemplates(t Templates) {
+	if t == nil {
+		templates.Store(nil)
+		return
+	}
+	templates.Store(&t)
+}
+
+// applyTemplates changes the subject and the text of a message with a
+// Kind by the templates of the process.
+func applyTemplates(m Message) Message {
+	if t := templates.Load(); t != nil && m.Kind != "" {
+		m.Subject, m.Text = (*t).Mail(m.Kind, m.Fields, m.Subject, m.Text)
+	}
+	return m
 }
 
 // Validate checks the addresses of the server configuration.
@@ -72,7 +107,7 @@ func (c *SMTP) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return fmt.Errorf("smtp to: %w", err)
 	}
-	msg, err := Build(from, rcpt, m)
+	msg, err := Build(from, rcpt, applyTemplates(m))
 	if err != nil {
 		return err
 	}
@@ -143,8 +178,44 @@ func Clean(s string) string {
 	}, s)
 }
 
+// cleanBody makes the text of a message safe for the SMTP DATA: each
+// line break (CR LF, a lone LF or a lone CR) becomes CR LF, and the
+// other control characters, except tab, are removed. A lone CR or LF
+// can end the DATA early on some servers (SMTP smuggling), so the text
+// must not keep one.
+//
+//   - s: the text, from the caller and possibly from a user.
+func cleanBody(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.ReplaceAll(s, "\n", "\r\n")
+}
+
+// mediaType returns a MIME type that is safe in a part header: the
+// parsed and formatted form of t, or application/octet-stream when t
+// is not a valid type.
+//
+//   - t: the type of an attachment, for example "application/pdf".
+func mediaType(t string) string {
+	mt, params, err := mime.ParseMediaType(t)
+	if err != nil {
+		return "application/octet-stream"
+	}
+	if f := mime.FormatMediaType(mt, params); f != "" {
+		return f
+	}
+	return "application/octet-stream"
+}
+
 // Build makes the MIME message: a text part and the attachments. The
-// subject and the file names are cleaned.
+// subject, the text, the types and the file names are cleaned, so that
+// no value can add a header, a MIME part or an end of the DATA.
 func Build(from, to *mail.Address, m Message) ([]byte, error) {
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
@@ -166,7 +237,7 @@ func Build(from, to *mail.Address, m Message) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	io.WriteString(text, strings.ReplaceAll(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n", "\r\n"))
+	io.WriteString(text, cleanBody(m.Text))
 	for _, a := range m.Attachments {
 		name := strings.Map(func(r rune) rune {
 			if r == '"' || r == '\\' || r < 0x20 || r == 0x7f {
@@ -175,7 +246,7 @@ func Build(from, to *mail.Address, m Message) ([]byte, error) {
 			return r
 		}, a.Name)
 		part, err := mw.CreatePart(textproto.MIMEHeader{
-			"Content-Type":              {a.Type},
+			"Content-Type":              {mediaType(a.Type)},
 			"Content-Transfer-Encoding": {"base64"},
 			"Content-Disposition":       {`attachment; filename="` + name + `"`},
 		})

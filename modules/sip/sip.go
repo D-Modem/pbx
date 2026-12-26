@@ -905,6 +905,7 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 			caller.Trunk, caller.Context = from.name, from.cfg.Context
 		}
 		caller.Attest = attestation(req)
+		caller.Diverted, caller.DivertReason = diversion(req)
 	} else if name, ok := c.anonymous(req, c.origin(ip, false) == guard.OriginPremises); ok {
 		caller = guard.Caller{User: req.From().Address.User, Context: name}
 	} else {
