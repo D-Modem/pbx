@@ -91,3 +91,51 @@ func BenchmarkEncode(b *testing.B) {
 		e.Encode("HELLO THIS IS A TEST 123 GA")
 	}
 }
+
+// TestED1000 sends text each way on an ED1000 line, at the same time,
+// through A-law.
+func TestED1000(t *testing.T) {
+	exch, tp := NewEncoderFor(ED1000), NewEncoderFor(Teleprinter)
+	fromTP, fromExch := NewDecoderFor(ED1000), NewDecoderFor(Teleprinter)
+	exch.Queue("HELLO 123 '?' +")
+	tp.Queue("RYRY GA\n")
+	var a, b []byte
+	for range 200 { // 4 s in frames of 20 ms
+		line := make([]int16, 160)
+		for i, s := range exch.Read(160) {
+			// The two directions add on the two wires.
+			line[i] = s
+		}
+		for i, s := range tp.Read(160) {
+			line[i] = g711.DecodeALaw(g711.EncodeALaw(line[i] + s))
+		}
+		a = fromTP.Write(line, a)
+		b = fromExch.Write(line, b)
+	}
+	if string(a) != "RYRY GA\r\n" {
+		t.Errorf("from the teleprinter: %q", a)
+	}
+	if string(b) != "HELLO 123 '?' +" {
+		t.Errorf("from the exchange: %q", b)
+	}
+	if exch.Pending() != 0 {
+		t.Errorf("%d samples not sent", exch.Pending())
+	}
+}
+
+// TestCharset checks the codes of ITA2 and the shifts.
+func TestCharset(t *testing.T) {
+	codes, cur := ITA2.Code("a1 b\x05", 0)
+	// LTRS A FIGS 1 SP LTRS B FIGS WRU(D)
+	want := []byte{codeLtrs, 3, codeFigs, 23, 4, codeLtrs, 25, codeFigs, 9}
+	if string(codes) != string(want) || cur != int(setFigures) {
+		t.Fatalf("got %v %d", codes, cur)
+	}
+	text, _ := ITA2.Text(codes, 0)
+	if text != "A1 B\x05" {
+		t.Fatalf("got %q", text)
+	}
+	if _, cur := ITA2.Code("Ä€", 1); cur != 1 {
+		t.Fatal("a character with no code changed the set")
+	}
+}

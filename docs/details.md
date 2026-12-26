@@ -59,7 +59,8 @@ The packages in each folder:
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `protocol/datachannel/` | Real-time text on a WebRTC data channel (RFC 8865): the SCTP association on the DTLS connection of the audio, and the channel establishment protocol (RFC 8832) ([rtt.md](rtt.md)) |
 | `protocol/t140/` | Real-time text in RTP (RFC 4103): the sender with redundancy (RFC 2198) each 300 ms, and the receiver that gets the text of lost packets back ([rtt.md](rtt.md)) |
-| `media/baudot/` | The TTY (TDD) signal: encodes text to Baudot FSK tones at 45.45 baud, and decodes them with two tone filters ([tty.md](tty.md)) |
+| `media/baudot/` | 5-bit start-stop text as FSK tones: the TTY (TDD) signal at 45.45 baud and the ED1000 telex line at 50 baud, with the US and ITA2 character sets ([tty.md](tty.md), [telex-details.md](telex-details.md)) |
+| `protocol/itelex/` | The packets of the i-Telex protocol and the query of its number servers ([telex-details.md](telex-details.md)) |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
@@ -156,6 +157,7 @@ The packages in each folder:
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/dial/campaign.go` | Outbound campaigns of `app.queue`: a pacer for each campaign calls numbers when the queue has free members (times `ratio`, less the calls that ring), and each person that answers waits in the queue as the queue callback does ([queues.md](queues.md#outbound-campaigns)) |
 | `modules/tty/` | `app.tty`: a relay between a TTY caller, or a caller with real-time text, and the SIP text messages of a phone, through an inbox of the call (`core/inbox.go`) ([tty.md](tty.md)) |
+| `modules/telex/` | `app.telex`: the telex gateway between teleprinters on ED1000 lines, i-Telex peers, text messages and email ([telex.md](telex.md)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
@@ -350,6 +352,7 @@ Other benchmarks:
 | MOS estimate (E-model) of one leg, at the end of a call (`./protocol/rtp`) | 40 ns | 0 |
 | Incoming SMS webhook, check and read: Telnyx (Ed25519) / Twilio (HMAC-SHA1) (`./modules/sms`) | 65 µs / 3.5 µs | 6 / 29 |
 | Decode one second of TTY Baudot sound (`./media/baudot`) | 0.10 ms | 0 |
+| Write and read one i-Telex packet of 50 codes (`./protocol/itelex`) | 0.34 µs | 3 |
 | Voicemail counts of a box with 100 messages, for each REGISTER (`./voicemail`, from the cache; 620 µs on the first read) | 36 ns | 0 |
 | One pacer step of an outbound campaign with 100,000 numbers, half of them done (`./modules/dial`; 167 µs before the start index was kept) | 0.15 µs | 1 |
 
