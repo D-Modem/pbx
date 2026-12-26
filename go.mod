@@ -3,7 +3,7 @@ module github.com/D-Modem/pbx
 go 1.26.0
 
 require (
-	github.com/D-Modem/dmodem-go v0.0.0-20261223022139-a7ec3b8f7872
+	github.com/D-Modem/dmodem-go v0.0.0-20261226113334-fbd9b27ff80e
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/eclipse/paho.golang v0.24.0
 	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10

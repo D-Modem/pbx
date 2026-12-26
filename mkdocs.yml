@@ -59,6 +59,7 @@ nav:
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
   - Least-cost routing: lcr.md
+  - Intercept messages: intercept.md
   - Call billing: billing.md
   - Prepaid accounts and calling cards: prepaid.md
   - Clustering and failover: cluster.md
@@ -70,6 +71,7 @@ nav:
   - Modem-on-hold: modem-on-hold.md
   - Dial-back security: dial-back.md
   - X.25 PAD: pad.md
+  - Dial-out modem pool: modem-pool.md
   - Clients: clients.md
   - dmodem-login and the BBS: login-bbs.md
   - RADIUS: radius.md

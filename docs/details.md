@@ -80,6 +80,7 @@ The packages in each folder:
 | `internal/typed/` | The configuration objects that select their kind with `"type"`: a registry of constructors, and a decoder that refuses unknown keys. The DNS providers and the PMS drivers use it. |
 | `internal/dnsclient/` | DNS queries that the Go resolver does not send: NAPTR records. It asks the name servers of `/etc/resolv.conf`. |
 | `protocol/x25/` | The X.25 packet layer, modulo 8, over XOT (RFC 1613): call request and answer, data with the M and Q bits, flow control with RR and RNR, reset, interrupt and clear. One TCP connection carries one virtual call ([pad.md](pad.md)) |
+| `service/modempool/` | The dial-out modem pool: Telnet or raw TCP clients, the log in, and an AT terminal of the Go modem for each client. `EvDial` of the modem makes the call through the switch. With no call, the modem gets 20 ms of silence each 20 ms (about 0.1 µs, with no allocations), so that call progress counts S7 while the call rings ([modem-pool.md](modem-pool.md)) |
 | `service/pad/` | The X.25 PAD: X.28 commands and service signals, the X.3 parameters, and X.29 messages from the host. A session runs on the TCP socket of a modem profile ([pad.md](pad.md)) |
 | `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
@@ -172,6 +173,7 @@ The packages in each folder:
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/modem/` | `app.modem`: the Go modem (`dmodem-go`) in the D-PBX process ([dialplan.md](dialplan.md#go-modem)). `details.go` gives the program or the server the `DMODEM_` details of the call, as `app_dmodem` does. `parity.go` removes and adds the parity bit of 7-bit characters, and `ws.go` is the WebSocket data side, for videotex ([videotex.md](videotex.md)). `dialback.go` is dial-back security ([dial-back.md](dial-back.md)): the log-in on the line, then the callback in the background of the app, which `Close` stops. Client passwords come through `module.Logins`, which the core takes from the client directory |
+| `modules/intercept/`, `media/tone/sit.go` | `app.intercept`: the special information tones (three segments of 276 or 380 ms, low or high frequency) and a spoken message, then a hangup with the Q.850 cause. The changed numbers are a JSON file (`intercept.Changes`). The core sends a number with no route to the route `i` of the context ([intercept.md](intercept.md)) |
 | `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)). `app.hotline`: a `module.Goto` to a fixed number, at once or after the dial tone of a warm line, or to the number that the user dials in that time ([features.md](features.md#hotline-and-warm-line)) |
 | `module/moduletest/` | Test helpers for modules |
 | `protocol/iax/`, `modules/iax/` | `channel.iax`: IAX2 phones and trunks ([iax.md](iax.md)) |
