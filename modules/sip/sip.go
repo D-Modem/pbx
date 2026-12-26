@@ -186,6 +186,8 @@ type Channel struct {
 	standby bool                                         // a standby node of a cluster: no trunk registrations; under loopsMu
 	onReg   atomic.Pointer[func(user string, b Binding)] // gets each REGISTER, for a cluster
 	bg      sync.WaitGroup                               // the work after a REGISTER, for Close
+	bgMu    sync.Mutex                                   // guards bgDone against a new task while Close waits
+	bgDone  bool                                         // Close started: no new tasks
 	idle    atomic.Bool                                  // a branch node that does not serve its site (branch.go)
 	passes  sync.Map                                     // user name to the *meetPass of the meeting page (meet.go)
 	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
@@ -589,8 +591,23 @@ func (c *Channel) Close() error {
 	for _, ep := range c.eps {
 		errs = append(errs, ep.close())
 	}
+	c.bgMu.Lock()
+	c.bgDone = true // a REGISTER that comes now starts no task
+	c.bgMu.Unlock()
 	c.bg.Wait() // the held messages are saved before Close returns
 	return errors.Join(errs...)
+}
+
+// goBg runs a task after a REGISTER in its own goroutine. Close waits
+// for the tasks. After Close starts, goBg does not run the task, so
+// that no task starts while Close waits.
+func (c *Channel) goBg(f func()) {
+	c.bgMu.Lock()
+	defer c.bgMu.Unlock()
+	if c.bgDone {
+		return
+	}
+	c.bg.Go(f)
 }
 
 // hostAuto is the Host value that follows the public address.
@@ -812,7 +829,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if fn := c.onReg.Load(); fn != nil {
 		(*fn)(user, b)
 	}
-	c.bg.Go(func() { c.notifyEvent(user, evPresence) }) // online or offline
+	c.goBg(func() { c.notifyEvent(user, evPresence) }) // online or offline
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if contact != nil && expires > 0 {
@@ -825,7 +842,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
 	if expires > 0 {
 		go c.notifyRegistered(user)
-		c.bg.Go(func() { c.deliverHeld(user) })
+		c.goBg(func() { c.deliverHeld(user) })
 	}
 }
 
