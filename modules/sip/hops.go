@@ -2,6 +2,7 @@ package sip
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"slices"
@@ -21,11 +22,12 @@ const retryAfter = 30 * time.Second
 // answer moves the trunk to the next server.
 type hops struct {
 	l         locator
-	host      string // the host of the next hop
-	port      int    // its port; 0: look up SRV records
-	transport string // the transport of all servers
-	provider  string // the provider host when the next hop is a proxy, for the match; else empty
-	pport     int    // the port of provider
+	host      string     // the host of the next hop
+	port      int        // its port; 0: look up SRV records
+	transport string     // the transport of all servers
+	provider  string     // the provider host when the next hop is a proxy, for the match; else empty
+	pport     int        // the port of provider
+	fallback  []hostPort // more hosts after host, for failover; none with a proxy
 
 	mu      sync.Mutex
 	servers []server         // in order of preference; empty if DNS failed
@@ -48,6 +50,14 @@ func newHops(t *trunk, l locator, auto bool) (*hops, error) {
 			return nil, err
 		}
 		h.provider, h.pport = t.host, t.port
+	} else {
+		for _, f := range t.cfg.Fallback {
+			host, port, err := splitHostPort(f)
+			if err != nil {
+				return nil, fmt.Errorf("fallback %q: %w", f, err)
+			}
+			h.fallback = append(h.fallback, hostPort{host, port})
+		}
 	}
 	if auto {
 		h.transport = ""
@@ -71,6 +81,22 @@ func (h *hops) lookup() {
 	tr := h.transport
 	if err == nil {
 		tr = servers[0].transport
+	}
+	// The servers of the fallback hosts come after the servers of the
+	// host. They use the transport of the host.
+	for _, f := range h.fallback {
+		fs, ferr := locate(ctx, h.l, f.host, f.port, tr)
+		if ferr != nil {
+			slog.Warn("sip: trunk fallback host not resolved", "host", f.host, "err", ferr)
+			continue
+		}
+		for i := range fs {
+			fs[i].name = f.host
+		}
+		if err != nil {
+			servers, err, tr = nil, nil, fs[0].transport
+		}
+		servers = append(servers, fs...)
 	}
 	match := addrsOf(servers)
 	if h.provider != "" {
@@ -97,6 +123,26 @@ func (h *hops) lookup() {
 	h.servers, h.match, h.cur = servers, match, cur
 }
 
+// hostPort is a host name or address with a port; port 0 is the
+// default.
+type hostPort struct {
+	host string
+	port int
+}
+
+// nameOf returns the TLS name of the server at ap: the name of its
+// fallback host, or else the host of the hops.
+func (h *hops) nameOf(ap netip.AddrPort) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, s := range h.servers {
+		if s.addr == ap && s.name != "" {
+			return s.name
+		}
+	}
+	return h.host
+}
+
 // addrsOf returns the addresses of servers.
 func addrsOf(servers []server) []netip.AddrPort {
 	out := make([]netip.AddrPort, len(servers))
@@ -110,6 +156,14 @@ func addrsOf(servers []server) []netip.AddrPort {
 // that is not valid if DNS gave none. When the servers are old, it
 // starts a new lookup in the background.
 func (h *hops) current() netip.AddrPort {
+	s, _ := h.currentServer()
+	return s.addr
+}
+
+// currentServer returns the current server, and false if DNS gave
+// none. When the servers are old, it starts a new lookup in the
+// background.
+func (h *hops) currentServer() (server, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.busy && time.Now().After(h.next) {
@@ -117,9 +171,9 @@ func (h *hops) current() netip.AddrPort {
 		go h.lookup()
 	}
 	if len(h.servers) == 0 {
-		return netip.AddrPort{}
+		return server{}, false
 	}
-	return h.servers[h.cur].addr
+	return h.servers[h.cur], true
 }
 
 // failed tells that the server at ap did not answer. If ap is the

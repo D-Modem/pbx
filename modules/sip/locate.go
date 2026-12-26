@@ -15,6 +15,7 @@ import (
 type server struct {
 	transport string // "udp", "tcp" or "tls"
 	addr      netip.AddrPort
+	name      string // the TLS name of a fallback host; empty: the name of the hops
 }
 
 // locator has the DNS lookups that locate needs. Tests replace it.
@@ -64,7 +65,7 @@ var errNoServer = errors.New("no address")
 func locate(ctx context.Context, l locator, host string, port int, transport string) ([]server, error) {
 	if a, err := netip.ParseAddr(host); err == nil {
 		tr := orUDP(transport)
-		return []server{{tr, netip.AddrPortFrom(a.Unmap(), uint16(portOr(port, tr)))}}, nil
+		return []server{{transport: tr, addr: netip.AddrPortFrom(a.Unmap(), uint16(portOr(port, tr)))}}, nil
 	}
 	if port != 0 {
 		tr := orUDP(transport)
@@ -165,7 +166,7 @@ func lookupA(ctx context.Context, l locator, host string, port int, transport st
 	p := uint16(portOr(port, transport))
 	out := make([]server, 0, min(len(addrs), maxServers))
 	for _, a := range addrs[:min(len(addrs), maxServers)] {
-		out = append(out, server{transport, netip.AddrPortFrom(a.Unmap(), p)})
+		out = append(out, server{transport: transport, addr: netip.AddrPortFrom(a.Unmap(), p)})
 	}
 	return out, nil
 }

@@ -630,7 +630,7 @@ func newTrunk(r *http.Request) store.Trunk {
 	if !ok {
 		return t
 	}
-	t.Name = p.Name
+	t.Name, t.Provider = p.Name, p.Name
 	if !p.NeedsAccount() {
 		t.Host, _ = p.HostFor("", r.URL.Query().Get("region"))
 	}
@@ -687,6 +687,12 @@ func parseTrunk(r *http.Request) (store.Trunk, error) {
 		Codecs: f.list("codecs"), Match: f.list("match"), Allow: f.list("allow"), Deny: f.list("deny"),
 		MaxCalls: f.num("max_calls"), MaxCallsHour: f.num("max_calls_hour"), MaxSpendDay: f.num64("max_spend_day"),
 		Context: f.str("context", false), GIN: f.check("gin"), ModemSafe: f.check("modem_safe"), Enabled: f.check("enabled"),
+		Provider: f.str("provider", false), ContactHost: f.str("contact_host", false), Keepalive: f.num("keepalive"),
+	}
+	if p, ok := sipprov.Find(t.Provider); t.Provider != "" && !ok && f.err == nil {
+		f.err = fmt.Errorf("no provider preset %q", t.Provider)
+	} else if ok && p.FQDN && t.ContactHost == "" && f.err == nil {
+		f.err = fmt.Errorf("%s needs the SBC name (contact host)", p.Title)
 	}
 	if t.Context != "" && !contextName.MatchString(t.Context) && f.err == nil {
 		f.err = errors.New("a context name has 1 to 64 letters, digits, _ or -")

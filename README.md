@@ -150,8 +150,10 @@ exactly as it arrives. Fax can also go as T.38.
   missed calls and voicemail, so that the team calls back.
 - Calendars from Microsoft 365, Google, CalDAV or iCal: presence shows
   "In a meeting", and holiday calendars close the office hours.
-- Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,
-  VoIP.ms, Flowroute and sipgate, with a test of the trunk servers.
+- Ready-made trunk settings for about 20 providers in North America,
+  the UK and Europe, with a test of the trunk servers.
+- Microsoft Teams Direct Routing and Zoom Phone BYOC: D-PBX connects
+  your phone lines to Teams and Zoom users.
 - Free trusted certificates from Let's Encrypt or ZeroSSL for the web
   GUI, phone provisioning and browser phones, renewed with no work.
 - Each function is a module. Add only what you need.

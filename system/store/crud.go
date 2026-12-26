@@ -26,7 +26,8 @@ func extensionArgs(e Extension) []any {
 // trunkArgs.
 var trunkCols = []string{"name", "host", "transport", "proxy", "username", "auth_user", "secret",
 	"from_user", "from_domain", "register", "expires", "codecs", "match_from", "allow_prefixes", "deny_prefixes",
-	"max_calls", "max_calls_hour", "max_spend_day", "context", "gin", "modem_safe", "enabled"}
+	"max_calls", "max_calls_hour", "max_spend_day", "context", "gin", "modem_safe", "enabled",
+	"provider", "contact_host", "keepalive"}
 
 // trunkArgs returns the values of trunkCols. An empty optional field is
 // NULL.
@@ -35,7 +36,8 @@ func trunkArgs(t Trunk) []any {
 		nullString(t.AuthUser), nullString(t.Password), nullString(t.FromUser), nullString(t.FromDomain),
 		t.Register, t.Expires, strings.Join(t.Codecs, ","), nullString(strings.Join(t.Match, ",")),
 		nullString(strings.Join(t.Allow, ",")), nullString(strings.Join(t.Deny, ",")),
-		t.MaxCalls, t.MaxCallsHour, t.MaxSpendDay, nullString(t.Context), t.GIN, t.ModemSafe, t.Enabled}
+		t.MaxCalls, t.MaxCallsHour, t.MaxSpendDay, nullString(t.Context), t.GIN, t.ModemSafe, t.Enabled,
+		nullString(t.Provider), nullString(t.ContactHost), nullInt(t.Keepalive)}
 }
 
 // The columns that AddRoute and UpdateRoute write, in the order of
