@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/media"
@@ -146,7 +147,14 @@ type session struct {
 	mon    monitor
 	native atomic.Bool
 	fax    *faxWatch // finds a fax caller; nil for none
+	// The talk limit (options.talk): warn fires a minute before the
+	// end, and limit at the end. nil without a limit.
+	warn, limit <-chan time.Time
 }
+
+// talkWarn is the time before the end of the talk limit when the
+// caller hears a beep.
+const talkWarn = time.Minute
 
 // connect bridges two sides until the call ends. A phone can transfer
 // the call: blind, to a number, or attended, to the far side of its
@@ -197,6 +205,16 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 		}
 	}()
 
+	if opts.talk > 0 {
+		lt := time.NewTimer(opts.talk)
+		defer lt.Stop()
+		s.limit = lt.C
+		if opts.talk > 2*talkWarn {
+			wt := time.NewTimer(opts.talk - talkWarn)
+			defer wt.Stop()
+			s.warn = wt.C
+		}
+	}
 	stopVideo := s.relayVideo(base)
 	defer func() { stopVideo() }()
 	for {
@@ -219,6 +237,13 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			return mediaEnd(ctx, ev.err)
 		case evEnded:
 			return mediaEnd(ctx, ev.err)
+		case evLimit:
+			a.log.Info("dial: talk limit; the call ends", "near", s.sides[0].leg.ID(), "limit", opts.talk)
+			return nil
+		case evWarn:
+			// One minute left: the caller hears a beep, then run starts
+			// again.
+			s.beepCaller(base)
 		case evFax:
 			// Mode "now": the person hears a beep, and the caller goes
 			// on to the fax context.
@@ -353,6 +378,8 @@ const (
 	evSpy             // a supervisor joined a bridge with no conversion
 	evFax             // the caller is a fax machine, in fax mode "now"
 	evRecord          // a user pressed the record keys, and no recording runs
+	evWarn            // the talk limit ends in one minute
+	evLimit           // the talk limit ended
 )
 
 // event is why the media of a session stopped.
@@ -413,6 +440,11 @@ func (s *session) wait(ctx context.Context, errc <-chan error) event {
 			}
 			s.rec.Pause(!s.rec.Paused())
 			s.a.log.Info("dial: recording", "file", s.rec.Name(), "paused", s.rec.Paused())
+		case <-s.warn:
+			s.warn = nil
+			return event{kind: evWarn}
+		case <-s.limit:
+			return event{kind: evLimit}
 		case <-faxNow:
 			if s.near {
 				return event{kind: evFax}
