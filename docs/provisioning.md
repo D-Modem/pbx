@@ -259,7 +259,7 @@ Each entry of `files`:
 | `.MAC` | The MAC address, 12 lower-case hex digits |
 | `.Device` | The device row: `Name`, `AdminUser`, `AdminSecret` and the other fields |
 | `.Model` | The model |
-| `.Lines` | Each line: `Port`, `Number`, `Name`, `User`, `Secret`, `ModemSafe`, `Codecs`, `Settings` |
+| `.Lines` | Each line: `Port`, `Number`, `Name`, `User`, `Secret`, `ModemSafe`, `ModemOnHold`, `Codecs`, `Settings` |
 | `.Line` | The line of a file with `"each": "line"` |
 | `.Server` | `SIPHost`, `SIPPort`, `Transport`, `ProvScheme`, `ProvHost`, `ProvPath`, `VoiceVLAN`, `MgmtVLAN`, `NTP` |
 | `.Settings` | The profile defaults, with the device settings on top |
@@ -268,6 +268,12 @@ Each entry of `files`:
 A line with `ModemSafe` gets only the codecs `PCMU` and `PCMA`. Its
 template must also turn off silence suppression and the echo canceller,
 and set a fixed jitter buffer, if the device has these settings.
+
+`ModemOnHold` is true for a line with `ModemSafe` and the line setting
+`modem_on_hold` set to `yes`. The template must then turn on call
+waiting with the caller ID of the waiting call. Without it, the
+template must turn off call waiting, because the call waiting tone
+stops a modem. Refer to [modem-on-hold.md](modem-on-hold.md).
 
 Use `.Raw` to let the sysop set a vendor parameter that the template
 does not know. For example, the device setting `raw.P30` writes

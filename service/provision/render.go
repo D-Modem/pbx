@@ -37,8 +37,13 @@ type Line struct {
 	User      string // the SIP user name
 	Secret    string // the SIP password; masked in a preview
 	ModemSafe bool   // the line carries modems or fax: use the data-safe settings
-	Codecs    []string
-	Settings  map[string]string
+	// ModemOnHold keeps call waiting on for a data line, with the
+	// caller ID of the waiting call, for V.92 modem-on-hold. It comes
+	// from the line setting "modem_on_hold". A data line without it
+	// gets call waiting off: the call waiting tone stops other modems.
+	ModemOnHold bool
+	Codecs      []string
+	Settings    map[string]string
 }
 
 // Addresses are the addresses of D-PBX for the device, in the template data.
@@ -111,12 +116,25 @@ func newData(p *Profile, d store.Device, lines []store.DeviceLine, srv Addresses
 		if line.Settings == nil {
 			line.Settings = map[string]string{}
 		}
+		line.ModemOnHold = line.ModemSafe && isYes(line.Settings["modem_on_hold"])
 		if preview {
 			line.Secret = mask
 		}
 		data.Lines = append(data.Lines, line)
 	}
 	return data
+}
+
+// isYes tells if a setting value means "on": yes, 1, true or on, in
+// any case.
+//
+//   - v: the value of the setting.
+func isYes(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "yes", "1", "true", "on":
+		return true
+	}
+	return false
 }
 
 // Render runs the template of one file.
