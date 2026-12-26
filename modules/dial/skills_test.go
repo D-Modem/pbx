@@ -183,6 +183,9 @@ func TestQueueSurvey(t *testing.T) {
 	waitAnswer(t, call)
 	waitFor(t, "member on the call", func() bool { return a.Queues()[0].Members[0].State == StateOnCall })
 	leg.drop()
+	// The member leaves "on the call" only after the bridge ends, so no
+	// reader of the bridge can take the keys of the survey.
+	waitFor(t, "end of the bridge", func() bool { return a.Queues()[0].Members[0].State != StateOnCall })
 	// The answers: 4, then a key that is not on the scale, then no key.
 	key(call.pipe, '4', 100)
 	key(call.pipe, '8', 200)
