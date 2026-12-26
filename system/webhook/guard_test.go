@@ -86,7 +86,6 @@ func TestClientBlocks(t *testing.T) {
 // TestRegistryBlocksLocal checks that a webhook of the API to a local
 // address is not sent with the default policy.
 func TestRegistryBlocksLocal(t *testing.T) {
-	retries = []time.Duration{time.Millisecond, time.Millisecond}
 	rcv := &receiver{}
 	target := httptest.NewServer(rcv)
 	defer target.Close()
@@ -97,9 +96,13 @@ func TestRegistryBlocksLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reg.AddHook(api.HookSpec{URL: target.URL}); err != nil {
+	added, err := reg.AddHook(api.HookSpec{URL: target.URL})
+	if err != nil {
 		t.Fatal(err)
 	}
+	// Stop the sender before the end of the test, so that it does not
+	// run in the next tests.
+	defer reg.RemoveHook(added.ID)
 	if _, err := reg.AddHook(api.HookSpec{URL: "http://admin:pw@example.com/"}); !errors.Is(err, api.ErrBadHook) {
 		t.Fatalf("a URL with a password: err %v, want ErrBadHook", err)
 	}
