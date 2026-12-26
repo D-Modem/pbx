@@ -31,6 +31,8 @@ Add a `phonebook` object to the configuration file:
 | `listen` | none | The address of the HTTP server of the phonebook files, for example `:8089`. Empty: no server. |
 | `allow` | private networks | The networks that can download the phonebook files. Empty allows 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7 and the loopback addresses. |
 | `title` | `Phonebook` | The title that Cisco, Yealink and Snom phones show |
+| `sources` | none | Address books outside D-PBX: CardDAV and Google Contacts ([Sources](#sources)) |
+| `refresh` | `60` | The time in minutes between two reads of the sources |
 
 Rules:
 
@@ -39,7 +41,55 @@ Rules:
   rule is broken.
 - A contact in the file replaces an extension with the same number.
 - A reload (`SIGHUP` or the GUI) loads the contacts again. A change of
-  `listen` or `allow` needs a restart.
+  `listen`, `allow` or `sources` needs a restart.
+
+## Sources
+
+D-PBX can read the contacts of address books outside D-PBX. Their
+contacts go in the phonebook: in the caller names, in dial by name and
+in the phonebook files of the phones.
+
+    "phonebook": {
+      "sources": [
+        {"type": "carddav", "url": "https://cloud.example.com/remote.php/dav/addressbooks/users/pbx/contacts/",
+         "username": "pbx", "password": "<app password>", "group": "Nextcloud"},
+        {"type": "google", "client_id": "...", "client_secret": "...", "refresh_token": "..."}
+      ],
+      "refresh": 60
+    }
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `type` | all | `carddav` or `google` |
+| `name` | all | The name of the source in the log. Default: the type. |
+| `group` | all | The group of a contact that has no category |
+| `url` | `carddav` | The address of the address book (the collection, not the server) |
+| `username`, `password` | `carddav` | The user and its password. Use an app password if the server has one. |
+| `client_id`, `client_secret`, `refresh_token` | `google` | An OAuth client of Google Cloud and a refresh token for the scope `https://www.googleapis.com/auth/contacts.readonly` |
+
+These CardDAV servers work: Nextcloud, ownCloud, Radicale, Baïkal,
+SOGo, Fastmail, iCloud (with an app password) and other servers with
+RFC 6352. Examples of the address of an address book:
+
+| Server | Address |
+| --- | --- |
+| Nextcloud | `https://<host>/remote.php/dav/addressbooks/users/<user>/contacts/` |
+| Radicale | `https://<host>/<user>/<address book ID>/` |
+| Fastmail | `https://carddav.fastmail.com/dav/addressbooks/user/<user>/Default/` |
+
+D-PBX reads the sources when it starts, and then each `refresh`
+minutes:
+
+- Each phone number of a contact is one entry, with the name of the
+  contact. A contact with no name gets the name of its company.
+- D-PBX keeps the digits, `*`, `#` and a `+` at the start. It ignores
+  a number with a letter, for example a SIP address, and a number with
+  fewer than 3 digits.
+- The first category of a contact is its group.
+- For a number in more than one place, the contact of the file wins,
+  then the extension, then the first source.
+- If a source fails, D-PBX keeps its contacts of the last good read,
+  and writes a warning to the log.
 
 ## Dial by name
 
@@ -83,7 +133,9 @@ When a call comes from a trunk, D-PBX looks for the caller number in
 the phonebook. If it finds the number, the caller name becomes the name
 in the phonebook. This name replaces the name from the trunk and from
 the call screen (CNAM). A number with `+` also matches the same digits
-with no `+`.
+with no `+`. Last, a number of 7 digits or more matches a contact with
+the same last 10 digits. Thus `+15551234567` finds `5551234567`, and
+`00442079460000` finds `+442079460000`.
 
 ## Phonebook files
 

@@ -412,8 +412,9 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 }
 
 // buildPhonebook makes the phonebook of cfg: the contacts of the file,
-// and the extensions of the store with a name unless NoUsers. A
-// contact of the file replaces an extension with the same number.
+// the extensions of the store with a name unless NoUsers, and the
+// contacts of the sources. For a number in more than one of these, the
+// first in this order wins.
 func buildPhonebook(cfg *fileConfig) error {
 	pc := cfg.Phonebook
 	if pc == nil {
@@ -422,15 +423,11 @@ func buildPhonebook(cfg *fileConfig) error {
 	if _, err := pc.Validate(); err != nil {
 		return err
 	}
-	contacts := slices.Clone(pc.Contacts)
+	var users []module.Contact
 	if !pc.NoUsers {
-		for _, c := range cfg.storeContacts {
-			if !slices.ContainsFunc(pc.Contacts, func(x module.Contact) bool { return x.Number == c.Number }) {
-				contacts = append(contacts, c)
-			}
-		}
+		users = cfg.storeContacts
 	}
-	b, err := phonebook.New(contacts)
+	b, err := phonebook.New(phonebook.Merge(pc.Contacts, users, liveBook.sourceContacts()))
 	if err != nil {
 		return err
 	}
@@ -442,6 +439,9 @@ func buildPhonebook(cfg *fileConfig) error {
 // name and the HTTP server of the phonebook files) and to the dialplan
 // (caller names). With no phonebook, each gets none.
 func setPhonebook(dp *core.Dialplan, sw *core.Switch, cfg *fileConfig) {
+	liveBook.mu.Lock()
+	liveBook.cfg, liveBook.dp, liveBook.sw = cfg, dp, sw
+	liveBook.mu.Unlock()
 	if cfg.book == nil {
 		sw.SetPhonebook(nil)
 		dp.SetPhonebook(nil)
@@ -449,6 +449,53 @@ func setPhonebook(dp *core.Dialplan, sw *core.Switch, cfg *fileConfig) {
 	}
 	sw.SetPhonebook(cfg.book)
 	dp.SetPhonebook(cfg.book)
+}
+
+// liveBook keeps the contacts of the phonebook sources (CardDAV, Google)
+// and the parts that use the phonebook, so that a new read of the
+// sources makes a new phonebook with the current configuration.
+var liveBook phonebookLive
+
+// phonebookLive is the type of liveBook.
+type phonebookLive struct {
+	mu      sync.Mutex
+	sources []module.Contact // the contacts of the last read of the sources
+	cfg     *fileConfig      // the configuration that runs now
+	dp      *core.Dialplan
+	sw      *core.Switch
+}
+
+// sourceContacts returns the contacts of the last read of the sources.
+func (l *phonebookLive) sourceContacts() []module.Contact {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.sources
+}
+
+// startPhonebookSources reads the phonebook sources at an interval
+// until ctx ends. After each read, it makes the phonebook again. A
+// change of the sources needs a restart.
+func startPhonebookSources(ctx context.Context, cfg *fileConfig, log *slog.Logger) {
+	pc := cfg.Phonebook
+	if pc == nil || len(pc.Sources) == 0 {
+		return
+	}
+	s := phonebook.NewSyncer(pc, func(contacts []module.Contact) {
+		liveBook.mu.Lock()
+		liveBook.sources = contacts
+		cur, dp, sw := liveBook.cfg, liveBook.dp, liveBook.sw
+		liveBook.mu.Unlock()
+		if cur == nil || cur.Phonebook == nil {
+			return // the first apply makes the phonebook with the contacts
+		}
+		if err := buildPhonebook(cur); err != nil {
+			log.Warn("phonebook: the contacts of the sources are not used", "err", err)
+			return
+		}
+		sw.SetPhonebook(cur.book)
+		dp.SetPhonebook(cur.book)
+	}, log)
+	go s.Run(ctx)
 }
 
 // checkLogins makes sure that each PIN has only digits and each
@@ -810,6 +857,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	setPhonebook(dp, sw, cfg)
+	startPhonebookSources(ctx, cfg, log)
 	dp.SetHotDesks(sw) // a call from a shared phone is a call from its user
 	if pc := cfg.Phonebook; pc != nil && pc.Listen != "" {
 		// A reload changes the contacts; a new address needs a restart.

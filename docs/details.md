@@ -169,7 +169,7 @@ The packages in each folder:
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `media/fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |
 | `service/imap/` | A small IMAP client for email to fax: log in, the unseen messages, fetch, mark as read |
-| `service/phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV ([phonebook.md](phonebook.md)) |
+| `service/phonebook/` | The company phonebook: dial by name with keypad letters, the names of numbers, and the phonebook files of Grandstream, Yealink, Cisco, Snom and Polycom phones, vCard and CSV; the sources CardDAV (REPORT addressbook-query) and Google Contacts (People API) read at an interval by `Syncer` ([phonebook.md](phonebook.md)) |
 | `service/mailer/` | The SMTP client of voicemail to email and fax to email |
 | `service/voicemail/` | The voicemail boxes: WAV and JSON files in a folder, the counts for the message waiting lamp, and voicemail to email |
 | `modules/features/` | `app.features`, `app.pickup` and `app.trace`: the feature codes for do not disturb, call forwarding, call pickup and malicious call trace |
