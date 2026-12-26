@@ -1054,3 +1054,12 @@ type RecordingSession interface {
 	// Close ends the recording session.
 	Close()
 }
+
+// DataBearer is a call that tells the protocol of its data on the
+// channel, for example an ISDN data call with V.110 or V.120 rate
+// adaption. app.worker gives it to the worker in the Open message.
+type DataBearer interface {
+	// DataProtocol returns "v110 <rate> async", "v110 <rate> sync",
+	// "v120", or "" when the call does not tell.
+	DataProtocol() string
+}

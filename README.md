@@ -51,6 +51,8 @@ exactly as it arrives. Fax can also go as T.38.
   [in your browser](https://d-modem.github.io/pbx/labels/).
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
+- ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
+  dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the
   phones.
 - Nurse call, alarm and paging systems with ESPA 4.4.4: their calls

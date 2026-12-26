@@ -168,10 +168,14 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return err
 	}
 	caller := call.Caller()
-	stats, err := a.connect(ctx, c, call.Media(), bus.Open{
+	open := bus.Open{
 		App: args[0], Args: strings.Join(args[1:], " "),
 		Caller: caller.User, CallerName: caller.Name, Dialled: module.Dialled(ctx),
-	})
+	}
+	if db, ok := module.As[module.DataBearer](call); ok {
+		open.Bearer = db.DataProtocol() // V.110 or V.120 on an ISDN data call
+	}
+	stats, err := a.connect(ctx, c, call.Media(), open)
 	if stats != "" {
 		a.faxReceived(caller, module.Dialled(ctx), stats)
 	}

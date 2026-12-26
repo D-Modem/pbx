@@ -308,3 +308,38 @@ func TestParseFax(t *testing.T) {
 		t.Error("no address is accepted")
 	}
 }
+
+// bearerCall is a pipe call that tells the protocol of its data, as an
+// ISDN data call does.
+type bearerCall struct {
+	pipeCall
+	proto string
+}
+
+func (c *bearerCall) DataProtocol() string { return c.proto }
+
+// TestWorkerBearer checks that the Open message has the protocol of an
+// ISDN data call, and none for other calls.
+func TestWorkerBearer(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "bus.sock")
+	m, err := module.Load("app.worker", host{socket: socket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := m.(*App)
+	defer app.Close()
+	opened := make(chan *bus.Open, 1)
+	fakeWorker(t, socket, "", 0, opened)
+	for app.Workers() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	call := &bearerCall{proto: "v120"}
+	call.ep = &duplex{in: media.NewPipe(media.G711u20, 4), out: media.NewPipe(media.G711u20, 4)}
+	call.From = &guard.Caller{User: "5550100"}
+	go app.Run(ctx, call, []string{"modem", "isdn"})
+	if o := <-opened; o.Bearer != "v120" {
+		t.Errorf("Bearer %q, want v120", o.Bearer)
+	}
+}

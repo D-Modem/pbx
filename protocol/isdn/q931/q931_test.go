@@ -221,3 +221,42 @@ func BenchmarkSetup(b *testing.B) {
 		ParseNumber(d.Get(IECalled))
 	}
 }
+
+// TestBearerRateAdaption checks the layer 1 protocol, the mode and the
+// user rate of a bearer capability and a low layer compatibility, and
+// the protocol of the data call.
+func TestBearerRateAdaption(t *testing.T) {
+	// UDI, 64 kbit/s, V.110, asynchronous at 9600 bit/s (octet 5a),
+	// then octets 5b to 5d.
+	v110, err := ParseBearer([]byte{0x88, 0x90, 0x21, 0x48, 0x01, 0xbb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v110.Layer1 != Layer1V110 || !v110.Async || v110.Rate != 9600 {
+		t.Errorf("V.110: %+v", v110)
+	}
+	if got := v110.DataProtocol(); got != "v110 9600 async" {
+		t.Errorf("V.110 protocol %q", got)
+	}
+	v120, _ := ParseBearer([]byte{0x88, 0x90, 0xa8})
+	if v120.Layer1 != Layer1V120 || v120.DataProtocol() != "v120" {
+		t.Errorf("V.120: %+v", v120)
+	}
+	plain, _ := ParseBearer([]byte{0x88, 0x90})
+	speech, _ := ParseBearer([]byte{0x80, 0x90, 0xa2})
+	if plain.DataProtocol() != "" || !speech.ULaw || speech.Layer1 != Layer1ULaw {
+		t.Errorf("plain %+v, speech %+v", plain, speech)
+	}
+	// The low layer compatibility wins; a speech call has no protocol.
+	st := Setup{Bearer: plain, LowLayer: &v120}
+	if st.DataProtocol() != "v120" {
+		t.Errorf("UDI with V.120 in the LLC: %q", st.DataProtocol())
+	}
+	st = Setup{Bearer: v110, LowLayer: &plain}
+	if st.DataProtocol() != "v110 9600 async" {
+		t.Errorf("V.110 in the bearer, no protocol in the LLC: %q", st.DataProtocol())
+	}
+	if (Setup{Bearer: speech, LowLayer: &v120}).DataProtocol() != "" {
+		t.Error("a speech call has a data protocol")
+	}
+}

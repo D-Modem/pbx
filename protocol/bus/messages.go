@@ -42,6 +42,10 @@ type Open struct {
 	Caller     string // the caller ID
 	CallerName string // the caller ID name
 	Dialled    string // the number that the caller dialled
+	// Bearer is the protocol of an ISDN data call on its channel: "v110
+	// <rate> async", "v110 <rate> sync", "v120", or empty when the call
+	// does not tell (usually X.75). Added after Dialled.
+	Bearer string
 }
 
 // Audio is one frame. Payload refers to the reader's buffer and is
@@ -127,7 +131,11 @@ func (m *Open) appendBody(b []byte) []byte {
 	b = appendString(b, m.Args)
 	b = appendString(b, m.Caller)
 	b = appendString(b, m.CallerName)
-	return appendString(b, m.Dialled)
+	b = appendString(b, m.Dialled)
+	if m.Bearer == "" {
+		return b // the body of the workers that do not know Bearer
+	}
+	return appendString(b, m.Bearer)
 }
 
 func (m *Open) parseBody(b []byte) error {
@@ -141,6 +149,7 @@ func (m *Open) parseBody(b []byte) error {
 	m.Caller = d.optStr()
 	m.CallerName = d.optStr()
 	m.Dialled = d.optStr()
+	m.Bearer = d.optStr()
 	return d.err
 }
 

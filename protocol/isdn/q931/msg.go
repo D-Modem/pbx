@@ -60,6 +60,7 @@ const (
 	IEDisplay      uint8 = 0x28
 	IECalling      uint8 = 0x6c
 	IECalled       uint8 = 0x70
+	IELowLayer     uint8 = 0x7c // low layer compatibility
 	IERestart      uint8 = 0x79
 	IESendComplete uint8 = 0xa1 // a single octet element
 )
@@ -174,10 +175,38 @@ const (
 	TransferAudio   uint8 = 0x10 // 3.1 kHz audio
 )
 
-// Bearer is a bearer capability element.
+// The layer 1 protocols of a bearer capability or a low layer
+// compatibility (octet 5).
+const (
+	Layer1V110 uint8 = 0x01 // V.110 or X.30 rate adaption
+	Layer1ULaw uint8 = 0x02 // G.711 µ-law
+	Layer1ALaw uint8 = 0x03 // G.711 A-law
+	Layer1V120 uint8 = 0x08 // V.120 rate adaption
+)
+
+// Bearer is a bearer capability element. The same layout is in a low
+// layer compatibility element.
 type Bearer struct {
 	Transfer uint8 // TransferSpeech, TransferDigital or TransferAudio
 	ULaw     bool  // the G.711 law of speech and audio: true µ-law, false A-law
+	// Layer1 is the layer 1 protocol (Layer1V110, Layer1V120 and the
+	// other codes); 0 if the element has none.
+	Layer1 uint8
+	// Async tells that the user data is asynchronous (octet 5a). Only
+	// rate adaption has it.
+	Async bool
+	// Rate is the user rate in bit/s (octet 5a); 0 if not given.
+	Rate int
+}
+
+// userRates are the user rates of octet 5a, in bit/s, by code (Q.931
+// table 4-6). Code 0 tells that the rate is in the bits of the rate
+// adaption, and the codes for split rates are not in the table.
+var userRates = map[uint8]int{
+	0x01: 600, 0x02: 1200, 0x03: 2400, 0x04: 3600, 0x05: 4800,
+	0x06: 7200, 0x07: 8000, 0x08: 9600, 0x09: 14400, 0x0a: 16000,
+	0x0b: 19200, 0x0c: 32000, 0x0d: 38400, 0x0e: 48000, 0x0f: 56000,
+	0x1f: 12000,
 }
 
 // Append encodes the bearer capability: circuit mode, 64 kbit/s, and
@@ -201,12 +230,38 @@ func ParseBearer(b []byte) (Bearer, error) {
 	bc := Bearer{Transfer: b[0] & 0x1f}
 	// Skip the octets of the rate (4a, 4b) to layer 1 (octet 5).
 	for i := 1; i < len(b); i++ {
-		if b[i]&0x60 == 0x20 { // layer 1 identification
-			bc.ULaw = b[i]&0x1f == 2
-			break
+		if b[i]&0x60 != 0x20 { // not the layer 1 identification
+			continue
 		}
+		bc.Layer1 = b[i] & 0x1f
+		bc.ULaw = bc.Layer1 == Layer1ULaw
+		// Bit 8 clear: octet 5a follows, with the synchronous or
+		// asynchronous mode and the user rate.
+		if b[i]&0x80 == 0 && i+1 < len(b) {
+			bc.Async = b[i+1]&0x40 != 0
+			bc.Rate = userRates[b[i+1]&0x1f]
+		}
+		break
 	}
 	return bc, nil
+}
+
+// DataProtocol returns the name of the protocol of a data call on the
+// B channel, as the media bus gives it to a worker: "v110 <rate>
+// async", "v110 <rate> sync", "v120", or "" when the element tells no
+// rate adaption (usually X.75 or HDLC framing).
+func (bc Bearer) DataProtocol() string {
+	switch bc.Layer1 {
+	case Layer1V110:
+		mode := "sync"
+		if bc.Async {
+			mode = "async"
+		}
+		return fmt.Sprintf("v110 %d %s", bc.Rate, mode)
+	case Layer1V120:
+		return "v120"
+	}
+	return ""
 }
 
 // Channel is a channel identification element.
