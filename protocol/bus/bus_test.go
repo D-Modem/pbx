@@ -16,6 +16,8 @@ func TestRoundTrip(t *testing.T) {
 		&Hello{Role: RoleWorker, Caps: 3, Name: "dmodem-worker 1.0", Apps: "modem fax"},
 		&Open{Format: media.G711a20, Mode: media.ModeData, App: "modem", Args: "bbs",
 			Caller: "201", CallerName: "Front desk", Dialled: "9920"},
+		&Open{Format: media.Format{Codec: media.CodecClearmode, Rate: 8000, Ptime: 20000000}, Mode: media.ModeData,
+			App: "modem", Args: "isdn", Caller: "5550100", Dialled: "9921", Bearer: "v110 9600 async"},
 		&Audio{Seq: 65535, Timestamp: 160, Payload: []byte{0x00, 0x55, 0xd5, 0xff}},
 		&Event{Kind: EventConnect, Text: "CONNECT 52000/31200 V.92"},
 		&Close{Cause: 16, Reason: "normal clearing"},

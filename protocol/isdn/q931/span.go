@@ -63,7 +63,26 @@ type Setup struct {
 	Called  Number
 	Calling *Number // nil for none
 	Bearer  Bearer
-	Channel int // the B channel; 0 for any
+	// LowLayer is the low layer compatibility element; nil for none.
+	// ISDN terminal adapters often give their rate adaption here and
+	// not in the bearer capability.
+	LowLayer *Bearer
+	Channel  int // the B channel; 0 for any
+}
+
+// DataProtocol returns the protocol of a data call on the B channel
+// (Bearer.DataProtocol). The low layer compatibility wins over the
+// bearer capability. It returns "" for a call that is not a data call.
+func (st Setup) DataProtocol() string {
+	if st.Bearer.Transfer != TransferDigital {
+		return ""
+	}
+	if st.LowLayer != nil {
+		if p := st.LowLayer.DataProtocol(); p != "" {
+			return p
+		}
+	}
+	return st.Bearer.DataProtocol()
 }
 
 // key finds a call by its call reference and by the side that made it.
@@ -416,6 +435,12 @@ func (s *Span) onSetup(m Message) {
 	if ie := m.Get(IECalling); ie != nil {
 		if n, err := ParseNumber(ie); err == nil {
 			st.Calling = &n
+		}
+	}
+	if ie := m.Get(IELowLayer); ie != nil {
+		// An optional element: a bad one is ignored.
+		if ll, err := ParseBearer(ie); err == nil {
+			st.LowLayer = &ll
 		}
 	}
 	want := Channel{}

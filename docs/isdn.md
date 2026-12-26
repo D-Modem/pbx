@@ -84,6 +84,27 @@ On an incoming UDI call, and on an outgoing data call, D-PBX turns off
 the echo canceller and the gain of the B channel. The bits then go
 through with no change, as with CLEARMODE on SIP.
 
+Send an incoming data call to the D-Modem worker, for example to reach
+the BBS or PPP dial-up:
+
+    "routes": {
+      "5552000": {"app": "app.worker", "args": ["modem", "isdn"]}
+    }
+
+ISDN terminal adapters use a protocol on the B channel. D-PBX reads it
+from the SETUP and gives it to the worker in the `Open` message
+([media-bus.md](media-bus.md#fields-after-version-1)):
+
+| SETUP | The worker gets | Used by |
+| --- | --- | --- |
+| Rate adaption V.110 (layer 1 protocol 1), with the user rate | `v110 9600 async` | GSM data, European adapters at slower rates |
+| Rate adaption V.120 (layer 1 protocol 8) | `v120` | North American adapters |
+| No rate adaption | an empty field | X.75 and synchronous PPP adapters |
+
+D-PBX reads the low layer compatibility element first, and then the
+bearer capability. Adapters often put the rate adaption only in the
+low layer compatibility.
+
 ## Limits
 
 - D-PBX sends all digits in SETUP. It does not do overlap sending.

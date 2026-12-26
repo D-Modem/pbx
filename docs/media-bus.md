@@ -98,6 +98,7 @@ ends, the message is incorrect.
 | --- | --- | --- |
 | `Hello` | applications (string) | The applications of a worker, with a space between them, for example `modem fax`. The core sends an empty string. |
 | `Open` | caller (string), caller name (string), dialled number (string) | The caller ID, the caller ID name and the number that the caller dialled. D-PBX sends all three. A field that is not known is empty. |
+| `Open` | bearer (string), after the dialled number | The protocol of an ISDN data call on its channel: `v110 <rate> async`, `v110 <rate> sync` or `v120`. The rate is in bit/s, and 0 if the call does not tell it. D-PBX sends this field only when it is not empty. |
 
 ## Workers in D-PBX
 

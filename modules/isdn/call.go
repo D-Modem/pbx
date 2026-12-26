@@ -56,6 +56,10 @@ type inCall struct {
 // Caller returns the calling number, the span and its context.
 func (c *inCall) Caller() guard.Caller { return c.caller }
 
+// DataProtocol returns the protocol of a data call on the B channel,
+// from the SETUP (module.DataBearer).
+func (c *inCall) DataProtocol() string { return c.call.Setup.DataProtocol() }
+
 // Offered returns the G.711 law of the span.
 func (c *inCall) Offered() []media.Format { return []media.Format{c.s.format()} }
 
