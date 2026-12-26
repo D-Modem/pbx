@@ -24,23 +24,24 @@ import (
 
 // page is the data of a page template.
 type page struct {
-	Title   string
-	User    string // the logged-in user; empty on the login page
-	CSRF    string // the CSRF token for the forms
-	Error   string
-	Notice  string
-	Items   any // the rows of a list page
-	Item    any // the row of a form page
-	New     bool
-	Status  any  // the data of the status page
-	Refresh int  // if > 0, the page loads again after this many seconds
-	Clients bool // the GUI has the clients page
-	Devices bool // the GUI has the devices pages
-	Fax     bool // the GUI has the fax page
-	Billing bool // the GUI has the billing page
-	Hotel   bool // the GUI has the hotel page
-	Changes bool // the GUI has the changed numbers page
-	Desks   bool // the GUI has the desk pairs page
+	Title    string
+	User     string // the logged-in user; empty on the login page
+	CSRF     string // the CSRF token for the forms
+	Error    string
+	Notice   string
+	Items    any // the rows of a list page
+	Item     any // the row of a form page
+	New      bool
+	Status   any  // the data of the status page
+	Refresh  int  // if > 0, the page loads again after this many seconds
+	Clients  bool // the GUI has the clients page
+	Devices  bool // the GUI has the devices pages
+	Fax      bool // the GUI has the fax page
+	Billing  bool // the GUI has the billing page
+	Hotel    bool // the GUI has the hotel page
+	Changes  bool // the GUI has the changed numbers page
+	Desks    bool // the GUI has the desk pairs page
+	Payments bool // the GUI has the payments page
 	// TrunkTests: the GUI has the trunk tests page.
 	TrunkTests bool
 	// Trace and Captures: the GUI has the SIP trace and the capture pages.
@@ -105,6 +106,7 @@ func (s *Server) routes() {
 	s.hotelRoutes()
 	s.changesRoutes()
 	s.deskRoutes()
+	s.paymentsRoutes()
 	s.voicemailRoutes()
 	s.liveRoutes()
 	s.phoneRoutes()
@@ -185,6 +187,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Billing, p.Hotel = s.billing(), s.deps.Hotel != nil
 	p.Changes = s.deps.Changes != nil && s.deps.Changes() != nil
 	p.Desks = s.deps.DeskPairs != nil
+	p.Payments = s.deps.Payments != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	p.TrunkTests = s.deps.TrunkTests != nil
 	p.Analytics = s.analytics()

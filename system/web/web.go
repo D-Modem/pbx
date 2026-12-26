@@ -30,7 +30,9 @@ import (
 	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/payments"
 	"github.com/D-Modem/pbx/service/pin"
+	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/addon"
 	"github.com/D-Modem/pbx/system/alarm"
@@ -185,6 +187,12 @@ type Deps struct {
 	// Changes returns the changed numbers of app.intercept, or nil if
 	// no route uses it now. nil: no changed numbers page.
 	Changes func() *intercept.Changes
+	// Payments takes online payments: top-ups and invoices. nil: no
+	// payments.
+	Payments *payments.Manager
+	// Prepaid returns the accounts of app.prepaid, for the top-up of
+	// the user portal; nil, or a nil result, for none.
+	Prepaid func() *prepaid.Store
 	// Team is presence and team chat for the user portal. nil: no team
 	// page.
 	Team Team
@@ -401,7 +409,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "payments", "pay", "pay-done", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "agent", "meet", "desk-pairs", "screenpop", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

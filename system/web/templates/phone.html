@@ -4,6 +4,14 @@
 <h1>{{if .Ext.Name}}{{.Ext.Name}} ({{.Ext.Number}}){{else}}Extension {{.Ext.Number}}{{end}}</h1>
 {{if or .Dial .Team .Pop .Queues}}<p>{{if .Dial}}<a href="/phone/dial">Call a number</a>{{end}}{{if and .Dial .Team}} · {{end}}{{if .Team}}<a href="/phone/team">Team: status and messages</a>{{end}}{{if and .Pop (or .Dial .Team)}} · {{end}}{{if .Pop}}<a href="/phone/screenpop">Screen pop</a>{{end}}{{if and .Queues (or .Dial .Team .Pop)}} · {{end}}{{if .Queues}}<a href="/phone/queues">Queues</a>{{end}}</p>{{end}}
 {{if $.Passkeys}}<p><a href="/phone/passkeys">Passkeys</a></p>{{end}}
+{{with .TopUp}}
+<h2>Prepaid account</h2>
+<p>Balance: <span class="mono">{{money .Account.Balance}} {{.Currency}}</span></p>
+<form method="post" action="/phone/topup"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Top up ({{money .Min}} to {{money .Max}} {{.Currency}}) <input name="amount" required inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?"></label>
+  <button class="primary">Continue</button>
+</form>
+{{end}}
 {{if .Settings}}
 <h2>Calls to your phone</h2>
 <form class="grid" method="post" action="/phone/features">

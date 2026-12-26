@@ -70,7 +70,7 @@ menu or the Escape key closes it. A wide table scrolls to the side.
 | Operator | Calls, Switchboard, Wallboard, Queues, Conferences, Hotel, Voicemail, Fax |
 | Applications | Extensions, Devices, Key labels, Desk pairs |
 | Connectivity | Trunks, Trunk tests, Routes |
-| Clients | Clients, Online, Billing |
+| Clients | Clients, Online, Billing, Payments |
 | Reports | History, Modem lines, Queue reports, Call analytics, SIP trace, Captures |
 | Admin | The add-on services (dmodem-login, BBS) and Updates |
 
@@ -84,6 +84,7 @@ pages, for example the alarms that no operator acknowledged.
 | Calls | The calls that run now: the caller (and the trunk of a call from outside), the number, the app, the time and the call ID. "End call" stops the app, and D-PBX hangs up the call. The page loads again every 5 seconds. |
 | Hotel | The rooms of a hotel: check-in, check-out with the charges of the stay, the class of service and the maid status ([hotel.md](hotel.md)). The page is there only when a route uses `app.hotel`. |
 | Billing | The invoices of each month, an invoice to print, and the calls as CSV ([billing.md](billing.md)). The page is there only with a `"billing"` object. |
+| Payments | The online payments: top-ups and invoices, and the form of a new invoice ([payments.md](payments.md)). The page is there only with a `"payments"` object. |
 | Switchboard | The operator panel: a lamp for each extension, and the calls that run now. Drag a call onto a lamp to move it ([Switchboard](#switchboard)). |
 | Wallboard | The live state of the switch for a screen on the wall ([Wallboard](#wallboard)) |
 | History | The call records, with a filter, the voice quality and the recordings ([Call history](#call-history)). The page is there only when D-PBX writes the call records to the database. |
