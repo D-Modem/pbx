@@ -28,6 +28,10 @@ type Call struct {
 	Channel  int  // the B channel
 	Outgoing bool // D-PBX sent the SETUP
 	Register bool // a REGISTER: a call reference with no B channel (Q.932)
+	// Signal is a SETUP with no B channel: a call independent
+	// signalling connection for a supplementary service (ECMA-165), for
+	// example a message waiting indication on a QSIG line.
+	Signal bool
 
 	s       *Span
 	cr      uint16

@@ -12,6 +12,9 @@ D-PBX can be either side of a line:
 - The network side: D-PBX is the exchange of the line, for example
   for an old ISDN PBX or an ISDN terminal adapter.
 
+A line can also be a QSIG tie line to another PBX. Refer to
+[QSIG tie lines](#qsig-tie-lines).
+
 ## Before you start
 
 1. Install the DAHDI drivers and tools for your card. Some
@@ -47,7 +50,9 @@ Add an `"isdn"` object to the configuration file of `dpbx serve`:
 | `name` | | A unique name. Dial targets and incoming calls use it. |
 | `type` | `pri` | `pri` or `bri` |
 | `side` | `user` | `user` or `network` |
-| `call_completion` | false | On the user side, accept the call completion offers of the network (CCBS-T and CCNR-T). See [call completion](#call-completion). |
+| `protocol` | `etsi` | `etsi` (a line from a telephone company or to an ISDN device) or `qsig` (a tie line to another PBX). See [QSIG tie lines](#qsig-tie-lines). |
+| `call_completion` | false | On the user side of an `etsi` line, accept the call completion offers of the network (CCBS-T and CCNR-T). See [call completion](#call-completion). |
+| `mwi` | | Only `qsig`. Voicemail boxes of D-PBX and the numbers of phones on the other PBX, for example `{"201": "4201"}`. D-PBX sends the message waiting lamp of each box to its phone. |
 | `ptmp` | false | On the user side of a basic rate line, ask the network for a TEI (point-to-multipoint). Without it, the TEI is 0 (point-to-point). |
 | `channel` | | The DAHDI channel number of timeslot 1 of the span. `dahdi_scan` shows it. |
 | `law` | `alaw` | `alaw` (E1 and most basic rate lines) or `ulaw` (T1) |
@@ -129,11 +134,47 @@ When the network offers the service in ALERTING, a call with no answer
 gets CCNR-T in the same way. D-PBX does not send CCBS-T-Suspend: it
 waits until the user is free before the call back.
 
+## QSIG tie lines
+
+A QSIG tie line connects D-PBX to another PBX, for example an Avaya,
+Siemens, Mitel, Nortel or Alcatel-Lucent system. The users of the two
+systems call each other on the line. A site can move its users to
+D-PBX in steps.
+
+1. On the other PBX, set the PRI to QSIG. Make one side the master
+   (network side) and the other side the slave (user side).
+2. Set the span of D-PBX to the other side:
+
+        "isdn": {
+          "spans": [
+            {"name": "tie", "channel": 1, "protocol": "qsig",
+             "side": "user", "context": "from-old-pbx",
+             "mwi": {"201": "4201", "202": "4202"}}
+          ]
+        }
+
+3. Add routes from the numbers of the other PBX to
+   `isdn:<number>@tie`, and add the `from-old-pbx` context.
+
+D-PBX supports these QSIG services:
+
+| Service | What D-PBX does |
+| --- | --- |
+| Basic calls (ECMA-143) | The calls of the ETSI line, with the same messages. If both sides take the same B channel, the master keeps it. |
+| Names (ECMA-164) | D-PBX sends the caller ID name in the SETUP (CallingName). If the caller hides the caller ID, the name is "presentation restricted". D-PBX shows the name of an incoming caller. Names are ISO 8859-1, 50 characters or fewer. |
+| Message waiting (ECMA-242) | When the message count of a box in `mwi` changes, D-PBX sends MWIActivate (with the count) or MWIDeactivate to the phone on the other PBX. Each indication goes in a SETUP with no B channel. |
+
+D-PBX refuses a SETUP with no B channel from the other PBX (cause 69).
+Thus, the voicemail of the other PBX cannot light the lamps of D-PBX
+phones.
+
 ## Limits
 
 - D-PBX sends all digits in SETUP. It does not do overlap sending.
-- The only supplementary service is call completion on the user side.
-  For example, there is no call transfer.
+- The supplementary services are call completion on the user side of
+  an ETSI line, and the QSIG services in
+  [QSIG tie lines](#qsig-tie-lines). For example, there is no call
+  transfer and no call diversion information yet.
 - On a basic rate line, the network side supports one terminal with
   TEI 0 (point-to-point).
 - Early media (tones before the answer) is not connected.
