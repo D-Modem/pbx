@@ -30,6 +30,7 @@ The top folders group the packages by their job:
 | `cmd/` | The programs: `dpbx` and `dpbx-setup` |
 | `core/`, `module/`, `modules/` | The switch and the dialplan, the module system, and the modules (channels and apps) |
 | `protocol/` | Wire protocols: SIP media (SDP, RTP, SRTP, DTLS-SRTP, ICE), IAX2, ISDN, SS7, DAHDI, cellular modems, PPP, the media bus and packet capture |
+| `protocol/r2/` | MFC-R2 signalling: the line signals in the ABCD bits, the variants of the countries, and the compelled register cycle of the calling side (`Dial`) and of the called side (`Receive`) |
 | `media/` | Audio and documents: formats, codecs, tones, prompts, music on hold, speech (TTS and ASR) and fax files |
 | `service/` | Telephony services: call records, routing, screening, voicemail, phonebook, users and their log-ins, cluster, fraud protection, metrics and provisioning |
 | `system/` | The management of the machine: the web GUI, the console, the control API, the installer, updates, backups, the sandbox, networks and the database |
@@ -61,6 +62,7 @@ The packages in each folder:
 | `protocol/t140/` | Real-time text in RTP (RFC 4103): the sender with redundancy (RFC 2198) each 300 ms, and the receiver that gets the text of lost packets back ([rtt.md](rtt.md)) |
 | `media/baudot/` | The TTY (TDD) signal: encodes text to Baudot FSK tones at 45.45 baud, and decodes them with two tone filters ([tty.md](tty.md)) |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
+| `media/mfr2/` | The tones of MFC-R2 register signals: a generator and a detector (Goertzel filters) for the forward and the backward tones |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
 | `protocol/sccp/`, `modules/sccp/` | Cisco SCCP (Skinny) phones: the messages, and the `sccp` channel. The read loop of the TCP session answers the requests about the buttons, and gives the hook and the keys to the station of the phone ([sccp.md](sccp.md), [sccp-details.md](sccp-details.md)) |
@@ -318,6 +320,7 @@ Other benchmarks:
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
 | Modem and fax tone detector, one 20 ms G.711 frame, 4 Goertzel filters (`./media/tone`) | 1.05 µs | 0 |
 | DTMF detector, one 20 ms frame of speech, 8 Goertzel filters (`./media/dtmf`) | 1.3 µs | 0 |
+| MFC-R2 tone detector, one second of a tone, 6 Goertzel filters (`./media/mfr2`) | 53 µs | 0 |
 | Caller ID sound, one MDMF message with the channel seizure: 4,500 samples (`./media/callerid`) | 165 µs | 0 |
 | Fax watcher, one 20 ms G.711 frame (`./media/tone`, BenchmarkFaxWatcher) | 1.1 µs | 0 |
 | Real-time text, one packet with redundancy: make it and read it (`./protocol/t140`) | 0.64 µs | 9 |
