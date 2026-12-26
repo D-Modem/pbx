@@ -80,6 +80,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).
+  Passkeys for the web GUI and the user portal, as a log-in with no
+  password or as a second step after the password.
   SQLite, MariaDB, MySQL,
   PostgreSQL or SQL Server for the database.
 

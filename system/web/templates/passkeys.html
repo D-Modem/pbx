@@ -1,0 +1,23 @@
+{{define "content"}}
+{{with .Item}}
+<h1>Passkeys</h1>
+<p class="hint">A passkey logs you in with the fingerprint, face or screen lock of your device, or with a security key. It needs no password.</p>
+<table>
+<thead><tr><th>Name</th><th>Added</th><th>Last log-in</th><th></th></tr></thead>
+<tbody>
+{{range .List}}<tr>
+  <td>{{.Name}}</td>
+  <td>{{.Created.Format "2006-01-02 15:04"}}</td>
+  <td>{{if .LastUsed.IsZero}}never{{else}}{{.LastUsed.Format "2006-01-02 15:04"}}{{end}}</td>
+  <td><form method="post" action="{{$.Item.Base}}/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Remove</button></form></td>
+</tr>{{else}}<tr><td colspan="4">No passkeys.</td></tr>{{end}}
+</tbody>
+</table>
+<form class="grid passkey-add" data-passkey="add" data-begin="{{.Base}}/passkeys/new/begin" data-finish="{{.Base}}/passkeys/new/finish" data-csrf="{{$.CSRF}}">
+  <label for="passkey-name">Name</label><input id="passkey-name" name="name" maxlength="64" placeholder="Laptop">
+  <div class="buttons"><button class="primary">Add a passkey</button></div>
+</form>
+<p class="error" role="alert" data-passkey-error hidden></p>
+{{end}}
+<script src="/static/passkey.js" defer></script>
+{{end}}

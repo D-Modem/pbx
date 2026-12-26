@@ -10,6 +10,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"html/template"
 	"log/slog"
 	"net"
@@ -85,6 +86,9 @@ type Config struct {
 	// KeyLabels sets the templates and the default brand of the key
 	// labels page (labels.go).
 	KeyLabels KeyLabelsConfig `json:"key_labels"`
+	// Passkeys turns on the log-in with passkeys (WebAuthn); nil for
+	// none. See passkey.go.
+	Passkeys *PasskeyConfig `json:"passkeys"`
 }
 
 // Registration is the current address of a registered SIP user.
@@ -240,6 +244,11 @@ type Server struct {
 	scim  http.Handler  // nil without SCIM
 	// labels is the catalog of the key labels page.
 	labels *keyLabels
+	// The passkeys (passkey.go); nil when they are off. phone is also
+	// nil with no user portal.
+	wa           *webauthn.WebAuthn
+	ceremonies   *ceremonies
+	admin, phone *passkeyRealm
 }
 
 // New checks the configuration and makes the server.
@@ -296,6 +305,9 @@ func New(cfg Config, deps Deps) (*Server, error) {
 			Secret: randomSecret, Log: deps.Log}); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.newPasskeys(); err != nil {
+		return nil, err
 	}
 	s.routes()
 	return s, nil
@@ -372,7 +384,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit", "labels"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

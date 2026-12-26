@@ -57,6 +57,8 @@ type page struct {
 	// SSO is the text of the single sign-on button of a log-in page;
 	// empty for none.
 	SSO string
+	// Passkeys: the log-in with passkeys is on.
+	Passkeys bool
 	// Menu is the main menu of the administrator GUI (menu.go).
 	Menu []menuGroup
 	// Alarms is the number of alarms that no operator acknowledged,
@@ -76,6 +78,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /login", s.loginPage)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
+	s.passkeyRoutes()
 	s.mux.HandleFunc("GET /{$}", s.auth(s.status))
 	s.mux.HandleFunc("POST /reload", s.auth(s.reloadNow))
 	s.mux.HandleFunc("GET /calls", s.auth(s.calls))
@@ -167,6 +170,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	if p.User == "" {
 		p.User, _, _ = sess.user(r)
 	}
+	p.Passkeys = s.wa != nil
 	p.Clients = s.deps.Clients != nil
 	p.Devices = s.deps.Provision != nil
 	p.Fax = s.deps.SendFax != nil
@@ -218,7 +222,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		if r.Method == http.MethodPost && r.PostFormValue("csrf") != s.sess.csrf(session) {
+		if r.Method == http.MethodPost && formToken(r) != s.sess.csrf(session) {
 			http.Error(w, "the form is not valid: load the page again", http.StatusForbidden)
 			return
 		}
@@ -266,8 +270,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ban.Success(ip)
-	s.sess.start(w, user)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	s.loggedIn(w, r, s.admin, s.sess, "/", user)
 }
 
 // logout ends the session.

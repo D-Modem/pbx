@@ -30,9 +30,10 @@ const sessionTime = 12 * time.Hour
 // the other.
 type sessions struct {
 	key    []byte
-	cookie string // the cookie name
-	path   string // the cookie path
-	secure bool   // set the Secure flag (the GUI is behind HTTPS)
+	cookie string        // the cookie name
+	path   string        // the cookie path
+	secure bool          // set the Secure flag (the GUI is behind HTTPS)
+	ttl    time.Duration // how long a session is valid
 	now    func() time.Time
 }
 
@@ -45,7 +46,7 @@ func newSessions(secure bool, cookie, path string) *sessions {
 	if _, err := rand.Read(key); err != nil {
 		panic(err) // crypto/rand does not fail on supported systems
 	}
-	return &sessions{key: key, cookie: cookie, path: path, secure: secure, now: time.Now}
+	return &sessions{key: key, cookie: cookie, path: path, secure: secure, ttl: sessionTime, now: time.Now}
 }
 
 // mac returns the HMAC of the parts, joined by "|".
@@ -57,12 +58,12 @@ func (s *sessions) mac(parts ...string) string {
 
 // start sets a new session cookie for a user.
 func (s *sessions) start(w http.ResponseWriter, user string) {
-	end := strconv.FormatInt(s.now().Add(sessionTime).Unix(), 10)
+	end := strconv.FormatInt(s.now().Add(s.ttl).Unix(), 10)
 	value := base64.RawURLEncoding.EncodeToString([]byte(user)) + "." + end
 	http.SetCookie(w, &http.Cookie{
 		Name: s.cookie, Value: value + "." + s.mac("session", value),
 		Path: s.path, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode,
-		MaxAge: int(sessionTime / time.Second),
+		MaxAge: int(s.ttl / time.Second),
 	})
 }
 
@@ -105,3 +106,12 @@ func (s *sessions) user(r *http.Request) (user, session string, ok bool) {
 // csrf returns the CSRF token of a session: an HMAC of the session, so
 // that a page of another site cannot know it.
 func (s *sessions) csrf(session string) string { return s.mac("csrf", session) }
+
+// formToken returns the CSRF token of a POST: the X-CSRF-Token header
+// of a script request with a JSON body, or else the csrf form field.
+func formToken(r *http.Request) string {
+	if t := r.Header.Get("X-CSRF-Token"); t != "" {
+		return t
+	}
+	return r.PostFormValue("csrf")
+}

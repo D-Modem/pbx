@@ -11,5 +11,8 @@
   <div class="buttons"><button class="primary">Log in</button></div>
 </form>
 {{if .SSO}}<p class="buttons"><a class="button" href="/phone/login/sso">{{.SSO}}</a></p>{{end}}
+{{if .Passkeys}}<p class="buttons"><button type="button" data-passkey="login" data-begin="/phone/login/passkey/begin" data-finish="/phone/login/passkey/finish">Log in with a passkey</button></p>
+<p class="error" role="alert" data-passkey-error hidden></p>
+<script src="/static/passkey.js" defer></script>{{end}}
 </div>
 {{end}}
