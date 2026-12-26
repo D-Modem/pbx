@@ -8,6 +8,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
+	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/system/store"
 )
@@ -140,6 +141,21 @@ func TestSCCPExample(t *testing.T) {
 		t.Fatalf("sccp: %+v", cfg.SCCP)
 	}
 	if _, err := sccpch.New(*cfg.SCCP, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMGCPExample loads the MGCP gateway example and its channel.
+func TestMGCPExample(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-mgcp.json")
+	cfg, err := readConfig("../../examples/dpbx-mgcp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MGCP == nil || len(cfg.MGCP.Gateways) != 2 {
+		t.Fatalf("mgcp: %+v", cfg.MGCP)
+	}
+	if _, err := mgcpch.New(*cfg.MGCP, nil); err != nil {
 		t.Fatal(err)
 	}
 }
