@@ -24,6 +24,7 @@ import (
 	"github.com/D-Modem/pbx/modules/hotel"
 	"github.com/D-Modem/pbx/modules/intercept"
 	"github.com/D-Modem/pbx/protocol/siptrace"
+	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/guard"
@@ -170,6 +171,10 @@ type Deps struct {
 	// recordings in the history. It needs History and a database at
 	// store.TranscriptVersion.
 	Transcripts bool
+	// Analytics is the "analytics" object: it shows the call
+	// analytics page. It needs Transcripts and a database at
+	// store.AnalyticsVersion. nil: no page.
+	Analytics *analytics.Config
 	// Billing rates the calls of the history and makes the invoices.
 	// It needs History and a database at store.BillingVersion. nil: no
 	// billing page.
@@ -384,7 +389,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

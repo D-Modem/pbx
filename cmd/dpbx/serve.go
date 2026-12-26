@@ -38,6 +38,7 @@ import (
 	"github.com/D-Modem/pbx/protocol/ss7"
 	"github.com/D-Modem/pbx/service/acme"
 	"github.com/D-Modem/pbx/service/ai"
+	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
 	"github.com/D-Modem/pbx/service/calendar"
 	"github.com/D-Modem/pbx/service/cdr"
@@ -156,6 +157,9 @@ type fileConfig struct {
 	// recording on the AI servers; nil for none. It needs AI and the
 	// call records in the database.
 	Transcripts *transcript.Config `json:"transcripts"`
+	// Analytics analyzes the transcripts: keyword rules, sentiment,
+	// talk ratio and silence; nil for none. It needs Transcripts.
+	Analytics *analytics.Config `json:"analytics"`
 	// CRM looks up the callers in a CRM and writes the calls to it;
 	// nil for none.
 	CRM *crm.Config `json:"crm"`
@@ -270,6 +274,9 @@ type fileConfig struct {
 	updater *updates.Checker
 	// diag are the alarms and the health checks (set by serve).
 	diag *diagnostics
+	// analytics reads the call analytics for the control API (set by
+	// startTranscripts); nil for none.
+	analytics func(ctx context.Context, from, to time.Time) (analytics.Summary, error)
 	// trunkTests runs the trunk tests (set by serve); nil for none.
 	trunkTests *trunkmon.Monitor
 	// trace and captures are the SIP trace and the packet captures
@@ -1264,6 +1271,10 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	deps.History = cfg.CDR != nil && cfg.CDR.Database
 	// startTranscripts checked the transcript columns of the database.
 	deps.Transcripts = deps.History && cfg.Transcripts != nil
+	// startTranscripts checked the analytics columns of the database.
+	if deps.Transcripts {
+		deps.Analytics = cfg.Analytics
+	}
 	if deps.Billing, err = guiBilling(ctx, cfg, s); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

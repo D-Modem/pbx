@@ -3,30 +3,43 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/modules/dial"
 	"github.com/D-Modem/pbx/service/ai"
+	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/transcript"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/store"
 )
 
-// startTranscripts starts the worker of the "transcripts" object, which
-// makes a transcript and a summary of each call recording. It does
-// nothing if the configuration has no "transcripts" object.
+// runner is a background worker of the call records.
+type runner interface{ Run(ctx context.Context) }
+
+// workerEnv is what a call record worker gets: the database, the
+// tenant, the folder of the recordings and the events.
+type workerEnv struct {
+	st     *store.Store
+	tenant int64
+	dir    string            // the folder of the recordings of app.dial
+	events func(string, any) // nil for no events
+}
+
+// startWorker opens the database for a call record worker, makes the
+// worker and runs it until ctx ends. The worker closes the database
+// when it stops.
 //
+//   - name: the configuration object, for the errors.
+//   - version: the migration that the worker needs.
 //   - dp: the dialplan, for the folder of the recordings of app.dial.
-//   - pool: the AI servers; the worker needs them.
-//   - hub: gets the "call.transcript" events; nil for none.
-func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, pool *ai.Pool, hub *api.Hub, log *slog.Logger) error {
-	if cfg.Transcripts == nil {
-		return nil
-	}
+//   - hub: gets the events; nil for none.
+//   - make: makes the worker.
+func startWorker(ctx context.Context, cfg *fileConfig, name string, version int, dp *core.Dialplan, hub *api.Hub, make func(workerEnv) (runner, error)) error {
 	if cfg.CDR == nil || !cfg.CDR.Database || cfg.Store == nil {
-		return errors.New(`transcripts: they need "cdr" with "database": true and a "store"`)
+		return fmt.Errorf(`%s: they need "cdr" with "database": true and a "store"`, name)
 	}
 	octx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -34,27 +47,25 @@ func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, p
 	if err != nil {
 		return err
 	}
+	env := workerEnv{st: st, dir: dial.DefaultRecordDir}
 	v, err := st.Version(octx)
-	if err == nil && v < store.TranscriptVersion {
-		err = errors.New("transcripts: the database has no transcript columns; run dpbx -migrate")
+	if err == nil && v < version {
+		err = fmt.Errorf("%s: the database has no %s columns; run dpbx -migrate", name, name)
 	}
-	var tenant int64
 	if err == nil {
-		tenant, err = st.Tenant(octx, tenantName(cfg.Store), true)
+		env.tenant, err = st.Tenant(octx, tenantName(cfg.Store), true)
 	}
-	dir := dial.DefaultRecordDir
 	if a, _ := dp.App("app.dial"); a != nil {
 		if d, ok := a.(*dial.App); ok {
-			dir = d.RecordDir()
+			env.dir = d.RecordDir()
 		}
 	}
-	var events func(string, any)
 	if hub != nil {
-		events = hub.Event
+		env.events = hub.Event
 	}
-	var w *transcript.Worker
+	var w runner
 	if err == nil {
-		w, err = transcript.New(*cfg.Transcripts, st, tenant, pool, dir, events, log)
+		w, err = make(env)
 	}
 	if err != nil {
 		return errors.Join(err, st.Close())
@@ -63,5 +74,41 @@ func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, p
 		w.Run(ctx)
 		st.Close()
 	}()
+	return nil
+}
+
+// startTranscripts starts the worker of the "transcripts" object, which
+// makes a transcript and a summary of each call recording, and the
+// worker of the "analytics" object, which analyzes the transcripts. It
+// does nothing for an object that the configuration does not have.
+//
+//   - dp: the dialplan, for the folder of the recordings of app.dial.
+//   - pool: the AI servers; the transcripts need them.
+//   - hub: gets the "call.transcript" and "call.analytics" events; nil
+//     for none.
+func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, pool *ai.Pool, hub *api.Hub, log *slog.Logger) error {
+	if cfg.Analytics != nil && cfg.Transcripts == nil {
+		return errors.New(`analytics: it needs "transcripts"`)
+	}
+	if cfg.Transcripts != nil {
+		err := startWorker(ctx, cfg, "transcripts", store.TranscriptVersion, dp, hub, func(e workerEnv) (runner, error) {
+			return transcript.New(*cfg.Transcripts, e.st, e.tenant, pool, e.dir, e.events, log)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Analytics != nil {
+		return startWorker(ctx, cfg, "analytics", store.AnalyticsVersion, dp, hub, func(e workerEnv) (runner, error) {
+			w, err := analytics.New(*cfg.Analytics, e.st, e.tenant, pool, e.dir, e.events, log)
+			if err == nil {
+				cfg.analytics = func(ctx context.Context, from, to time.Time) (analytics.Summary, error) {
+					calls, err := e.st.AnalyzedCalls(ctx, e.tenant, from, to)
+					return analytics.Summarize(calls, cfg.Analytics.AlertRules(), cfg.Analytics.AlertBelow), err
+				}
+			}
+			return w, err
+		})
+	}
 	return nil
 }

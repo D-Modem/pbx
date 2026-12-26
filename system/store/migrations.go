@@ -320,6 +320,19 @@ var Migrations = []Migration{
 			Indexes: []Index{{Name: "pbx_flows_name", Columns: []string{"tenant_id", "name"}, Unique: true}},
 		},
 	}},
+	{Version: 22, Name: "call analytics", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "analytics_state", Type: TypeString, Null: true}, // NULL: to do; "done", "failed" or "skipped"
+		{Name: "sentiment", Type: TypeInt, Null: true},          // the sentiment of the call, -100 (negative) to 100 (positive)
+		{Name: "caller_sentiment", Type: TypeInt, Null: true},   // the sentiment of the caller, -100 to 100
+		{Name: "agent_sentiment", Type: TypeInt, Null: true},    // the sentiment of the other side, -100 to 100
+		{Name: "talk_caller_ms", Type: TypeInt, Null: true},     // the speech of the caller (left channel)
+		{Name: "talk_agent_ms", Type: TypeInt, Null: true},      // the speech of the other side (right channel)
+		{Name: "silence_ms", Type: TypeInt, Null: true},         // the time with no speech between the first and the last speech
+		{Name: "longest_silence_ms", Type: TypeInt, Null: true}, // the longest of these silences
+		{Name: "overtalk_ms", Type: TypeInt, Null: true},        // the time with speech on the two sides
+		{Name: "keywords", Type: TypeText, Null: true},          // the keyword rules that matched, as JSON: {"cancel": 2}
+		{Name: "topics", Type: TypeText, Null: true},            // the topics of the language model, one on each line
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

@@ -49,8 +49,10 @@ type page struct {
 	// The GUI has the call history, voicemail, queues and conferences
 	// pages.
 	History, Voicemail, Queues, Conferences bool
-	Portal                                  bool // a page of the client portal: User and CSRF are of the client
-	Phone                                   bool // a page of the user portal: User and CSRF are of the extension
+	// Analytics: the GUI has the call analytics page.
+	Analytics bool
+	Portal    bool // a page of the client portal: User and CSRF are of the client
+	Phone     bool // a page of the user portal: User and CSRF are of the extension
 	// Updates is the number of system updates, for the link in the
 	// menu; -1: no updates page.
 	Updates int
@@ -97,6 +99,7 @@ func (s *Server) routes() {
 	s.wallboardRoutes()
 	s.faxRoutes()
 	s.historyRoutes()
+	s.analyticsRoutes()
 	s.billingRoutes()
 	s.hotelRoutes()
 	s.changesRoutes()
@@ -181,6 +184,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	p.Changes = s.deps.Changes != nil && s.deps.Changes() != nil
 	p.Queues, p.Conferences = s.deps.Queues != nil, s.deps.Conferences != nil
 	p.TrunkTests = s.deps.TrunkTests != nil
+	p.Analytics = s.analytics()
 	p.Trace, p.Captures = s.deps.SIPTrace != nil, s.deps.Captures != nil
 	p.Alarms = -1
 	if b := s.deps.Alarms; b != nil {

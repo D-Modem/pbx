@@ -303,4 +303,7 @@ your own network, or tell the callers if your law requires it. The
 transcript and the summary stay in the database after you delete a
 recording file.
 
+To analyze the transcripts (keyword rules, sentiment, talk ratio and
+silence), refer to [analytics.md](analytics.md).
+
 [examples/dpbx-cdr.json](../examples/dpbx-cdr.json) is a full example.
