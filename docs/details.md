@@ -161,7 +161,7 @@ The packages in each folder:
 | `system/snmp/`, `docs/mibs/D-PBX-MIB.txt` | The SNMP agent (v2c, read-only) and the alarm traps (v2c and v3) ([snmp.md](snmp.md)). The `gosnmp` library encodes and decodes the packets; the agent code answers GET, GETNEXT and GETBULK from a sorted snapshot of the objects. Requests in the same second share one snapshot, so a walk does not read the board again for each object. A GET on a board of 100 alarms takes about 5 µs. |
 | `system/chatbridge/` | The chat bridge: chat rooms, direct messages and presence to Matrix (an application service) and XMPP (a component) ([chat-bridge.md](chat-bridge.md)) |
 | `system/chatalert/` | Chat alerts: missed calls, voicemail, emergency calls and poor quality from the event hub, as a Slack, Discord, Mattermost, Google Chat or Rocket.Chat message or a Teams Adaptive Card ([chat-alerts.md](chat-alerts.md)) |
-| `service/cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)) |
+| `service/cdr/` | The call records: the queue, the CSV file and the table `pbx_cdr` ([cdr.md](cdr.md)). `Leaderboard` ranks the agents of the queue calls of a period and adds each queue against its goal; a month of 60000 calls of 200 agents takes about 1.6 ms. The GUI keeps each view for 30 seconds, so one query serves all wallboard screens ([queues.md](queues.md#leaderboard)) |
 | `media/codec/` | Converts G.722, Opus and GSM to G.711 and back, for the apps ([sip.md](sip.md#codecs)) |
 | `media/record/` | Records the two sides of a call to a stereo WAV file |
 | `media/fax/` | TIFF class F to PDF, for fax to email: a T.4 (MH) decoder that accepts fill bits, and a small PDF writer |

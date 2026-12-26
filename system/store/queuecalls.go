@@ -19,13 +19,16 @@ type QueueCall struct {
 	// Score is the mean answer of the post-call survey times 100, for
 	// example 450 for 4.5; 0 for no answer.
 	Score int
+	// Sentiment is the sentiment of the caller from the call
+	// analytics, from -100 to 100; nil if not known.
+	Sentiment *int
 }
 
 // QueueCalls returns the queue calls of a tenant that started at or
 // after from and before to.
 func (s *Store) QueueCalls(ctx context.Context, tenant int64, from, to time.Time) ([]QueueCall, error) {
 	d := s.Dialect
-	cols := []string{"queue", "queue_result", "peer", "queue_wait", "answered", "ended", "survey_score"}
+	cols := []string{"queue", "queue_result", "peer", "queue_wait", "answered", "ended", "survey_score", "caller_sentiment"}
 	for i, c := range cols {
 		cols[i] = d.Quote(c)
 	}
@@ -43,12 +46,14 @@ func (s *Store) QueueCalls(ctx context.Context, tenant int64, from, to time.Time
 			c               QueueCall
 			result, peer    sql.NullString
 			wait, score     sql.NullInt64
+			sentiment       sql.NullInt64
 			answered, ended sql.NullTime
 		)
-		if err := rows.Scan(&c.Queue, &result, &peer, &wait, &answered, &ended, &score); err != nil {
+		if err := rows.Scan(&c.Queue, &result, &peer, &wait, &answered, &ended, &score, &sentiment); err != nil {
 			return nil, err
 		}
 		c.Result, c.Wait, c.Score = result.String, time.Duration(wait.Int64)*time.Second, int(score.Int64)
+		c.Sentiment = intPtr(sentiment)
 		if c.Result == "answered" {
 			c.Member = peer.String
 			// The queue answers the caller at the start of the wait,

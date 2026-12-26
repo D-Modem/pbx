@@ -171,6 +171,12 @@ its live service level, and the count of agents in each state: free,
 on a call, wrap-up and paused. A service level under its target is red
 ([queues.md](queues.md#service-level)).
 
+The leaderboard ranks the agents by calls answered, talk time, service
+level or survey score, for today, this week or this month. Each agent
+shows as the first name and the initial of the last name, for example
+"Sam K.". The team table shows each queue against its daily goal
+([queues.md](queues.md#leaderboard)).
+
 The agent table shows each queue member one time: its state, the time
 in that state, and its queues. An agent in two queues shows the state
 of the call or the ring. The conference table shows the rooms that have

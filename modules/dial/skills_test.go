@@ -122,6 +122,7 @@ func TestSkillConfig(t *testing.T) {
 		{Queues: map[string]QueueConfig{"q": {Relax: -1}}},
 		{Queues: map[string]QueueConfig{"q": {Survey: &SurveyConfig{}}}},
 		{Queues: map[string]QueueConfig{"q": {Survey: &SurveyConfig{Questions: []string{"a"}, Scale: 10}}}},
+		{Queues: map[string]QueueConfig{"q": {Goal: &module.TeamGoal{Calls: -1}}}},
 	} {
 		sw := core.NewSwitch(slog.New(slog.DiscardHandler))
 		raw, _ := json.Marshal(c)

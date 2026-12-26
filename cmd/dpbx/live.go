@@ -57,7 +57,7 @@ func (l liveApps) Queues() []web.Queue {
 	var out []web.Queue
 	for _, s := range q.Queues() {
 		wq := web.Queue{Name: s.Name, Waiting: s.Waiting, Longest: time.Duration(s.Longest) * time.Second,
-			Level: s.Level, LevelCalls: s.Calls, Target: s.Target}
+			Level: s.Level, LevelCalls: s.Calls, Target: s.Target, Seconds: s.Seconds, Goal: s.Goal}
 		for _, m := range s.Members {
 			wq.Members = append(wq.Members, web.QueueMember{Target: m.Target, Agent: m.Dynamic, Busy: m.Busy, Calls: m.Calls,
 				State: m.State, Since: m.Since})

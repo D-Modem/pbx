@@ -27,6 +27,9 @@ type wallView struct {
 	Longest time.Duration // the longest wait in all queues
 	Alert   time.Duration // a wait from this value shows in red
 	Key     bool          // the page came with the wallboard key, not a session
+	// Board is the agent leaderboard; nil with no queues or no call
+	// records in the database.
+	Board *leaderView
 }
 
 // wallboard shows the live state of the switch on one page that loads
@@ -39,7 +42,7 @@ func (s *Server) wallboard(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	v := wallView{Snapshot: s.deps.Wallboard(), Alert: wallAlert, Key: key && !loggedIn}
+	v := wallView{Snapshot: s.deps.Wallboard(), Alert: wallAlert, Key: key && !loggedIn, Board: s.leaderboard(r.Context(), r.URL.Query())}
 	for _, q := range v.Queues {
 		v.Waiting += q.Waiting
 		v.Longest = max(v.Longest, q.Longest)

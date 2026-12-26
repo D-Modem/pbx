@@ -63,6 +63,7 @@ Each queue has these fields. All are optional.
 | `relax` | 0 | The seconds of wait after which a caller takes any member. 0 is never. |
 | `survey` | none | The questions after the call. See [Post-call survey](#post-call-survey). |
 | `service` | see below | The live service level and its alarm. See [Service level](#service-level). |
+| `goal` | none | The daily goal of the queue as a team on the leaderboard. See [Leaderboard](#leaderboard). |
 
 The route can add the options of `app.dial` after the queue name:
 `record` records the call, `moh=class` sets the music, and `nocn`
@@ -347,6 +348,43 @@ The health check looks at the levels at each interval of the checks
 and the webhooks, as all alarms do ([alarms.md](alarms.md)). It clears
 when the level is at the target again. The live level is in memory: a
 restart starts it again from zero.
+
+## Leaderboard
+
+The wallboard shows a leaderboard of the agents that answered queue
+calls ([web.md](web.md#wallboard)). It needs the call records in the
+database (`"database": true` in the `"cdr"` object).
+
+Each agent shows with the first name and the initial of the last name,
+for example "Sam K." for the extension name "Sam Kowalski". An agent
+with no extension name shows as the member, for example `sip:209`.
+
+| Column | Description |
+| --- | --- |
+| Calls answered | The queue calls that the agent answered |
+| Talk time | All talk time of these calls |
+| Service level | The answered calls with a wait of `seconds` of the queue or less, in percent |
+| Survey score | The mean score of the post-call surveys, with the count of answers ([Post-call survey](#post-call-survey)) |
+| Caller sentiment | The mean sentiment of the callers from -1 to +1, from the call analytics ([analytics.md](analytics.md)) |
+
+Select the view (today, this week from Monday, or this month) and the
+order (calls, talk, service or score) with the links above the table.
+The wallboard keeps each view for 30 seconds.
+
+The team table shows each queue as a team. Add a `goal` to a queue to
+set the daily goal of the team:
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "goal": { "calls": 120, "score": 4.2 }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `calls` | 0 | The answered calls of the team in one day. The week and the month views multiply it by the days of the view up to today. 0 is no goal. |
+| `score` | 0 | The lowest good mean survey score. Under it, the score is red. 0 is no goal. |
+
+A team that reaches all its goals shows its name in green.
 
 ## Queue callback
 

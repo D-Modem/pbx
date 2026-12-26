@@ -60,6 +60,9 @@ type QueueConfig struct {
 	// Service is the live service level and its alarm; nil for the
 	// defaults with no alarm.
 	Service *ServiceConfig `json:"service"`
+	// Goal is the daily target of the queue as a team on the
+	// leaderboard; nil for none.
+	Goal *module.TeamGoal `json:"goal"`
 }
 
 // The strategies of a queue: which free members ring for one try.
@@ -221,6 +224,11 @@ func (a *App) provisionQueues() error {
 		}
 		if err := service.validate(); err != nil {
 			return fmt.Errorf("app.queue: queue %q: %w", name, err)
+		}
+		if c.Goal != nil {
+			if err := c.Goal.Check(); err != nil {
+				return fmt.Errorf("app.queue: queue %q: %w", name, err)
+			}
 		}
 		if c.Survey != nil {
 			sv := *c.Survey
@@ -455,6 +463,8 @@ type QueueStatus struct {
 	Window  int     `json:"service_window"`           // minutes
 	// MinCalls is the fewest calls for an alarm.
 	MinCalls int `json:"-"`
+	// Goal is the daily target of the team; nil for none.
+	Goal *module.TeamGoal `json:"goal,omitempty"`
 }
 
 // MemberStatus is the state of one member of a queue.
@@ -477,7 +487,7 @@ func (a *App) Queues() []QueueStatus {
 		q.mu.Lock()
 		now := q.now()
 		s := QueueStatus{Name: q.name, Waiting: len(q.waiting), Members: make([]MemberStatus, 0, len(q.members)),
-			Seconds: q.service.Seconds, Target: q.service.Target, Window: q.service.Window, MinCalls: q.service.MinCalls}
+			Seconds: q.service.Seconds, Target: q.service.Target, Window: q.service.Window, MinCalls: q.service.MinCalls, Goal: q.cfg.Goal}
 		s.Level, s.Calls = q.serviceLevel(now)
 		if len(q.waiting) > 0 {
 			s.Longest = int(now.Sub(q.waiting[0].since) / time.Second)
