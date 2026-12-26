@@ -28,6 +28,7 @@ import (
 	espach "github.com/D-Modem/pbx/modules/espa"
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
+	h323ch "github.com/D-Modem/pbx/modules/h323"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/multicast"
@@ -110,6 +111,8 @@ type fileConfig struct {
 	FXS *fxsch.Config `json:"fxs"`
 	// SCCP are the Cisco SCCP (Skinny) phones; nil for none.
 	SCCP *sccpch.Config `json:"sccp"`
+	// H323 are the H.323 endpoints; nil for none.
+	H323 *h323ch.Config `json:"h323"`
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
@@ -815,6 +818,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.SCCP != nil {
 		ch, err := sccpch.New(*cfg.SCCP, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.H323 != nil {
+		ch, err := h323ch.New(*cfg.H323, log)
 		if err != nil {
 			return err
 		}

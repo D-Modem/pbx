@@ -8,6 +8,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
+	h323ch "github.com/D-Modem/pbx/modules/h323"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/system/store"
 )
@@ -140,6 +141,21 @@ func TestSCCPExample(t *testing.T) {
 		t.Fatalf("sccp: %+v", cfg.SCCP)
 	}
 	if _, err := sccpch.New(*cfg.SCCP, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestH323Example loads the H.323 example and its channel.
+func TestH323Example(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-h323.json")
+	cfg, err := readConfig("../../examples/dpbx-h323.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.H323 == nil || len(cfg.H323.Endpoints) != 2 {
+		t.Fatalf("h323: %+v", cfg.H323)
+	}
+	if _, err := h323ch.New(*cfg.H323, nil); err != nil {
 		t.Fatal(err)
 	}
 }
