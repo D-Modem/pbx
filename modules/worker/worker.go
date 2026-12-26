@@ -49,7 +49,10 @@ type App struct {
 	wg      sync.WaitGroup
 	mails   sync.WaitGroup      // the faxes that go by email
 	faxOut  *faxSender          // email to fax; nil for none
+	demand  *faxDemand          // fax-on-demand; nil for none
 	boxes   module.MailboxEmail // the addresses of the voicemail boxes; nil for none
+	speaker module.Speaker      // for fax-on-demand; nil if the host has none
+	prompts module.Prompts      // recorded prompts; nil for none
 }
 
 // ModuleInfo returns the registry entry of the module.
@@ -62,6 +65,8 @@ func (a *App) Provision(host module.Host) error {
 	a.cfg.Socket = "dpbx-bus.sock"
 	if host != nil {
 		a.boxes, _ = host.(module.MailboxEmail)
+		a.speaker, _ = host.(module.Speaker)
+		a.prompts, _ = host.(module.Prompts)
 		a.log = host.Logger()
 		if err := host.Decode(&a.cfg); err != nil {
 			return err
@@ -79,6 +84,12 @@ func (a *App) Provision(host module.Host) error {
 		return err
 	}
 	a.ln, a.workers = ln, make(map[*conn]struct{})
+	if a.cfg.Fax != nil && a.cfg.Fax.Demand != nil {
+		if err := a.startFaxDemand(a.cfg.Fax.Demand); err != nil {
+			ln.Close()
+			return err
+		}
+	}
 	if a.cfg.Fax != nil && a.cfg.Fax.Send != nil {
 		sw, _ := host.(module.Switch)
 		if err := a.startFaxSender(a.cfg.Fax, sw); err != nil {
@@ -152,10 +163,14 @@ func (a *App) pick(app string) (*conn, error) {
 //   - call: the call.
 //   - args: args[0] is what the worker does, for example "modem". The
 //     other arguments go to the worker as one string, for example the
-//     name of a dmodem.conf profile.
+//     name of a dmodem.conf profile. "faxdemand" is the voice menu of
+//     fax-on-demand (demand.go), with "callback" as an option.
 func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if len(args) == 0 {
 		return errors.New("app.worker: no worker application")
+	}
+	if args[0] == "faxdemand" {
+		return a.faxDemandCall(ctx, call, args[1:])
 	}
 	c, err := a.pick(args[0])
 	if err != nil {

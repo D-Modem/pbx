@@ -43,7 +43,7 @@ The packages in each folder:
 | --- | --- |
 | `module/` | The module registry, the capability interfaces, the lifecycle (`Load`, `Close`) and the call context (`Dialled`) |
 | `protocol/bus/` | The media bus protocol between the core and worker processes |
-| `modules/worker/` | `app.worker`: sends calls to a worker process. A pacer (`pace.go`) sends a silence frame each packet time while the far end holds the call, or after 200 ms with no frame, so that the modem of the worker keeps its time ([modem-on-hold.md](modem-on-hold.md)). The pacer adds about 0.8 µs to each frame, with no allocations |
+| `modules/worker/` | `app.worker`: sends calls to a worker process. A pacer (`pace.go`) sends a silence frame each packet time while the far end holds the call, or after 200 ms with no frame, so that the modem of the worker keeps its time ([modem-on-hold.md](modem-on-hold.md)). The pacer adds about 0.8 µs to each frame, with no allocations. `faxout.go` sends faxes from email and the web GUI, `broadcast.go` sends one document to a list of numbers, and `demand.go` is fax-on-demand ([fax.md](fax.md)) |
 | `system/store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
 | `system/store/<driver>/` | One package for each database driver |
 | `protocol/rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)), `Session`, the UDP RTP endpoint, and `Bundle`, the video on the socket of the audio ([webrtc.md](webrtc.md#video)) |

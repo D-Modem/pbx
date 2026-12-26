@@ -262,6 +262,107 @@ Security:
 - D-PBX reads the first bytes of each file. A file that is not a PDF or
   a TIFF file is refused, whatever its name.
 
+## Fax broadcast
+
+A fax broadcast sends one document to a list of fax numbers. D-PBX
+converts the document one time. Each number gets its own fax, with the
+`tries`, `retry` and `ring` of the `"send"` settings. The **Fax** page
+of the web GUI has the broadcast form, when the `"fax"` object of
+`app.worker` has `"send"`.
+
+1. Open **Fax** in the GUI.
+2. Under **Broadcast**, type a name for the list, for example
+   `Price list, March`.
+3. Type the fax numbers: one number on each line, or with commas
+   between them. At most 1000. D-PBX removes the numbers that are in
+   the list two times. If one number is not valid, D-PBX sends no fax.
+4. Select the documents: at most 8 PDF or TIFF files, 32 MB in all.
+5. Optional: type an email address for the report.
+6. Click **Send to all**.
+
+The page of the broadcast shows the state of each number. It loads
+again every 10 seconds until all faxes are sent or failed. The link
+**Download the report (CSV)** gives one line for each number: the
+number, the state, the pages, the tries, the last problem and the time.
+
+When the last fax ends, D-PBX deletes the files of the broadcast. If
+`"smtp"` is set, the report goes by email, with the failed numbers in
+the text and the CSV file attached.
+
+| Key of `"send"` | Default | Meaning |
+| --- | --- | --- |
+| `broadcast_parallel` | `parallel` - 1 (at least 1) | The faxes of broadcasts that go at the same time. They use the lines of `parallel`. Thus a long list keeps one line free for single faxes. |
+
+The page lists the last 20 broadcasts. The list is in memory; a restart
+clears it. A restart also stops the faxes of a broadcast that wait.
+
+## Fax-on-demand
+
+A caller dials a number, keys the code of a document, and gets the
+document as a fax. D-PBX gives two methods:
+
+- **On the same call.** The caller dials from the handset of the fax
+  machine. After the code, D-PBX tells the caller to push the start
+  key. The D-Modem worker then sends the document on the same call.
+- **Callback.** The caller keys the code, then a fax number. D-PBX
+  sends the document to that number later, with the `"send"` settings.
+  A caller can use any phone.
+
+Set it up:
+
+1. Add `"demand"` to the `"fax"` object of `app.worker`:
+
+       "fax": {
+         "demand": {
+           "documents": {
+             "1": "/srv/fax/prices.pdf",
+             "2": "/srv/fax/opening-hours.tif"
+           },
+           "paper": "a4"
+         }
+       }
+
+2. Send a number to the voice menu with the application `faxdemand`.
+   Add `callback` for the callback method:
+
+       "incoming": {
+         "15552234570": { "app": "app.worker", "args": ["faxdemand"] },
+         "15552234571": { "app": "app.worker", "args": ["faxdemand", "callback"] }
+       }
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `documents` | | The files by code. A code has 1 to 10 digits. A file is a PDF or a TIFF file. Its path must not have a space or `&`. |
+| `spool` | `/var/spool/dpbx/faxdemand` | The folder of the converted PDF files. `dmodem-dpbx` must be able to read it, and the TIFF files of `documents`. |
+| `convert`, `paper` | Ghostscript, `letter` | The conversion of a PDF file, as in `"send"` |
+| `profile` | `[general]` | The `dmodem.conf` profile of the fax settings |
+| `callback` | none | The prefixes of the numbers that a callback can dial, for example `["1", "+1"]`. Empty: no callback. A callback also needs `"send"`. |
+| `lang` | the default | The language of the speech |
+| `ask`, `invalid`, `start`, `number`, `queued`, `busy` | English texts | The texts of the voice menu: the question for the code, an unknown code, the start key, the question for the fax number, the end of a callback, and no free fax line |
+
+D-PBX converts each PDF file when it starts. If a file is missing, or
+if it is not a PDF or a TIFF file, `app.worker` does not start. To
+change a document, change the file and reload the configuration.
+
+The voice menu uses the speech engine of D-PBX ([ivr.md](ivr.md)). The
+caller has three tries for each question. Each entry ends with the
+`#` key.
+
+The **Fax** page shows each document, with the callers that selected
+it, the faxes that went and the faxes that failed.
+
+Security:
+
+- A callback dials only the numbers that start with a prefix of
+  `callback`. The toll fraud policy also checks each number for the
+  `caller` user of `"send"`.
+- A fax on the same call makes no new call.
+
+Limits:
+
+- Fax-on-demand does not answer a fax machine that polls (a caller that
+  pushes the poll key). The caller must use the voice menu.
+
 ## Limits
 
 - D-PBX relays T.38 only between two SIP legs that both accept T.38.

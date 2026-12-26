@@ -1307,6 +1307,44 @@ func setFax(deps *web.Deps, dp *core.Dialplan) {
 		}
 		return nil
 	}
+	deps.Broadcasts = faxBroadcaster{sender}
+	deps.FaxDocuments = func() []module.FaxDocument {
+		if w, ok := sender(); ok {
+			return w.FaxDocuments()
+		}
+		return nil
+	}
+}
+
+// faxBroadcaster gives the GUI the fax broadcasts of app.worker. It
+// finds the app at each use, as setFax.
+type faxBroadcaster struct {
+	sender func() (*worker.App, bool)
+}
+
+// SendFaxBroadcast queues a broadcast (web.FaxBroadcaster).
+func (f faxBroadcaster) SendFaxBroadcast(b module.FaxBroadcast) (string, error) {
+	w, ok := f.sender()
+	if !ok {
+		return "", errors.New("fax sending is off in the configuration")
+	}
+	return w.SendFaxBroadcast(b)
+}
+
+// FaxBroadcasts lists the last broadcasts (web.FaxBroadcaster).
+func (f faxBroadcaster) FaxBroadcasts() []module.FaxBroadcastStatus {
+	if w, ok := f.sender(); ok {
+		return w.FaxBroadcasts()
+	}
+	return nil
+}
+
+// FaxBroadcast returns one broadcast (web.FaxBroadcaster).
+func (f faxBroadcaster) FaxBroadcast(id string) (module.FaxBroadcastStatus, bool) {
+	if w, ok := f.sender(); ok {
+		return w.FaxBroadcast(id)
+	}
+	return module.FaxBroadcastStatus{}, false
 }
 
 // onNetwork moves a listen address to a network and keeps its port.
