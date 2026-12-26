@@ -7,6 +7,7 @@ import (
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	fxsch "github.com/D-Modem/pbx/modules/fxs"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -110,4 +111,19 @@ func TestIAXExample(t *testing.T) {
 		t.Fatalf("loadIAX: %v %v", r, err)
 	}
 	module.Close(r.(module.Module))
+}
+
+// TestFXSExample loads the analog phone example and its channel.
+func TestFXSExample(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-fxs.json")
+	cfg, err := readConfig("../../examples/dpbx-fxs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FXS == nil || len(cfg.FXS.Lines) != 3 {
+		t.Fatalf("fxs: %+v", cfg.FXS)
+	}
+	if _, err := fxsch.New(*cfg.FXS, nil); err != nil {
+		t.Fatal(err)
+	}
 }

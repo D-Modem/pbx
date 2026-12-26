@@ -1,0 +1,20 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "fxs": {
+    "lines": [
+      { "name": "lobby", "channel": 1, "user": "202",
+        "digitmap": ["911", "_2XX", "_NXXNXXXXXX", "_1NXXNXXXXXX"] },
+      { "name": "fax", "channel": 2, "user": "290", "callerid": "off", "callwaiting": false },
+      { "name": "rotary", "channel": 3, "user": "203", "mwi": "lamp" }
+    ]
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_20[23]": { "app": "app.dial", "args": ["fxs:${EXTEN}", "30"] },
+    "290": { "app": "app.dial", "args": ["fxs:fax", "60"] }
+  }
+}

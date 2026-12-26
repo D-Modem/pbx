@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"syscall"
+	"unsafe"
 
 	"github.com/D-Modem/pbx/media"
 	"golang.org/x/sys/unix"
@@ -17,10 +18,14 @@ import (
 // where _IOW is 1<<30 and _IOR is 2<<30.
 const (
 	ioctlSetBlockSize = 0x4004da01 // DAHDI_SET_BLOCKSIZE
+	ioctlHook         = 0x4004da07 // DAHDI_HOOK
 	ioctlGetEvent     = 0x8004da08 // DAHDI_GETEVENT
 	ioctlAudioMode    = 0x4004da20 // DAHDI_AUDIOMODE
 	ioctlSpecify      = 0x4004da26 // DAHDI_SPECIFY
 	ioctlSetLaw       = 0x4004da27 // DAHDI_SETLAW
+	ioctlSetCadence   = 0x4040da2a // DAHDI_SETCADENCE: 16 ints
+	ioctlOnHookXfer   = 0x4004da33 // DAHDI_ONHOOKTRANSFER
+	ioctlVMWI         = 0xc004da5e // DAHDI_VMWI
 	errnoELAST        = 500        // the driver has an event for the channel
 	lawULaw           = 1
 	lawALaw           = 2
@@ -34,6 +39,8 @@ type chanFile struct {
 	f   *os.File
 	n   int
 	log *slog.Logger
+	// onEvent takes the signal events of the channel; nil logs them.
+	onEvent func(v int)
 }
 
 // open opens a DAHDI channel by its number.
@@ -65,18 +72,51 @@ func (c *chanFile) ioctl(req uint, v int) error {
 	return ierr
 }
 
-// event reads the pending event of the channel, for the log.
+// event reads the pending event of the channel and gives it to
+// onEvent, or to the log.
 func (c *chanFile) event() {
 	rc, err := c.f.SyscallConn()
 	if err != nil {
 		return
 	}
 	rc.Control(func(fd uintptr) {
-		if ev, err := unix.IoctlGetInt(int(fd), ioctlGetEvent); err == nil {
+		ev, err := unix.IoctlGetInt(int(fd), ioctlGetEvent)
+		switch {
+		case err != nil:
+		case c.onEvent != nil:
+			c.onEvent(ev)
+		default:
 			c.log.Info("dahdi: event", "channel", c.n, "event", ev)
 		}
 	})
 }
+
+// hook does a hook operation (fxsFile).
+func (c *chanFile) hook(op HookOp) error { return c.ioctl(ioctlHook, int(op)) }
+
+// cadence sets the ring cadence (fxsFile).
+func (c *chanFile) cadence(raw *[MaxCadence]int32) error {
+	rc, err := c.f.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var errno syscall.Errno
+	if err := rc.Control(func(fd uintptr) {
+		_, _, errno = unix.Syscall(unix.SYS_IOCTL, fd, ioctlSetCadence, uintptr(unsafe.Pointer(raw)))
+	}); err != nil {
+		return err
+	}
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// onHookTransfer allows audio on hook for ms milliseconds (fxsFile).
+func (c *chanFile) onHookTransfer(ms int) error { return c.ioctl(ioctlOnHookXfer, ms) }
+
+// vmwi sets the message waiting lamp (fxsFile).
+func (c *chanFile) vmwi(n int) error { return c.ioctl(ioctlVMWI, n) }
 
 // Read reads one block or one frame. It takes the events that the
 // driver reports.
@@ -114,6 +154,34 @@ func OpenD(n int, log *slog.Logger) (*DChannel, error) {
 		return nil, err
 	}
 	return &DChannel{f: c}, nil
+}
+
+// OpenFXS opens an analog port that gives a phone a line. The channel
+// must have the fxoks (or fxols) signalling in /etc/dahdi/system.conf:
+// an FXS port uses FXO signalling.
+//
+//   - ulaw: true for µ-law, false for A-law.
+func OpenFXS(n int, ulaw bool, log *slog.Logger) (*FXS, error) {
+	c, err := open(n, log)
+	if err != nil {
+		return nil, err
+	}
+	law, format := lawALaw, media.G711a20
+	if ulaw {
+		law, format = lawULaw, media.G711u20
+	}
+	for _, s := range []struct {
+		req uint
+		v   int
+	}{{ioctlSetBlockSize, BlockSize}, {ioctlSetLaw, law}, {ioctlAudioMode, 1}} {
+		if err := c.ioctl(s.req, s.v); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("dahdi: channel %d: ioctl 0x%x: %w", n, s.req, err)
+		}
+	}
+	p := newFXS(c, format)
+	c.onEvent = p.event
+	return p, nil
 }
 
 // OpenB opens a B channel for G.711 audio in 20 ms blocks.
