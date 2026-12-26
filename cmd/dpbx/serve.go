@@ -650,6 +650,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if records != nil {
 		defer func() { err = errors.Join(err, records.Close()) }()
+		sw.SetSurveys(records) // the late answers of the post-call surveys
 	}
 	trace, caps, err := startTrace(cfg)
 	if err != nil {

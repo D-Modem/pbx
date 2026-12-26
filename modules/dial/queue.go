@@ -598,13 +598,16 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 		defer release()
 		a.say(ctx, call, cb.Prompt)
 	}
-	opts.stay = q.cfg.Survey != nil
+	opts.stay = q.cfg.Survey.keys()
 	for {
 		key, err := a.wait(ctx, call, q, w, opts, keys, release)
 		if errors.Is(err, errFarEnded) {
 			return a.survey(ctx, call, q, w.member)
 		}
 		if !key {
+			if w.member != "" && q.cfg.Survey.sms() {
+				a.startSMSSurvey(ctx, call, q, w.member)
+			}
 			return err
 		}
 		if target := q.cfg.Callback.target(call.Caller()); target != "" {

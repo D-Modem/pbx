@@ -25,10 +25,11 @@ const (
 	Call      = "call"      // a call from a trunk, when it starts
 	Alert     = "alert"     // a mass notification of app.alert
 	Alarm     = "alarm"     // a system alarm is raised, changes or clears
+	Survey    = "survey"    // a low score of a post-call survey of a queue
 )
 
 // Kinds are all the kinds, in the order of the docs.
-var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert, Alarm}
+var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert, Alarm, Survey}
 
 // AlarmEvent is the data of the "alarm.raise", "alarm.change",
 // "alarm.clear" and "alarm.ack" events of the hub.
@@ -128,6 +129,19 @@ func From(e api.Event, minMOS float64) (Notice, bool) {
 			return Notice{}, false
 		}
 		return alarmNotice(e, a), true
+	case e.Type == "queue.survey_low":
+		var m struct {
+			Queue  string `json:"queue"`
+			Member string `json:"member"`
+			Caller string `json:"caller"`
+			Scores []int  `json:"scores"`
+		}
+		if !decode(e.Data, &m) {
+			return Notice{}, false
+		}
+		n := Notice{Kind: Survey, Number: m.Queue, From: m.Caller, Time: e.Time}
+		n.Text = fmt.Sprintf("Low survey score %v in queue %s for %s, from %s", m.Scores, m.Queue, m.Member, n.Caller())
+		return n, true
 	case e.Type == "alert.sent":
 		var m struct {
 			Name string `json:"name"`

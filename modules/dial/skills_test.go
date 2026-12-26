@@ -180,7 +180,7 @@ func TestQueueSurvey(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- a.Run(module.WithNotes(context.Background(), notes), call, []string{"q", "nocn"}) }()
 	waitAnswer(t, call)
-	waitFor(t, "busy member", func() bool { return a.Queues()[0].Members[0].Busy })
+	waitFor(t, "member on the call", func() bool { return a.Queues()[0].Members[0].State == StateOnCall })
 	leg.drop()
 	// The answers: 4, then a key that is not on the scale, then no key.
 	key(call.pipe, '4', 100)
