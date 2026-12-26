@@ -91,10 +91,15 @@ exactly as it arrives. Fax can also go as T.38.
   [in your browser](https://d-modem.github.io/pbx/labels/).
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
+- QSIG tie lines to an older PBX (Avaya, Siemens, Mitel, Nortel,
+  Alcatel-Lucent), with caller names and message waiting lamps, so
+  that a site can move to D-PBX in steps.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
   text from the dialplan.
+- Cisco 79xx phones with the SCCP (Skinny) firmware: their lines,
+  speed dials and message lamp, and their configuration file.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the
@@ -107,6 +112,13 @@ exactly as it arrives. Fax can also go as T.38.
   of the caller in the CRM when the phone rings. Call notes with the
   summary, the transcript and the recording link on the contact in
   HubSpot, Salesforce and Zoho CRM.
+- Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
+  name, a VIP queue for a VIP customer, and scripts that read and write
+  customer records at each call.
+- Self-service voice menu templates: account balance (by the caller
+  number, or another account with its PIN), order and ticket status,
+  appointments, hours and locations, outage notices, PIN reset and
+  callbacks.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.

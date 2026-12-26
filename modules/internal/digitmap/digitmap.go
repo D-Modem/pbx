@@ -1,20 +1,23 @@
-package fxs
+// Package digitmap tells when a caller on a phone has dialled a full
+// number. The channels of phones that send one key at a time use it:
+// analog phones (channel.fxs) and SCCP phones (channel.sccp).
+package digitmap
 
 import (
 	"fmt"
 	"strings"
 )
 
-// digitMap tells when a caller on an analog phone has dialled a full
-// number, so that the call starts with no wait. It holds dialplan
+// Map tells when a caller has dialled a full number, so that the call
+// starts with no wait. It holds dialplan
 // patterns: "_" then X (0-9), Z (1-9), N (2-9), [sets], "." (one or
 // more digits) and "!" (zero or more digits), or literal numbers.
-type digitMap []string
+type Map []string
 
-// newDigitMap checks the patterns.
+// New checks the patterns.
 //
 //   - patterns: for example ["911", "_NXXNXXXXXX", "_1NXXNXXXXXX"].
-func newDigitMap(patterns []string) (digitMap, error) {
+func New(patterns []string) (Map, error) {
 	for _, p := range patterns {
 		body, isPattern := strings.CutPrefix(p, "_")
 		if p == "" || (isPattern && body == "") {
@@ -24,15 +27,15 @@ func newDigitMap(patterns []string) (digitMap, error) {
 			return nil, fmt.Errorf("digit map: %q has a [ with no ]", p)
 		}
 	}
-	return digitMap(patterns), nil
+	return Map(patterns), nil
 }
 
-// check tells if the digits match a pattern (complete), and if more
+// Check tells if the digits match a pattern (complete), and if more
 // digits can match a pattern (more). With no patterns, nothing is
 // complete and more digits can always come.
 //
 //   - digits: the digits dialled until now.
-func (m digitMap) check(digits string) (complete, more bool) {
+func (m Map) Check(digits string) (complete, more bool) {
 	if len(m) == 0 {
 		return false, true
 	}

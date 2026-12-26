@@ -79,7 +79,7 @@ func TestMessageRoundTrip(t *testing.T) {
 	called, _ := ParseNumber(d.Get(IECalled))
 	calling, _ := ParseNumber(d.Get(IECalling))
 	bc, _ := ParseBearer(d.Get(IEBearer))
-	if ch != (Channel{true, 17}) || called.Digits != "5551000" || called.Type != NumNational || calling.Digits != "200" || !calling.Restricted || bc.ULaw || bc.Transfer != TransferSpeech || d.Get(IESendComplete) == nil {
+	if ch != (Channel{Exclusive: true, Number: 17}) || called.Digits != "5551000" || called.Type != NumNational || calling.Digits != "200" || !calling.Restricted || bc.ULaw || bc.Transfer != TransferSpeech || d.Get(IESendComplete) == nil {
 		t.Errorf("%+v %+v %+v %+v", ch, called, calling, bc)
 	}
 	// A SETUP from a capture of a basic rate line: CR 1, speech
@@ -91,11 +91,19 @@ func TestMessageRoundTrip(t *testing.T) {
 	}
 	ch, _ = ParseChannel(d.Get(IEChannel))
 	called, _ = ParseNumber(d.Get(IECalled))
-	if d.CR != 1 || d.FromDst || ch != (Channel{false, 1}) || called.Digits != "123" {
+	if d.CR != 1 || d.FromDst || ch != (Channel{Number: 1}) || called.Digits != "123" {
 		t.Errorf("%+v %+v %+v", d, ch, called)
 	}
 	if !bytes.Equal(Channel{Number: 1}.Append(nil, false), []byte{0x81}) {
 		t.Error("channel B1")
+	}
+	// The channel of a call with no B channel: 0xac on a primary rate
+	// line, 0x8c on a basic rate line (ECMA-165 7.3).
+	for _, pri := range []bool{true, false} {
+		b := Channel{Exclusive: true, DChannel: true}.Append(nil, pri)
+		if ch, err := ParseChannel(b); err != nil || !ch.DChannel || ch.Number != 0 || (pri && b[0] != 0xac) || (!pri && b[0] != 0x8c) {
+			t.Errorf("D channel %x: %+v %v", b, ch, err)
+		}
 	}
 	for _, bad := range [][]byte{{0x08}, {0x09, 0, 5}, {0x08, 1, 1, 5, 0x70, 9, '1'}} {
 		if _, err := Decode(bad); err == nil {
@@ -211,7 +219,7 @@ func TestSetupTimeout(t *testing.T) {
 
 func BenchmarkSetup(b *testing.B) {
 	m := Message{CRLen: 2, CR: 5, Type: MsgSetup}
-	m.Add(IEBearer, Bearer{}.Append(nil)).Add(IEChannel, Channel{true, 3}.Append(nil, true)).
+	m.Add(IEBearer, Bearer{}.Append(nil)).Add(IEChannel, Channel{Exclusive: true, Number: 3}.Append(nil, true)).
 		Add(IECalled, Number{Digits: "15551000", Plan: 1}.AppendCalled(nil))
 	buf := make([]byte, 0, 64)
 	b.ReportAllocs()
@@ -304,6 +312,32 @@ func TestFacility(t *testing.T) {
 	if ev := event(t, nl); ev.Kind != Released {
 		t.Fatalf("link: %+v", ev)
 	}
+	idle(t, user)
+	idle(t, network)
+}
+
+func TestSignal(t *testing.T) {
+	user, network, _, nin := spans(t, true, []int{1})
+	req, res := []byte{0x9f, 1}, []byte{0x9f, 2}
+	// The only B channel is in use: a signalling connection needs none.
+	busy, err := user.Originate(Setup{Called: Number{Digits: "600", Plan: 1}, Bearer: Bearer{Transfer: TransferSpeech}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-nin
+	sig, err := user.Signal(Setup{Called: Number{Digits: "4201"}, Facility: req})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := <-nin
+	if !in.Signal || in.Channel != 0 || in.Setup.Called.Digits != "4201" || !bytes.Equal(in.Setup.Facility, req) {
+		t.Fatalf("SETUP: %+v", in)
+	}
+	in.ReleaseFacility(16, res)
+	if ev := event(t, sig); ev.Kind != Released || !bytes.Equal(ev.Facility, res) {
+		t.Fatalf("answer: %+v", ev)
+	}
+	busy.Release(16)
 	idle(t, user)
 	idle(t, network)
 }

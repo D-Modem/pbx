@@ -67,19 +67,20 @@ func RetentionResult(retain bool) []byte {
 	return appendTLV(nil, tagBoolean, []byte{v})
 }
 
-// appendAddress encodes an Address: a SEQUENCE with a PartyNumber. An
-// international number is a publicPartyNumber [1]; another number is an
-// unknownPartyNumber [0].
+// appendAddress encodes an Address: a SEQUENCE with a PartyNumber.
 func appendAddress(b []byte, number string) []byte {
-	var pn []byte
+	return appendTLV(b, tagSequence, appendPartyNumber(nil, number))
+}
+
+// appendPartyNumber encodes a PartyNumber. An international number is a
+// publicPartyNumber [1]; another number is an unknownPartyNumber [0].
+func appendPartyNumber(b []byte, number string) []byte {
 	if d, ok := strings.CutPrefix(number, "+"); ok {
 		pub := appendTLV(nil, tagEnum, []byte{1}) // international number
 		pub = appendTLV(pub, 0x12, []byte(d))     // NumericString
-		pn = appendTLV(nil, 0xa1, pub)
-	} else {
-		pn = appendTLV(nil, 0x80, []byte(number))
+		return appendTLV(b, 0xa1, pub)
 	}
-	return appendTLV(b, tagSequence, pn)
+	return appendTLV(b, 0x80, []byte(number))
 }
 
 // parseAddress reads an Address and returns the number and the rest.
@@ -88,14 +89,21 @@ func parseAddress(b []byte) (string, []byte, error) {
 	if err != nil || tag != tagSequence {
 		return "", nil, ErrSyntax
 	}
-	tag, pn, _, err := readTLV(v)
+	n, _, err := parsePartyNumber(v)
+	return n, rest, err
+}
+
+// parsePartyNumber reads a PartyNumber and returns the number and the
+// rest. An international public number gets a "+".
+func parsePartyNumber(b []byte) (string, []byte, error) {
+	tag, pn, rest, err := readTLV(b)
 	if err != nil {
 		return "", nil, err
 	}
 	switch tag {
-	case 0x80, 0x83, 0x84, 0x85, 0x88: // unknown, data, telex, private (implicit digits) and national standard
+	case 0x80, 0x83, 0x84, 0x88: // unknown, data, telex and national standard: digits only
 		return string(pn), rest, nil
-	case 0xa1: // publicPartyNumber
+	case 0xa1, 0xa5: // publicPartyNumber and privatePartyNumber: a type of number, then the digits
 		t, ton, x, err := readTLV(pn)
 		if err != nil || t != tagEnum || len(ton) != 1 {
 			return "", nil, ErrSyntax
@@ -104,7 +112,7 @@ func parseAddress(b []byte) (string, []byte, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		if ton[0] == 1 {
+		if tag == 0xa1 && ton[0] == 1 {
 			return "+" + string(digits), rest, nil
 		}
 		return string(digits), rest, nil

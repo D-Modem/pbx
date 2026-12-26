@@ -22,6 +22,7 @@ var brandFiles = []struct {
 	{"cisco-spa-ata", "0021a0123456", []string{"spa0021a0123456.xml"}},
 	{"grandstream-gxp", "000b82654321", []string{"cfg000b82654321.xml"}},
 	{"grandstream-ht80x", "c074ad123456", []string{"cfgc074ad123456.xml"}},
+	{"cisco-79xx-sccp", "001b54123456", []string{"SEP001B54123456.cnf.xml"}},
 }
 
 // TestBrandFiles renders the files of each brand and compares them

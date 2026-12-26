@@ -271,6 +271,10 @@ func (bc Bearer) DataProtocol() string {
 type Channel struct {
 	Exclusive bool // only this channel; false: preferred
 	Number    int  // the B channel; 0 for any
+	// DChannel tells that the call has no B channel: a call
+	// independent signalling connection on the D channel (Q.931
+	// 4.5.13, ECMA-165 7.3).
+	DChannel bool
 }
 
 // Append encodes the channel identification.
@@ -281,6 +285,12 @@ func (c Channel) Append(b []byte, pri bool) []byte {
 	if c.Exclusive {
 		o3 |= 0x08
 	}
+	if pri {
+		o3 |= 0x20
+	}
+	if c.DChannel {
+		return append(b, o3|0x0c) // exclusive, the D channel, no B channel
+	}
 	if !pri {
 		switch {
 		case c.Number == 1 || c.Number == 2:
@@ -289,7 +299,6 @@ func (c Channel) Append(b []byte, pri bool) []byte {
 			return append(b, o3|3) // any channel
 		}
 	}
-	o3 |= 0x20 // primary rate
 	if c.Number == 0 {
 		return append(b, o3|3)
 	}
@@ -303,7 +312,10 @@ func ParseChannel(b []byte) (Channel, error) {
 	if len(b) < 1 {
 		return Channel{}, ErrShort
 	}
-	c := Channel{Exclusive: b[0]&0x08 != 0}
+	c := Channel{Exclusive: b[0]&0x08 != 0, DChannel: b[0]&0x04 != 0}
+	if c.DChannel {
+		return c, nil
+	}
 	sel := b[0] & 3
 	if b[0]&0x20 == 0 { // basic rate
 		if sel == 1 || sel == 2 {

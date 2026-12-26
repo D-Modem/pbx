@@ -41,6 +41,7 @@ type Switch struct {
 	inboxes   inboxes // the text inboxes of the apps
 	events    atomic.Pointer[module.EventSink]
 	surveys   atomic.Pointer[module.Surveys]
+	lookups   atomic.Pointer[module.Lookups] // the named sources of service/lookup; nil: none
 }
 
 // NewSwitch makes a switch with no channels.

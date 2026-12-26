@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<device>
+  <deviceProtocol>SCCP</deviceProtocol>
+  <devicePool>
+    <dateTimeSetting>
+      <dateTemplate>M/D/Y</dateTemplate>
+      <ntps>
+        <ntp>
+          <name>pool.ntp.org</name>
+          <ntpMode>Unicast</ntpMode>
+        </ntp>
+      </ntps>
+    </dateTimeSetting>
+    <callManagerGroup>
+      <members>
+        <member priority="0">
+          <callManager>
+            <ports>
+              <ethernetPhonePort>2000</ethernetPhonePort>
+            </ports>
+            <processNodeName>10.20.0.1</processNodeName>
+          </callManager>
+        </member>
+      </members>
+    </callManagerGroup>
+  </devicePool>
+  <userLocale>
+    <name>English_United_States</name>
+  </userLocale>
+  <networkLocale>United_States</networkLocale>
+  <idleTimeout>0</idleTimeout>
+  <authenticationURL></authenticationURL>
+  <directoryURL></directoryURL>
+  <servicesURL></servicesURL>
+</device>
