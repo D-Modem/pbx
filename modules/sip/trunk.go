@@ -52,10 +52,11 @@ type TrunkConfig struct {
 	// ContactHost is the DNS name of D-PBX for the Contact and From of
 	// the trunk, in place of its IP address. Microsoft Teams and Zoom
 	// need it: the name must agree with the TLS certificate.
-	ContactHost string            `json:"contact_host"`
-	Fallback    []string          `json:"fallback"`  // more hosts after Host, in order, for failover
-	Headers     map[string]string `json:"headers"`   // headers to add to the INVITE and OPTIONS requests of the trunk
-	Keepalive   int               `json:"keepalive"` // send OPTIONS each so many seconds and show the state; 0: no keepalive
+	ContactHost    string            `json:"contact_host"`
+	Fallback       []string          `json:"fallback"`        // more hosts after Host, in order, for failover
+	Headers        map[string]string `json:"headers"`         // headers to add to the INVITE and OPTIONS requests of the trunk
+	Keepalive      int               `json:"keepalive"`       // send OPTIONS each so many seconds and show the state; 0: no keepalive
+	CallCompletion bool              `json:"call_completion"` // accept the call completion offers of the provider (RFC 6910)
 
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
 	MaxCallsHour int   `json:"max_calls_hour"` // new calls in 60 minutes; 0: no limit

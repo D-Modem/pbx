@@ -197,6 +197,7 @@ type Channel struct {
 	idle    atomic.Bool                                  // a branch node that does not serve its site (branch.go)
 	passes  sync.Map                                     // user name to the *meetPass of the meeting page (meet.go)
 	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
+	ccSubs  sync.Map                                     // Call-ID to the *ccAgent of a call completion subscription
 	limiter *guard.Limiter
 	ban     *guard.Banlist
 
