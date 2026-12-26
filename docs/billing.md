@@ -83,6 +83,9 @@ calls, the talk time, the calls with no rate and the total.
 - **Invoice** opens the invoice: each call with its start, caller,
   number, talk time, rate and cost, then the cost of the calls, the tax
   and the total. When you print it, the menu does not show.
+- **Bill online** adds an invoice with the total of the account, which
+  the payer pays with Stripe or WHMCS. The button is there only with a
+  `"payments"` object ([payments.md](payments.md)).
 - **Download the calls (CSV)** gives each call of the month, for a
   spreadsheet or an accounting program.
 
