@@ -10,6 +10,9 @@
   <Display_Name_1_ ua="na">Front &lt;desk&gt;</Display_Name_1_>
   <User_ID_1_ ua="na">201</User_ID_1_>
   <Password_1_ ua="na">s3cret&#xA;201</Password_1_>
+  <!-- Voice line: the name and number of a waiting call (Type II caller ID) -->
+  <CWCID_Serv_1_ ua="na">Yes</CWCID_Serv_1_>
+  <CWCID_Setting_1_ ua="na">Yes</CWCID_Setting_1_>
   <!-- FXS 2: extension 202 -->
   <Line_Enable_2_ ua="na">Yes</Line_Enable_2_>
   <Proxy_2_ ua="na">10.20.0.1:5060</Proxy_2_>

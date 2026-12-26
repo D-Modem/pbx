@@ -115,11 +115,24 @@ A call to a phone that has one voice call gets call waiting:
 A data call (modem or fax) does not get call waiting. If
 `callwaiting` is false, the second caller gets busy (cause 17).
 
+## ADSI screens
+
+An ADSI phone shows text from D-PBX on its display. Voicemail and
+`app.display` send text ([features.md](features.md#adsi-screens)). To
+send text, D-PBX does these steps:
+
+1. D-PBX stops the audio of the call and sends the CAS tone.
+2. The phone answers with `A`. A phone that answers with `D`, or that
+   does not answer, gets no text. It gets no CAS again in the call.
+3. D-PBX sends one server display control message in Bell 202 FSK:
+   the lines of the information page, then the return to voice mode.
+4. The phone answers with `D`, the number of messages and `B`. Then the
+   audio of the call starts again. This takes about one second.
+
 ## Limits
 
 - D-PBX does not do three-way calls or transfer with the hook flash.
-- ADSI screens are not sent yet. D-PBX accepts the `A` answer of an
-  ADSI phone to the CAS.
+- D-PBX does not download ADSI scripts or soft keys to the phone.
 - A change to the `fxs` object needs a restart of `dpbx serve`.
 - The ring cadence of DAHDI has at most 16 on and off times.
 
@@ -132,6 +145,7 @@ A data call (modem or fax) does not get call waiting. If
 | Caller ID message | MDMF (type 0x80): date and time, number (or its absence reason), name (or its absence reason). The name has at most 15 characters. |
 | Message waiting message | MDMF (type 0x82) with the visual indicator parameter (0x0b): 0xff for on, 0x00 for off. D-PBX sends it 2 seconds after the phone goes on hook, when the state changed. |
 | Call waiting signals | SAS: 440 Hz for 300 ms. CAS: 2130 Hz and 2750 Hz for 80 ms. The phone has 300 ms to answer with a key. |
+| ADSI message | Type 0x84 (server display control), message number 1. The commands 0x82 (load the virtual display), 0x83 (line control) and 0x87 (voice mode). 180 mark bits before the message. The phone has 1 second for each part of its answer. |
 
 The time to find a DTMF key in one 20 ms frame is about 1.3 µs. The
 time to make the sound of one caller ID message is about 165 µs.

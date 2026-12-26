@@ -207,14 +207,18 @@ func number(s string) string {
 }
 
 // name keeps the printable ASCII characters of a name, at most 15.
-func name(s string) string {
+func name(s string) string { return printable(s, 15) }
+
+// printable keeps the printable ASCII characters of a text, at most n,
+// with no spaces at the ends.
+func printable(s string, n int) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if r >= 0x20 && r < 0x7f {
 			return r
 		}
 		return -1
 	}, s))
-	return s[:min(len(s), 15)]
+	return strings.TrimSpace(s[:min(len(s), n)])
 }
 
 // MWI returns the message waiting message (MDMF) with its checksum.

@@ -275,6 +275,11 @@ waiting with the caller ID of the waiting call. Without it, the
 template must turn off call waiting, because the call waiting tone
 stops a modem. Refer to [modem-on-hold.md](modem-on-hold.md).
 
+A line without `ModemSafe` gets the caller ID of a waiting call, if the
+device has this setting. D-PBX makes the line busy when the user turns
+call waiting off. Refer to
+[features.md](features.md#caller-id-on-call-waiting).
+
 `Hotline` and `HotlineDelay` come from the line settings `hotline` and
 `hotline_delay`. `Hotline` is empty if the setting has a character
 that is not `0`-`9`, `*`, `#` or `+`. Refer to
