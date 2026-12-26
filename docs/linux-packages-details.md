@@ -14,6 +14,8 @@ own page ([packages.md](packages.md)).
 | `packaging/linux/distros.py` | Prints the test containers: each release that is not at end of life. |
 | `packaging/linux/test-all.sh` | Runs `test.sh` in each container that has the architecture. |
 | `packaging/linux/test.sh` | Installs, checks and removes the package in a container of a distribution. |
+| `packaging/linux/publish.sh` | Adds the packages to `linux/` of the `gh-pages` branch, and keeps the newest 3 versions. |
+| `packaging/linux/keys/d-modem-packages.asc` | The public key of the repositories. |
 | `packaging/linux/scripts/` | The scripts that the package managers run at install, upgrade and removal. |
 | `packaging/linux/dpbx.json` | The default configuration. It starts the setup wizard. |
 | `packaging/linux/dpbx.env` | The settings file of the service. |
@@ -169,8 +171,15 @@ The test:
 5. Removes the package, and checks that the program and the unit go.
 
 A pull request that changes `packaging/` runs the build and the test.
-A push to `main` also puts all the packages and a `SHA256SUMS` file on
-the `linux-latest` release. Each push replaces the release.
+A push to `main` also:
+
+- Puts all the packages and a `SHA256SUMS` file on the `linux-latest`
+  release. Each push replaces the release.
+- Adds the packages to `linux/` of the `gh-pages` branch
+  (`packaging/linux/publish.sh`, in the `publish` job), and starts the
+  shared repositories of the suite. `tools/linux-merge.sh` of
+  D-Modem/D-Modem.github.io signs them and makes the apt, rpm and
+  pacman repositories at <https://d-modem.github.io/linux/>.
 
 ## Build on your computer
 
@@ -182,7 +191,9 @@ the `linux-latest` release. Each push replaces the release.
 ## Signing key
 
 One OpenPGP key (RSA 4096) signs the deb, rpm and Arch Linux
-repositories. The Alpine repositories use their own key
+repositories. The shared repository signs the packages and the indexes.
+The packages in this repository have no signature. The Alpine
+repositories use their own key
 ([packages.md](packages.md#signing-key)).
 
 | Item | Value |
@@ -192,8 +203,3 @@ repositories. The Alpine repositories use their own key
 | User ID | `D-Modem Packages <321592+Neo-Desktop@users.noreply.github.com>` |
 | Expires | 2031-12-25 |
 | Secrets | `PKG_GPG_PRIVATE_KEY` (the armored private key) and `PKG_GPG_PASSPHRASE` |
-
-## Not done yet
-
-- The signed apt, dnf and pacman repositories. Then the system updates
-  of D-PBX can find new versions.

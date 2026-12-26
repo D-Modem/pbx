@@ -20,45 +20,44 @@ Ghostscript, Flite, eSpeak NG and SoX.
 
 ## Install
 
-1. Download the package for your distribution and architecture from the
-   [linux-latest release](https://github.com/D-Modem/pbx/releases/tag/linux-latest).
+Add the D-Modem repository, then install `dpbx` with your package
+manager. The repository is signed, and your package manager installs
+the dependencies and finds new versions with your other updates.
+[Linux packages](https://d-modem.github.io/linux/) on the D-Modem site
+gives the steps for each distribution.
 
-   On RHEL, AlmaLinux and Rocky Linux, first turn on EPEL and RPM Fusion.
-   They have ffmpeg, Flite and SoX:
+On RHEL, AlmaLinux and Rocky Linux, first turn on EPEL and RPM Fusion.
+They have ffmpeg, Flite and SoX:
 
-        sudo dnf install epel-release dnf-plugins-core
-        sudo dnf config-manager --set-enabled crb   # powertools on version 8
-        sudo dnf install https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-$(rpm -E %rhel).noarch.rpm
+    sudo dnf install epel-release dnf-plugins-core
+    sudo dnf config-manager --set-enabled crb   # powertools on version 8
+    sudo dnf install https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-$(rpm -E %rhel).noarch.rpm
 
-2. Install it:
+Then start the service:
 
-        # Debian, Ubuntu
-        sudo apt install ./dpbx_*_amd64.deb
-        # Fedora, RHEL, AlmaLinux, Rocky Linux
-        sudo dnf install ./dpbx-*.x86_64.rpm
-        # openSUSE
-        sudo zypper install --allow-unsigned-rpm ./dpbx-*.x86_64.rpm
-        # Arch Linux
-        sudo pacman -U ./dpbx-*-x86_64.pkg.tar.zst
+    sudo systemctl enable --now dpbx
 
-3. Start the service:
-
-        sudo systemctl enable --now dpbx
-
-4. Open `http://<address of the server>/` in a browser. The setup code
-   is in the log (`journalctl -u dpbx`). The
-   [setup guide](setup.md) tells the steps.
+Open `http://<address of the server>/` in a browser. The setup code is
+in the log (`journalctl -u dpbx`). The [setup guide](setup.md) tells
+the steps.
 
 The web GUI uses port 80. If a web server uses this port, change `addr`
-in `/etc/dpbx/dpbx.json` before step 3.
+in `/etc/dpbx/dpbx.json` before you start the service.
+
+### Without the repository
+
+The [linux-latest release](https://github.com/D-Modem/pbx/releases/tag/linux-latest)
+has the package files of the newest build. Install a file with your
+package manager, for example `sudo apt install ./dpbx_*_amd64.deb` or
+`sudo dnf install ./dpbx-*.x86_64.rpm`. You must then install new
+versions yourself.
 
 ## Updates
 
-Download the new package and install it as in step 2. The upgrade keeps
-your configuration and restarts a running service.
-
-The packages are not in an apt or dnf repository yet, so the
-[system updates](updates.md) of D-PBX do not find new versions.
+With the repository, new versions come with your other updates
+(`apt upgrade`, `dnf upgrade`, `zypper update`, `pacman -Syu`), and the
+[system updates](updates.md) of D-PBX find them. An upgrade keeps your
+configuration and restarts a running service.
 
 ## Remove
 

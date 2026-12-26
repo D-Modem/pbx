@@ -285,15 +285,21 @@ jobs:
           pattern: packages-*
           path: out
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-packages-*
+          path: out/linux
+          merge-multiple: true
       - name: Get the published repository
         run: |
           # "site" must be a worktree of its own: in a plain folder of the
           # checkout, "git add -A" adds the files of main.
           if git fetch --depth=1 origin gh-pages; then
             git worktree add --detach site FETCH_HEAD
-            # Keep only the apk repository: the branch folders and keys/.
+            # Keep only the repositories: the branch folders and keys/ of
+            # apk, and linux/ (the deb, rpm and Arch Linux packages).
             find site -mindepth 1 -maxdepth 1 ! -name .git ! -name edge \
-              ! -name 'v[0-9]*' ! -name keys -exec rm -rf {} +
+              ! -name 'v[0-9]*' ! -name keys ! -name linux -exec rm -rf {} +
           else
             git worktree add --orphan -b gh-pages-init site
           fi
@@ -309,6 +315,10 @@ jobs:
           sudo chown -R "$(id -u)" site
           mkdir -p site/keys
           cp packaging/alpine/keys/"$ABUILD_KEY_NAME".pub site/keys/
+      - name: Add the deb, rpm and Arch Linux packages
+        # The shared repository signs them (tools/linux-merge.sh of
+        # D-Modem/D-Modem.github.io).
+        run: packaging/linux/publish.sh site
       - name: Store the repository in the gh-pages branch
         run: |
           # One commit with no history: old packages do not stay in git.
@@ -323,8 +333,8 @@ jobs:
         env:
           TOKEN: ${{ secrets.DMODEM_BUMP_TOKEN }}
         run: |
-          # The shared apk repository of the suite (d-modem.github.io/apk)
-          # collects the new packages now. Its scheduled run also gets
+          # The shared repositories of the suite (d-modem.github.io/apk and
+          # d-modem.github.io/linux) collect the new packages now. Its scheduled run also gets
           # them, so a failure here is only a warning.
           if [ -z "$TOKEN" ]; then
             echo "No DMODEM_BUMP_TOKEN: the shared repository gets the packages at its next scheduled run."
