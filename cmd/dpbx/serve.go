@@ -49,6 +49,7 @@ import (
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/modempool"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/pad"
 	"github.com/D-Modem/pbx/service/phonebook"
@@ -174,6 +175,9 @@ type fileConfig struct {
 	// PAD is the X.25 PAD for dial-up callers (docs/pad.md); nil for
 	// none.
 	PAD *pad.Config `json:"pad"`
+	// ModemPool is the dial-out modem pool: Telnet clients get a modem
+	// with AT commands (docs/modem-pool.md); nil for none.
+	ModemPool *modempool.Config `json:"modem_pool"`
 	// MOH are the classes of music on hold, by name; "default" plays
 	// when a route gives no class.
 	MOH map[string]moh.ClassConfig `json:"moh"`
@@ -645,6 +649,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.PAD != nil {
 		stop, err := startPAD(ctx, *cfg.PAD, log)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+	if cfg.ModemPool != nil {
+		stop, err := startModemPool(ctx, *cfg.ModemPool, sw, log)
 		if err != nil {
 			return err
 		}
@@ -1226,6 +1237,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	if h := (hotelLink{dp}); h.loaded() {
 		deps.Hotel = h
 	}
+	deps.Changes = changedNumbers(dp)
 	deps.InCall = parts.sw.InCall // the busy lamps of the switchboard
 	// Click to call: ring the phone of the user, then call the number
 	// with the routes of the user.

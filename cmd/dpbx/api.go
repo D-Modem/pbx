@@ -73,6 +73,7 @@ func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster
 		deps.Hotel = h
 	}
 	deps.Prepaid = prepaidStore(dp)
+	deps.Changes = changedNumbers(dp)
 	if pool != nil {
 		deps.AIServers = func() []api.AIServer {
 			var out []api.AIServer

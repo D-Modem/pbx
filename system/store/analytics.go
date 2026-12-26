@@ -10,7 +10,7 @@ import (
 
 // AnalyticsVersion is the migration that adds the call analytics
 // columns of the call records.
-const AnalyticsVersion = 19
+const AnalyticsVersion = 20
 
 // PendingAnalysis is a call record with a transcript and no analysis.
 type PendingAnalysis struct {
@@ -82,25 +82,18 @@ func (a Analysis) args() []any {
 		b, _ := json.Marshal(a.Keywords)
 		kw = string(b)
 	}
-	return []any{a.State, nullInt(a.Sentiment), nullInt(a.CallerSentiment), nullInt(a.AgentSentiment),
-		nullInt64(a.TalkCaller), nullInt64(a.TalkAgent), nullInt64(a.Silence), nullInt64(a.LongestSilence), nullInt64(a.Overtalk),
+	return []any{a.State, ptrArg(a.Sentiment), ptrArg(a.CallerSentiment), ptrArg(a.AgentSentiment),
+		ptrArg(a.TalkCaller), ptrArg(a.TalkAgent), ptrArg(a.Silence), ptrArg(a.LongestSilence), ptrArg(a.Overtalk),
 		kw, nullText(strings.Join(a.Topics, "\n"))}
 }
 
-// nullInt returns the value of a pointer, or nil.
-func nullInt(p *int) any {
+// ptrArg returns the value of a pointer as a query argument, or nil
+// for NULL.
+func ptrArg[T int | int64](p *T) any {
 	if p == nil {
 		return nil
 	}
 	return int64(*p)
-}
-
-// nullInt64 returns the value of a pointer, or nil.
-func nullInt64(p *int64) any {
-	if p == nil {
-		return nil
-	}
-	return *p
 }
 
 // SetAnalysis stores the analysis of a call record.

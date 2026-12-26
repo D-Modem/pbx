@@ -41,6 +41,8 @@ exactly as it arrives. Fax can also go as T.38.
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
+- Intercept tones and messages for numbers that are not in service,
+  changed numbers (with the new number) and blocked numbers.
 - Hotline and warm line phones that call one number when the user lifts
   the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and
@@ -105,6 +107,9 @@ exactly as it arrives. Fax can also go as T.38.
   a videotex server on the internet.
 - An X.25 PAD: a dial-up caller types X.28 commands and reaches X.25
   hosts over XOT.
+- A dial-out modem pool: a computer on the network connects with
+  Telnet, types AT commands, and calls out through the modems of
+  D-PBX.
 - dmodem-login and the D-Modem BBS come as packages, each with its own
   limits, so a busy BBS cannot slow the calls. The web GUI configures
   them.
@@ -148,8 +153,10 @@ exactly as it arrives. Fax can also go as T.38.
   missed calls and voicemail, so that the team calls back.
 - Calendars from Microsoft 365, Google, CalDAV or iCal: presence shows
   "In a meeting", and holiday calendars close the office hours.
-- Ready-made trunk settings for Telnyx, Twilio, Vonage, Bandwidth,
-  VoIP.ms, Flowroute and sipgate, with a test of the trunk servers.
+- Ready-made trunk settings for about 20 providers in North America,
+  the UK and Europe, with a test of the trunk servers.
+- Microsoft Teams Direct Routing and Zoom Phone BYOC: D-PBX connects
+  your phone lines to Teams and Zoom users.
 - Free trusted certificates from Let's Encrypt or ZeroSSL for the web
   GUI, phone provisioning and browser phones, renewed with no work.
 - Each function is a module. Add only what you need.

@@ -52,6 +52,9 @@ type Trunk struct {
 	MaxSpendDay  int64
 	Context      string // the dialplan context of incoming calls; empty for "incoming"
 	GIN          bool   // register all numbers with one REGISTER (RFC 6140)
+	Provider     string // the preset of service/sipprov; it gives the settings that the trunk does not set
+	ContactHost  string // the DNS name of D-PBX for Contact and From (Microsoft Teams, Zoom)
+	Keepalive    int    // seconds between keepalive OPTIONS; 0: the setting of the preset
 	ModemSafe    bool
 	Enabled      bool
 }
@@ -180,7 +183,8 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	w, args := where(tenant, enabledOnly)
 	rows, err := s.Query(ctx, `SELECT id, name, host, transport, proxy, username, auth_user, secret,
 		from_user, from_domain, register, expires, codecs, match_from, allow_prefixes, deny_prefixes,
-		max_calls, max_calls_hour, max_spend_day, context, gin, modem_safe, enabled
+		max_calls, max_calls_hour, max_spend_day, context, gin, modem_safe, enabled,
+		provider, contact_host, keepalive
 		FROM pbx_trunks`+w+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
@@ -189,15 +193,18 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 	var out []Trunk
 	for rows.Next() {
 		var t Trunk
-		// The columns of migrations 2, 3 and 15, and username and secret,
-		// can be NULL.
+		// The columns of migrations 2, 3, 15 and 18, and username and
+		// secret, can be NULL.
 		var transport, proxy, user, authUser, secret, fromUser, fromDomain, match, allow, deny, dialCtx sql.NullString
+		var provider, contactHost sql.NullString
+		var keepalive sql.NullInt64
 		var register, gin sql.NullBool
 		var expires sql.NullInt64
 		var codecs string
 		if err := rows.Scan(&t.ID, &t.Name, &t.Host, &transport, &proxy, &user, &authUser, &secret,
 			&fromUser, &fromDomain, &register, &expires, &codecs, &match, &allow, &deny,
-			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &dialCtx, &gin, &t.ModemSafe, &t.Enabled); err != nil {
+			&t.MaxCalls, &t.MaxCallsHour, &t.MaxSpendDay, &dialCtx, &gin, &t.ModemSafe, &t.Enabled,
+			&provider, &contactHost, &keepalive); err != nil {
 			return nil, err
 		}
 		t.Transport, t.Proxy, t.User, t.AuthUser = transport.String, proxy.String, user.String, authUser.String
@@ -206,6 +213,7 @@ func (s *Store) trunks(ctx context.Context, tenant int64, enabledOnly bool) ([]T
 		t.Codecs, t.Match = splitList(codecs), splitList(match.String)
 		t.Allow, t.Deny = splitList(allow.String), splitList(deny.String)
 		t.Context, t.GIN = dialCtx.String, gin.Bool
+		t.Provider, t.ContactHost, t.Keepalive = provider.String, contactHost.String, int(keepalive.Int64)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -279,4 +287,12 @@ func nullString(s string) any {
 		return nil
 	}
 	return s
+}
+
+// nullInt returns NULL for 0.
+func nullInt(n int) any {
+	if n == 0 {
+		return nil
+	}
+	return n
 }

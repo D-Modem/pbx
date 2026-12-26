@@ -24,6 +24,7 @@ import (
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/intercept"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/prepaid"
@@ -199,6 +200,9 @@ type Deps struct {
 	// Prepaid returns the accounts of app.prepaid; nil, or a nil
 	// result, for no app.prepaid.
 	Prepaid func() *prepaid.Store
+	// Changes returns the changed numbers of app.intercept; nil, or a
+	// nil result, for no app.intercept.
+	Changes func() *intercept.Changes
 	// Redirect moves a call by ID to a number, and tells if it was
 	// found (core.Dialplan.Redirect).
 	Redirect func(id, context, exten string) bool
@@ -353,6 +357,9 @@ func (s *Server) routes() {
 	s.handle("PUT /api/v1/prepaid/{id}", s.putPrepaid)
 	s.handle("POST /api/v1/prepaid/{id}/topup", s.topUp)
 	s.handle("DELETE /api/v1/prepaid/{id}", s.deletePrepaid)
+	s.handle("GET /api/v1/changed-numbers", s.changedNumbers)
+	s.handle("PUT /api/v1/changed-numbers/{old}", s.putChange)
+	s.handle("DELETE /api/v1/changed-numbers/{old}", s.deleteChange)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 	s.handle("GET /api/v1/alarms", s.alarms)

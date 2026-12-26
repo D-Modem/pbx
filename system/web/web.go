@@ -21,6 +21,7 @@ import (
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/hotel"
+	"github.com/D-Modem/pbx/modules/intercept"
 	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
@@ -176,6 +177,9 @@ type Deps struct {
 	Billing *billing.Biller
 	// Hotel is the rooms of app.hotel. nil: no hotel page.
 	Hotel Hotel
+	// Changes returns the changed numbers of app.intercept, or nil if
+	// no route uses it now. nil: no changed numbers page.
+	Changes func() *intercept.Changes
 	// Team is presence and team chat for the user portal. nil: no team
 	// page.
 	Team Team
@@ -372,7 +376,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

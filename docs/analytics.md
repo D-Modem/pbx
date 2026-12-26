@@ -22,7 +22,7 @@ matches an alert rule, or that has a low sentiment, sends an alert.
 Add an `"analytics"` object. It needs these items:
 
 - The `"transcripts"` object ([cdr.md](cdr.md#transcripts-and-summaries)).
-- A `"store"` at migration 19 or later. Run `dpbx -migrate` first.
+- A `"store"` at migration 20 or later. Run `dpbx -migrate` first.
 - For the sentiment: `llm_model` and a server for `llm` in the `"ai"`
   object ([ai.md](ai.md)). With no language model, D-PBX does the
   keyword rules and the speech times only.
@@ -99,7 +99,7 @@ The control API gives the same data at `GET /api/v1/analytics`
 
 ## Call record columns
 
-Migration 19 adds these columns to `pbx_cdr`:
+Migration 20 adds these columns to `pbx_cdr`:
 
 | Column | Description |
 | --- | --- |
