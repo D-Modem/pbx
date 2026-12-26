@@ -76,6 +76,9 @@ standards that D-PBX does not implement.
 | RFC 2198 | RTP Payload for Redundant Audio Data | Part. The redundancy of real-time text: the block headers, and the blocks of the T.140 payload type. Not for audio. | `protocol/t140` |
 | TIA-825-A | A 45.45 Baud FSK Modem (US TTY) | The Baudot encoder and decoder of the TTY relay: 1400/1800 Hz FSK, the US character set, letters and figures shifts ([tty.md](tty.md)) | `media/baudot`, `modules/tty` |
 | ITU-T V.18 | Operational and interworking requirements for DCEs operating in the text telephone mode | Part. Annex A (45.45 baud Baudot) only. No automatic mode detection, and no other text telephone modes. | `media/baudot` |
+| ITU-T S.1 | International Telegraph Alphabet No. 2 | Part. The letters and figures of ITA2, with the shifts. No characters for the national codes (figures F, G and H) ([telex.md](telex.md)) | `media/baudot` |
+| i-Telex | The i-Telex protocol, version 1 | Part. The packets Heartbeat, DirectDial, BaudotData, End, Reject, Acknowledge and Version, ASCII peers, and the query of the number servers. No remote configuration ([telex-details.md](telex-details.md)) | `protocol/itelex`, `modules/telex` |
+| ED1000 | The 2-wire FSK signal of telex lines (Germany, Austria, Switzerland) | 50 baud full duplex: 500/700 Hz from the exchange, 2250/3150 Hz from the teleprinter ([telex-details.md](telex-details.md)) | `media/baudot`, `modules/telex` |
 | RFC 3501 | Internet Message Access Protocol (IMAP4rev1) | Part. A client: LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH BODY.PEEK[], UID STORE \Seen. TLS from the start. | `imap` |
 | ITU-T E.161 | Arrangement of digits, letters and symbols on telephones | The letters of the keypad for dial by name (2 is A, B, C) | `phonebook` |
 | RFC 8601 | Message Header Field for Indicating Message Authentication Status | Email to fax ignores email with a failed DMARC, DKIM or SPF result | `modules/worker/faxout.go` |

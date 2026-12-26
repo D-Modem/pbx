@@ -20,6 +20,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/receptionist"
 	_ "github.com/D-Modem/pbx/modules/script"
 	_ "github.com/D-Modem/pbx/modules/sip"
+	_ "github.com/D-Modem/pbx/modules/telex"
 	_ "github.com/D-Modem/pbx/modules/testline"
 	_ "github.com/D-Modem/pbx/modules/timecond"
 	_ "github.com/D-Modem/pbx/modules/tty"

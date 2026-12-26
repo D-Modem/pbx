@@ -67,6 +67,8 @@ exactly as it arrives. Fax can also go as T.38.
   to the user portal.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
+- A telex gateway: teleprinters on lines connect to the i-Telex
+  network, and send text messages and email.
 - Real-time text (RTT) on SIP calls and in a browser phone: people see
   each character as it is typed. A gateway connects RTT phones and
   TTYs.
