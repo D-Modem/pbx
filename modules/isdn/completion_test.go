@@ -118,8 +118,9 @@ func TestCCBSTNotOffered(t *testing.T) {
 }
 
 // startNetwork starts the network side of a primary rate line whose
-// calls go to a test function, and not to a router.
-func startNetwork(t *testing.T, e end, incoming func(*q931.Call)) {
+// calls go to a test function, and not to a router. It returns the call
+// control of the line.
+func startNetwork(t *testing.T, e end, incoming func(*q931.Call)) *q931.Span {
 	t.Helper()
 	c, err := newChannel(Config{Spans: []SpanConfig{{Name: "net", Side: "network", Channel: 1}}}, nil, map[string]line{"net": e})
 	if err != nil {
@@ -132,4 +133,5 @@ func startNetwork(t *testing.T, e end, incoming func(*q931.Call)) {
 	done := make(chan struct{})
 	go func() { c.Receive(ctx, nil); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
+	return s.q931
 }

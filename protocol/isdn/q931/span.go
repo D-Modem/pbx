@@ -253,10 +253,42 @@ func (s *Span) Register(fac []byte) (*Call, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.newCall(key{s.newCR(), true}, Setup{Facility: fac}, 0)
-	c.Register, c.state = true, StateInitiated
-	if err := s.send(c, MsgRegister, IE{IEFacility, fac}); err != nil {
+	c.Register = true
+	return c, s.start(c, MsgRegister, IE{IEFacility, fac})
+}
+
+// Signal sends a SETUP with no B channel: a call independent signalling
+// connection (ECMA-165 7.3). The far end answers with CONNECT or ends
+// the call; both events can have a facility element. Release ends it.
+//
+//   - st: the numbers and the facility element. The bearer and the
+//     channel are ignored.
+func (s *Span) Signal(st Setup) (*Call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st.Channel = 0
+	c := s.newCall(key{s.newCR(), true}, st, 0)
+	c.Signal = true
+	// The bearer of ECMA-165: unrestricted digital information, coded
+	// to the ISO/IEC standard, packet mode.
+	ies := []IE{{IEBearer, []byte{0xa8, 0x80}}, {IEChannel, Channel{Exclusive: true, DChannel: true}.Append(nil, s.cfg.PRI)}}
+	if st.Calling != nil {
+		ies = append(ies, IE{IECalling, st.Calling.AppendCalling(nil)})
+	}
+	ies = append(ies, IE{IECalled, st.Called.AppendCalled(nil)})
+	if st.Facility != nil {
+		ies = append(ies, IE{IEFacility, st.Facility})
+	}
+	return c, s.start(c, MsgSetup, ies...)
+}
+
+// start sends the first message of a call with no B channel, and ends
+// the call if no answer comes in T303. The lock is held.
+func (s *Span) start(c *Call, t Type, ies ...IE) error {
+	c.state = StateInitiated
+	if err := s.send(c, t, ies...); err != nil {
 		s.drop(c)
-		return nil, err
+		return err
 	}
 	s.timer(c, T303, func() {
 		if c.state == StateInitiated {
@@ -264,7 +296,7 @@ func (s *Span) Register(fac []byte) (*Call, error) {
 			s.drop(c)
 		}
 	})
-	return c, nil
+	return nil
 }
 
 // newCR returns a call reference that is not in use. The lock is held.
@@ -493,6 +525,12 @@ func (s *Span) onSetup(m Message) {
 			s.reply(m, MsgReleaseComplete, cause(100))
 			return
 		}
+	}
+	if want.DChannel {
+		c := s.newCall(key{m.CR, false}, st, 0)
+		c.Signal, c.state = true, StateInProceeding
+		go s.incoming(c)
+		return
 	}
 	ch := want.Number
 	if ch != 0 && (!s.valid(ch) || s.busy[ch] != nil) {
