@@ -7,7 +7,9 @@ rule. The raw.<parameter> device settings are written last.
 
 A data line (modem_safe) gets call waiting off, unless its line setting
 modem_on_hold is yes: then it gets call waiting with caller ID, so that
-a V.92 modem can go on hold for a waiting call.
+a V.92 modem can go on hold for a waiting call. A voice line gets the
+caller ID of a waiting call. D-PBX makes the line busy when the user
+turns call waiting off.
 */ -}}
 <flat-profile>
   <Provision_Enable ua="na">Yes</Provision_Enable>
@@ -44,6 +46,10 @@ a V.92 modem can go on hold for a waiting call.
   <!-- No call waiting: its tone stops a modem -->
   <CW_Setting_{{.Port}}_ ua="na">No</CW_Setting_{{.Port}}_>
 {{- end}}
+{{- else}}
+  <!-- Voice line: the name and number of a waiting call (Type II caller ID) -->
+  <CWCID_Serv_{{.Port}}_ ua="na">Yes</CWCID_Serv_{{.Port}}_>
+  <CWCID_Setting_{{.Port}}_ ua="na">Yes</CWCID_Setting_{{.Port}}_>
 {{- end}}
 {{- end}}
 {{- range $k, $v := .Raw}}

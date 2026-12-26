@@ -299,6 +299,7 @@ D-PBX finds the route in this order:
 | `app.starlark`, `app.lua` | script file, its arguments | Runs a dialplan script ([scripting.md](scripting.md)) |
 | `app.clock` | voice, time zone (optional), `time=` | The speaking clock ([time.md](time.md)) |
 | `app.hotline` | number, `delay=N`, `context=NAME` | Sends the call to a fixed number, at once or after N seconds of dial tone ([Hotline and warm line](features.md#hotline-and-warm-line)) |
+| `app.display` | text lines, `next=NUMBER`, `context=NAME` | Shows text on the display of an ADSI phone, then goes to the next route ([ADSI screens](features.md#adsi-screens)) |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## Go modem

@@ -501,3 +501,62 @@ func TestCallerIDDelay(t *testing.T) {
 		}
 	}
 }
+
+// screenCall starts a call from the phone and returns it.
+func screenCall(t *testing.T) (*Channel, *fakePort, routed) {
+	t.Helper()
+	c, p, r := setup(t, LineConfig{Name: "a", Channel: 1, DigitMap: []string{"_1"}})
+	p.events <- dahdi.Event{Kind: dahdi.EventOffHook}
+	p.press("1")
+	rt := <-r.calls
+	rt.call.Answer(context.Background())
+	return c, p, rt
+}
+
+// TestADSIScreen shows text on an ADSI phone: CAS, the 'A' answer, the
+// message, and the acknowledgement 'D', '1', 'B'.
+func TestADSIScreen(t *testing.T) {
+	_, p, rt := screenCall(t)
+	sc, ok := module.As[module.Screen](rt.call)
+	if !ok {
+		t.Fatal("an FXS call must have a screen")
+	}
+	p.heardBytes()
+	done := make(chan error, 1)
+	go func() { done <- sc.ShowText(context.Background(), []string{"Voicemail 201", "2 new, 1 old"}) }()
+	cas := callerid.CAS()
+	waitFor(t, "CAS", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return len(p.heard) >= len(cas) })
+	if got := p.heardBytes(); !bytes.Equal(got[:len(cas)], encoded(cas)) {
+		t.Error("the phone must hear the CAS")
+	}
+	p.press("A")
+	msg := callerid.ADSI(callerid.TypeADSIDisplay, 1, callerid.ADSIScreen([]string{"Voicemail 201", "2 new, 1 old"}, callerid.AlignLeft))
+	want := encoded(callerid.Bell202.Modulate(nil, 0, 180, msg))
+	waitFor(t, "ADSI message", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return bytes.Contains(p.heard, want) })
+	p.press("D1B")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no result")
+	}
+}
+
+// TestNoADSI checks a phone that answers the CAS with 'D', and that
+// the next screen gets no CAS.
+func TestNoADSI(t *testing.T) {
+	_, p, rt := screenCall(t)
+	sc, _ := module.As[module.Screen](rt.call)
+	done := make(chan error, 1)
+	go func() { done <- sc.ShowText(context.Background(), []string{"Hi"}) }()
+	waitFor(t, "CAS", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return len(p.heard) >= 640 })
+	p.press("D")
+	if err := <-done; !errors.Is(err, module.ErrNoScreen) {
+		t.Fatalf("err %v", err)
+	}
+	if err := sc.ShowText(context.Background(), []string{"Hi"}); !errors.Is(err, module.ErrNoScreen) {
+		t.Errorf("second: %v", err)
+	}
+}

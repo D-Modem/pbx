@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -410,4 +411,39 @@ func TestLeaveFaxSilence(t *testing.T) {
 	if ms, _ := spool.Messages("201"); len(ms) != 0 {
 		t.Errorf("%d messages", len(ms))
 	}
+}
+
+// screenCall is a test call with a display, as an ADSI phone.
+type screenCall struct {
+	*moduletest.MediaCall
+	shown chan []string
+}
+
+func (c *screenCall) ShowText(_ context.Context, lines []string) error {
+	c.shown <- lines
+	return nil
+}
+
+// TestListenScreen checks that a phone with a display gets the counts.
+func TestListenScreen(t *testing.T) {
+	a, spool, sp := setup(t, "app.vmmain")
+	if err := spool.Save(context.Background(), "201", module.VoicemailMessage{From: "202", Time: time.Now()}, make([]int16, 800)); err != nil {
+		t.Fatal(err)
+	}
+	c := &screenCall{MediaCall: moduletest.NewMediaCall(), shown: make(chan []string, 1)}
+	c.From = &guard.Caller{Authenticated: true, User: "201"}
+	drain(c.MediaCall)
+	done := run(a, c)
+	select {
+	case lines := <-c.shown:
+		if !slices.Equal(lines, []string{"Voicemail 201", "1 new, 0 old"}) {
+			t.Errorf("lines %q", lines)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no text")
+	}
+	sp.waitSaid(t, "You have 1 new message")
+	sp.waitSaid(t, "Press 5 to repeat")
+	press(c.MediaCall, '#')
+	wait(t, done)
 }

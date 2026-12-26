@@ -1063,3 +1063,20 @@ type DataBearer interface {
 	// "v120", or "" when the call does not tell.
 	DataProtocol() string
 }
+
+// Screen is an optional interface of a call or a leg whose phone has a
+// text display that D-PBX can write: for example an ADSI phone on an
+// analog line. The audio of the call stops for about one second while
+// the text goes to the phone.
+type Screen interface {
+	// ShowText shows lines of text on the display of the phone. Each
+	// line has at most 20 characters, and the display has at most 4
+	// lines; the rest is dropped. It returns ErrNoScreen if the phone
+	// cannot show text.
+	//
+	//   - lines: the text, one string for each line.
+	ShowText(ctx context.Context, lines []string) error
+}
+
+// ErrNoScreen tells that the phone of a call cannot show text.
+var ErrNoScreen = errors.New("module: the phone cannot show text")

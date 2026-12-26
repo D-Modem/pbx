@@ -184,6 +184,9 @@ func (c *Channel) phoneInvite(b Binding, opts module.DialOptions) (*endpoint, *s
 	}
 	ep := c.endpointNamed(b.Network)
 	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.contactHost()})
+	// The phone or ATA shows the name of the caller, also for a
+	// waiting call: an ATA sends it in the Type II caller ID.
+	req.From().DisplayName = displayName(opts.Caller.Name)
 	req.SetDestination(b.Source)
 	ringHeaders(req, opts, ep.contactHost())
 	if opts.Hide {
@@ -349,6 +352,24 @@ func hideCaller(req *sip.Request, trunk bool) {
 	}
 	fh.DisplayName, fh.Address = "Anonymous", anonymousURI
 	req.AppendHeader(sip.NewHeader("Privacy", "id"))
+}
+
+// displayName returns a caller name that can go in the quotes of a
+// From header: no quotes, backslashes or control characters, and at
+// most 64 characters.
+//
+//   - name: the caller name; it can be empty.
+func displayName(name string) string {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '"' || r == '\\' || r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name))
+	if r := []rune(name); len(r) > 64 {
+		name = strings.TrimSpace(string(r[:64]))
+	}
+	return name
 }
 
 // fromOrAnonymous returns the caller ID user, or "anonymous" if it is
