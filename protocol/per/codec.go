@@ -4,6 +4,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -330,15 +331,30 @@ func encodeInt(w *Writer, n int64, o opts) error {
 	return nil
 }
 
+// sizeBounds returns the bounds of a size as int, and -1 for no upper
+// bound. A size bound must be from 0 to math.MaxInt32.
+//
+//   - o: the options of the field.
+func sizeBounds(o opts) (lb, ub int, err error) {
+	if o.lb < 0 || o.lb > math.MaxInt32 || (o.hasUB && (o.ub < o.lb || o.ub > math.MaxInt32)) {
+		return 0, 0, ErrRange
+	}
+	lb, ub = int(o.lb), -1
+	if o.hasUB {
+		ub = int(o.ub)
+	}
+	return lb, ub, nil
+}
+
 // putSize writes the extension bit and the length of a sized value.
 //
 //   - w: the writer.
 //   - n: the size.
 //   - o: the options of its field.
 func putSize(w *Writer, n int, o opts) error {
-	lb, ub := int(o.lb), -1
-	if o.hasUB {
-		ub = int(o.ub)
+	lb, ub, err := sizeBounds(o)
+	if err != nil {
+		return err
 	}
 	if o.ext {
 		out := n < lb || (ub >= 0 && n > ub)
@@ -363,9 +379,9 @@ func putSize(w *Writer, n int, o opts) error {
 //
 // The second result tells if the size is in the root constraint.
 func getSize(r *Reader, o opts) (int, bool, error) {
-	lb, ub := int(o.lb), -1
-	if o.hasUB {
-		ub = int(o.ub)
+	lb, ub, err := sizeBounds(o)
+	if err != nil {
+		return 0, false, err
 	}
 	if o.ext {
 		out, err := r.Bit()

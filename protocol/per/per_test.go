@@ -135,6 +135,12 @@ func TestErrors(t *testing.T) {
 			t.Errorf("no error for %d of %d octets", i, len(enc))
 		}
 	}
+	type hugeSize struct {
+		B []byte `per:"ub=4294967296"`
+	}
+	if _, err := Marshal(&hugeSize{B: []byte{1}}); !errors.Is(err, ErrRange) {
+		t.Errorf("got %v for a size bound past 32 bits", err)
+	}
 	type withUnsupported struct {
 		A int `per:"lb=0,ub=255"`
 		U *Unsupported
