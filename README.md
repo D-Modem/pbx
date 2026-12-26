@@ -236,6 +236,7 @@ come next.
 - [Run beside Asterisk](docs/asterisk.md): move from Asterisk or
   FreePBX in steps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change.
+- [WANTED.md](WANTED.md): packet captures and recordings that we need from phones, PBXs and lines.
 
 ## Licence
 
