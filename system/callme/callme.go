@@ -6,9 +6,11 @@
 package callme
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/core"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/guard"
 )
 
@@ -54,6 +57,9 @@ type Config struct {
 	Origins []string `json:"origins"`
 	// Title is the heading of the page; default "Call me".
 	Title string `json:"title"`
+	// Brand is the look of each site (service/brand); nil for the
+	// standard look.
+	Brand *brand.Brand `json:"-"`
 	// Ring is the seconds that the phone of the visitor rings;
 	// default 30.
 	Ring int `json:"ring"`
@@ -157,7 +163,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.headers(w, r)
 	switch {
 	case r.URL.Path == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		s.render(w, http.StatusOK, "", false)
+		s.render(w, r, http.StatusOK, "", false)
 	case r.URL.Path == "/call" && r.Method == http.MethodOptions:
 		w.WriteHeader(http.StatusNoContent) // a CORS preflight
 	case r.URL.Path == "/call" && r.Method == http.MethodPost:
@@ -175,7 +181,7 @@ func (s *Server) headers(w http.ResponseWriter, r *http.Request) {
 	if len(s.cfg.Origins) > 0 {
 		ancestors = strings.Join(s.cfg.Origins, " ")
 	}
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors "+ancestors)
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors "+ancestors)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	if o := r.Header.Get("Origin"); o != "" && slices.Contains(s.cfg.Origins, o) {
@@ -198,7 +204,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 			Number string `json:"number"`
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			s.render(w, http.StatusBadRequest, errNumber.Error(), true)
+			s.render(w, r, http.StatusBadRequest, errNumber.Error(), true)
 			return
 		}
 		number = body.Number
@@ -217,7 +223,7 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		msg = err.Error()
 	}
-	s.render(w, status, msg, asJSON)
+	s.render(w, r, status, msg, asJSON)
 }
 
 // start checks a request and starts the call. The call runs after
@@ -271,7 +277,7 @@ func Clean(number string) string {
 //
 //   - msg: the text of the result; empty for the form only.
 //   - asJSON: write JSON in place of the page.
-func (s *Server) render(w http.ResponseWriter, status int, msg string, asJSON bool) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, msg string, asJSON bool) {
 	if asJSON {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -282,9 +288,23 @@ func (s *Server) render(w http.ResponseWriter, status int, msg string, asJSON bo
 		}
 		return
 	}
+	look := s.cfg.Brand.For(r.Host)
+	data := map[string]any{"Title": s.cfg.Title, "Msg": msg, "OK": status == http.StatusAccepted, "Look": look,
+		"CSS": template.CSS(brand.CSS(look))}
+	if img, err := s.cfg.Brand.Image(look.Logo); err == nil {
+		// The page has no other files: the logo is a data URL.
+		data["Logo"] = template.URL("data:" + img.Type + ";base64," + base64.StdEncoding.EncodeToString(img.Data)) //nolint:gosec // a file of the configuration
+	}
+	var buf bytes.Buffer
+	if err := s.page.Execute(&buf, data); err != nil {
+		s.log.Error("callme: page", "err", err)
+		http.Error(w, "the page failed", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	s.page.Execute(w, map[string]any{"Title": s.cfg.Title, "Msg": msg, "OK": status == http.StatusAccepted})
+	// The footer goes after the template, so that no setting removes it.
+	_, _ = w.Write(brand.InjectFooter(buf.Bytes()))
 }
 
 // Serve serves the form on l until ctx ends, then waits for the calls

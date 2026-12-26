@@ -222,3 +222,16 @@ nav.menu .sub a[aria-current="page"] { border-left: 3px solid var(--accent); pad
 .flow-json { margin: 0.8rem 0; }
 .flow-json textarea { width: 100%; box-sizing: border-box; }
 @media (max-width: 900px) { .flow-main { grid-template-columns: 1fr; } }
+
+/* The look of a site (service/brand): the logo and the layouts. */
+header .logo { display: block; max-height: 2.2rem; max-width: 12rem; }
+.login-text { max-width: 40rem; color: var(--muted); white-space: pre-line; }
+body.layout-centered.portal main { max-width: 32rem; }
+body.layout-centered.portal header { justify-content: center; }
+body.layout-wide main { max-width: none; }
+
+/* The footer "Powered by D-Modem / D-PBX". The server adds it to each
+   page; no setting removes it. */
+footer.powered-by { display: block !important; visibility: visible !important; opacity: 1 !important; position: static !important;
+  text-align: center; padding: 1rem; font-size: 0.8rem; }
+footer.powered-by a { color: var(--muted) !important; }

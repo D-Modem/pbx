@@ -5,12 +5,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/D-Modem/pbx/service/guard"
+
+	"github.com/D-Modem/pbx/service/brand"
 )
 
 // fakeDial is an Originator that records the calls. Each call answers
@@ -154,5 +158,27 @@ func TestConfig(t *testing.T) {
 		if _, err := New(c, dial, nil); err == nil {
 			t.Errorf("%+v: no error", c)
 		}
+	}
+}
+
+// TestBrand shows the logo and the colors of the site, and the footer
+// that no setting removes.
+func TestBrand(t *testing.T) {
+	logo := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(logo, []byte("\x89PNG"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, _, _ := newServer(t, Config{Brand: brand.New(brand.Config{Look: brand.Look{Name: "Acme", Logo: logo, Layout: "centered", Colors: brand.Colors{Accent: "#00aa55"}}})})
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	page := w.Body.String()
+	for _, want := range []string{`src="data:image/png;base64,iVBORw=="`, `alt="Acme"`, "--accent: #00aa55;", `class="layout-centered"`,
+		"Powered by D-Modem / D-PBX</a></footer></body>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src data:") {
+		t.Errorf("CSP %q", csp)
 	}
 }

@@ -112,6 +112,9 @@ exactly as it arrives. Fax can also go as T.38.
 - Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
   name, a VIP queue for a VIP customer, and scripts that read and write
   customer records at each call.
+- The name, logo, colors and log-in text of each site on the web pages
+  and the call-me form, and email texts of the site. Each page shows
+  "Powered by D-Modem / D-PBX".
 - Self-service voice menu templates: account balance (by the caller
   number, or another account with its PIN), order and ticket status,
   appointments, hours and locations, outage notices, PIN reset and

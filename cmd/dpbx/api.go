@@ -316,7 +316,9 @@ func startCallMe(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core
 	dial := func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 		return sw.Originate(dp, target, dest, c, ring)
 	}
-	srv, err := callme.New(*cfg.CallMe, dial, log)
+	cm := *cfg.CallMe
+	cm.Brand = cfg.brand
+	srv, err := callme.New(cm, dial, log)
 	if err != nil {
 		return nil, err
 	}

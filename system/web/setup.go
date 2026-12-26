@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -321,10 +322,13 @@ func (s *Setup) pageOf(idx int) setupPage {
 
 // render writes a page of the wizard.
 func (s *Setup) render(w http.ResponseWriter, p setupPage) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.page.Execute(w, p); err != nil {
+	var buf bytes.Buffer
+	if err := s.page.Execute(&buf, p); err != nil {
 		s.log.Error("web: render setup", "err", err)
+		http.Error(w, "the page failed", http.StatusInternalServerError)
+		return
 	}
+	writePage(w, &buf)
 }
 
 // userName is a valid administrator user name.

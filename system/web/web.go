@@ -26,6 +26,7 @@ import (
 	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
@@ -209,6 +210,9 @@ type Deps struct {
 	// ScreenPop returns the caller name and the CRM page of a number,
 	// for the screen pop page. nil: the page shows only the number.
 	ScreenPop func(ctx context.Context, number string) (name, link string)
+	// Brand is the look of each site: the name, the logo, the colors
+	// and the layout. nil: the standard look.
+	Brand *brand.Brand
 	// DeskPairs logs users in at hot desk phones from their computers.
 	// nil: no desk pairs page and no desk agent endpoint.
 	DeskPairs *deskpair.Manager

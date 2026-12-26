@@ -41,6 +41,7 @@ import (
 	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/calendar"
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
@@ -50,6 +51,7 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/lookup"
+	"github.com/D-Modem/pbx/service/mailer"
 	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/modempool"
@@ -227,6 +229,9 @@ type fileConfig struct {
 	// Lookups are the named SQL, HTTP and LDAP sources of the site for
 	// caller names, routing and scripts (docs/lookups.md); nil for none.
 	Lookups *lookup.Config `json:"lookups"`
+	// Branding is the look of the web pages and the texts of the emails
+	// of each site (docs/branding.md); nil for the standard look.
+	Branding *brand.Config `json:"branding"`
 	// Helpdesk opens tickets for missed calls and voicemail in
 	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
 	Helpdesk []helpdesk.Config `json:"helpdesk"`
@@ -294,6 +299,9 @@ type fileConfig struct {
 	// analytics reads the call analytics for the control API (set by
 	// startTranscripts); nil for none.
 	analytics func(ctx context.Context, from, to time.Time) (analytics.Summary, error)
+	// brand is the look of Branding; nil for the standard look. Validate
+	// makes it.
+	brand *brand.Brand
 	// trunkTests runs the trunk tests (set by serve); nil for none.
 	trunkTests *trunkmon.Monitor
 	// trace and captures are the SIP trace and the packet captures
@@ -380,6 +388,12 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		if err := cfg.Lookups.Validate(); err != nil {
 			return err
 		}
+	}
+	if cfg.Branding != nil {
+		if err := cfg.Branding.Validate(); err != nil {
+			return err
+		}
+		cfg.brand = brand.New(*cfg.Branding)
 	}
 	if cfg.DeskPairs != nil {
 		if cfg.Web == nil {
@@ -972,6 +986,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	// The caller names of trunk calls: the lookup sources of the site
 	// first, then the CRM.
 	var names callerChain
+	// The email templates of the brand apply to all the emails.
+	if cfg.brand != nil {
+		mailer.SetTemplates(cfg.brand)
+	}
 	lookups, err := startLookups(ctx, cfg, sw, hub, log)
 	if err != nil {
 		return err
@@ -1351,7 +1369,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
+	deps := web.Deps{Store: s, Tenant: tenant, Brand: cfg.brand, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
 		Login: ldapLogin(cfg, log), Features: parts.features,
 		// The switchboard moves calls in the default context of the call.
 		Redirect: func(id, exten string) bool { return dp.Redirect(id, "", exten) },

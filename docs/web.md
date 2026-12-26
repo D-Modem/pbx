@@ -49,6 +49,12 @@ On a new installation, the setup wizard does these steps for you
 | `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
 | `passkeys` | none | Log in with passkeys ([Passkeys](#passkeys)) |
 
+## Look
+
+The `"branding"` object sets the name, the logo, the colors, the
+log-in text and the layout of each site ([branding.md](branding.md)).
+Each page shows the footer "Powered by D-Modem / D-PBX".
+
 ## Pages
 
 ![The status page](images/gui-status.png)
