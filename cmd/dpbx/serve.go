@@ -65,6 +65,7 @@ import (
 	"github.com/D-Modem/pbx/system/callme"
 	"github.com/D-Modem/pbx/system/capture"
 	"github.com/D-Modem/pbx/system/chatalert"
+	"github.com/D-Modem/pbx/system/chatbridge"
 	"github.com/D-Modem/pbx/system/csta"
 	"github.com/D-Modem/pbx/system/helpdesk"
 	"github.com/D-Modem/pbx/system/mqtt"
@@ -202,6 +203,9 @@ type fileConfig struct {
 	// ChatAlerts post alerts about calls to Slack, Teams, Discord and
 	// other chat rooms (docs/chat-alerts.md).
 	ChatAlerts []chatalert.Config `json:"chat_alerts"`
+	// ChatBridge links the chat rooms, the text messages and the
+	// presence to Matrix and XMPP (docs/chat-bridge.md); nil for none.
+	ChatBridge *chatbridge.Config `json:"chat_bridge"`
 	// Helpdesk opens tickets for missed calls and voicemail in
 	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
 	Helpdesk []helpdesk.Config `json:"helpdesk"`
@@ -340,6 +344,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	for _, c := range cfg.Helpdesk {
 		if err := c.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.ChatBridge != nil {
+		if err := cfg.ChatBridge.Validate(); err != nil {
 			return err
 		}
 	}
@@ -686,6 +695,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return errors.New("channel.sip is not a receiving channel")
 	}
 	sw.AddChannel(ch)
+	if err := startChatBridge(ctx, cfg, m, sw, log); err != nil {
+		return err
+	}
 	node, err := startCluster(ctx, cfg, m, siteSet, log)
 	if err != nil {
 		return err
@@ -1391,4 +1403,26 @@ func onNetwork(nets network.Set, name, addr, def string) (string, error) {
 		return "", fmt.Errorf("web: port %q: %w", port, err)
 	}
 	return nets.Listen(name, uint16(p))
+}
+
+// startChatBridge starts the bridge to Matrix and XMPP, if the
+// configuration has one. The bridge stops with ctx.
+//
+//   - m: the SIP channel module.
+//   - sw: the switch, for the inboxes of the remote contacts.
+func startChatBridge(ctx context.Context, cfg *fileConfig, m module.Module, sw *core.Switch, log *slog.Logger) error {
+	if cfg.ChatBridge == nil {
+		return nil
+	}
+	ch, ok := m.(*sip.Channel)
+	if !ok {
+		return errors.New("chat_bridge: the SIP channel is not on")
+	}
+	b, err := chatbridge.New(*cfg.ChatBridge, ch, sw, log)
+	if err != nil {
+		return err
+	}
+	ch.SetChatHook(b)
+	go b.Run(ctx)
+	return nil
 }

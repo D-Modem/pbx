@@ -109,7 +109,7 @@ func (c *call) answerText(answer *sdp.Session) error {
 		return nil
 	}
 	off := c.offer.Text
-	sock, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Remote: off.Addr, Latch: !c.trusted})
+	sock, err := c.ch.openRTP(c.ep.bind, rtp.SessionConfig{Remote: off.Addr, Latch: !c.trusted, DSCP: c.marks.audio})
 	if err != nil {
 		return err
 	}
@@ -127,11 +127,13 @@ func (c *call) answerText(answer *sdp.Session) error {
 //
 //   - offer: the offer, with its audio and video streams.
 //   - mode: the SRTP setting of the leg.
-func (c *Channel) offerText(opts module.DialOptions, offer *sdp.Session, ep *endpoint, latch bool, mode string) *rtp.Session {
+//   - dscp: the DSCP value of the text packets: the one of the audio,
+//     because text is interactive.
+func (c *Channel) offerText(opts module.DialOptions, offer *sdp.Session, ep *endpoint, latch bool, mode string, dscp int) *rtp.Session {
 	if !opts.RTT || !c.rttEnabled() || !plainAllowed(offer, mode) || ep.webRTC() {
 		return nil
 	}
-	sock, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch})
+	sock, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch, DSCP: dscp})
 	if err != nil {
 		c.log.Info("sip: no text socket", "err", err)
 		return nil

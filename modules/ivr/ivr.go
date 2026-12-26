@@ -116,13 +116,15 @@ func start(ctx context.Context, call module.Call) (*tone.Player, *dtmf.Reader, e
 	return tone.NewPlayer(call.Media()), dtmf.NewReader(ctx, call.Media()), nil
 }
 
-// runSay is app.say. It answers, says the text, and hangs up.
+// runSay is app.say. It answers and says the text. Then the call goes
+// to the route of the option "next", or else it ends.
 //
 //   - args: the words; "digits:N" says each character of N, for example
 //     "digits:${CALLERID}". Options: "repeat=" (default 1), "sound="
 //     for a WAV file in place of the text, "prompt=" for recorded
 //     prompts in place of the text (prompt.Names), and "lang=" for the
-//     language of the prompts.
+//     language of the prompts. "next=context,number" goes to that
+//     route after the text, as app.goto does.
 func runSay(v *voice, ctx context.Context, call module.Call, args []string) error {
 	text, opts := parseArgs(args)
 	repeat, err := opts.num("repeat", 1, 1, 10)
@@ -143,7 +145,14 @@ func runSay(v *voice, ctx context.Context, call module.Call, args []string) erro
 			return err
 		}
 	}
-	return p.Play(ctx, tone.Silence(500*time.Millisecond), 0)
+	if err := p.Play(ctx, tone.Silence(500*time.Millisecond), 0); err != nil {
+		return err
+	}
+	if next := opts["next"]; next != "" {
+		c, e, _ := strings.Cut(next, ",")
+		return &module.Goto{Context: c, Exten: e}
+	}
+	return nil
 }
 
 // runMenu is app.menu. It says the prompt and waits for keys. The keys

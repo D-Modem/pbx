@@ -428,7 +428,12 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		}
 	}()
 	codecs := offerCodecs(opts, prefer, c.comfortNoise())
-	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch})
+	line := ""
+	if t == nil {
+		line = ref.by.User // the called phone
+	}
+	qm := c.marks(t, line)
+	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch, DSCP: qm.audio})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
 	}
@@ -442,8 +447,8 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if len(offer.Crypto) > 0 {
 		offer.Proto = sdp.SAVP
 	}
-	video := c.offerVideo(opts, offer, ep, latch, c.srtpMode(t))
-	text := c.offerText(opts, offer, ep, latch, c.srtpMode(t))
+	video := c.offerVideo(opts, offer, ep, latch, c.srtpMode(t), qm.video)
+	text := c.offerText(opts, offer, ep, latch, c.srtpMode(t), qm.audio)
 	var iceCreds ice.Credentials
 	if ep.webRTC() {
 		// A browser needs DTLS-SRTP and ICE, whatever the SRTP setting.

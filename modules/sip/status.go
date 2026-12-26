@@ -223,6 +223,9 @@ func (c *Channel) notifyEvent(user, event string) {
 	case evDialog:
 		body = func(s *mwiSub) []byte { return c.dialogInfo(user, s.cseq-1) }
 	case evPresence:
+		if h := c.chatHook.Load(); h != nil {
+			h.Presence(user)
+		}
 		// Most users have no watcher. The document can read the user
 		// settings, so it is made outside the lock of the subscriptions.
 		if !c.watched(user, event) {
@@ -323,6 +326,10 @@ func (c *Channel) Chat(ctx context.Context, from, name, to, text string) error {
 		code, reason = c.toRoom(ctx, from, name, target, "", members, []byte(text))
 	default:
 		if _, known := (*c.users.Load())[target]; !known {
+			// A contact of the chat bridge, for example "mx_alice_example.org".
+			if c.inboxes != nil && c.inboxes.TakeText(to, module.Text{From: from, Name: name, To: to, Body: text, ReplyTo: "sip:" + from}) {
+				return nil
+			}
 			return fmt.Errorf("%w: no user %q", module.ErrNoText, to)
 		}
 		code, reason = c.relayOrHold(ctx, from, name, target, "", []byte(text))

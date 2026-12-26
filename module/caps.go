@@ -416,6 +416,9 @@ type UserFeatures struct {
 	SpeedDial [10]string
 	// Blocked are the caller IDs that cannot call the user.
 	Blocked []string
+	// FilterOff turns off the filter of an executive: calls ring the
+	// executive and not the assistant (app.dial "executives").
+	FilterOff bool
 }
 
 // IsZero tells if the user has no settings.
@@ -428,7 +431,8 @@ func (f UserFeatures) Equal(g UserFeatures) bool {
 	return f.DND == g.DND && f.ForwardAll == g.ForwardAll && f.ForwardBusy == g.ForwardBusy &&
 		f.ForwardNoAnswer == g.ForwardNoAnswer && f.RejectAnonymous == g.RejectAnonymous &&
 		f.CallWaitingOff == g.CallWaitingOff && f.FollowMeOff == g.FollowMeOff &&
-		f.HideCallerID == g.HideCallerID && f.SpeedDial == g.SpeedDial && slices.Equal(f.Blocked, g.Blocked)
+		f.HideCallerID == g.HideCallerID && f.SpeedDial == g.SpeedDial && slices.Equal(f.Blocked, g.Blocked) &&
+		f.FilterOff == g.FilterOff
 }
 
 // Blocks tells if the user blocked a caller ID. The last 10 digits

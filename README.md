@@ -35,17 +35,21 @@ exactly as it arrives. Fax can also go as T.38.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
-  languages, office hours, wake-up calls and a speaking clock.
+  languages, office hours, wake-up calls and a speaking clock. Make
+  voice menus with drag and drop in the web GUI.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
 - Payphone lines: free emergency, toll-free and operator calls, calling
   cards, and collect calls that the called person accepts.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
+- Executive and assistant: the calls of an executive ring the assistant
+  first. The assistant transfers the calls that the executive must take.
 - Hotline and warm line phones that call one number when the user lifts
   the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and
   chat rooms, a company phonebook, call records and call recording.
+- Chat rooms, text messages and presence also on Matrix and XMPP.
 - Door phones: a feature code or the API opens the door.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
@@ -58,6 +62,8 @@ exactly as it arrives. Fax can also go as T.38.
   and the call ends when the balance is used.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
+- Quality of service: D-PBX marks its voice and SIP packets, so that
+  the network gives them priority.
 
 ### Connects to what you have
 

@@ -145,6 +145,9 @@ func (s *settings) change(f *module.UserFeatures, user, action, number string) (
 	case "followme":
 		f.FollowMeOff = !f.FollowMeOff
 		return onOff("Follow me", !f.FollowMeOff), nil
+	case "filter", "filter-on", "filter-off":
+		f.FilterOff = action == "filter-off" || (action == "filter" && !f.FilterOff)
+		return onOff("The call filter", !f.FilterOff), nil
 	case "privacy":
 		f.HideCallerID = !f.HideCallerID
 		if f.HideCallerID {

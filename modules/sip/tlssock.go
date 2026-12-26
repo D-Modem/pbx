@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+
+	"github.com/D-Modem/pbx/system/qos"
 )
 
 // TLSConfig is the SIP over TLS socket. Trunks of cloud phone systems
@@ -81,12 +83,17 @@ func (c *Channel) tlsSocket(specs []endpointSpec) error {
 // listenTLS opens the TLS socket of an endpoint. It asks for the
 // certificate of the client, because Microsoft Teams uses mutual TLS,
 // but it does not need one: the address of a trunk is the check.
-func (ep *endpoint) listenTLS(addr string, get certFunc) error {
-	ln, err := tls.Listen("tcp", addr, &tls.Config{GetCertificate: get, ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS12})
+//
+//   - addr: the TCP address of the socket.
+//   - get: gives the certificate of the server.
+//   - dscp: the DSCP mark of the accepted connections.
+func (ep *endpoint) listenTLS(addr string, get certFunc, dscp int) error {
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	ep.tlsLn = ln
 	ep.tlsPort = ln.Addr().(*net.TCPAddr).Port
+	ep.tlsLn = tls.NewListener(qos.Listener{Listener: ln, DSCP: dscp},
+		&tls.Config{GetCertificate: get, ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS12})
 	return nil
 }

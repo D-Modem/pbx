@@ -302,6 +302,24 @@ var Migrations = []Migration{
 			Indexes: []Index{{Name: "pbx_passkeys_owner", Columns: []string{"tenant_id", "owner"}}},
 		},
 	}},
+	{Version: 21, Name: "call flows", Tables: []Table{
+		{
+			// The call flows of the visual voice menu editor. The routes
+			// of a flow are in pbx_routes; this table keeps the graph.
+			Name: "pbx_flows",
+			Columns: []Column{
+				{Name: "id", Type: TypeID},
+				{Name: "tenant_id", Type: TypeRef, References: "pbx_tenants"},
+				{Name: "name", Type: TypeString},      // the flow name; its contexts are "flow-<name>"
+				{Name: "direction", Type: TypeString}, // the context of the entry route, as in pbx_routes
+				{Name: "number", Type: TypeString},    // the number or pattern that starts the flow
+				{Name: "graph", Type: TypeText},       // the nodes, as JSON (service/flow)
+				{Name: "enabled", Type: TypeBool},
+				{Name: "updated", Type: TypeTime},
+			},
+			Indexes: []Index{{Name: "pbx_flows_name", Columns: []string{"tenant_id", "name"}, Unique: true}},
+		},
+	}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

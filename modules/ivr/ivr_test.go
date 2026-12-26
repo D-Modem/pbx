@@ -88,6 +88,11 @@ func TestSay(t *testing.T) {
 	if got := h.said(); len(got) != 2 || got[0] != "Your number is 2, star, 1" || !c.Answered {
 		t.Errorf("said %q, answered %v", got, c.Answered)
 	}
+	// "next" goes to a route after the text.
+	err := load(t, "app.say", h).Run(context.Background(), moduletest.NewMediaCall(), []string{"Hello", "next=flow-main,n2"})
+	if g, ok := errors.AsType[*module.Goto](err); !ok || g.Context != "flow-main" || g.Exten != "n2" {
+		t.Errorf("next: %v", err)
+	}
 	if load(t, "app.say", h).Run(context.Background(), c, []string{"x", "repeat=99"}) == nil {
 		t.Error("no error for repeat=99")
 	}

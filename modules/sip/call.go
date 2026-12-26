@@ -33,6 +33,7 @@ type call struct {
 	prefer  []sdp.Codec  // the codecs to answer with, in order of preference
 	caller  guard.Caller // the authenticated user, or the caller ID of a trusted source
 	local   netip.Addr   // the local IP address for the SDP
+	marks   marks        // the DSCP values of the trunk or the line
 
 	mu       sync.Mutex
 	mode     media.Mode
@@ -223,7 +224,7 @@ func (c *call) Answer(ctx context.Context) error {
 	}
 
 	agent, iceCreds := answerICE(c.ch.iceEnabled(), c.offer)
-	cfg := rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: remoteAddr(c.offer), Latch: !c.trusted, Cipher: ciph}
+	cfg := rtp.SessionConfig{Format: format, PT: codecs[0].PT, EventPT: ptOf(codecs, sdp.TelephoneEvent), CNPT: ptOf(codecs, sdp.CN), Remote: remoteAddr(c.offer), Latch: !c.trusted, Cipher: ciph, DSCP: c.marks.audio}
 	if agent != nil {
 		cfg.Checker = agent
 	}

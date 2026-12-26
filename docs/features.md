@@ -56,6 +56,7 @@ to get the usual codes of North America:
       "*77":    { "app": "app.features", "args": ["anon-reject-on"] },
       "*87":    { "app": "app.features", "args": ["anon-reject-off"] },
       "*56":    { "app": "app.features", "args": ["callwaiting"] },
+      "*58":    { "app": "app.features", "args": ["filter"] },
       "_*70X.": { "app": "app.features", "args": ["nowait", "${EXTEN:3}"] },
       "_*74X.": { "app": "app.features", "args": ["speed-set", "${EXTEN:3}"] },
       "_*75X":  { "app": "app.features", "args": ["speed", "${EXTEN:3}"] },
@@ -113,6 +114,8 @@ no text-to-speech engine, D-PBX plays only the tone.
 | `callwaiting` | | Call waiting off if it is on, and on if it is off |
 | `callwaiting-on`, `callwaiting-off` | | Call waiting on or off |
 | `followme` | | Follow-me off if it is on, and on if it is off |
+| `filter` | | The executive call filter off if it is on, and on if it is off ([executive and assistant](#executive-and-assistant)) |
+| `filter-on`, `filter-off` | | The executive call filter on or off |
 | `privacy` | | Hide the caller ID on all calls if it shows, and show it if it is hidden |
 | `block-last` | | Adds the caller ID of the last call that rang the phone to the block list |
 | `block` | a number | Adds the number to the block list |
@@ -789,6 +792,47 @@ the call to the BBS:
 
 A phone that cannot show text gets no text, and the call continues.
 A phone that answers the CAS with `D` gets no CAS again in this call.
+
+## Executive and assistant
+
+An assistant can answer the calls of an executive first. Each executive
+has one assistant and a list of callers that always ring the executive.
+
+    "app.dial": {
+      "executives": {
+        "201": {"assistant": "sip:202", "allow": ["203", "+15555550100"]}
+      }
+    }
+
+When `app.dial` or `app.hunt` rings the phone of user 201, the phone of
+the assistant rings in its place. These callers ring the executive:
+
+- The executive and the assistant.
+- A user in `allow`, for example `203`. The user must log in to D-PBX.
+  A call from a trunk with the caller ID `203` does not ring the
+  executive.
+- An outside number in `allow`. The number must have 7 digits or more.
+  The last 10 digits must be the same, as in the block list.
+
+The assistant sends the call to the executive with the transfer key of
+the phone ([call transfer](#call-transfer)). The transfer is a call of
+the assistant, so it rings the executive. A BLF key of the executive on
+the phone of the assistant shows when the executive is busy
+([busy lamps](sip.md#busy-lamps-and-text-messages)).
+
+The executive turns the filter off and on with the `filter` action of
+`app.features`, for example `*58`. When the filter is off, all calls
+ring the executive. The route option `nofilter` of `app.dial` and
+`app.hunt` also rings the executive, for example on a private number.
+
+A call that rings the assistant uses the settings of the assistant:
+do not disturb and the forwards. The `vm` option sends a call that the
+assistant does not answer to the voicemail box of the executive. In a
+ring group, the assistant rings in place of the executive, as one more
+phone of the group.
+
+D-PBX does not start when an executive has no assistant, when the
+assistant is the executive, or when the assistant is also an executive.
 
 ## Hot-desking
 

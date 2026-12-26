@@ -113,8 +113,9 @@ func videoAnswer(offer *sdp.Video, local netip.AddrPort, codecs []sdp.VideoCodec
 //   - bind: the local address.
 //   - remote: the video address of the far end.
 //   - latch: learn the address of the far end from its first packet.
-func (c *Channel) openVideo(bind netip.Addr, remote netip.AddrPort, latch bool) (*rtp.Session, error) {
-	return c.openRTP(bind, rtp.SessionConfig{Remote: remote, Latch: latch})
+//   - dscp: the DSCP value of the video packets.
+func (c *Channel) openVideo(bind netip.Addr, remote netip.AddrPort, latch bool, dscp int) (*rtp.Session, error) {
+	return c.openRTP(bind, rtp.SessionConfig{Remote: remote, Latch: latch, DSCP: dscp})
 }
 
 // VideoCodecs returns the video codecs of the offer before Answer, and
@@ -185,7 +186,7 @@ func (c *call) answerVideo(answer *sdp.Session, sess *rtp.Session) error {
 		c.bundled = sess.Bundle(pts)
 		return nil
 	}
-	v, err := c.ch.openVideo(c.ep.bind, c.offer.Video.Addr, !c.trusted)
+	v, err := c.ch.openVideo(c.ep.bind, c.offer.Video.Addr, !c.trusted, c.marks.video)
 	if err != nil {
 		return err
 	}
@@ -209,11 +210,12 @@ func (c *call) closeVideo() {
 //   - offer: the offer, with its audio stream.
 //   - local: the local address of the offer.
 //   - mode: the SRTP setting of the leg.
-func (c *Channel) offerVideo(opts module.DialOptions, offer *sdp.Session, ep *endpoint, latch bool, mode string) *rtp.Session {
+//   - dscp: the DSCP value of the video packets.
+func (c *Channel) offerVideo(opts module.DialOptions, offer *sdp.Session, ep *endpoint, latch bool, mode string, dscp int) *rtp.Session {
 	if len(opts.Video) == 0 || !c.videoEnabled() || !videoAllowed(offer, mode) || ep.webRTC() {
 		return nil
 	}
-	v, err := c.openVideo(ep.bind, netip.AddrPort{}, latch)
+	v, err := c.openVideo(ep.bind, netip.AddrPort{}, latch, dscp)
 	if err != nil {
 		c.log.Info("sip: no video socket", "err", err)
 		return nil

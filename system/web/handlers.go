@@ -104,6 +104,7 @@ func (s *Server) routes() {
 	s.liveRoutes()
 	s.phoneRoutes()
 	s.ssoRoutes()
+	s.flowRoutes()
 
 	st, tenant := s.deps.Store, s.deps.Tenant
 	register(s, resource[store.Extension]{
@@ -521,6 +522,8 @@ func withID[T any](v T, id int64) T {
 	case *store.Trunk:
 		p.ID = id
 	case *store.Route:
+		p.ID = id
+	case *store.Flow:
 		p.ID = id
 	}
 	return v

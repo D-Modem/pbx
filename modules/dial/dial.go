@@ -114,6 +114,9 @@ type Config struct {
 	// Rings are the distinctive ring patterns (option "alert=name")
 	// and the patterns of callers.
 	Rings RingConfig `json:"rings"`
+	// Executives are the executives whose calls ring an assistant
+	// first, by local user.
+	Executives map[string]ExecConfig `json:"executives"`
 	// Prepaid is the accounts, rates and target of app.prepaid.
 	Prepaid PrepaidConfig `json:"prepaid"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
@@ -163,6 +166,9 @@ func (a *App) Provision(host module.Host) error {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	if a.rings, err = newRings(a.cfg.Rings); err != nil {
+		return fmt.Errorf("%s: %w", a.info.ID, err)
+	}
+	if err = checkExecutives(a.cfg.Executives, a.localUser); err != nil {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	a.music, _ = host.(module.Music)
@@ -258,6 +264,9 @@ type options struct {
 	// tty makes a gateway between real-time text on one side and the
 	// Baudot tones of a TTY on the other side (rtt.go).
 	tty bool
+	// nofilter rings an executive and not the assistant (a transfer
+	// from the assistant).
+	nofilter bool
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -299,6 +308,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.tty = true
 		case a == "campon":
 			o.campon = true
+		case a == "nofilter":
+			o.nofilter = true
 		case a == "hide":
 			o.privacy = privacyHide
 		case a == "show":
@@ -405,7 +416,16 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if single {
 		user = a.localUser(steps[0][0])
 	}
-	f := a.userFeatures(ctx, user)
+	f, box := a.userFeatures(ctx, user), user
+	if single && user != "" {
+		// The assistant of an executive takes the call, with the
+		// forwards of the assistant. Voicemail stays the box of the
+		// executive.
+		if t := a.filtered(steps[0][0], user, f, call.Caller(), opts); t != steps[0][0] {
+			steps, user = [][]string{{t}}, a.localUser(t)
+			f = a.userFeatures(ctx, user)
+		}
+	}
 	if f.ForwardAll != "" {
 		return forward(call, user, f.ForwardAll)
 	}
@@ -435,9 +455,9 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if opts.campon && user != "" && (cause == causeBusy || noAnswer(cause)) && a.offerCampOn(ctx, call, user, cause) {
 		return nil
 	}
-	if box := opts.vmBox; opts.vm && (cause == causeBusy || noAnswer(cause)) {
-		if box == "" {
-			box = user
+	if opts.vm && (cause == causeBusy || noAnswer(cause)) {
+		if opts.vmBox != "" {
+			box = opts.vmBox
 		}
 		if box != "" {
 			return &module.Goto{Context: ContextVoicemail, Exten: box}

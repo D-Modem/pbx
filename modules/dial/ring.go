@@ -54,6 +54,12 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 		u := a.localUser(t)
 		if u != "" {
 			f := a.userFeatures(ctx, u)
+			if nt := a.filtered(t, u, f, caller, opts); nt != t {
+				t, u = nt, a.localUser(nt)
+				if u != "" {
+					f = a.userFeatures(ctx, u)
+				}
+			}
 			if refuses(f, caller) {
 				a.log.Info(a.info.ID+": the user refuses the caller", "user", u, "caller", caller.User)
 				refused = true
