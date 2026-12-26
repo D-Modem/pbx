@@ -752,6 +752,97 @@ func TestFax(t *testing.T) {
 	}
 }
 
+// fakeBroadcasts keeps one broadcast in memory.
+type fakeBroadcasts struct {
+	mu   sync.Mutex
+	last *module.FaxBroadcast
+}
+
+func (f *fakeBroadcasts) SendFaxBroadcast(b module.FaxBroadcast) (string, error) {
+	if !strings.ContainsAny(b.Numbers[0], "0123456789") {
+		return "", errors.New("no fax number")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.last = &b
+	return "b1", nil
+}
+
+func (f *fakeBroadcasts) FaxBroadcasts() []module.FaxBroadcastStatus {
+	if st, ok := f.FaxBroadcast("b1"); ok {
+		st.Faxes = nil
+		return []module.FaxBroadcastStatus{st}
+	}
+	return nil
+}
+
+func (f *fakeBroadcasts) FaxBroadcast(id string) (module.FaxBroadcastStatus, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id != "b1" || f.last == nil {
+		return module.FaxBroadcastStatus{}, false
+	}
+	return module.FaxBroadcastStatus{ID: "b1", Name: f.last.Name, By: f.last.By, Total: 2, Sent: 1, Failed: 1, Done: true, Created: time.Now(),
+		Faxes: []module.FaxStatus{{Number: "5551001", State: module.FaxSent, Pages: 2}, {Number: "5551002", State: module.FaxFailed, Problem: "busy"}}}, true
+}
+
+// TestFaxBroadcastPages sends a broadcast from the fax page, and checks
+// its page, its CSV report and the documents of fax-on-demand.
+func TestFaxBroadcastPages(t *testing.T) {
+	fb := &fakeBroadcasts{}
+	srv, _, _, _ := testGUIWith(t, func(d *Deps) {
+		d.Broadcasts = fb
+		d.FaxDocuments = func() []module.FaxDocument {
+			return []module.FaxDocument{{Code: "12", Name: "prices.pdf", Asked: 3, Sent: 2}}
+		}
+	})
+	c := client(t)
+	csrf := logIn(t, c, srv.URL)
+	res, _ := c.Get(srv.URL + "/fax")
+	if page := body(t, res); !strings.Contains(page, "No broadcasts since D-PBX started") || !strings.Contains(page, "prices.pdf") {
+		t.Fatalf("GET /fax:\n%s", page)
+	}
+	post := func(numbers string) *http.Response {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		mw.WriteField("csrf", csrf)
+		mw.WriteField("name", "prices")
+		mw.WriteField("numbers", numbers)
+		fw, _ := mw.CreateFormFile("files", "doc.pdf")
+		fw.Write([]byte("%PDF-1.4"))
+		mw.Close()
+		res, err := c.Post(srv.URL+"/fax/broadcast", mw.FormDataContentType(), &buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res = post("none")
+	if page := body(t, res); res.StatusCode != http.StatusBadRequest || !strings.Contains(page, "no fax number") || !strings.Contains(page, ">none</textarea>") {
+		t.Errorf("bad list: %s\n%s", res.Status, page)
+	}
+	res = post("5551001\n5551002")
+	body(t, res)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/fax/broadcast/b1" {
+		t.Fatalf("POST /fax/broadcast: %s %s", res.Status, res.Header.Get("Location"))
+	}
+	if fb.last.By != "admin" || len(fb.last.Files) != 1 {
+		t.Errorf("broadcast %+v", fb.last)
+	}
+	res, _ = c.Get(srv.URL + "/fax/broadcast/b1")
+	if page := body(t, res); !strings.Contains(page, "Fax broadcast prices") || !strings.Contains(page, "busy") || strings.Contains(page, `http-equiv="refresh"`) {
+		t.Errorf("broadcast page:\n%s", page)
+	}
+	res, _ = c.Get(srv.URL + "/fax/broadcast/b1/csv")
+	if csv := body(t, res); res.Header.Get("Content-Type") != "text/csv; charset=utf-8" || !strings.Contains(csv, "5551002,failed,0,0,busy,") {
+		t.Errorf("csv %s %q", res.Header.Get("Content-Type"), csv)
+	}
+	if res, _ = c.Get(srv.URL + "/fax/broadcast/nope"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown broadcast: %s", res.Status)
+	}
+	body(t, res)
+}
+
 // TestDirectoryLogin checks that Deps.Login lets a directory user in,
 // and that it does not take the name of the administrator.
 func TestDirectoryLogin(t *testing.T) {

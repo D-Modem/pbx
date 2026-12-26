@@ -20,6 +20,8 @@ exactly as it arrives. Fax can also go as T.38.
 
 - Voicemail with email and transcripts, fax to and from email and the
   web, and a personal fax machine on each extension.
+- Fax broadcast to a list of numbers with a report, and fax-on-demand:
+  a caller keys a number and gets the document as a fax.
 - Ring groups, call queues, conference rooms with video, video meetings
   in the browser with a grid and screen share, parking, transfer,
   pickup, paging (also to multicast speakers and Poly phones),

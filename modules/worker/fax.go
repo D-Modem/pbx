@@ -35,8 +35,11 @@ type FaxConfig struct {
 	// Keep keeps the TIFF file after the email. Without it, app.worker
 	// deletes the file when the email is sent.
 	Keep bool `json:"keep"`
-	// Send is email to fax; nil for none. See faxout.go.
+	// Send is email to fax, fax from the web GUI and fax broadcast;
+	// nil for none. See faxout.go and broadcast.go.
 	Send *FaxSendConfig `json:"send"`
+	// Demand is fax-on-demand; nil for none. See demand.go.
+	Demand *FaxDemandConfig `json:"demand"`
 }
 
 // maxFaxFile is the largest TIFF file that app.worker reads.
@@ -46,8 +49,8 @@ const maxFaxFile = 64 << 20
 // needed for fax to email; with "send" only, it is optional and sends
 // the results.
 func (c *FaxConfig) validate() error {
-	if len(c.To) == 0 && c.Default == "" && !c.Voicemail && c.Send == nil {
-		return errors.New("no address: set to, voicemail, default or send")
+	if len(c.To) == 0 && c.Default == "" && !c.Voicemail && c.Send == nil && c.Demand == nil {
+		return errors.New("no address: set to, voicemail, default, send or demand")
 	}
 	if c.SMTP.Addr != "" || len(c.To) > 0 || c.Default != "" || c.Voicemail {
 		if err := c.SMTP.Validate(); err != nil {
@@ -55,7 +58,12 @@ func (c *FaxConfig) validate() error {
 		}
 	}
 	if c.Send != nil {
-		return c.Send.validate()
+		if err := c.Send.validate(); err != nil {
+			return err
+		}
+	}
+	if c.Demand != nil {
+		return c.Demand.validate()
 	}
 	return nil
 }
