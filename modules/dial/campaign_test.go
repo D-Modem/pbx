@@ -152,7 +152,7 @@ func TestCampaignPacing(t *testing.T) {
 	// A caller waits in the queue: the campaign does not call.
 	a, _ := setupCampaign(t, QueueConfig{Members: []string{"sip:201"}}, CampaignConfig{}, map[string]behaviour{"sip:1": ringsForever})
 	q := a.queues["q"]
-	w := q.join(0)
+	w := q.join(0, nil)
 	a.AddNumbers("c", []string{"1"})
 	a.SetCampaign("c", true)
 	time.Sleep(200 * time.Millisecond)

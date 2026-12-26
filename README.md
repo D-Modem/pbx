@@ -26,6 +26,9 @@ exactly as it arrives. Fax can also go as T.38.
   intercom, and call monitoring.
 - Outbound campaigns: D-PBX calls a list of numbers and gives each
   person that answers to a free agent.
+- Skills-based routing: each caller gets the best free agent with the
+  necessary skills, for example a language. After the call, the caller
+  can score the agent in a short keypad survey.
 - Voice menus with text-to-speech or recorded prompts in eight
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem

@@ -275,6 +275,11 @@ var Migrations = []Migration{
 		{Name: "modem_handshake_ms", Type: TypeInt, Null: true},   // the time from the answer to the connect
 		{Name: "modem_reason", Type: TypeString, Null: true},      // how the call ended
 	}}}},
+	{Version: 18, Name: "post-call surveys", Add: []Addition{{"pbx_cdr", []Column{
+		{Name: "survey", Type: TypeString, Null: true},        // the keys of the answers, for example "5,4,0"; 0 is no answer
+		{Name: "survey_score", Type: TypeInt, Null: true},     // the mean of the answered scores times 100; NULL: no answer
+		{Name: "survey_member", Type: TypeString, Null: true}, // the queue member that the survey scores
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call

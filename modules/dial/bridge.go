@@ -216,6 +216,12 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 				s.sides[0] = nil // not hung up by the deferred end
 				return a.toFax(ctx)
 			}
+			// The far side hung up first, and the caller stays for the
+			// next step of the app, for example a survey.
+			if s.opts.stay && s.near && ctx.Err() == nil && sideUp(s.sides[0]) {
+				s.sides[0] = nil // not hung up by the deferred end
+				return errFarEnded
+			}
 			return mediaEnd(ctx, ev.err)
 		case evEnded:
 			return mediaEnd(ctx, ev.err)
@@ -258,6 +264,10 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 		}
 	}
 }
+
+// errFarEnded tells that the far side of a bridge hung up first and the
+// incoming call is still up (options.stay).
+var errFarEnded = errors.New("dial: the far side hung up")
 
 // mediaEnd returns the result of a bridge that ended.
 func mediaEnd(ctx context.Context, err error) error {

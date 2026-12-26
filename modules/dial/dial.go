@@ -87,6 +87,9 @@ type Config struct {
 	SIPREC bool `json:"siprec"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
+	// Skills are the skills of the queue members, by target, for
+	// example {"sip:201": {"spanish": 5}}. See QueueConfig.Needs.
+	Skills map[string]Skills `json:"skills"`
 	// Campaigns are the outbound campaigns of app.queue, by name.
 	Campaigns map[string]CampaignConfig `json:"campaigns"`
 	// DoNotCall is a file of numbers that the campaigns never call,
@@ -213,6 +216,13 @@ type options struct {
 	exit string
 	// prio is the priority of the caller in a queue.
 	prio int
+	// needs are the skills that the caller in a queue needs, from the
+	// option "skill="; nil for none.
+	needs Skills
+	// stay keeps the incoming call up when the far side hangs up
+	// first: connect then returns errFarEnded, for example for the
+	// post-call survey of a queue.
+	stay bool
 	// cid is the name of the caller ID to send (Config.CallerIDs); ""
 	// for the number of the caller.
 	cid string

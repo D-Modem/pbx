@@ -191,7 +191,7 @@ func TestStrategies(t *testing.T) {
 	q := &queue{last: 0}
 	for name, want := range map[string]string{"ringall": "abc", "linear": "a", "roundrobin": "b", "leastrecent": "c", "fewest": "b"} {
 		got := ""
-		for _, m := range strategies[name](q, ms) {
+		for _, m := range strategies[name](q, nil, ms) {
 			got += m.target
 		}
 		if got != want {
@@ -199,10 +199,10 @@ func TestStrategies(t *testing.T) {
 		}
 	}
 	q.last = 2
-	if got := strategies["roundrobin"](q, ms)[0].target; got != "a" {
+	if got := strategies["roundrobin"](q, nil, ms)[0].target; got != "a" {
 		t.Errorf("roundrobin after the last member rings %q", got)
 	}
-	if len(strategies["random"](q, ms)) != 1 {
+	if len(strategies["random"](q, nil, ms)) != 1 {
 		t.Error("random rings more than one member")
 	}
 }
@@ -253,7 +253,7 @@ func BenchmarkQueueTake(b *testing.B) {
 	for i := range 50 {
 		q.add("sip:"+string(rune('a'+i)), false)
 	}
-	w := q.join(0)
+	w := q.join(0, nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		ms, _, _ := q.take(w)
