@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -262,5 +263,73 @@ func TestPortalChat(t *testing.T) {
 	ch.SetStatus("202", basicOpen, "", time.Hour)
 	if _, note := ch.Status("202"); note != noteAvailable {
 		t.Fatalf("status after a removal: %q", note)
+	}
+}
+
+// recHook records the calls of a ChatHook.
+type recHook struct {
+	mu    sync.Mutex
+	rooms []string
+	users []string
+}
+
+// RoomText records a room message.
+func (h *recHook) RoomText(room, user, name, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.rooms = append(h.rooms, room+"|"+user+"|"+name+"|"+text)
+}
+
+// Presence records a status change.
+func (h *recHook) Presence(user string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.users = append(h.users, user)
+}
+
+// TestChatHook checks the chat bridge side: a room message of a member
+// goes to the hook, a message from the bridge goes to all members but
+// not back to the hook, and a status change calls the hook.
+func TestChatHook(t *testing.T) {
+	cfg := Config{Users: map[string]string{"201": "a", "202": "b"}, ChatRooms: map[string][]string{"sales": {"201", "202"}}}
+	ch := startPBX(t, cfg)
+	h := &recHook{}
+	ch.SetChatHook(h)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	got := make(chan *sip.Request, 4)
+	p202 := newPhone(t, "202", &answerOpts{code: 486, gotMsg: got})
+	if res, err := p202.register(ctx, ch, "b"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("register: %v %v", res, err)
+	}
+	if err := ch.Chat(ctx, "201", "Ann", "sales", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	<-got
+	if err := ch.PostToRoom(ctx, "sales", "Alice", "from matrix"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case m := <-got:
+		if string(m.Body()) != "Alice: from matrix" || m.From().Address.User != "sales" {
+			t.Fatalf("bridge MESSAGE: %s", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the member got no MESSAGE from the bridge")
+	}
+	if err := ch.PostToRoom(ctx, "nope", "Alice", "x"); err == nil {
+		t.Fatal("a message to no room went")
+	}
+	ch.SetStatus("201", basicOpen, "Lunch", time.Hour)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Equal(h.rooms, []string{"sales|201|Ann|hello"}) {
+		t.Errorf("hook rooms %q", h.rooms)
+	}
+	if !slices.Contains(h.users, "201") || !slices.Contains(h.users, "202") {
+		t.Errorf("hook presence %q", h.users)
+	}
+	if rooms := ch.ChatRooms(); !slices.Equal(rooms, []string{"sales"}) {
+		t.Errorf("rooms %q", rooms)
 	}
 }

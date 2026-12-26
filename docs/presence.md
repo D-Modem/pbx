@@ -76,6 +76,8 @@ goes to the room.
 - For a tenant, use the full user names, for example `"sales@acme":
   ["201@acme", "202@acme"]`.
 - The room name must not be the number of a user.
+- To link a room to Matrix or XMPP, refer to
+  [chat-bridge.md](chat-bridge.md).
 
 ## Team page in the user portal
 
