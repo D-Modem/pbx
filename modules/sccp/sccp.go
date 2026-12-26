@@ -22,7 +22,9 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/internal/digitmap"
+	"github.com/D-Modem/pbx/modules/internal/station"
 	"github.com/D-Modem/pbx/protocol/sccp"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // Config is the "sccp" object of the configuration file.
@@ -362,7 +364,7 @@ func (c *Channel) LocalUser(target string) (string, bool) {
 // InCall tells if the phone of a user has a call (module.LineState).
 func (c *Channel) InCall(user string) bool {
 	p, _ := c.phoneOf(user)
-	return p != nil && p.busy.Load()
+	return p != nil && p.st.Busy()
 }
 
 // SetMessageWaiting lights the message lamp of the phone of a user
@@ -375,7 +377,7 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, _ int) {
 	c.mwi[user] = newMsgs
 	c.mu.Unlock()
 	if p, _ := c.phoneOf(user); p != nil {
-		p.post(mwiMsg{})
+		p.setMWI()
 	}
 }
 
@@ -386,8 +388,20 @@ func (c *Channel) waiting(user string) bool {
 	return c.mwi[user] > 0
 }
 
-// nextRef returns a new call reference.
-func (c *Channel) nextRef() uint32 { return c.refs.Add(1) }
+// stationConfig returns the configuration of the station of a phone.
+//
+//   - d: the device.
+//   - log: the logger of the phone.
+//   - addr: gives the address of the phone for the caller of its calls.
+func (c *Channel) stationConfig(d *DeviceConfig, log *slog.Logger, addr func() guard.Caller) station.Config {
+	lines := make([]station.LineConfig, len(d.Lines))
+	for i, l := range d.Lines {
+		lines[i] = station.LineConfig{User: l.User, Label: l.Label}
+	}
+	return station.Config{ID: "sccp-" + d.Name, Lines: lines, Context: d.Context, Digits: c.digits,
+		FirstDigit: c.firstDigit, NextDigit: c.nextDigit, Addr: addr, Router: c.routerCtx,
+		NextRef: func() uint32 { return c.refs.Add(1) }, Log: log}
+}
 
 // Close closes the socket and ends the sessions of the phones.
 func (c *Channel) Close() error {

@@ -1,177 +1,94 @@
 package sccp
 
 import (
-	"context"
-	"fmt"
 	"net/netip"
 	"sync"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/modules/internal/station"
 	"github.com/D-Modem/pbx/protocol/rtp"
 	"github.com/D-Modem/pbx/protocol/sccp"
-	"github.com/D-Modem/pbx/service/guard"
 )
 
-// pcall is one call of a phone and its RTP session. The audio flows
-// after the phone answers OpenReceiveChannel with the address of its
-// RTP port.
-type pcall struct {
+// pmedia is the audio of one call of a phone: an RTP session. The audio
+// flows after the phone answers OpenReceiveChannel with the address of
+// its RTP port (station.Media).
+type pmedia struct {
 	p     *phone
 	ref   uint32 // the call reference
-	line  uint32 // the line instance
 	codec codec
 	sess  *rtp.Session
-	done  chan struct{} // closed when the call ends
-	once  sync.Once
 
 	mu      sync.Mutex
 	opening bool // OpenReceiveChannel was sent
-	open    bool // the phone sends and receives RTP
+	closed  bool
 }
 
-// newCall makes a call with an RTP session on the local address of the
-// TCP session of the phone.
-//
-//   - line: the line instance.
-//   - ref: the call reference.
-//   - dir: sccp.Inbound or sccp.Outbound, for the log.
-func (p *phone) newCall(line, ref, dir uint32) (*pcall, error) {
-	cd := p.codec
+// Media makes the audio of a call: an RTP session on the local address
+// of the TCP session of the phone.
+func (p *phone) Media(l station.Line) (station.Media, error) {
+	cd := *p.codec.Load()
 	s, err := rtp.Listen(netip.AddrPortFrom(p.local, 0), rtp.SessionConfig{Format: cd.format, PT: cd.pt,
 		Latch: true, DSCP: p.c.cfg.DSCP})
 	if err != nil {
 		return nil, err
 	}
-	return &pcall{p: p, ref: ref, line: line, codec: cd, sess: s, done: make(chan struct{})}, nil
+	pm := &pmedia{p: p, ref: l.Ref, codec: cd, sess: s}
+	p.mu.Lock()
+	p.calls[l.Ref] = pm
+	p.mu.Unlock()
+	return pm, nil
 }
 
-// ln returns the line and the reference of the call, for the messages.
-func (c *pcall) ln() sccp.Line { return sccp.Line{Instance: c.line, Ref: c.ref} }
+// Endpoint returns the RTP session.
+func (m *pmedia) Endpoint() media.Endpoint { return m.sess }
 
-// ID returns "sccp-<device>-<reference>", for the logs.
-func (c *pcall) ID() string { return fmt.Sprintf("sccp-%s-%d", c.p.dev.Name, c.ref) }
+// stream returns the stream of the call for the messages.
+func (m *pmedia) stream(remote netip.AddrPort) sccp.Stream {
+	return sccp.Stream{Ref: m.ref, Codec: m.codec.id, Ptime: uint32(m.codec.format.Ptime.Milliseconds()), Remote: remote}
+}
 
-// Media returns the RTP audio of the call.
-func (c *pcall) Media() media.Endpoint { return c.sess }
-
-// Ended is closed when the call ends.
-func (c *pcall) Ended() <-chan struct{} { return c.done }
-
-// openMedia asks the phone to open its RTP port, once.
-func (c *pcall) openMedia() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.opening {
+// Open asks the phone to open its RTP port, once.
+func (m *pmedia) Open() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.opening || m.closed {
 		return
 	}
-	c.opening = true
-	c.p.send(sccp.NewOpenReceiveChannel(sccp.Stream{Ref: c.ref, Codec: c.codec.id, Ptime: ptime(c.codec)}))
+	m.opening = true
+	m.p.send(sccp.NewOpenReceiveChannel(m.stream(netip.AddrPort{})))
 }
 
 // opened takes the RTP address of the phone, and tells the phone where
 // to send its RTP.
-func (c *pcall) opened(a sccp.OpenAck) {
+func (m *pmedia) opened(a sccp.OpenAck) {
 	if a.Status != 0 || !a.Addr.IsValid() {
-		c.p.log.Warn("sccp: the phone did not open its RTP port", "id", c.ID(), "status", a.Status)
+		m.p.log.Warn("sccp: the phone did not open its RTP port", "ref", m.ref, "status", a.Status)
 		return
 	}
-	c.mu.Lock()
-	c.open = true
-	c.mu.Unlock()
-	c.sess.SetRemote(a.Addr)
-	local := netip.AddrPortFrom(c.p.local, c.sess.LocalAddr().Port())
-	c.p.send(sccp.NewStartMedia(sccp.Stream{Ref: c.ref, Codec: c.codec.id, Ptime: ptime(c.codec), Remote: local}, c.p.version))
+	m.sess.SetRemote(a.Addr)
+	local := netip.AddrPortFrom(m.p.local, m.sess.LocalAddr().Port())
+	m.p.send(sccp.NewStartMedia(m.stream(local), m.p.version))
 }
 
-// ptime returns the packet time of a codec in ms.
-func ptime(cd codec) uint32 { return uint32(cd.format.Ptime.Milliseconds()) }
-
-// key gives a key of the phone in a call to the reader of the audio,
-// as a DTMF event.
-func (c *pcall) key(d byte) { c.sess.InjectEvent(d) }
-
-// close ends the call once: it stops the RTP of the phone and closes
-// the session. It tells if this call ended it.
-//
-//   - cause: the Q.850 cause, for the log.
-func (c *pcall) close(cause int) bool {
-	ended := false
-	c.once.Do(func() {
-		ended = true
-		c.mu.Lock()
-		opening := c.opening
-		c.mu.Unlock()
-		if opening {
-			c.p.send(sccp.NewCloseReceiveChannel(c.ref), sccp.NewStopMedia(c.ref))
-		}
-		c.sess.Close()
-		close(c.done)
-		c.p.log.Debug("sccp: call ended", "id", c.ID(), "cause", cause)
-	})
-	return ended
-}
-
-// Hangup ends the call from the far side. The phone shows the end, and
-// a busy or reorder tone for a failed call.
-//
-//   - cause: the Q.850 cause.
-func (c *pcall) Hangup(_ context.Context, cause int) error {
-	if c.close(cause) {
-		c.p.post(endMsg{c: c, cause: cause})
+// Close stops the RTP of the phone and closes the session.
+func (m *pmedia) Close() {
+	m.mu.Lock()
+	opening := m.opening
+	m.closed = true
+	m.mu.Unlock()
+	if opening {
+		m.p.send(sccp.NewCloseReceiveChannel(m.ref), sccp.NewStopMedia(m.ref))
 	}
-	return nil
+	m.p.mu.Lock()
+	delete(m.p.calls, m.ref)
+	m.p.mu.Unlock()
+	m.sess.Close()
 }
 
-// leg is a call to the phone that the phone answered (module.Leg).
-type leg struct{ *pcall }
+// Key gives a key of the phone to the reader of the audio, as a DTMF
+// event.
+func (m *pmedia) Key(d byte) { m.sess.InjectEvent(d) }
 
-// inCall is a call that the phone makes (module.Call).
-type inCall struct {
-	*pcall
-	caller guard.Caller
-}
-
-// caller returns the caller of the calls of a line.
-func (p *phone) caller(l LineConfig) guard.Caller {
-	ra, _ := netip.ParseAddrPort(p.conn.RemoteAddr().String())
-	return guard.Caller{Authenticated: true, User: l.User, Name: labelOf(l), Context: p.dev.Context,
-		Origin: guard.OriginPremises, Addr: ra.Addr().Unmap()}
-}
-
-// Caller returns the user of the line.
-func (c *inCall) Caller() guard.Caller { return c.caller }
-
-// Offered returns the codec of the phone.
-func (c *inCall) Offered() []media.Format { return []media.Format{c.codec.format} }
-
-// Ring shows the ring on the phone, with its own ringback tone.
-func (c *inCall) Ring(context.Context) error {
-	l := c.ln()
-	c.p.send(sccp.NewCallState(sccp.StateRingOut, l), sccp.NewStartTone(sccp.ToneAlert, l))
-	return nil
-}
-
-// Answer shows the call as connected and starts the audio.
-func (c *inCall) Answer(context.Context) error {
-	select {
-	case <-c.done:
-		return media.ErrClosed
-	default:
-	}
-	c.p.connect(c.pcall)
-	return nil
-}
-
-// SetMode sets the mode of the call: a data call has no comfort noise.
-func (c *inCall) SetMode(m media.Mode) error {
-	c.sess.SetComfortNoise(m != media.ModeData)
-	return nil
-}
-
-// SetFormat accepts only the codec of the phone.
-func (c *inCall) SetFormat(f media.Format) error {
-	if f.Codec != c.codec.format.Codec {
-		return fmt.Errorf("sccp: the phone uses %v", c.codec.format.Codec)
-	}
-	return nil
-}
+// SetData turns comfort noise off for a modem or fax call.
+func (m *pmedia) SetData(on bool) { m.sess.SetComfortNoise(!on) }
