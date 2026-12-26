@@ -254,6 +254,8 @@ type Server struct {
 	wa           *webauthn.WebAuthn
 	ceremonies   *ceremonies
 	admin, phone *passkeyRealm
+	// boards keeps the leaderboards of the wallboard for a short time.
+	boards boardCache
 }
 
 // New checks the configuration and makes the server.

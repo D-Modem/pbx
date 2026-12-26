@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/D-Modem/pbx/module"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,6 +20,11 @@ type Queue struct {
 	Level      float64
 	LevelCalls int
 	Target     int
+	// Seconds is the longest wait of a call in the service level.
+	Seconds int
+	// Goal is the daily target of the queue as a team on the
+	// leaderboard; nil for none.
+	Goal *module.TeamGoal
 }
 
 // Below tells if the service level is under its target.

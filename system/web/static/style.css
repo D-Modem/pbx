@@ -50,6 +50,7 @@ td.small { font-size: 0.8rem; color: var(--muted); }
 .tile .label { color: var(--muted); }
 .tile.warn { border-color: var(--accent); } .tile.bad { border-color: var(--bad); }
 .tile.bad .value, td.bad, span.bad { color: var(--bad); }
+tr.good td:first-child { color: var(--ok); }
 td.nowrap { white-space: nowrap; }
 /* The setup wizard */
 ol.steps { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; list-style: none; padding: 0; margin: 0 0 1rem; color: var(--muted); }

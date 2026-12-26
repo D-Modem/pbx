@@ -293,7 +293,7 @@ func (f *fakeLive) Queues() []Queue {
 	if f.paused {
 		state = "paused"
 	}
-	q := Queue{Name: "support", Waiting: 2, Longest: 75 * time.Second, Level: 62, LevelCalls: 8, Target: 80,
+	q := Queue{Name: "support", Waiting: 2, Longest: 75 * time.Second, Level: 62, LevelCalls: 8, Target: 80, Seconds: 30, Goal: &module.TeamGoal{Calls: 10, Score: 4},
 		Members: []QueueMember{{Target: "sip:201", Busy: true, Calls: 4, State: state, Since: time.Now().Add(-90 * time.Second)}}}
 	for _, a := range f.agents {
 		q.Members = append(q.Members, QueueMember{Target: a, Agent: true})

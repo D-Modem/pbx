@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -447,4 +448,22 @@ func (rs recorders) RecordCall(r CallRecord) {
 	for _, x := range rs {
 		x.RecordCall(r)
 	}
+}
+
+// TeamGoal is the daily target of a team (a call queue) on the
+// leaderboard of the wallboard.
+type TeamGoal struct {
+	// Calls is the answered calls of the team in one day; 0 for no
+	// target. The week and the month views multiply it by the days.
+	Calls int `json:"calls"`
+	// Score is the lowest good mean survey score; 0 for no target.
+	Score float64 `json:"score"`
+}
+
+// Check returns an error for a negative target.
+func (g TeamGoal) Check() error {
+	if g.Calls < 0 || g.Score < 0 {
+		return errors.New("a goal cannot be negative")
+	}
+	return nil
 }

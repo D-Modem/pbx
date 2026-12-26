@@ -39,6 +39,35 @@
   </tbody>
 </table>
 {{end}}
+{{with .Board}}
+<h2>Leaderboard</h2>
+<p class="tabs">
+  {{$b := .}}{{range .Views}}{{if eq .Key $b.View}}<strong>{{.Label}}</strong>{{else}}<a href="{{$b.Link "board" .Key}}">{{.Label}}</a>{{end}} {{end}}
+  &middot; Rank by:
+  {{range .Ranks}}{{if eq . $b.Rank}}<strong>{{.}}</strong>{{else}}<a href="{{$b.Link "rank" .}}">{{.}}</a>{{end}} {{end}}
+</p>
+<table>
+  <thead><tr><th>#</th><th>Agent</th><th>Calls answered</th><th>Talk time</th><th>Service level</th><th>Survey score</th><th>Caller sentiment</th></tr></thead>
+  <tbody>
+  {{range .Agents}}
+    <tr><td>{{.Rank}}</td><td>{{.Name}}</td><td>{{.Calls}}</td><td>{{secs .Talk}}</td><td>{{printf "%.0f" .ServicePct}}%</td>
+      <td>{{if .Surveys}}{{printf "%.1f" .Score}} ({{.Surveys}}){{else}}-{{end}}</td><td>{{if .Sentiments}}{{printf "%+.2f" .Sentiment}}{{else}}-{{end}}</td></tr>
+  {{else}}<tr><td colspan="7">No answered queue calls in this period.</td></tr>{{end}}
+  </tbody>
+</table>
+{{if .Teams}}
+<table>
+  <thead><tr><th>Team</th><th>Calls answered</th><th>Goal</th><th>Service level</th><th>Survey score</th></tr></thead>
+  <tbody>
+  {{range .Teams}}
+    <tr{{if .Met}} class="good"{{end}}><td>{{.Queue}}</td><td>{{.Calls}}</td>
+      <td>{{if .GoalCalls}}{{.GoalCalls}} ({{printf "%.0f" .Progress}}%){{else}}-{{end}}</td><td>{{printf "%.0f" .ServicePct}}%</td>
+      <td{{if and .GoalScore .Surveys (lt .Score .GoalScore)}} class="bad"{{end}}>{{if .Surveys}}{{printf "%.1f" .Score}}{{else}}-{{end}}{{if .GoalScore}} (goal {{printf "%.1f" .GoalScore}}){{end}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{end}}
 {{if .Sites}}
 <h2>Sites</h2>
 <table>
