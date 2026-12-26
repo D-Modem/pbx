@@ -10,11 +10,11 @@ import (
 // the same priority.
 func TestQueuePriority(t *testing.T) {
 	q := &queue{now: time.Now, changed: make(chan struct{})}
-	a, b := q.join(0), q.join(0)
-	vip := q.join(5)
-	vip2 := q.join(5)
-	low := q.join(-1)
-	c := q.join(0)
+	a, b := q.join(0, nil), q.join(0, nil)
+	vip := q.join(5, nil)
+	vip2 := q.join(5, nil)
+	low := q.join(-1, nil)
+	c := q.join(0, nil)
 	want := []*waiter{vip, vip2, a, b, c, low}
 	for i, w := range want {
 		if q.waiting[i] != w {
@@ -31,7 +31,7 @@ func TestQueuePenalty(t *testing.T) {
 		q.add(m, false)
 	}
 	targets := func() (out []string) {
-		for _, m := range q.free() {
+		for _, m := range q.free(nil) {
 			out = append(out, m.target)
 		}
 		return out

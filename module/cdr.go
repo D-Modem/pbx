@@ -50,7 +50,10 @@ type CallRecord struct {
 	Quality, PeerQuality MediaQuality
 	// Modem is the line report of a modem call (app.modem); the zero
 	// value for other calls.
-	Modem    ModemNote
+	Modem ModemNote
+	// Survey is the post-call survey of a queue call; the zero value
+	// if the caller got no survey.
+	Survey   SurveyNote
 	Started  time.Time // when the dialplan got the call
 	Answered time.Time // when the call was answered; zero if not
 	Ended    time.Time // when the call ended
@@ -114,6 +117,7 @@ type Notes struct {
 	peerLeg   Leg
 	queue     QueueNote
 	modem     ModemNote
+	survey    SurveyNote
 	rang      []string // the local users whose phones rang
 	noWait    bool     // call waiting is off for the caller during this call
 	privacy   int      // 0: the setting of the caller; privacyHide or privacyShow for this call
@@ -293,6 +297,54 @@ type ModemNote struct {
 	Reason      string        // how the call ended, for example "NO CARRIER", "hangup" or "no connect"
 	BytesIn     int64         // the bytes from the caller's modem to the data side
 	BytesOut    int64         // the bytes from the data side to the caller's modem
+}
+
+// SurveyNote is the post-call survey of a queue call.
+type SurveyNote struct {
+	// Scores has one value for each question, in the order of the
+	// questions: the key that the caller pressed, or 0 for no answer.
+	Scores []int
+	// Member is the queue member whose call the survey scores, for
+	// example "sip:201".
+	Member string
+}
+
+// Known tells if the caller got a survey.
+func (s SurveyNote) Known() bool { return len(s.Scores) > 0 }
+
+// Mean returns the mean of the answered scores, and false if the
+// caller answered no question.
+func (s SurveyNote) Mean() (float64, bool) {
+	sum, n := 0, 0
+	for _, v := range s.Scores {
+		if v > 0 {
+			sum, n = sum+v, n+1
+		}
+	}
+	if n == 0 {
+		return 0, false
+	}
+	return float64(sum) / float64(n), true
+}
+
+// SetSurvey records the post-call survey of the call.
+func (n *Notes) SetSurvey(s SurveyNote) {
+	if n != nil {
+		n.mu.Lock()
+		n.survey = s
+		n.mu.Unlock()
+	}
+}
+
+// Survey returns the post-call survey of the call; the zero value if
+// none.
+func (n *Notes) Survey() SurveyNote {
+	if n == nil {
+		return SurveyNote{}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.survey
 }
 
 // Known tells if the note has data: the call was a modem call.

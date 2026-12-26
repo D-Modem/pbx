@@ -103,7 +103,7 @@ func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster
 		for _, s := range q.Queues() {
 			aq := api.Queue{Name: s.Name, Waiting: s.Waiting, Longest: s.Longest}
 			for _, m := range s.Members {
-				aq.Members = append(aq.Members, api.QueueMember(m))
+				aq.Members = append(aq.Members, api.QueueMember{Target: m.Target, Dynamic: m.Dynamic, Busy: m.Busy, Calls: m.Calls, Skills: m.Skills})
 			}
 			out = append(out, aq)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,7 +14,7 @@ import (
 )
 
 // Version is the lowest migration of the store that StoreSink needs.
-const Version = 17
+const Version = 18
 
 // storeColumns are the columns that StoreSink writes in pbx_cdr.
 var storeColumns = []string{
@@ -22,6 +23,7 @@ var storeColumns = []string{
 	"rtp_received", "rtp_lost", "jitter_ms", "mos", "peer_rtp_received", "peer_rtp_lost", "peer_jitter_ms", "peer_mos",
 	"account", "queue", "queue_result", "queue_wait",
 	"modem_modulation", "modem_rx_rate", "modem_tx_rate", "modem_protocol", "modem_compression", "modem_handshake_ms", "modem_reason",
+	"survey", "survey_score", "survey_member",
 }
 
 // StoreSink writes records to the table pbx_cdr.
@@ -100,7 +102,25 @@ func (s *StoreSink) args(ctx context.Context, r module.CallRecord) []any {
 	} else {
 		a = append(a, int64(r.QueueWait/time.Second))
 	}
-	return append(a, modemArgs(r.Modem)...)
+	a = append(a, modemArgs(r.Modem)...)
+	return append(a, surveyArgs(r.Survey)...)
+}
+
+// surveyArgs returns the values of the survey columns: all NULL for a
+// call with no survey, and a NULL score when no question has an answer.
+func surveyArgs(s module.SurveyNote) []any {
+	if !s.Known() {
+		return []any{nil, nil, nil}
+	}
+	keys := make([]string, len(s.Scores))
+	for i, v := range s.Scores {
+		keys[i] = strconv.Itoa(v)
+	}
+	var score any
+	if m, ok := s.Mean(); ok {
+		score = int64(math.Round(m * 100))
+	}
+	return []any{strings.Join(keys, ","), score, nullString(s.Member)}
 }
 
 // modemArgs returns the values of the modem columns: all NULL for a

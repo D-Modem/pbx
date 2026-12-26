@@ -266,7 +266,7 @@ func (c *campaign) open(t time.Time) bool {
 func (q *queue) claim(ratio float64, take func(room int) int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	n := len(q.free())
+	n := len(q.free(nil))
 	for _, w := range q.waiting {
 		if !w.ringing {
 			n--
