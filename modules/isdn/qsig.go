@@ -5,44 +5,75 @@ import (
 
 	"github.com/D-Modem/pbx/protocol/isdn/q931"
 	"github.com/D-Modem/pbx/protocol/isdn/rose"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // mwiWait is the longest wait for the answer of the other PBX to a
 // message waiting indication; a variable for the tests.
 var mwiWait = 10 * time.Second
 
-// nameFacility returns the facility element of a QSIG SETUP with the
-// name of the caller (CallingName, ECMA-164), or nil.
-//
-//   - name: the caller ID name; "" for none.
-//   - hide: the caller asks for privacy. The far end gets "presentation
-//     restricted" and no name.
-func (s *span) nameFacility(name string, hide bool) []byte {
-	if !s.qsig || (name == "" && !hide) {
-		return nil
-	}
-	n := rose.Name{Text: name}
-	if hide {
-		n = rose.Name{Restricted: true}
-	}
-	return rose.QSIGFacility(rose.Component{Kind: rose.Invoke, InvokeID: nextInvoke(), Code: rose.CallingName, Arg: n.Append(nil)})
+// The diversion reasons of guard.Caller and of ECMA-174.
+var divertReasons = map[string]int{
+	guard.DivertUnconditional: rose.DivertCFU,
+	guard.DivertBusy:          rose.DivertCFB,
+	guard.DivertNoAnswer:      rose.DivertCFNR,
 }
 
-// callingName returns the name of the caller in the facility element of
-// a QSIG SETUP, or "". A restricted name is not shown.
-func (s *span) callingName(fac []byte) string {
+// setupFacility returns the facility element of a QSIG SETUP, or nil:
+// the name of the caller (CallingName, ECMA-164) and, for a forwarded
+// call, the user that forwarded it (DivertingLegInformation2,
+// ECMA-174).
+//
+//   - caller: the caller of the call.
+//   - hide: the caller asks for privacy. The far end gets "presentation
+//     restricted" and no name.
+func (s *span) setupFacility(caller guard.Caller, hide bool) []byte {
 	if !s.qsig {
-		return ""
+		return nil
 	}
-	c, ok := rose.Find(fac, rose.Invoke, rose.CallingName)
-	if !ok {
-		return ""
+	var cs []rose.Component
+	if caller.Name != "" || hide {
+		n := rose.Name{Text: caller.Name}
+		if hide {
+			n = rose.Name{Restricted: true}
+		}
+		cs = append(cs, rose.Component{Kind: rose.Invoke, InvokeID: nextInvoke(), Code: rose.CallingName, Arg: n.Append(nil)})
 	}
-	n, err := rose.ParseName(c.Arg)
-	if err != nil || n.Restricted {
-		return ""
+	if caller.Diverted != "" {
+		d := rose.Diversion{Counter: 1, Reason: divertReasons[caller.DivertReason], Diverting: caller.Diverted}
+		cs = append(cs, rose.Component{Kind: rose.Invoke, InvokeID: nextInvoke(), Code: rose.DivertingLegInformation2, Arg: d.Append(nil)})
 	}
-	return n.Text
+	if cs == nil {
+		return nil
+	}
+	return rose.QSIGFacility(cs...)
+}
+
+// readSetup sets the name of the caller and the diversion of the call
+// from the facility element of a QSIG SETUP. A restricted name is not
+// shown.
+//
+//   - caller: the caller to change.
+//   - fac: the facility element; nil for none.
+func (s *span) readSetup(caller *guard.Caller, fac []byte) {
+	if !s.qsig {
+		return
+	}
+	if c, ok := rose.Find(fac, rose.Invoke, rose.CallingName); ok {
+		if n, err := rose.ParseName(c.Arg); err == nil && !n.Restricted {
+			caller.Name = n.Text
+		}
+	}
+	if c, ok := rose.Find(fac, rose.Invoke, rose.DivertingLegInformation2); ok {
+		if d, err := rose.ParseDiversion(c.Arg); err == nil {
+			caller.Diverted = d.Diverting
+			for r, v := range divertReasons {
+				if v == d.Reason {
+					caller.DivertReason = r
+				}
+			}
+		}
+	}
 }
 
 // SetMessageWaiting sends the message waiting lamp of a voicemail box

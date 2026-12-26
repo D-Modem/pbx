@@ -28,6 +28,7 @@ import (
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/lcr"
 )
 
@@ -430,7 +431,7 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		}
 	}
 	if f.ForwardAll != "" {
-		return forward(call, user, f.ForwardAll)
+		return forward(call, user, f.ForwardAll, guard.DivertUnconditional)
 	}
 
 	var cc module.Completion
@@ -455,9 +456,9 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	case cause == causeRejected:
 		return call.Hangup(ctx, cause)
 	case cause == causeBusy && f.ForwardBusy != "":
-		return forward(call, user, f.ForwardBusy)
+		return forward(call, user, f.ForwardBusy, guard.DivertBusy)
 	case noAnswer(cause) && f.ForwardNoAnswer != "":
-		return forward(call, user, f.ForwardNoAnswer)
+		return forward(call, user, f.ForwardNoAnswer, guard.DivertNoAnswer)
 	}
 	if opts.campon && (cause == causeBusy || noAnswer(cause)) {
 		if t := a.campTargetOf(user, cc, steps[0][0], cause, opts); t != nil && single && a.offerCampOn(ctx, call, t, cause) {

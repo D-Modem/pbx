@@ -131,7 +131,7 @@ func (c *Channel) incoming(s *span, call *q931.Call) {
 	if n := call.Setup.Calling; n != nil {
 		in.caller.User = text(*n)
 	}
-	in.caller.Name = s.callingName(call.Setup.Facility)
+	s.readSetup(&in.caller, call.Setup.Facility)
 	go in.watch()
 	dest := text(call.Setup.Called)
 	if dest == "" {
@@ -194,7 +194,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		n := number(from)
 		st.Calling = &n
 	}
-	st.Facility = s.nameFacility(opts.Caller.Name, opts.Hide)
+	st.Facility = s.setupFacility(opts.Caller, opts.Hide)
 	// At glare, the network keeps the B channel: try another one.
 	for range 3 {
 		l, err := c.dial(ctx, s, st, data)
