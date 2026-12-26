@@ -173,7 +173,7 @@ func (s *Server) phoneLogin(w http.ResponseWriter, r *http.Request) {
 
 // phoneLogout ends the session.
 func (s *Server) phoneLogout(w http.ResponseWriter, r *http.Request) {
-	s.psess.end(w)
+	s.psess.logout(w, r)
 	http.Redirect(w, r, "/phone/login", http.StatusSeeOther)
 }
 

@@ -930,3 +930,92 @@ Rules:
   is a call from the user.
 - The log shows each log-in and logout. The API lists the log-ins and
   can log out a desk ([api.md](api.md)).
+
+### Desk pairs
+
+A desk pair is a computer and the hot desk phone next to it. The phone
+logs in and out with the user of the computer:
+
+- The user logs in at the computer: the phone logs in as the user.
+- The user locks the screen or logs out: the phone logs out.
+
+Two sources tell D-PBX who is at the computer:
+
+| Source | How it works |
+| --- | --- |
+| The desk agent | A small program (`dpbx-desk`) in the session of the user, for Windows 8 and later, macOS and Linux. It sends the log-in, the lock, the unlock and the log-out, and a message each minute. |
+| The user portal | A log-in to the user portal from the address of the computer, with the PIN, a passkey or single sign-on. A log-out of the portal logs out the phone. |
+
+The desk pairs need the web GUI. Add a `"desk_pairs"` object to the
+configuration file:
+
+    "desk_pairs": {
+      "lock": "logout",
+      "pairs": [
+        {"computer": "pc-reception", "desk": "desk1", "ip": "10.0.1.21", "token": "<hash>"}
+      ]
+    }
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `pairs` | The pairs of the configuration file. The **Desk pairs** page of the web GUI adds more pairs. | None |
+| `pairs[].computer` | The name of the computer | None |
+| `pairs[].desk` | The SIP user of the desk phone | None |
+| `pairs[].ip` | The address of the computer, for the log-ins of the user portal. Use a fixed address. | None |
+| `pairs[].token` | The SHA-256 hash (hex) of the agent token. Make a token with `dpbx -new-token`. | None |
+| `lock` | What a lock of the screen does: `logout` logs out the phone, `keep` keeps the user at the phone | `logout` |
+| `alive` | The minutes with no message from the agent after which the phone logs out. This occurs when the computer stops or loses the network. | 5 |
+| `file` | The file of the pairs that the web GUI adds | `/var/spool/dpbx/desk-pairs.json` |
+
+To add a pair in the web GUI:
+
+1. Open **Applications**, then **Desk pairs**.
+2. Type the name of the computer, the SIP user of the desk phone and,
+   for the user portal, the address of the computer.
+3. Select **Add**. The page shows the agent token one time only. Copy it.
+
+D-PBX finds the user of a computer log-in by the name of the computer
+user. An extension matches with its number, its SIP user, its
+directory user (single sign-on), or the part of the directory user
+before `@`. A Windows name `DOMAIN\ada` is `ada`. If no extension
+matches, the phone logs out.
+
+#### Install the agent
+
+Build the agent for each system:
+
+    GOOS=windows go build -ldflags=-H=windowsgui -o dpbx-desk.exe ./cmd/dpbx-desk
+    GOOS=darwin go build -o dpbx-desk ./cmd/dpbx-desk
+    GOOS=linux go build -o dpbx-desk ./cmd/dpbx-desk
+
+Start the agent at each log-in, in the session of the user:
+
+| System | How to start the agent |
+| --- | --- |
+| Windows | A task of Task Scheduler with the trigger "At log on" for all users: `dpbx-desk.exe -url https://pbx.example.com:8443 -token <token>` |
+| macOS | A launch agent in `/Library/LaunchAgents` with `RunAtLoad` |
+| Linux | A systemd user unit with `WantedBy=graphical-session.target`, or the autostart of the desktop |
+
+| Flag | Description | Default |
+| --- | --- | --- |
+| `-url` | The address of the web GUI. Also the environment variable `DPBX_DESK_URL`. | None |
+| `-token` | The agent token of the pair. Also the environment variable `DPBX_DESK_TOKEN`. | None |
+| `-user` | The user name to send | The user of the session |
+| `-every` | How often the agent reads the lock of the screen | `5s` |
+
+> **Warning:** The token lets a program log a user in at the desk phone
+> with no PIN. Keep it readable only by the administrators of the
+> computer. Use HTTPS for the web GUI.
+
+Rules:
+
+- A pair logs out only the user that it logged in. A user that logs in
+  at the phone with the feature code stays.
+- With `app.hotdesk` in a route, a log-in of a pair has the `logout`
+  time and the `hours` of `app.hotdesk`, and the file keeps it.
+- After a restart of D-PBX, the next message of the agent logs in the
+  user again.
+- Five bad tokens from one address in 10 minutes ban the address for
+  one hour.
+- Behind a reverse proxy, the user portal sees the address of the
+  proxy. Then use the agent, not `ip`.
