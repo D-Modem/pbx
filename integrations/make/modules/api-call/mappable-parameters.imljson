@@ -1,0 +1,6 @@
+[
+  {"name": "url", "type": "text", "label": "Path", "help": "The path after /api/v1, for example /doors/front/open.", "required": true},
+  {"name": "method", "type": "select", "label": "Method", "required": true, "default": "GET",
+    "options": [{"label": "GET", "value": "GET"}, {"label": "POST", "value": "POST"}, {"label": "PUT", "value": "PUT"}, {"label": "DELETE", "value": "DELETE"}]},
+  {"name": "body", "type": "any", "label": "Body", "help": "The JSON body, for POST and PUT."}
+]

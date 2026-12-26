@@ -21,6 +21,7 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/system/api"
 	"github.com/D-Modem/pbx/system/callme"
+	"github.com/D-Modem/pbx/system/webhook"
 )
 
 // startAPI starts the control API of the "api" object.
@@ -44,6 +45,14 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		deps.Alarms, deps.Health = d.board, d.health
 	}
 	deps.Analytics = cfg.analytics
+	if hub != nil {
+		// The webhooks that clients make: the triggers of Zapier, Make and n8n.
+		reg, err := webhook.NewRegistry(ctx, hub, acfg.HooksFile, log)
+		if err != nil {
+			return nil, err
+		}
+		deps.Hooks = reg
+	}
 	srv, err := api.New(acfg, deps)
 	if err != nil {
 		return nil, err

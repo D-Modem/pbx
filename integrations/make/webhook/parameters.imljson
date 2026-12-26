@@ -1,0 +1,21 @@
+[
+  {
+    "name": "event",
+    "type": "select",
+    "label": "Event",
+    "required": true,
+    "options": [
+      {"label": "Call started", "value": "call.start"},
+      {"label": "Call ended", "value": "call.end"},
+      {"label": "New voicemail", "value": "voicemail.message"},
+      {"label": "New call summary", "value": "call.transcript"},
+      {"label": "Post-call survey", "value": "queue.survey"},
+      {"label": "Low survey score", "value": "queue.survey_low"},
+      {"label": "Reminder result", "value": "reminder.result"},
+      {"label": "Alarm raised", "value": "alarm.raise"},
+      {"label": "Alarm cleared", "value": "alarm.clear"},
+      {"label": "Emergency call", "value": "emergency.call"},
+      {"label": "Alert sent", "value": "alert.sent"}
+    ]
+  }
+]

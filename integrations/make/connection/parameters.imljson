@@ -1,0 +1,16 @@
+[
+  {
+    "name": "baseUrl",
+    "type": "url",
+    "label": "API address",
+    "help": "The address of the D-PBX control API, for example https://pbx.example.com:8090. Make must reach it over the internet: use a reverse proxy with HTTPS.",
+    "required": true
+  },
+  {
+    "name": "token",
+    "type": "password",
+    "label": "Token",
+    "help": "A token of the control API. Make one with dpbx -new-token, and put its hash in the api object.",
+    "required": true
+  }
+]

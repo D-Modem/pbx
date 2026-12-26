@@ -69,6 +69,7 @@ nav:
   - Payphones: payphone.md
   - Clustering and failover: cluster.md
   - Control API: api.md
+  - Zapier, Make and n8n: integrations.md
   - Call me web form: callme.md
   - Device provisioning: provisioning.md
   - Key labels: key-labels.md
