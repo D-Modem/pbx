@@ -130,3 +130,47 @@ func TestModemOnHold(t *testing.T) {
 		t.Error("the voice line got a call waiting setting")
 	}
 }
+
+// TestHotlineLines checks the hotline and warm line settings: the dial
+// plan of the Cisco SPA ATAs, PLAR on Cisco IOS for a hotline only, and
+// no hotline for a number with other characters.
+func TestHotlineLines(t *testing.T) {
+	c, err := LoadCatalog("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := []store.DeviceLine{
+		{Port: 1, Extension: store.Extension{Number: "201", SIPUser: "201"}, Settings: map[string]string{"hotline": "2000"}},
+		{Port: 2, Extension: store.Extension{Number: "202", SIPUser: "202"}, Settings: map[string]string{"hotline": "911", "hotline_delay": "5"}},
+		{Port: 3, Extension: store.Extension{Number: "203", SIPUser: "203"}, Settings: map[string]string{"hotline": "20<00", "hotline_delay": "99"}},
+	}
+	srv := Addresses{SIPHost: "10.20.0.1", SIPPort: 5060}.forScheme("http", "T")
+	for _, tc := range []struct {
+		profile   string
+		has, nots []string
+	}{
+		{"cisco-spa-ata", []string{`<Dial_Plan_1_ ua="na">(P0&lt;:2000&gt;)`, `<Dial_Plan_2_ ua="na">(P5&lt;:911&gt;|[x*#].)`}, []string{"Dial_Plan_3_", "20<00"}},
+		{"cisco-vg204", []string{"connection plar 2000"}, []string{"plar 911", "20<00"}},
+	} {
+		p := c.Profile(tc.profile)
+		data := newData(p, store.Device{MAC: "0021a0123456"}, lines, srv, nil, false)
+		if l := data.Lines[2]; l.Hotline != "" || l.HotlineDelay != 0 {
+			t.Errorf("bad hotline: %+v", l)
+		}
+		f := p.Files[len(p.Files)-1]
+		body, err := p.Render(f, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.has {
+			if !strings.Contains(string(body), want) {
+				t.Errorf("%s: no %s", tc.profile, want)
+			}
+		}
+		for _, bad := range tc.nots {
+			if strings.Contains(string(body), bad) {
+				t.Errorf("%s: has %s", tc.profile, bad)
+			}
+		}
+	}
+}

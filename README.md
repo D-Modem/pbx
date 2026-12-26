@@ -30,6 +30,8 @@ exactly as it arrives. Fax can also go as T.38.
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
+- Hotline and warm line phones that call one number when the user lifts
+  the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and
   chat rooms, a company phonebook, call records and call recording.
 - Door phones: a feature code or the API opens the door.

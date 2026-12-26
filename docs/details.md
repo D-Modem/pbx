@@ -167,7 +167,7 @@ The packages in each folder:
 | `modules/script/` | `app.starlark`, `app.lua`: dialplan scripts. One table of functions (`builtins`) serves both languages ([scripting.md](scripting.md)) |
 | `modules/ivr/` | `app.say`, `app.menu`, `app.readback`: speech and voice menus ([ivr.md](ivr.md)) |
 | `modules/modem/` | `app.modem`: the Go modem (`dmodem-go`) in the D-PBX process ([dialplan.md](dialplan.md#go-modem)). `details.go` gives the program or the server the `DMODEM_` details of the call, as `app_dmodem` does. `parity.go` removes and adds the parity bit of 7-bit characters, and `ws.go` is the WebSocket data side, for videotex ([videotex.md](videotex.md)) |
-| `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)) |
+| `modules/jump/` | `app.goto`: sends a call to another dialplan context ([dialplan.md](dialplan.md#go-to-another-context)). `app.hotline`: a `module.Goto` to a fixed number, at once or after the dial tone of a warm line, or to the number that the user dials in that time ([features.md](features.md#hotline-and-warm-line)) |
 | `module/moduletest/` | Test helpers for modules |
 | `protocol/iax/`, `modules/iax/` | `channel.iax`: IAX2 phones and trunks ([iax.md](iax.md)) |
 | `modules/sip/` | `channel.sip`: the SIP registrar and incoming calls ([sip.md](sip.md)) |

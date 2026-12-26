@@ -42,8 +42,16 @@ type Line struct {
 	// from the line setting "modem_on_hold". A data line without it
 	// gets call waiting off: the call waiting tone stops other modems.
 	ModemOnHold bool
-	Codecs      []string
-	Settings    map[string]string
+	// Hotline is the number that the line dials when the handset goes
+	// off hook, from the line setting "hotline"; empty for none. It has
+	// only the characters 0-9, *, # and +.
+	Hotline string
+	// HotlineDelay is the dial tone time in seconds before the hotline
+	// dials (a warm line), from the line setting "hotline_delay": 0 to
+	// 60, default 0. In this time the user can dial another number.
+	HotlineDelay int
+	Codecs       []string
+	Settings     map[string]string
 }
 
 // Addresses are the addresses of D-PBX for the device, in the template data.
@@ -117,12 +125,31 @@ func newData(p *Profile, d store.Device, lines []store.DeviceLine, srv Addresses
 			line.Settings = map[string]string{}
 		}
 		line.ModemOnHold = line.ModemSafe && isYes(line.Settings["modem_on_hold"])
+		line.Hotline, line.HotlineDelay = hotline(line.Settings)
 		if preview {
 			line.Secret = mask
 		}
 		data.Lines = append(data.Lines, line)
 	}
 	return data
+}
+
+// hotline returns the hotline number and the delay of a line from its
+// settings. A number with other characters than 0-9, *, # and + gives
+// no hotline, because the templates put it in the dial plan of the
+// device. A delay that is not 0 to 60 gives 0.
+//
+//   - settings: the line settings.
+func hotline(settings map[string]string) (string, int) {
+	number := strings.TrimSpace(settings["hotline"])
+	if number == "" || strings.Trim(number, "0123456789*#+") != "" {
+		return "", 0
+	}
+	delay, err := strconv.Atoi(strings.TrimSpace(settings["hotline_delay"]))
+	if err != nil || delay < 0 || delay > 60 {
+		delay = 0
+	}
+	return number, delay
 }
 
 // isYes tells if a setting value means "on": yes, 1, true or on, in

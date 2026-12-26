@@ -298,6 +298,7 @@ D-PBX finds the route in this order:
 | `app.say`, `app.menu`, `app.readback` | see [ivr.md](ivr.md) | Speech and voice menus |
 | `app.starlark`, `app.lua` | script file, its arguments | Runs a dialplan script ([scripting.md](scripting.md)) |
 | `app.clock` | voice, time zone (optional), `time=` | The speaking clock ([time.md](time.md)) |
+| `app.hotline` | number, `delay=N`, `context=NAME` | Sends the call to a fixed number, at once or after N seconds of dial tone ([Hotline and warm line](features.md#hotline-and-warm-line)) |
 | `app.goto` | context, number (optional) | Sends the call to the route of the number in the context ([Go to another context](#go-to-another-context)) |
 
 ## Go modem

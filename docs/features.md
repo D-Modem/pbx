@@ -697,6 +697,51 @@ port. Then set that port to answer only its pattern, if the ATA has
 this function. Some fax machines and modems also detect the ring
 pattern themselves.
 
+## Hotline and warm line
+
+A hotline phone dials one number when the user lifts the handset, for
+example a lobby phone, an elevator phone or a phone at the door. A warm
+line first gives dial tone for some seconds. If the user dials a number
+in that time, the call goes to that number. If not, the phone dials the
+hotline number.
+
+### Set the device
+
+Give the line of the device these line settings on the Devices page
+([provisioning.md](provisioning.md)):
+
+| Line setting | Description |
+| --- | --- |
+| `hotline` | The number to dial, with only `0`-`9`, `*`, `#` and `+` |
+| `hotline_delay` | The seconds of dial tone before the device dials (a warm line), 0 to 60. The default is 0 (a hotline). |
+
+| Device | Hotline | Warm line |
+| --- | --- | --- |
+| Cisco SPA112, SPA122, ATA191, ATA192 | Yes, in the dial plan of the line | Yes, in the dial plan of the line |
+| Cisco VG204 and IOS gateways | Yes, with `connection plar` | No: use `app.hotline` (see below) |
+
+### With app.hotline
+
+For a phone that cannot do this, or for a warm line on Cisco IOS, set
+the phone to dial a route number at once when the user lifts the
+handset. On many ATAs this setting is "off-hook auto-dial". The route
+runs `app.hotline`:
+
+    "routes": {
+      "8001": { "app": "app.hotline", "args": ["2000"] },
+      "8002": { "app": "app.hotline", "args": ["2000", "delay=5"] }
+    }
+
+| Argument | Description |
+| --- | --- |
+| first | The hotline number |
+| `delay=N` | The seconds of dial tone before the call goes to the hotline number, 0 to 60. The default is 0. During the dial tone, the user can dial a number and `#`, or wait 4 seconds after the last digit. |
+| `context=NAME` | The context of the hotline number. The default is the context of the caller. |
+
+A number that the user dials during the dial tone uses the context of
+the caller. Thus, a lobby phone in a restricted context can call only
+the numbers of that context.
+
 ## Hot-desking
 
 With hot-desking, users share phones. A user logs in at a free phone
