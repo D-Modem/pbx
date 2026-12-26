@@ -119,3 +119,9 @@ func (s *salesforce) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		return doJSON(ctx, http.MethodPost, s.api(extra, "/sobjects/Task/"), tok, task, nil)
 	})
 }
+
+// ContactURL returns the Lightning page of a contact or an account
+// (Linker).
+func (s *salesforce) ContactURL(c *Contact) string {
+	return s.cfg.URL + "/lightning/r/" + url.PathEscape(c.Kind) + "/" + url.PathEscape(c.ID) + "/view"
+}

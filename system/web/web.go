@@ -193,6 +193,13 @@ type Deps struct {
 	// Dial rings the phone of a user and, when it answers, calls the
 	// number (click to call in the user portal). nil: no click to call.
 	Dial func(user, number string) error
+	// Lines calls f for each change of a call on a phone until stop
+	// (module.LineEvents), for the screen pop page of the user portal.
+	// nil: no screen pop page.
+	Lines func(f func(module.LineEvent)) (stop func())
+	// ScreenPop returns the caller name and the CRM page of a number,
+	// for the screen pop page. nil: the page shows only the number.
+	ScreenPop func(ctx context.Context, number string) (name, link string)
 	// Voicemail is the voicemail store. nil: no voicemail pages.
 	Voicemail Mailboxes
 	// Queues are the call queues. nil: no queues page.
@@ -389,7 +396,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "screenpop", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

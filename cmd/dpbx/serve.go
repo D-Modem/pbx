@@ -880,6 +880,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		wait := helpdesk.Start(deskCtx, hub, cfg.Helpdesk, log)
 		defer func() { deskCancel(); wait() }()
 	}
+	var crmc *crm.CRM
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
 		c, err := crm.New(*cfg.CRM, log)
@@ -887,6 +888,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		defer c.Close()
+		crmc = c
 		recorders = append(recorders, c)
 		dp.SetCallerLookup(c)
 	}
@@ -967,7 +969,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 
 	if cfg.Web != nil {
 		guiCtx, guiCancel := context.WithCancel(ctx)
-		parts := guiParts{ch: m, dp: dp, prov: prov, collector: collector, spool: spool, features: userFeatures, sw: sw}
+		parts := guiParts{ch: m, dp: dp, prov: prov, collector: collector, spool: spool, features: userFeatures, sw: sw, crm: crmc}
 		stop, err := startGUI(guiCtx, cfg, parts, doApply, log)
 		if err != nil {
 			guiCancel()
@@ -1189,6 +1191,7 @@ type guiParts struct {
 	spool     *voicemail.Spool   // the voicemail boxes; nil for none
 	features  module.Features    // do not disturb and the forwards, for the user portal
 	sw        *core.Switch       // dials the phone of a user for click to call
+	crm       *crm.CRM           // the caller names and pages for the screen pop; nil for none
 }
 
 // startGUI opens the store for the GUI and starts it. It returns a
@@ -1307,6 +1310,12 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	}
 	if meet, ok := ch.(web.Meet); ok {
 		deps.Meet = meet // the meeting page of the user portal
+	}
+	if lines, ok := ch.(module.LineEvents); ok {
+		deps.Lines = lines.WatchLines // the screen pop page of the user portal
+		if parts.crm != nil {
+			deps.ScreenPop = parts.crm.ScreenPop
+		}
 	}
 	wcfg := *cfg.Web
 	if wcfg.Addr, err = onNetwork(cfg.Networks, wcfg.Network, wcfg.Addr, "127.0.0.1:8080"); err != nil {

@@ -264,11 +264,32 @@ or an extension that is not enabled, cannot log in.
 | Your last calls | The last 20 calls from or to the extension, with the recordings, and the summaries of the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)). The part is there only with the call history ([Call history](#call-history)). |
 | Call a number | Click to call at `/phone/dial`: the phone of the user rings, and then D-PBX calls the number. A CRM can link to `/phone/dial?number=...` ([crm.md](crm.md#click-to-call)). |
 | Team | The status of colleagues, a status of the user, and text messages to colleagues and chat rooms at `/phone/team` ([presence.md](presence.md#team-page-in-the-user-portal)). |
+| Screen pop | The calls of the phone of the user at `/phone/screenpop`, live. For a call that rings, the page can open the page of the caller in the CRM and show a notification ([Screen pop](#screen-pop)). |
 | Video meeting | A form that opens the meeting page of a room ([Meeting page](#meeting-page)). The part is there only with the `meet` setting. |
 
 The PIN check is the check of the phone: five wrong PINs in 15 minutes
 lock the extension for 15 minutes, on the phone and on the web. The
 portal also has its own list of failed logins by address.
+
+### Screen pop
+
+The screen pop page at `/phone/screenpop` shows the calls of the
+phone of the user while the page is open. It needs no CTI client and
+no browser phone: the desk phone rings, and the page shows the call.
+
+- For an incoming call that rings, the page shows the caller name and
+  a link **Open in the CRM**. The name and the link come from the CRM
+  connectors ([crm.md](crm.md#screen-pop)).
+- **Open the page of the caller in a new tab** opens the link when the
+  phone rings. The browser can block a tab that a page opens by
+  itself. Allow pop-ups for the site of D-PBX.
+- **Show a notification for each call** shows a notification of the
+  system. A click on the notification opens the link.
+
+The page gets the calls as server-sent events from
+`/phone/screenpop/events`. The page connects again if the connection
+stops. The page shows only the calls that come in, and the last 20
+calls.
 
 ### Meeting page
 

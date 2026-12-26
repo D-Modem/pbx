@@ -214,3 +214,58 @@ func TestPhoneHelpers(t *testing.T) {
 		t.Error("samePhone")
 	}
 }
+
+// linkConn is a connector with one contact and a contact page.
+type linkConn struct{}
+
+func (linkConn) Name() string { return "fake" }
+
+// Lookup finds Ada for 5551234567.
+func (linkConn) Lookup(_ context.Context, number string) (*Contact, error) {
+	if Key(number) == "5551234567" {
+		return &Contact{ID: "7", Name: "Ada Lovelace", Company: "Acme"}, nil
+	}
+	return nil, nil
+}
+
+// ContactURL returns the page of a contact.
+func (linkConn) ContactURL(c *Contact) string { return "https://crm.example/c/" + c.ID }
+
+func TestScreenPop(t *testing.T) {
+	c := newCRM(Config{}, []Connector{linkConn{}}, quiet)
+	defer c.Close()
+	if name, link := c.ScreenPop(context.Background(), "+15551234567"); name != "Ada Lovelace (Acme)" || link != "https://crm.example/c/7" {
+		t.Errorf("contact page: %q %q", name, link)
+	}
+	if name, link := c.ScreenPop(context.Background(), "+15559999999"); name != "" || link != "" {
+		t.Errorf("no contact: %q %q", name, link)
+	}
+	tpl := newCRM(Config{ScreenPop: "https://desk.example/find?q={number}&id={id}&n={name}"}, []Connector{linkConn{}}, quiet)
+	defer tpl.Close()
+	if _, link := tpl.ScreenPop(context.Background(), "+15551234567"); link != "https://desk.example/find?q=%2B15551234567&id=7&n=Ada+Lovelace" {
+		t.Errorf("template: %q", link)
+	}
+	if _, err := New(Config{ScreenPop: "https://x/{number}"}, quiet); err != nil {
+		t.Errorf("screen_pop with no connector: %v", err)
+	}
+	// The contact pages of the connectors.
+	for _, tc := range []struct {
+		conn Connector
+		c    Contact
+		want string
+	}{
+		{&hubSpot{cfg: HubSpotConfig{Portal: "123"}}, Contact{ID: "9"}, "https://app.hubspot.com/contacts/123/record/0-1/9"},
+		{&salesforce{cfg: SalesforceConfig{URL: "https://acme.my.salesforce.com"}}, Contact{ID: "003x", Kind: "Contact"}, "https://acme.my.salesforce.com/lightning/r/Contact/003x/view"},
+		{&zoho{cfg: ZohoConfig{URL: "https://www.zohoapis.eu"}}, Contact{ID: "5"}, "https://crm.zoho.eu/crm/tab/Contacts/5"},
+		{&pipedrive{cfg: PipedriveConfig{Company: "acme"}}, Contact{ID: "8"}, "https://acme.pipedrive.com/person/8"},
+		{&dynamics{cfg: DynamicsConfig{URL: "https://acme.crm.dynamics.com"}}, Contact{ID: "aa-bb"}, "https://acme.crm.dynamics.com/main.aspx?pagetype=entityrecord&etn=contact&id=aa-bb"},
+		{&odoo{cfg: OdooConfig{URL: "https://acme.odoo.com"}}, Contact{ID: "3"}, "https://acme.odoo.com/web#model=res.partner&view_type=form&id=3"},
+		{&suiteCRM{cfg: SuiteCRMConfig{URL: "https://crm.acme.com/legacy"}}, Contact{ID: "u1"}, "https://crm.acme.com/#/contacts/record/u1"},
+		{&suiteCRM{cfg: SuiteCRMConfig{URL: "https://crm.acme.com"}}, Contact{ID: "u1"}, "https://crm.acme.com/index.php?module=Contacts&action=DetailView&record=u1"},
+		{&vtiger{cfg: VtigerConfig{URL: "https://v.acme.com"}}, Contact{ID: "12x4"}, "https://v.acme.com/index.php?module=Contacts&view=Detail&record=4"},
+	} {
+		if got := tc.conn.(Linker).ContactURL(&tc.c); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.conn.Name(), got, tc.want)
+		}
+	}
+}

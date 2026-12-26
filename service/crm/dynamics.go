@@ -114,3 +114,8 @@ func (d *dynamics) LogCall(ctx context.Context, c Call, ct *Contact) error {
 	}
 	return d.do(ctx, http.MethodPost, "/phonecalls", rec, nil)
 }
+
+// ContactURL returns the form of a contact (Linker).
+func (d *dynamics) ContactURL(c *Contact) string {
+	return d.cfg.URL + "/main.aspx?pagetype=entityrecord&etn=contact&id=" + url.QueryEscape(c.ID)
+}
