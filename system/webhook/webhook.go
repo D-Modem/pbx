@@ -51,8 +51,8 @@ var retries = []time.Duration{time.Second, 5 * time.Second}
 // Validate checks the configuration of a webhook.
 func (c Config) Validate() error {
 	u, err := url.Parse(c.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("webhook %q: the url must be http or https", c.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || !urlShape.MatchString(c.URL) {
+		return fmt.Errorf("webhook %q: the url must be http or https, with no user name or password", c.URL)
 	}
 	for _, e := range c.Events {
 		if !slices.Contains(EventTypes, e) {
@@ -176,8 +176,12 @@ func Post(ctx context.Context, client *http.Client, url string, header http.Head
 	}
 }
 
-// post sends the body once. It tells if a new try can help.
+// post sends the body once. It tells if a new try can help. It refuses
+// a URL that is not http or https, or that has a user name or password.
 func post(ctx context.Context, client *http.Client, url string, header http.Header, body []byte) (bool, error) {
+	if !urlShape.MatchString(url) {
+		return false, fmt.Errorf("the url %q is not http or https, or has a user name", url)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return false, err

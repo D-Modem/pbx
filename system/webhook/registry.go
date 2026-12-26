@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"sort"
 	"sync"
@@ -28,6 +27,9 @@ type Registry struct {
 	hub  *api.Hub
 	file string
 	log  *slog.Logger
+	// policy tells which addresses the webhooks can reach: a client of
+	// the API must not make D-PBX send requests into its own networks.
+	policy AddrPolicy
 
 	mu    sync.Mutex
 	hooks map[string]*regHook
@@ -45,8 +47,9 @@ type regHook struct {
 //
 //   - hub: the events.
 //   - file: the JSON file of the webhooks; empty for no file.
-func NewRegistry(ctx context.Context, hub *api.Hub, file string, log *slog.Logger) (*Registry, error) {
-	r := &Registry{ctx: ctx, hub: hub, file: file, log: log, hooks: map[string]*regHook{}}
+//   - policy: the addresses that the webhooks can reach.
+func NewRegistry(ctx context.Context, hub *api.Hub, file string, policy AddrPolicy, log *slog.Logger) (*Registry, error) {
+	r := &Registry{ctx: ctx, hub: hub, file: file, log: log, policy: policy, hooks: map[string]*regHook{}}
 	if file == "" {
 		return r, nil
 	}
@@ -76,7 +79,7 @@ func NewRegistry(ctx context.Context, hub *api.Hub, file string, log *slog.Logge
 func (r *Registry) start(s api.HookSpec) {
 	ctx, cancel := context.WithCancel(r.ctx)
 	h := &Hook{cfg: Config{URL: s.URL, Events: s.Events, Secret: s.Secret, Timeout: 5, Queue: 256},
-		log: r.log, client: &http.Client{Timeout: 5 * time.Second}}
+		log: r.log, client: r.policy.Client(5 * time.Second)}
 	ch, unsubscribe := r.hub.Subscribe(256, &h.Lost)
 	rh := &regHook{spec: s, stop: cancel, done: make(chan struct{})}
 	r.hooks[s.ID] = rh
