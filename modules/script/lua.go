@@ -3,6 +3,7 @@ package script
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -48,7 +49,7 @@ func execLua(s *session, proto *lua.FunctionProto) error {
 		for i := range parts {
 			parts[i] = L.ToStringMeta(L.Get(i + 1)).String()
 		}
-		s.env.log.Info("script: "+fmt.Sprint(parts...), "call", s.call.ID())
+		s.env.log.Info("script: "+fmt.Sprint(parts...), "call", s.id())
 		return 0
 	}))
 	for i := range builtins {
@@ -96,8 +97,28 @@ func fromLua(v lua.LValue) (any, error) {
 			return nil, fmt.Errorf("%v is not a whole number", v)
 		}
 		return n, nil
+	case *lua.LTable:
+		m := map[string]any{}
+		var err error
+		v.ForEach(func(k, val lua.LValue) {
+			ks, ok := k.(lua.LString)
+			if !ok {
+				err = fmt.Errorf("a table key %s is not a string", k.Type())
+				return
+			}
+			if _, ok := val.(*lua.LTable); ok {
+				err = errors.New("a table in a table is not allowed")
+				return
+			}
+			g, e := fromLua(val)
+			if e != nil {
+				err = e
+			}
+			m[string(ks)] = g
+		})
+		return m, err
 	}
-	return nil, fmt.Errorf("a %s is not a string, a number or a boolean", v.Type())
+	return nil, fmt.Errorf("a %s is not a string, a number, a boolean or a table", v.Type())
 }
 
 // toLua converts a result of a builtin to a Lua value.

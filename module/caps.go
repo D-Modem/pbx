@@ -1208,3 +1208,17 @@ type Screen interface {
 
 // ErrNoScreen tells that the phone of a call cannot show text.
 var ErrNoScreen = errors.New("module: the phone cannot show text")
+
+// ErrNoLookups tells that the host has no lookup sources.
+var ErrNoLookups = errors.New("no lookup sources are configured")
+
+// Lookups reads and writes the records of the named sources of a site
+// (service/lookup): SQL, HTTP with JSON and LDAP. Scripts and apps use
+// only these sources, so they have no free network access.
+type Lookups interface {
+	// Lookup returns the record of a key in a source, or nil if the
+	// source has no record.
+	Lookup(ctx context.Context, source, key string) (map[string]string, error)
+	// Store writes a record to a source.
+	Store(ctx context.Context, source string, record map[string]string) error
+}

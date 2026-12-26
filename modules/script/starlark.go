@@ -40,8 +40,8 @@ var starlarkEngine = engine[*starlark.Program]{
 // execStarlark runs a compiled program on a session.
 func execStarlark(s *session, prog *starlark.Program) error {
 	th := &starlark.Thread{
-		Name:  s.call.ID(),
-		Print: func(_ *starlark.Thread, msg string) { s.env.log.Info("script: "+msg, "call", s.call.ID()) },
+		Name:  s.id(),
+		Print: func(_ *starlark.Thread, msg string) { s.env.log.Info("script: "+msg, "call", s.id()) },
 		Load: func(*starlark.Thread, string) (starlark.StringDict, error) {
 			return nil, errors.New("load is not available")
 		},
@@ -100,8 +100,25 @@ func fromStarlark(v starlark.Value) (any, error) {
 			return nil, fmt.Errorf("%v is too large", v)
 		}
 		return int(n), nil
+	case *starlark.Dict:
+		m := make(map[string]any, v.Len())
+		for _, kv := range v.Items() {
+			k, ok := kv[0].(starlark.String)
+			if !ok {
+				return nil, fmt.Errorf("a dict key %s is not a string", kv[0].Type())
+			}
+			g, err := fromStarlark(kv[1])
+			if err != nil {
+				return nil, err
+			}
+			if _, ok := g.(map[string]any); ok {
+				return nil, errors.New("a dict in a dict is not allowed")
+			}
+			m[string(k)] = g
+		}
+		return m, nil
 	}
-	return nil, fmt.Errorf("a %s is not a string, an int or a bool", v.Type())
+	return nil, fmt.Errorf("a %s is not a string, an int, a bool or a dict", v.Type())
 }
 
 // toStarlark converts a result of a builtin to a frozen Starlark

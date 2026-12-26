@@ -107,6 +107,9 @@ exactly as it arrives. Fax can also go as T.38.
   of the caller in the CRM when the phone rings. Call notes with the
   summary, the transcript and the recording link on the contact in
   HubSpot, Salesforce and Zoho CRM.
+- Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
+  name, a VIP queue for a VIP customer, and scripts that read and write
+  customer records at each call.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.
