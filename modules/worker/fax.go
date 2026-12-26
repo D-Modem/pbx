@@ -202,5 +202,7 @@ func faxMessage(to string, caller guard.Caller, dialled string, r faxResult, whe
 		fmt.Fprintf(&t, "Fax machine ID: %s\n", mailer.Clean(r.remote))
 	}
 	fmt.Fprintf(&t, "To: %s\nTime: %s\nPages: %d\nSpeed: %d bit/s\n", mailer.Clean(dialled), when.Format("Mon 2 Jan 2006 15:04 MST"), r.pages, r.rate)
-	return mailer.Message{To: to, Subject: "Fax from " + from + ", " + pages, Date: when, Text: t.String()}
+	return mailer.Message{To: to, Subject: "Fax from " + from + ", " + pages, Date: when, Text: t.String(),
+		Kind: "fax", Fields: map[string]string{"From": from, "To": mailer.Clean(dialled), "Pages": strconv.Itoa(r.pages),
+			"Time": when.Format("Mon 2 Jan 2006 15:04 MST"), "Station": mailer.Clean(r.remote)}}
 }

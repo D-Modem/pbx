@@ -11,6 +11,11 @@ import (
 
 	"github.com/emiago/sipgo"
 
+	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/protocol/datachannel"
+	"github.com/D-Modem/pbx/protocol/dtlssrtp"
+	"github.com/D-Modem/pbx/protocol/ice"
+	"github.com/D-Modem/pbx/protocol/rtp"
 	"github.com/D-Modem/pbx/protocol/sdp"
 	"github.com/D-Modem/pbx/protocol/t140"
 )
@@ -174,4 +179,75 @@ func TestRTTReinvite(t *testing.T) {
 	defer m.Close()
 	b.WriteText(context.Background(), "moved")
 	readText(t, m, "moved")
+}
+
+// TestRTTBrowser calls from a browser with a data channel to a phone
+// with T.140 in RTP, and checks the text both ways.
+func TestRTTBrowser(t *testing.T) {
+	far := udpSocket(t)
+	ch, p1, _ := twoPhones(t, Config{}, &answerOpts{code: 200, text: far})
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	m, err := rtp.Listen(netip.MustParseAddrPort("127.0.0.1:0"), rtp.SessionConfig{Format: media.G711u20, PT: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	_, fp, _ := dtlssrtp.Certificate()
+	creds := ice.NewCredentials()
+	offer := offerFrom(m, "sendrecv")
+	offer.Proto, offer.Fingerprint, offer.Setup = "UDP/TLS/RTP/SAVPF", fp, "actpass"
+	offer.ICEUfrag, offer.ICEPwd, offer.RTCPMux = creds.Ufrag, creds.Pwd, true
+	offer.MID, offer.Bundle = "0", true
+	offer.Data = &sdp.Data{Index: 1, MID: "1", SCTPPort: 5000, MaxMessage: 262144}
+	// One codec, so that the INVITE fits in one UDP packet of sipgo.
+	offer.Codecs, offer.Ptime = []sdp.Codec{sdp.PCMU}, 0
+	dlg, err := p1.dialogs.Invite(ctx, uri(ch, "202"), offer.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dlg.Bye(context.Background())
+	if err := dlg.WaitAnswer(ctx, sipgo.AnswerOptions{Username: "201", Password: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	dlg.Ack(ctx)
+	ans, err := sdp.Parse(dlg.InviteResponse.Body())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ans.Data == nil || ans.Data.MID != "1" || !strings.Contains(string(dlg.InviteResponse.Body()), "a=group:BUNDLE 0 1\r\n") {
+		t.Fatalf("answer:\n%s", dlg.InviteResponse.Body())
+	}
+
+	// The browser: DTLS on the audio socket, then SCTP.
+	m.SetRemote(ans.Addr)
+	cli := dtlssrtp.New(ans.Fingerprint, dtlssrtp.Client, m.WritePacket)
+	m.SetCipher(cli)
+	m.SetDTLS(cli)
+	go func() {
+		for {
+			f, err := m.ReadFrame(ctx)
+			if err != nil {
+				return
+			}
+			f.Release()
+		}
+	}()
+	cli.Start(ans.Addr)
+	browser := datachannel.Open(cli.AppConn())
+	defer browser.Close()
+	phone := t140.NewStream(newUDPPackets(far, netip.AddrPort{}), t140.Config{PT: 99, RedPT: 101, Interval: 20 * time.Millisecond})
+	defer phone.Close()
+
+	browser.WriteText(ctx, "from the browser")
+	readText(t, phone, "from the browser")
+	phone.WriteText(ctx, "from the phone")
+	var got strings.Builder
+	for got.String() != "from the phone" {
+		s, err := browser.ReadText(ctx)
+		if err != nil {
+			t.Fatalf("browser got %q: %v", got.String(), err)
+		}
+		got.WriteString(s)
+	}
 }

@@ -173,6 +173,8 @@ type (
 	}
 	// digitTimer tells that the digit time ended.
 	digitTimer struct{ gen int }
+	// syncMsg is closed when the station handled the messages before it.
+	syncMsg chan struct{}
 )
 
 // Station is the call logic of one phone.
@@ -273,9 +275,23 @@ func (s *Station) AnswerKey() { s.post(answerKey{}) }
 // soft key).
 func (s *Station) EndKey() { s.post(endKey{}) }
 
+// Sync returns when the station handled the events that came before,
+// or when the station ended.
+func (s *Station) Sync() {
+	ch := make(syncMsg)
+	if s.post(ch) {
+		select {
+		case <-ch:
+		case <-s.quit:
+		}
+	}
+}
+
 // handle runs one message of the station goroutine.
 func (s *Station) handle(m any) {
 	switch m := m.(type) {
+	case syncMsg:
+		close(m)
 	case offHook:
 		s.offHook(m.inst)
 	case onHook:

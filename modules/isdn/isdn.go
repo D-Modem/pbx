@@ -1,7 +1,7 @@
 // Package isdn is the ISDN channel (channel.isdn): calls on primary
 // rate (E1, T1) and basic rate lines of DAHDI cards, as the user side
-// or the network side of the line, with the ETSI protocol or QSIG (a
-// tie line to another PBX).
+// or the network side of the line, with the ETSI protocol, QSIG or
+// DPNSS (tie lines to another PBX).
 package isdn
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/protocol/dahdi"
+	"github.com/D-Modem/pbx/protocol/dpnss"
 	"github.com/D-Modem/pbx/protocol/isdn/q921"
 	"github.com/D-Modem/pbx/protocol/isdn/q931"
 )
@@ -55,9 +56,10 @@ type SpanConfig struct {
 	// CallCompletion accepts the call completion offers of the network
 	// (CCBS-T and CCNR-T). Only the user side of an ETSI line.
 	CallCompletion bool `json:"call_completion,omitempty"`
-	// Protocol is "etsi" (the default) or "qsig": a tie line to
-	// another PBX (ECMA-143). A QSIG line sends and receives the names
-	// of the callers (ECMA-164).
+	// Protocol is "etsi" (the default), "qsig" (a tie line to another
+	// PBX, ECMA-143) or "dpnss" (a UK tie line to another PBX, BTNR
+	// 188). On a DPNSS line, the network side is PBX A and the user
+	// side is PBX B.
 	Protocol string `json:"protocol,omitempty"`
 	// MWI maps a voicemail box of D-PBX to the number of a phone on the
 	// other PBX. D-PBX sends the message waiting lamp of the box to that
@@ -102,6 +104,7 @@ type span struct {
 	mwiMu   sync.Mutex // one message waiting indication at a time
 	line    line
 	q931    *q931.Span
+	dpnss   *dpnss.Span // the call control of a DPNSS line; nil for ETSI and QSIG
 	l2      q921.Config
 	dl      *relink
 	ulaw    bool
@@ -210,22 +213,33 @@ func (c *Channel) resolve(sc SpanConfig) (*span, error) {
 	case "", "etsi":
 	case "qsig":
 		s.qsig = true
+	case "dpnss":
+		if !pri {
+			return bad("dpnss is only for a primary rate line")
+		}
 	default:
-		return bad("protocol %q is not etsi or qsig", sc.Protocol)
+		return bad("protocol %q is not etsi, qsig or dpnss", sc.Protocol)
 	}
-	if sc.CallCompletion && (network || s.qsig) {
+	tie := s.qsig || sc.Protocol == "dpnss"
+	if sc.CallCompletion && (network || tie) {
 		return bad("call_completion is only for the user side of an etsi line")
 	}
 	if len(sc.MWI) > 0 && !s.qsig {
 		return bad("mwi is only for a qsig line")
 	}
-	if sc.PTMP && (network || pri || s.qsig) {
+	if sc.PTMP && (network || pri || tie) {
 		return bad("ptmp is only for the user side of an etsi basic rate line")
 	}
 	if sc.Channel < 1 {
 		return bad("channel must be the DAHDI number of timeslot 1")
 	}
 	s.line = &dahdiLine{base: sc.Channel, d: d, ulaw: s.ulaw, log: s.log}
+	if sc.Protocol == "dpnss" {
+		s.dpnss = dpnss.NewSpan(dpnss.Config{A: network, Channels: chans, ULaw: s.ulaw, Log: s.log,
+			Open: func() (dpnss.Transport, error) { return s.line.D() }},
+			func(call *dpnss.Call) { c.incomingDPNSS(s, call) })
+		return s, nil
+	}
 	s.l2 = q921.Config{Network: network, PTMP: sc.PTMP, Log: s.log}
 	s.dl = &relink{in: make(chan []byte, 64)}
 	s.q931 = q931.NewSpan(q931.Config{Network: network, PRI: pri, Channels: chans, ULaw: s.ulaw, Log: s.log},
@@ -331,6 +345,10 @@ func (c *Channel) Receive(ctx context.Context, r module.Router) error {
 	c.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, s := range c.spans {
+		if s.dpnss != nil {
+			wg.Go(func() { s.dpnss.Run(ctx) })
+			continue
+		}
 		wg.Go(func() { s.run(ctx) })
 		wg.Go(func() { s.q931.Run(ctx) })
 	}

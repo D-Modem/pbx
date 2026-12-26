@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/sipprov"
 	"github.com/D-Modem/pbx/system/store"
@@ -63,6 +65,8 @@ type page struct {
 	SSO string
 	// Passkeys: the log-in with passkeys is on.
 	Passkeys bool
+	// Brand is the look of the site of the request (service/brand).
+	Brand brand.Look
 	// Menu is the main menu of the administrator GUI (menu.go).
 	Menu []menuGroup
 	// Alarms is the number of alarms that no operator acknowledged,
@@ -79,6 +83,7 @@ type page struct {
 func (s *Server) routes() {
 	static, _ := fs.Sub(staticFS, "static")
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	s.brandRoutes()
 	s.mux.HandleFunc("GET /login", s.loginPage)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("POST /logout", s.auth(s.logout))
@@ -218,10 +223,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 	if _, session, ok := sess.user(r); ok {
 		p.CSRF = sess.csrf(session)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages[name].Execute(w, p); err != nil {
+	p.Brand = s.deps.Brand.For(r.Host)
+	var buf bytes.Buffer
+	if err := s.pages[name].Execute(&buf, p); err != nil {
 		s.deps.Log.Error("web: render", "page", name, "err", err)
+		http.Error(w, "the page failed", http.StatusInternalServerError)
+		return
 	}
+	writePage(w, &buf)
 }
 
 // auth lets a request through only with a valid session. A POST also

@@ -129,6 +129,12 @@ type waiter struct {
 	member  string    // the member that took the call; only the goroutine of the waiter uses it
 	took    time.Time // when a member answered; only the goroutine of the waiter uses it
 	needs   Skills    // the skills that the caller needs; nil for none
+	// For the agent view (pick.go): the number in the queue, the
+	// caller ID, and the member that picked the caller (empty for
+	// none; one try).
+	id           int64
+	number, name string
+	picked       string
 }
 
 // note returns the record of the wait of w for the call record.
@@ -166,6 +172,8 @@ type queue struct {
 	dialing int           // the campaign calls that ring now
 	changed chan struct{} // closed and replaced at each change
 	last    int           // the index of the member that took the last call; -1 for none
+	lastID  int64         // the id of the last waiter
+	picks   int           // the waiters with a picked member, so that free looks only when there are some
 	avgTalk time.Duration // the average talk time of the queue calls; 0 before the first call
 	// service is the service level of cfg.Service with the defaults,
 	// and outcomes are the ends of the waits in its window.
@@ -335,7 +343,8 @@ func (q *queue) join(prio int, needs Skills) *waiter {
 	if q.cfg.MaxLen > 0 && len(q.waiting) >= q.cfg.MaxLen {
 		return nil
 	}
-	w := &waiter{prio: prio, since: q.now(), needs: needs}
+	q.lastID++
+	w := &waiter{prio: prio, since: q.now(), needs: needs, id: q.lastID}
 	i := len(q.waiting)
 	for i > 0 && q.waiting[i-1].prio < prio {
 		i--
@@ -349,6 +358,7 @@ func (q *queue) leave(w *waiter) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if i := slices.Index(q.waiting, w); i >= 0 {
+		q.setPicked(w, "")
 		q.waiting = slices.Delete(q.waiting, i, i+1)
 		q.signal()
 	}
@@ -383,6 +393,9 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 // can take its call. The caller holds q.mu.
 func (q *queue) available(w *waiter) []*qmember {
 	free := q.free(w)
+	if w != nil && w.picked != "" {
+		return free // the member picked w: no other caller keeps it
+	}
 	for _, x := range q.waiting {
 		if x == w || len(free) == 0 {
 			break
@@ -404,7 +417,11 @@ func (q *queue) free(w *waiter) []*qmember {
 	low := 0
 	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
 	for _, m := range q.members {
-		if m.busy || m.reserved || m.paused || m.lastEnd.After(ready) || !q.qualifies(m, w) {
+		// A member that picked the caller rings also when paused or
+		// in its wrap-up time.
+		// A member that picked another caller does not ring for w.
+		picked := w != nil && w.picked == m.target
+		if m.busy || m.reserved || (!picked && (m.paused || m.lastEnd.After(ready) || q.picked(m))) || !q.qualifies(m, w) {
 			continue
 		}
 		switch {
@@ -417,6 +434,12 @@ func (q *queue) free(w *waiter) []*qmember {
 	return free
 }
 
+// picked tells if a member picked a waiting caller. The caller holds
+// q.mu.
+func (q *queue) picked(m *qmember) bool {
+	return q.picks > 0 && slices.ContainsFunc(q.waiting, func(w *waiter) bool { return w.picked == m.target })
+}
+
 // untake frees the reserved members of a try. If target answered, its
 // member is busy until done.
 //
@@ -426,6 +449,7 @@ func (q *queue) untake(w *waiter, ms []*qmember, target string) *qmember {
 	defer q.mu.Unlock()
 	defer q.signal()
 	w.ringing = false
+	q.setPicked(w, "")
 	var got *qmember
 	for _, m := range ms {
 		m.reserved = false
@@ -465,6 +489,8 @@ type QueueStatus struct {
 	MinCalls int `json:"-"`
 	// Goal is the daily target of the team; nil for none.
 	Goal *module.TeamGoal `json:"goal,omitempty"`
+	// Callers are the waiting callers, in their order.
+	Callers []CallerStatus `json:"callers"`
 }
 
 // MemberStatus is the state of one member of a queue.
@@ -489,6 +515,7 @@ func (a *App) Queues() []QueueStatus {
 		s := QueueStatus{Name: q.name, Waiting: len(q.waiting), Members: make([]MemberStatus, 0, len(q.members)),
 			Seconds: q.service.Seconds, Target: q.service.Target, Window: q.service.Window, MinCalls: q.service.MinCalls, Goal: q.cfg.Goal}
 		s.Level, s.Calls = q.serviceLevel(now)
+		s.Callers = q.callers()
 		if len(q.waiting) > 0 {
 			s.Longest = int(now.Sub(q.waiting[0].since) / time.Second)
 		}
@@ -588,6 +615,7 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 		notes.SetQueue(module.QueueNote{Name: q.name, Result: module.QueueFull})
 		return call.Hangup(ctx, causeQueueFull)
 	}
+	q.describe(w, call.Caller())
 	kept := false // a callback keeps the place of the caller
 	defer func() {
 		n := q.note(ctx, w, kept)

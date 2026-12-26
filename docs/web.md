@@ -49,6 +49,12 @@ On a new installation, the setup wizard does these steps for you
 | `wallboard_key` | none | A key that lets a screen show the wallboard with no log-in, at `/wallboard?key=KEY` ([Wallboard](#wallboard)) |
 | `passkeys` | none | Log in with passkeys ([Passkeys](#passkeys)) |
 
+## Look
+
+The `"branding"` object sets the name, the logo, the colors, the
+log-in text and the layout of each site ([branding.md](branding.md)).
+Each page shows the footer "Powered by D-Modem / D-PBX".
+
 ## Pages
 
 ![The status page](images/gui-status.png)
@@ -271,6 +277,7 @@ or an extension that is not enabled, cannot log in.
 | Conference rooms | The rooms that the user owns: the PIN, the lock, and the callers in the room ([conference.md](conference.md#room-owners)). The part is there only for a user that owns a room. |
 | Your last calls | The last 20 calls from or to the extension, with the recordings, and the summaries of the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)). The part is there only with the call history ([Call history](#call-history)). |
 | Call a number | Click to call at `/phone/dial`: the phone of the user rings, and then D-PBX calls the number. A CRM can link to `/phone/dial?number=...` ([crm.md](crm.md#click-to-call)). |
+| Queues | The agent page at `/phone/queues`: the waiting callers, the counts of the user today, pause, log in and out, and pick a caller ([queues.md](queues.md#agent-page)). The link is there only when D-PBX has queues. |
 | Team | The status of colleagues, a status of the user, and text messages to colleagues and chat rooms at `/phone/team` ([presence.md](presence.md#team-page-in-the-user-portal)). |
 | Screen pop | The calls of the phone of the user at `/phone/screenpop`, live. For a call that rings, the page can open the page of the caller in the CRM and show a notification ([Screen pop](#screen-pop)). |
 | Video meeting | A form that opens the meeting page of a room ([Meeting page](#meeting-page)). The part is there only with the `meet` setting. |
@@ -298,6 +305,18 @@ The page gets the calls as server-sent events from
 `/phone/screenpop/events`. The page connects again if the connection
 stops. The page shows only the calls that come in, and the last 20
 calls.
+### Browser phone
+
+The browser phone at `/phone/call` calls a number from the browser,
+with audio and real-time text ([rtt.md](rtt.md#browser-phone)). The
+user types a number and clicks **Call**. The page has two text boxes:
+the text that the other person types, and the text that the user
+types. Each character goes at the time that the user types it.
+
+A link can give the number, for example `/phone/call?number=201`. The
+browser phone uses the `meet` settings below: the SIP WebSocket and
+the TURN servers. It gets a one-time password, as the meeting page
+does.
 
 ### Meeting page
 
@@ -328,7 +347,7 @@ one minute.
 
 | Setting | Default | Function |
 | --- | --- | --- |
-| `websocket` | none | The URL of the SIP WebSocket socket, as the browser sees it. Use `wss://` when the GUI is on HTTPS. Without it, there is no meeting page. |
+| `websocket` | none | The URL of the SIP WebSocket socket, as the browser sees it. Use `wss://` when the GUI is on HTTPS. Without it, there is no meeting page and no browser phone. |
 | `turn` | none | The STUN and TURN servers of the browser, as `RTCIceServer` of the WebRTC API: `urls`, `username`, `credential`. Use a TURN server, for example coturn, when browsers cannot send UDP to D-PBX ([webrtc.md](webrtc.md#nat-and-firewalls)). |
 
 The browser asks for the camera and the microphone only on HTTPS or on

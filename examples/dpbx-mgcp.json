@@ -1,0 +1,21 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "mgcp": {
+    "gateways": [
+      { "name": "ata1.example.net", "addr": "192.168.10.21",
+        "endpoints": [ { "name": "aaln/1", "user": "220", "label": "Kitchen" },
+                       { "name": "aaln/2", "user": "221" } ] },
+      { "name": "vg224.example.net", "addr": "192.168.10.22",
+        "endpoints": [ { "name": "aaln/S2/SU0/0", "user": "222" } ] }
+    ],
+    "digitmap": ["911", "_2XX", "_NXXNXXXXXX", "_1NXXNXXXXXX"]
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_22[0-2]": { "app": "app.dial", "args": ["mgcp:${EXTEN}", "30"] }
+  }
+}

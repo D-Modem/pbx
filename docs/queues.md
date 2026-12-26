@@ -313,6 +313,8 @@ the pause ends. Use one of these:
   pauses the caller (two beeps). The next call ends the pause (three
   short tones). Thus, a queue cannot have the name `pause`.
 - The Pause and Ready buttons on the Queues page.
+- The Pause and "I am ready" buttons of the agent page in the user
+  portal ([Agent page](#agent-page)).
 - `PUT /api/v1/queues/members/{target}` with `{"paused": true}` or
   `{"paused": false}` ([api.md](api.md)).
 
@@ -322,6 +324,37 @@ the pause ends. Use one of these:
 
 The pause applies to the queues of the member at that time. D-PBX keeps
 the pause in memory only: after a restart, all members are free.
+
+## Agent page
+
+The user portal has the page **Queues** at `/phone/queues` for the
+agents ([web.md](web.md#user-portal)). The page loads again every 5
+seconds. It shows these parts:
+
+- The counts of the user today: the calls answered, the talk time, the
+  service level and the survey score. These need the call records in
+  the database.
+- The Pause and "I am ready" buttons. A pause applies to all queues of
+  the user.
+- Each queue, with the state of the user in it, and the Log in and Log
+  out buttons. The log-in adds the member `sip:` and the SIP user of the
+  extension, as the agent feature code does. A member of the
+  configuration cannot log out.
+- The waiting callers of each queue, in their order, with the caller
+  name and number and the wait. The caller name can come from the CRM
+  ([crm.md](crm.md)).
+
+### Pick a caller
+
+A member of a queue can pick a waiting caller with the Pick button.
+The next try of that caller rings only that member, also when the member
+is paused or in its wrap-up time. The other callers do not get that
+member while the pick is open. A member that rings or has a call cannot
+pick.
+
+The pick is for one try. If the member does not answer in `ring`
+seconds, the caller waits as before. If the caller rings other members
+at the time of the pick, the pick applies at the next try.
 
 ## Service level
 

@@ -37,6 +37,9 @@ exactly as it arrives. Fax can also go as T.38.
   report for each agent.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
+- An agent page in the user portal: the waiting callers with their
+  names, the counts of the day, pause, log in and out, and pick a
+  caller.
 - An agent leaderboard on the wallboard for today, the week or the
   month, with a goal for each team. Names show as "Sam K.".
 - Voice menus with text-to-speech or recorded prompts in eight
@@ -64,8 +67,9 @@ exactly as it arrives. Fax can also go as T.38.
   to the user portal.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
-- Real-time text (RTT) on SIP calls: phones see each character as it
-  is typed. A gateway connects RTT phones and TTYs.
+- Real-time text (RTT) on SIP calls and in a browser phone: people see
+  each character as it is typed. A gateway connects RTT phones and
+  TTYs.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
   the callback number and the location of the phone, also when the
   phone moves.
@@ -89,14 +93,19 @@ exactly as it arrives. Fax can also go as T.38.
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
 - QSIG tie lines to an older PBX (Avaya, Siemens, Mitel, Nortel,
-  Alcatel-Lucent), with caller names and message waiting lamps, so
-  that a site can move to D-PBX in steps.
+  Alcatel-Lucent), with caller names, forwarded calls to the D-PBX
+  voicemail, and message waiting lamps, so that a site can move to
+  D-PBX in steps.
+- DPNSS tie lines to older UK PBXs (BT, Siemens, Mitel), with caller
+  names and call forwarding.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
   text from the dialplan.
 - Cisco 79xx phones with the SCCP (Skinny) firmware: their lines,
   speed dials and message lamp, and their configuration file.
+- The lines of MGCP gateways: ATAs and the FXS ports of Cisco IOS
+  voice gateways.
 - H.323 video phones, room systems and gateways, with G.711 audio.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
@@ -113,6 +122,13 @@ exactly as it arrives. Fax can also go as T.38.
 - Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
   name, a VIP queue for a VIP customer, and scripts that read and write
   customer records at each call.
+- The name, logo, colors and log-in text of each site on the web pages
+  and the call-me form, and email texts of the site. Each page shows
+  "Powered by D-Modem / D-PBX".
+- Self-service voice menu templates: account balance (by the caller
+  number, or another account with its PIN), order and ticket status,
+  appointments, hours and locations, outage notices, PIN reset and
+  callbacks.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.

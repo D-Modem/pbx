@@ -94,6 +94,7 @@ func FuzzParseFacility(f *testing.F) {
 			ParseCCRequest(c.Arg)
 			ParseName(c.Arg)
 			ParseMWI(c.Arg)
+			ParseDiversion(c.Arg)
 		}
 	})
 }

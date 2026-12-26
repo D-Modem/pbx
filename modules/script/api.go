@@ -329,6 +329,20 @@ var builtins = []builtin{
 		}
 		return out, nil
 	}},
+	{name: "verify", params: []param{{"source", kindString, nil}, {"key", kindString, nil}, {"entry", kindString, nil}}, fn: func(s *session, a []any) (any, error) {
+		if s.env.lookups == nil {
+			return nil, module.ErrNoLookups
+		}
+		source, key := a[0].(string), a[1].(string)
+		rec, err := s.env.lookups.Lookup(s.ctx, source, key)
+		if err != nil {
+			return nil, err
+		}
+		// A key with no record gets the same check and lockout, so
+		// that the caller does not learn which keys exist.
+		c := module.Credentials{PIN: rec["pin"], TOTP: rec["totp"]}
+		return s.env.pin.Check("lookup:"+source+":"+key, c, a[2].(string), time.Now()), nil
+	}},
 	{name: "store", event: true, params: []param{{"source", kindString, nil}, {"record", kindMap, nil}}, fn: func(s *session, a []any) (any, error) {
 		if s.env.lookups == nil {
 			return nil, module.ErrNoLookups
