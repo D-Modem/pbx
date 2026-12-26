@@ -92,7 +92,9 @@ exactly as it arrives. Fax can also go as T.38.
   show on the screens of the phones.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
-  Dynamics 365, Odoo, SuiteCRM and vtiger.
+  Dynamics 365, Odoo, SuiteCRM and vtiger. Call notes with the summary,
+  the transcript and the recording link on the contact in HubSpot,
+  Salesforce and Zoho CRM.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).

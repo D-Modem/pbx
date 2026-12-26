@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // HubSpotConfig is the "hubspot" object: a private app of HubSpot with
@@ -27,6 +28,23 @@ type hubSpot struct {
 // callToContact is the association type of a call to a contact
 // (HUBSPOT_DEFINED).
 const callToContact = 194
+
+// noteToContact is the association type of a note to a contact
+// (HUBSPOT_DEFINED).
+const noteToContact = 202
+
+// timestamp returns the time of an activity in the format of HubSpot.
+func timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+// associate returns the association of an activity to a contact.
+//
+//   - typeID: the association type, for example callToContact.
+func associate(ct *Contact, typeID int) []any {
+	return []any{map[string]any{
+		"to":    map[string]string{"id": ct.ID},
+		"types": []any{map[string]any{"associationCategory": "HUBSPOT_DEFINED", "associationTypeId": typeID}},
+	}}
+}
 
 func newHubSpot(cfg HubSpotConfig) (Connector, error) {
 	if cfg.Token == "" {
@@ -81,7 +99,7 @@ func (h *hubSpot) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		dir, from, to = "INBOUND", c.Number, c.User
 	}
 	req := map[string]any{"properties": map[string]string{
-		"hs_timestamp":        c.Started.UTC().Format("2006-01-02T15:04:05.000Z"),
+		"hs_timestamp":        timestamp(c.Started),
 		"hs_call_title":       subject(c),
 		"hs_call_body":        description(c),
 		"hs_call_direction":   dir,
@@ -91,10 +109,17 @@ func (h *hubSpot) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		"hs_call_status":      cmp.Or(hubSpotStatus[c.Result], "COMPLETED"),
 	}}
 	if ct != nil {
-		req["associations"] = []any{map[string]any{
-			"to":    map[string]string{"id": ct.ID},
-			"types": []any{map[string]any{"associationCategory": "HUBSPOT_DEFINED", "associationTypeId": callToContact}},
-		}}
+		req["associations"] = associate(ct, callToContact)
 	}
 	return doJSON(ctx, http.MethodPost, h.cfg.URL+"/crm/v3/objects/calls", h.cfg.Token, req, nil)
+}
+
+// AddNote makes a note, linked to the contact. HubSpot shows the body
+// as HTML.
+func (h *hubSpot) AddNote(ctx context.Context, n Note, ct *Contact) error {
+	req := map[string]any{
+		"properties":   map[string]string{"hs_timestamp": timestamp(n.Call.Started), "hs_note_body": n.HTML()},
+		"associations": associate(ct, noteToContact),
+	}
+	return doJSON(ctx, http.MethodPost, h.cfg.URL+"/crm/v3/objects/notes", h.cfg.Token, req, nil)
 }

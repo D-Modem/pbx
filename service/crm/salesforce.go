@@ -109,6 +109,27 @@ func (s *salesforce) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		"Status":                "Completed",
 		"ActivityDate":          c.Started.Format("2006-01-02"),
 	}
+	return s.addTask(ctx, task, ct)
+}
+
+// AddNote makes a completed task with the notes, linked to the contact
+// or the account.
+func (s *salesforce) AddNote(ctx context.Context, n Note, ct *Contact) error {
+	task := map[string]any{
+		"Subject":      n.Title(),
+		"Description":  n.Text(),
+		"CallObject":   n.Call.ID,
+		"Status":       "Completed",
+		"ActivityDate": n.Call.Started.Format("2006-01-02"),
+	}
+	return s.addTask(ctx, task, ct)
+}
+
+// addTask makes a task, linked to the contact (WhoId) or the account
+// (WhatId).
+//
+//   - ct: the contact; nil for no link.
+func (s *salesforce) addTask(ctx context.Context, task map[string]any, ct *Contact) error {
 	switch {
 	case ct != nil && ct.Kind == "Contact":
 		task["WhoId"] = ct.ID

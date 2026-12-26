@@ -376,6 +376,9 @@ func checkAnalytics(t *testing.T, ctx context.Context, s *store.Store, tenant in
 	if err != nil || len(p) != 1 || p[0].CallID != "c2" || p[0].Src != "7770001" || p[0].Transcript != "[00:01] 7770001: Hello." {
 		t.Fatalf("PendingAnalyses: %+v %v", p, err)
 	}
+	if rows, err := s.ListCalls(ctx, tenant, store.CallFilter{ID: p[0].ID}); err != nil || len(rows) != 1 || rows[0].CallID != "c2" {
+		t.Fatalf("ListCalls by id: %+v %v", rows, err)
+	}
 	sent, talk := -40, int64(1500)
 	a := store.Analysis{State: "done", Sentiment: &sent, TalkCaller: &talk, TalkAgent: &talk, Overtalk: new(int64), Silence: new(int64),
 		Keywords: map[string]int{"cancel": 2}, Topics: []string{"billing", "refund"}}

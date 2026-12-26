@@ -102,13 +102,31 @@ func (z *zoho) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		rec["Who_Id"] = map[string]string{"id": ct.ID}
 		rec["$se_module"] = "Contacts"
 	}
+	return z.insert(ctx, "/Calls", rec)
+}
+
+// AddNote makes a note of the contact.
+func (z *zoho) AddNote(ctx context.Context, n Note, ct *Contact) error {
+	rec := map[string]any{
+		"Note_Title":   n.Title(),
+		"Note_Content": n.Text(),
+		"Parent_Id":    map[string]any{"module": map[string]string{"api_name": cmp.Or(ct.Kind, "Contacts")}, "id": ct.ID},
+	}
+	return z.insert(ctx, "/Notes", rec)
+}
+
+// insert adds one record to a module and checks the status of the
+// answer.
+//
+//   - path: the module, for example "/Calls".
+func (z *zoho) insert(ctx context.Context, path string, rec map[string]any) error {
 	var ans struct {
 		Data []struct {
 			Status  string `json:"status"`
 			Message string `json:"message"`
 		} `json:"data"`
 	}
-	if err := z.do(ctx, http.MethodPost, "/Calls", map[string]any{"data": []any{rec}}, &ans); err != nil {
+	if err := z.do(ctx, http.MethodPost, path, map[string]any{"data": []any{rec}}, &ans); err != nil {
 		return err
 	}
 	if len(ans.Data) > 0 && !strings.EqualFold(ans.Data[0].Status, "success") {

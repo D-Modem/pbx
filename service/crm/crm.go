@@ -39,6 +39,9 @@ type Config struct {
 	// Cache is the time in minutes that a lookup result stays in
 	// memory; default 10.
 	Cache int `json:"cache"`
+	// Notes attaches the summary, the transcript and the recording
+	// link of each call to the contact; nil for none.
+	Notes *NotesConfig `json:"notes"`
 }
 
 // Contact is a contact of a CRM.
@@ -102,7 +105,8 @@ type CRM struct {
 	mu    sync.Mutex
 	cache map[string]cached // by the key of the number
 
-	q       chan module.CallRecord
+	q       chan func(ctx context.Context) // the jobs of the call log and the notes
+	notes   *NotesConfig
 	dropped atomic.Int64
 	done    chan struct{}
 	once    sync.Once
@@ -155,6 +159,11 @@ func New(cfg Config, log *slog.Logger) (*CRM, error) {
 	if cfg.Vtiger != nil {
 		errs = append(errs, add(newVtiger(*cfg.Vtiger)))
 	}
+	if cfg.Notes != nil {
+		n := *cfg.Notes
+		errs = append(errs, n.check())
+		cfg.Notes = &n
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -168,7 +177,7 @@ func New(cfg Config, log *slog.Logger) (*CRM, error) {
 func newCRM(cfg Config, conns []Connector, log *slog.Logger) *CRM {
 	c := &CRM{conns: conns, log: log, noLog: cfg.NoLog, now: time.Now,
 		timeout: 1500 * time.Millisecond, ttl: 10 * time.Minute,
-		cache: map[string]cached{}, q: make(chan module.CallRecord, 256), done: make(chan struct{})}
+		cache: map[string]cached{}, q: make(chan func(context.Context), 256), done: make(chan struct{}), notes: cfg.Notes}
 	if cfg.Timeout > 0 {
 		c.timeout = time.Duration(cfg.Timeout) * time.Millisecond
 	}
@@ -235,8 +244,27 @@ func (c *CRM) RecordCall(r module.CallRecord) {
 	if c.noLog {
 		return
 	}
+	call, ok := Classify(r)
+	if !ok {
+		return // a call between users
+	}
+	c.enqueue(func(ctx context.Context) {
+		ct := c.Contact(ctx, call.Number)
+		for _, conn := range c.conns {
+			if l, ok := conn.(CallLogger); ok {
+				if err := l.LogCall(ctx, call, ct); err != nil {
+					c.log.Warn("crm: write the call", "crm", conn.Name(), "call", call.ID, "err", err)
+				}
+			}
+		}
+	})
+}
+
+// enqueue puts a job in the queue. It does not block: when the queue
+// is full, the job is lost.
+func (c *CRM) enqueue(job func(ctx context.Context)) {
 	select {
-	case c.q <- r:
+	case c.q <- job:
 	default:
 		if n := c.dropped.Add(1); n == 1 || n%100 == 0 {
 			c.log.Warn("crm: the queue is full; calls are not written", "lost", n)
@@ -244,25 +272,13 @@ func (c *CRM) RecordCall(r module.CallRecord) {
 	}
 }
 
-// run writes the calls of the queue until Close.
+// run does the jobs of the queue until Close, each with a time limit
+// of 30 seconds.
 func (c *CRM) run() {
 	defer close(c.done)
-	for r := range c.q {
-		call, ok := Classify(r)
-		if !ok {
-			continue // a call between users
-		}
+	for job := range c.q {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		ct := c.Contact(ctx, call.Number)
-		for _, conn := range c.conns {
-			l, ok := conn.(CallLogger)
-			if !ok {
-				continue
-			}
-			if err := l.LogCall(ctx, call, ct); err != nil {
-				c.log.Warn("crm: write the call", "crm", conn.Name(), "call", call.ID, "err", err)
-			}
-		}
+		job(ctx)
 		cancel()
 	}
 }
