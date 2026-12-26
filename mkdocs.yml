@@ -16,6 +16,7 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Encrypted media (SRTP): srtp.md
+  - Quality of service (DSCP): qos.md
   - Microsoft Teams Direct Routing: teams.md
   - Zoom Phone BYOC: zoom.md
   - Browser phones (WebRTC): webrtc.md

@@ -44,6 +44,7 @@ The packages in each folder:
 | `module/` | The module registry, the capability interfaces, the lifecycle (`Load`, `Close`) and the call context (`Dialled`) |
 | `protocol/bus/` | The media bus protocol between the core and worker processes |
 | `modules/worker/` | `app.worker`: sends calls to a worker process. A pacer (`pace.go`) sends a silence frame each packet time while the far end holds the call, or after 200 ms with no frame, so that the modem of the worker keeps its time ([modem-on-hold.md](modem-on-hold.md)). The pacer adds about 0.8 µs to each frame, with no allocations. `faxout.go` sends faxes from email and the web GUI, `broadcast.go` sends one document to a list of numbers, and `demand.go` is fax-on-demand ([fax.md](fax.md)) |
+| `system/qos/` | DSCP marks (RFC 2474) on sockets: IP_TOS and IPV6_TCLASS, a UDP socket that marks each packet by its address, a listener and a dialer that mark each connection ([qos.md](qos.md)) |
 | `system/store/` | The database: dialects, the schema, the migrations, and the portable dump and load of the backups ([store.md](store.md)) |
 | `system/store/<driver>/` | One package for each database driver |
 | `protocol/rtp/` | RTP packets, the receive statistics ([debugging.md](debugging.md)), `Session`, the UDP RTP endpoint, and `Bundle`, the video on the socket of the audio ([webrtc.md](webrtc.md#video)) |
@@ -264,6 +265,8 @@ Other benchmarks:
 | --- | --- | --- |
 | RTP session: one write and one read on loopback (`./rtp`) | 6.5 µs | 0 |
 | SIP digest check, for each INVITE or REGISTER (`./modules/sip`) | 7 µs | 86 |
+| DSCP value of one SIP packet: one trunk, two lines with their own values (`./modules/sip`, BenchmarkSIPMark) | 270 ns | 0 |
+| UDP write of 600 bytes on loopback: plain, with a DSCP mark, with a new mark for each packet (`./system/qos`) | 2.6 µs, 2.8 µs, 3.5 µs | 1, 1, 3 |
 | Dialplan lookup, 200 patterns, last one matches (`./core`) | 720 ns | 0 |
 | Two-frequency tone, one 20 ms frame with mu-law encode (`./media/tone`) | 1.9 µs | 0 |
 | G.711 mu-law encode, 160 samples (`./media/g711`) | 380 ns | 0 |
