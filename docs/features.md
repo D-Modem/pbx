@@ -360,8 +360,8 @@ ends.
 | `NOTIFY` | D-PBX accepts it only from an address of the trunk (`match`), and only for its own subscription |
 
 Few SIP providers offer call completion. Ask the provider before you
-set `call_completion`. ISDN call completion (CCBS and CCNR in Q.931
-facility messages) is planned.
+set `call_completion`. ISDN lines use CCBS-T and CCNR-T in the same
+way ([isdn.md](isdn.md#call-completion)).
 
 D-PBX knows the state of the line from the SIP calls of the phone. A
 restart of `dpbx serve` cancels the call backs.

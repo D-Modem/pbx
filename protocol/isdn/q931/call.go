@@ -10,12 +10,16 @@ const (
 	Answered                      // CONNECT
 	Released                      // DISCONNECT, RELEASE or RELEASE COMPLETE; Cause tells why
 	Glare                         // the network took the B channel of an outgoing call; try again
+	Facility                      // FACILITY: Event.Facility has the components
 )
 
 // Event is a change of a call.
 type Event struct {
 	Kind  EventKind
 	Cause uint8 // the Q.850 cause of Released
+	// Facility is the content of the facility element of the message,
+	// or nil (Q.932).
+	Facility []byte
 }
 
 // Call is one call on a span.
@@ -23,6 +27,7 @@ type Call struct {
 	Setup    Setup
 	Channel  int  // the B channel
 	Outgoing bool // D-PBX sent the SETUP
+	Register bool // a REGISTER: a call reference with no B channel (Q.932)
 
 	s       *Span
 	cr      uint16
@@ -77,11 +82,23 @@ func (c *Call) Answer() {
 	}
 }
 
-// Release ends the call with DISCONNECT, and frees the B channel after
-// RELEASE and RELEASE COMPLETE.
+// SendFacility sends FACILITY with a facility element (Q.932).
 //
-//   - v: the Q.850 cause, for example 16 (normal clearing).
-func (c *Call) Release(v uint8) {
+//   - fac: the content of the facility element.
+func (c *Call) SendFacility(fac []byte) {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	if !c.ended {
+		c.s.send(c, MsgFacility, IE{IEFacility, fac})
+	}
+}
+
+// ReleaseFacility is Release with a facility element in the
+// DISCONNECT, for example the offer of call completion.
+//
+//   - v: the Q.850 cause.
+//   - fac: the content of the facility element; nil for none.
+func (c *Call) ReleaseFacility(v uint8, fac []byte) {
 	c.s.mu.Lock()
 	defer c.s.mu.Unlock()
 	if c.ended {
@@ -89,6 +106,16 @@ func (c *Call) Release(v uint8) {
 	}
 	c.s.finish(c, Event{Kind: Released, Cause: v})
 	c.state = StateDisconnectReq
-	c.s.send(c, MsgDisconnect, cause(v))
+	ies := []IE{cause(v)}
+	if fac != nil {
+		ies = append(ies, IE{IEFacility, fac})
+	}
+	c.s.send(c, MsgDisconnect, ies...)
 	c.s.timer(c, T305, func() { c.s.release(c, v) })
 }
+
+// Release ends the call with DISCONNECT, and frees the B channel after
+// RELEASE and RELEASE COMPLETE.
+//
+//   - v: the Q.850 cause, for example 16 (normal clearing).
+func (c *Call) Release(v uint8) { c.ReleaseFacility(v, nil) }

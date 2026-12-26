@@ -260,3 +260,50 @@ func TestBearerRateAdaption(t *testing.T) {
 		t.Error("a speech call has a data protocol")
 	}
 }
+
+// TestFacility checks the messages of supplementary services (Q.932):
+// a facility element in DISCONNECT, a REGISTER with FACILITY on both
+// sides, and a facility element in SETUP.
+func TestFacility(t *testing.T) {
+	user, network, _, nin := spans(t, true, []int{1, 2})
+	offer, req, res := []byte{0x91, 1}, []byte{0x91, 2}, []byte{0x91, 3}
+
+	out, err := user.Originate(Setup{Called: Number{Digits: "600", Plan: 1}, Bearer: Bearer{Transfer: TransferSpeech}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := <-nin
+	in.ReleaseFacility(17, offer)
+	if ev := event(t, out); ev.Kind != Released || ev.Cause != 17 || !bytes.Equal(ev.Facility, offer) {
+		t.Fatalf("DISCONNECT: %+v", ev)
+	}
+
+	link, err := user.Register(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nl := <-nin
+	if !nl.Register || nl.Channel != 0 || !bytes.Equal(nl.Setup.Facility, req) {
+		t.Fatalf("REGISTER: %+v", nl)
+	}
+	nl.SendFacility(res)
+	if ev := event(t, link); ev.Kind != Facility || !bytes.Equal(ev.Facility, res) {
+		t.Fatalf("FACILITY: %+v", ev)
+	}
+	recall, err := user.Originate(Setup{Called: Number{Digits: "600", Plan: 1}, Bearer: Bearer{Transfer: TransferSpeech}, Facility: req})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in := <-nin; !bytes.Equal(in.Setup.Facility, req) || in.Register {
+		t.Fatalf("SETUP: %+v", in.Setup)
+	} else {
+		in.Release(16)
+	}
+	event(t, recall)
+	link.Release(16)
+	if ev := event(t, nl); ev.Kind != Released {
+		t.Fatalf("link: %+v", ev)
+	}
+	idle(t, user)
+	idle(t, network)
+}

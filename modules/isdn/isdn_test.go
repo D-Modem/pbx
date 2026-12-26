@@ -202,6 +202,7 @@ func TestConfig(t *testing.T) {
 		func(s *SpanConfig) { s.Law = "g722" },
 		func(s *SpanConfig) { s.BChannels = "1-40" },
 		func(s *SpanConfig) { s.PTMP = true },
+		func(s *SpanConfig) { s.Side, s.CallCompletion = "network", true },
 	} {
 		sc := ok
 		f(&sc)

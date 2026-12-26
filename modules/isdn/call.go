@@ -115,6 +115,10 @@ func (c *Channel) incoming(s *span, call *q931.Call) {
 		call.Release(41)
 		return
 	}
+	if call.Register {
+		call.Release(69) // requested facility not implemented
+		return
+	}
 	data := call.Setup.Bearer.Transfer == q931.TransferDigital
 	b, err := s.line.B(call.Channel, data)
 	if err != nil {
@@ -205,6 +209,7 @@ var errGlare = q931.ErrGlare
 // dial makes one attempt of an outgoing call.
 func (c *Channel) dial(ctx context.Context, s *span, st q931.Setup, data bool) (module.Leg, error) {
 	call, err := s.q931.Originate(st)
+	var early []byte // the call completion offer of ALERTING, for no answer
 	switch {
 	case errors.Is(err, q931.ErrNoChannel):
 		return nil, &module.DialError{Cause: 34, Text: err.Error()}
@@ -215,6 +220,10 @@ func (c *Channel) dial(ctx context.Context, s *span, st q931.Setup, data bool) (
 		select {
 		case ev := <-call.Events():
 			switch ev.Kind {
+			case q931.Ringing:
+				if offersCC(ev.Facility) {
+					early = ev.Facility
+				}
 			case q931.Answered:
 				b, err := s.line.B(call.Channel, data)
 				if err != nil {
@@ -225,13 +234,14 @@ func (c *Channel) dial(ctx context.Context, s *span, st q931.Setup, data bool) (
 				go l.watch()
 				return l, nil
 			case q931.Released:
-				return nil, &module.DialError{Cause: int(ev.Cause), Text: fmt.Sprintf("released, cause %d", ev.Cause)}
+				return nil, &module.DialError{Cause: int(ev.Cause), Text: fmt.Sprintf("released, cause %d", ev.Cause),
+					Completion: c.completion(s, st, ev.Facility, false)}
 			case q931.Glare:
 				return nil, errGlare
 			}
 		case <-ctx.Done():
 			call.Release(16)
-			return nil, &module.DialError{Cause: 16, Text: ctx.Err().Error()}
+			return nil, &module.DialError{Cause: 16, Text: ctx.Err().Error(), Completion: c.completion(s, st, early, true)}
 		}
 	}
 }

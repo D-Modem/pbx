@@ -64,6 +64,7 @@ The packages in each folder:
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
+| `protocol/isdn/rose/`, `modules/isdn/completion.go` | ROSE components in the Q.932 facility element (BER, object identifier operation codes) and call completion on the user side: CCBS-T-Available in DISCONNECT or ALERTING, CCBS-T-Request or CCNR-T-Request in REGISTER, CCBS-T-RemoteUserFree in FACILITY, CCBS-T-Call in the recall SETUP ([isdn.md](isdn.md#call-completion)) |
 | `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
 | `service/screen/` | Call screening of trunk calls: block and allow lists, STIR/SHAKEN results and CNAM ([screen.md](screen.md)) |
 | `modules/sms/` | SMS through the HTTP APIs of Telnyx and Twilio, and their signed webhooks ([sms.md](sms.md)). Each provider is one type behind a small interface (`send`, `receive`); a new provider adds one file. |
