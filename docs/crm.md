@@ -8,6 +8,12 @@ D-PBX connects to these CRM systems:
 | Salesforce | Yes: contacts and accounts | Yes: a completed task of the type call |
 | Zoho CRM | Yes | Yes: a record in the module Calls |
 | Microsoft 365 contacts | Yes | No |
+| Pipedrive | Yes: persons | Yes: a call log on the person |
+| Zoho Desk | Yes: contacts | Yes: a call activity on the contact, if you set `department_id` |
+| Dynamics 365 | Yes: contacts | Yes: a phone call activity about the contact |
+| Odoo | Yes: contacts (partners) | Yes: a note on the contact |
+| SuiteCRM | Yes: contacts | Yes: a held call on the contact |
+| vtiger CRM | Yes: contacts | Yes: a held call event on the contact |
 
 - **Caller lookup**: for an incoming call from a trunk, D-PBX finds
   the contact of the caller. The phones show the name of the contact
@@ -21,7 +27,8 @@ D-PBX connects to these CRM systems:
 ## Configuration
 
 Add a `"crm"` object with one or more connectors. A lookup tries the
-connectors in this order: HubSpot, Salesforce, Zoho, Microsoft 365.
+connectors in this order: HubSpot, Salesforce, Zoho, Microsoft 365,
+Pipedrive, Zoho Desk, Dynamics 365, Odoo, SuiteCRM, vtiger.
 D-PBX writes each call to each connector that has a call log.
 
     "crm": {
@@ -32,7 +39,7 @@ D-PBX writes each call to each connector that has a call log.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `hubspot`, `salesforce`, `zoho`, `microsoft365` | | The connectors. See the sections below. |
+| `hubspot`, `salesforce`, `zoho`, `microsoft365`, `pipedrive`, `zoho_desk`, `dynamics365`, `odoo`, `suitecrm`, `vtiger` | | The connectors. See the sections below. |
 | `no_log` | `false` | Write no calls; only the caller lookup works |
 | `timeout` | `1500` | The longest wait for a caller lookup, in milliseconds. The caller waits for the lookup. |
 | `cache` | `10` | The time in minutes that D-PBX keeps a lookup result |
@@ -117,12 +124,143 @@ Microsoft Graph cannot search contacts by phone. D-PBX reads all the
 contacts of the mailboxes and keeps them in memory. The first incoming
 call after the start waits for the first read.
 
+### Pipedrive
+
+1. In Pipedrive, open **Personal preferences > API**.
+2. Copy the personal API token. Use the token of a user that can see
+   all the persons.
+
+        "pipedrive": {"token": "..."}
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `token` | | The personal API token |
+| `url` | `https://api.pipedrive.com` | The API server |
+
+The call log has the outcome `connected`, `busy` or `no_answer`.
+
+### Zoho Desk
+
+1. In the Zoho API console, make a self client.
+2. Make a code for the scopes `Desk.search.READ`, `Desk.contacts.READ`
+   and `Desk.activities.calls.CREATE`, and change it to a refresh
+   token.
+3. Find the organization ID in **Setup > Developer Space > API**.
+
+        "zoho_desk": {
+          "client_id": "1000.ABC...",
+          "client_secret": "...",
+          "refresh_token": "1000.xyz...",
+          "org_id": "123456789",
+          "department_id": "4000000000001"
+        }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `client_id`, `client_secret`, `refresh_token` | | The credentials of the self client |
+| `org_id` | | The ID of the help desk organization |
+| `department_id` | | The department of the calls. Without it, D-PBX does not write calls. |
+| `accounts` | `https://accounts.zoho.com` | The accounts server of your data center |
+| `url` | `https://desk.zoho.com` | The help desk server of your data center, for example `https://desk.zoho.eu` |
+
+D-PBX writes a call only when it found the contact.
+
+### Dynamics 365
+
+1. In Microsoft Entra ID, register an app and make a client secret.
+2. In the Power Platform admin center, add the app as an application
+   user of the environment. Give it a security role that can read
+   contacts and make phone calls.
+
+        "dynamics365": {
+          "tenant": "00000000-0000-0000-0000-000000000000",
+          "client_id": "...",
+          "client_secret": "...",
+          "url": "https://acme.crm.dynamics.com"
+        }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `tenant` | | The directory (tenant) ID |
+| `client_id`, `client_secret` | | The app and its secret |
+| `url` | | The address of the environment |
+| `version` | `v9.2` | The version of the Web API |
+
+D-PBX searches the fields `telephone1`, `telephone2` and `mobilephone`.
+The phone call activity stays open. Close it in Dynamics 365 if
+necessary.
+
+### Odoo
+
+1. Make an Odoo user for D-PBX that can read and change contacts.
+2. In the preferences of the user, make an API key.
+
+        "odoo": {
+          "url": "https://acme.odoo.com",
+          "database": "acme",
+          "login": "pbx@acme.com",
+          "api_key": "..."
+        }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | | The address of Odoo |
+| `database` | | The database name |
+| `login`, `api_key` | | The user and its API key |
+| `phone_fields` | `["phone", "mobile"]` | The phone fields of the contacts. If your version of Odoo has no `mobile` field, set `["phone"]`. |
+
+D-PBX writes the call as a note on the contact. It does not write a
+call with no contact.
+
+### SuiteCRM
+
+1. In SuiteCRM, open **Admin > OAuth2 Clients and Tokens**.
+2. Make a new client credentials client.
+
+        "suitecrm": {
+          "url": "https://crm.acme.com/legacy",
+          "client_id": "...",
+          "client_secret": "..."
+        }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | | The address of the V8 API: the SuiteCRM address with `/legacy` for SuiteCRM 8, or with no path for SuiteCRM 7 |
+| `client_id`, `client_secret` | | The client and its secret |
+
+D-PBX searches the fields `phone_work`, `phone_mobile` and `phone_home`
+with one request for each field.
+
+### vtiger CRM
+
+1. In vtiger, open **My Preferences** of the user for D-PBX.
+2. Copy the access key.
+
+        "vtiger": {
+          "url": "https://acme.od2.vtiger.com",
+          "username": "pbx@acme.com",
+          "access_key": "..."
+        }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `url` | | The address of vtiger |
+| `username`, `access_key` | | The user and its access key |
+
+D-PBX uses the REST API (`/restapi/v1`). The call events have the user
+of the access key as owner.
+
 ## How it works
 
 ### Caller lookup
 
 D-PBX compares the last 10 digits of the numbers. Thus,
 `+1 (555) 123-4567` and `5551234567` agree.
+
+Some CRMs cannot search a number in all its formats: Zoho Desk,
+Dynamics 365, Odoo, SuiteCRM and vtiger. For these CRMs, D-PBX
+searches the last 4 or 7 digits, then compares the last 10 digits of
+each result.
 
 The caller name comes from these sources. A later source wins:
 

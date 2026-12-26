@@ -37,9 +37,7 @@ func newSalesforce(cfg SalesforceConfig) (Connector, error) {
 		return nil, err
 	}
 	cfg.Version = cmp.Or(cfg.Version, "v62.0")
-	return &salesforce{cfg: cfg, token: &tokenSource{url: cfg.URL + "/services/oauth2/token", form: url.Values{
-		"grant_type": {"client_credentials"}, "client_id": {cfg.ClientID}, "client_secret": {cfg.ClientSecret},
-	}}}, nil
+	return &salesforce{cfg: cfg, token: clientCredentials(cfg.URL+"/services/oauth2/token", cfg.ClientID, cfg.ClientSecret, nil)}, nil
 }
 
 func (s *salesforce) Name() string { return "salesforce" }

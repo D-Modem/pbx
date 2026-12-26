@@ -45,9 +45,7 @@ func newZoho(cfg ZohoConfig) (Connector, error) {
 		return nil, err
 	}
 	cfg.Version = cmp.Or(cfg.Version, "v8")
-	return &zoho{cfg: cfg, token: &tokenSource{url: cfg.Accounts + "/oauth/v2/token", form: url.Values{
-		"grant_type": {"refresh_token"}, "client_id": {cfg.ClientID}, "client_secret": {cfg.ClientSecret}, "refresh_token": {cfg.RefreshToken},
-	}}}, nil
+	return &zoho{cfg: cfg, token: zohoTokens(cfg.Accounts, cfg.ClientID, cfg.ClientSecret, cfg.RefreshToken)}, nil
 }
 
 func (z *zoho) Name() string { return "zoho" }
