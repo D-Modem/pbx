@@ -53,6 +53,11 @@ voice.vad = 0
 ## Provisioning: D-PBX; a check-sync NOTIFY fetches the file again with no reboot
 static.auto_provision.server.url = {{.Server.ProvScheme}}://{{.Server.ProvHost}}/{{if ne .Server.ProvScheme "tftp"}}{{.Server.ProvPath}}/{{end}}
 sip.notify_reboot_enable = 0
+
+## The DND and forward keys follow D-PBX (as-feature-event); D-PBX can
+## answer, hold and end calls (uaCSTA, docs/phone-control.md)
+features.feature_key_sync.enable = 1
+features.csta_control.enable = 1
 {{- if .Server.NTP}}
 local_time.ntp_server1 = {{line .Server.NTP}}
 {{- end}}

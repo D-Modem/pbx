@@ -52,6 +52,7 @@ import (
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/crm"
 	"github.com/D-Modem/pbx/service/deskpair"
+	"github.com/D-Modem/pbx/service/features"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/lookup"
@@ -731,6 +732,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		return err
 	}
 	defer func() { err = errors.Join(err, closeFeatures()) }()
+	// A change of DND or a forward shows on the keys of the phones.
+	watchedFeatures := &features.Watched{Features: userFeatures}
+	userFeatures = watchedFeatures
 	sw.SetFeatures(userFeatures)
 	var (
 		vm    module.Voicemail // for the control API
@@ -808,6 +812,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if s, ok := m.(*sip.Channel); ok && caps != nil {
 		s.SetMediaTap(caps.RTP)
+	}
+	if s, ok := m.(*sip.Channel); ok {
+		watchedFeatures.Watch(s.FeaturesChanged)
 	}
 	cfg.trace, cfg.captures = trace, caps
 	defer func() { err = errors.Join(err, module.Close(m)) }()

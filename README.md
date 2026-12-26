@@ -67,6 +67,8 @@ exactly as it arrives. Fax can also go as T.38.
   to the user portal.
 - A CRM or the user portal answers, holds and ends calls on the desk
   phone, and shows a text on its screen.
+- The DND and forward keys of Poly, Yealink and Cisco phones stay the
+  same as the settings in D-PBX.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
 - A telex gateway: teleprinters on lines connect to the i-Telex
