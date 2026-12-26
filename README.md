@@ -71,6 +71,8 @@ exactly as it arrives. Fax can also go as T.38.
   phone moves.
 - Prepaid accounts and calling cards: the balance pays for each call,
   and the call ends when the balance is used.
+- Online payments with Stripe or WHMCS: users top up prepaid accounts,
+  and dial-up clients pay their invoices in the portal.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
 - Quality of service: D-PBX marks its voice and SIP packets, so that
@@ -99,7 +101,9 @@ exactly as it arrives. Fax can also go as T.38.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
   Dynamics 365, Odoo, SuiteCRM and vtiger. The user portal opens the page
-  of the caller in the CRM when the phone rings.
+  of the caller in the CRM when the phone rings. Call notes with the
+  summary, the transcript and the recording link on the contact in
+  HubSpot, Salesforce and Zoho CRM.
 - Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
   name, a VIP queue for a VIP customer, and scripts that read and write
   customer records at each call.

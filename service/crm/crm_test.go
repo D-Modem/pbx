@@ -86,6 +86,15 @@ func TestHubSpot(t *testing.T) {
 			t.Errorf("call has no %s: %s", want, r)
 		}
 	}
+	if err := c.(NoteWriter).AddNote(context.Background(), sample(), ct); err != nil {
+		t.Fatal(err)
+	}
+	r = s.find("POST /crm/v3/objects/notes")
+	for _, want := range []string{`"associationTypeId":202`, `"id":"2"`, `"hs_note_body":"\u003cp\u003eSummary:`, `"hs_timestamp":"2027-01-05T09:00:00.000Z"`} {
+		if !strings.Contains(r, want) {
+			t.Errorf("note has no %s: %s", want, r)
+		}
+	}
 }
 
 func TestSalesforce(t *testing.T) {
@@ -130,6 +139,17 @@ func TestSalesforce(t *testing.T) {
 			t.Errorf("task has no %s: %s", want, r)
 		}
 	}
+	if err := c.(NoteWriter).AddNote(context.Background(), sample(), &Contact{ID: "001", Kind: "Account"}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	r = s.reqs[len(s.reqs)-1]
+	s.mu.Unlock()
+	for _, want := range []string{`"WhatId":"001"`, `"Subject":"Call notes: Inbound call from +15551234567"`, `Summary:\nAda wants to cancel.`} {
+		if !strings.Contains(r, want) {
+			t.Errorf("note task has no %s: %s", want, r)
+		}
+	}
 }
 
 func TestZoho(t *testing.T) {
@@ -166,6 +186,15 @@ func TestZoho(t *testing.T) {
 	for _, want := range []string{`"Call_Duration":"01:05"`, `"Call_Type":"Inbound"`, `"Who_Id":{"id":"77"}`, `"Call_Start_Time":"2027-01-05T09:00:00+00:00"`} {
 		if !strings.Contains(r, want) {
 			t.Errorf("call has no %s: %s", want, r)
+		}
+	}
+	if err := c.(NoteWriter).AddNote(context.Background(), sample(), ct); err != nil {
+		t.Fatal(err)
+	}
+	r = s.find("POST /crm/v8/Notes")
+	for _, want := range []string{`"Parent_Id":{"id":"77","module":{"api_name":"Contacts"}}`, `"Note_Title":"Call notes: Inbound call from +15551234567"`} {
+		if !strings.Contains(r, want) {
+			t.Errorf("note has no %s: %s", want, r)
 		}
 	}
 }

@@ -87,6 +87,11 @@ Each account has these fields. The money is in the currency.
 | `disabled` | `true` stops all calls of the account |
 | `note` | A text for the operator |
 
+## Online top-up
+
+With a `payments` object, a user tops up the account in the user
+portal with Stripe or WHMCS ([payments.md](payments.md)).
+
 ## Control API
 
 | Endpoint | Description |
