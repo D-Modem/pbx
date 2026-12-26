@@ -183,6 +183,8 @@ come next.
   D-PBX implements.
 - [Alpine packages](docs/packages.md): install D-PBX on Alpine Linux
   from the signed apk repository.
+- [Linux packages](docs/linux-packages.md): install D-PBX on Debian,
+  Ubuntu, Fedora, RHEL, openSUSE or Arch Linux.
 - [Run beside Asterisk](docs/asterisk.md): move from Asterisk or
   FreePBX in steps.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change.

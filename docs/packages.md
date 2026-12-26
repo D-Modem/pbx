@@ -8,6 +8,9 @@ stores them in the `gh-pages` branch of this repository. Then the
 shared repository collects them. The D-PBX distribution uses
 the shared repository. You can also add it to a standard Alpine system.
 
+For Debian, Ubuntu, Fedora, RHEL, openSUSE and Arch Linux, see
+[Linux packages](linux-packages.md).
+
 ## Install
 
 1. Get the public signing key. Put it in `/etc/apk/keys`:
@@ -85,8 +88,8 @@ The steps for each architecture:
 1. `go build` makes a static `dpbx` and `dpbx-setup`.
    The Go module cache stays between runs.
 2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
-   the newest stable branch. QEMU runs the containers of `aarch64` and
-   `armv7`.
+   the newest stable branch. The `aarch64` job runs on an ARM runner.
+   QEMU runs the containers of `armv7`.
 3. `packaging/alpine/test.sh` installs the packages in a clean container
    of each branch. `apk` checks the signatures. Then the test runs
    `dpbx -modules`, and checks that `dpbx-setup` stops on a system that
