@@ -119,6 +119,7 @@ func checkBackend(t *testing.T, name, dsn string) {
 	}
 
 	checkTranscripts(t, ctx, s, tenant, now)
+	checkAnalytics(t, ctx, s, tenant, now)
 	checkBilling(t, ctx, s, tenant, now)
 
 	// The unique index on (tenant_id, name) must refuse a second trunk
@@ -365,5 +366,32 @@ func checkTranscripts(t *testing.T, ctx context.Context, s *store.Store, tenant 
 	calls, err := s.ListCalls(ctx, tenant, store.CallFilter{Number: "777", Transcripts: true})
 	if err != nil || len(calls) != 1 || calls[0].Summary != "A test call." || calls[0].TranscriptState != "done" {
 		t.Fatalf("ListCalls with transcripts: %+v %v", calls, err)
+	}
+}
+
+// checkAnalytics checks the queries of the analytics worker and of the
+// reports on the call record of checkTranscripts.
+func checkAnalytics(t *testing.T, ctx context.Context, s *store.Store, tenant int64, now time.Time) {
+	p, err := s.PendingAnalyses(ctx, tenant, now.Add(-time.Hour), 10)
+	if err != nil || len(p) != 1 || p[0].CallID != "c2" || p[0].Src != "7770001" || p[0].Transcript != "[00:01] 7770001: Hello." {
+		t.Fatalf("PendingAnalyses: %+v %v", p, err)
+	}
+	sent, talk := -40, int64(1500)
+	a := store.Analysis{State: "done", Sentiment: &sent, TalkCaller: &talk, TalkAgent: &talk, Overtalk: new(int64), Silence: new(int64),
+		Keywords: map[string]int{"cancel": 2}, Topics: []string{"billing", "refund"}}
+	if err := s.SetAnalysis(ctx, p[0].ID, a); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.PendingAnalyses(ctx, tenant, now.Add(-time.Hour), 10); err != nil || len(p) != 0 {
+		t.Fatalf("PendingAnalyses after: %+v %v", p, err)
+	}
+	calls, err := s.AnalyzedCalls(ctx, tenant, now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil || len(calls) != 1 {
+		t.Fatalf("AnalyzedCalls: %+v %v", calls, err)
+	}
+	c := calls[0]
+	if c.Peer != "sip:202" || c.Summary != "A test call." || *c.Sentiment != -40 || c.CallerSentiment != nil || *c.TalkCaller != 1500 ||
+		c.Keywords["cancel"] != 2 || fmt.Sprint(c.Topics) != "[billing refund]" {
+		t.Fatalf("AnalyzedCall %+v", c)
 	}
 }

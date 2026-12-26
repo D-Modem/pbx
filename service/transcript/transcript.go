@@ -188,7 +188,7 @@ func (w *Worker) make(ctx context.Context, r store.PendingRecording) (state, tex
 	if !r.Answered.IsZero() && !r.Ended.IsZero() && r.Ended.Sub(r.Answered) < time.Duration(w.cfg.MinSeconds)*time.Second {
 		return StateSkipped, "", "", nil
 	}
-	if !inside(w.dir, r.Recording) {
+	if !Inside(w.dir, r.Recording) {
 		return StateFailed, "", "", fmt.Errorf("the recording %q is not in the folder of the recordings", r.Recording)
 	}
 	f, err := os.Open(r.Recording)
@@ -288,8 +288,9 @@ func quiet(samples []int16, rate int) bool {
 	return true
 }
 
-// inside tells if a file is in a folder or below it.
-func inside(dir, path string) bool {
+// Inside tells if a file is in a folder or below it, so that a changed
+// database cannot send other files to the AI servers.
+func Inside(dir, path string) bool {
 	if dir == "" {
 		return false
 	}

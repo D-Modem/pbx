@@ -24,6 +24,7 @@ import (
 
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/system/alarm"
@@ -268,6 +269,9 @@ type Deps struct {
 	Alarms *alarm.Board
 	// Health returns the last run of each health check; nil for none.
 	Health func() []health.State
+	// Analytics returns the call analytics of the calls that started
+	// at or after from and before to; nil for none.
+	Analytics func(ctx context.Context, from, to time.Time) (analytics.Summary, error)
 }
 
 // Server is the HTTP server of the API.
@@ -355,6 +359,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/alarms/log", s.alarmLog)
 	s.handle("POST /api/v1/alarms/{id}/ack", s.ackAlarm)
 	s.handle("GET /api/v1/health", s.health)
+	s.handle("GET /api/v1/analytics", s.analytics)
 }
 
 // handle registers an endpoint behind the token check.
