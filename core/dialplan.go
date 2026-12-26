@@ -130,8 +130,9 @@ func (tb *table) lookup(dest string) (Target, bool) {
 //   - routes: the dialled number (or SIP user) or pattern to its
 //     target. A key that starts with "_" is a pattern (pattern.go).
 //     "${EXTEN}" in the arguments becomes the dialled number,
-//     "${CALLERID}" the caller ID (callerID) and "${CONTEXT}" the
-//     context.
+//     "${CALLERID}" the caller ID (callerID), "${DIVERTED}" the user
+//     that forwarded the call (callerID of Caller.Diverted) and
+//     "${CONTEXT}" the context.
 //   - host: makes the host of an app instance; nil gives no host.
 func NewDialplan(routes map[string]Target, host func(id string) module.Host) (*Dialplan, error) {
 	return NewDialplanIn(routes, nil, host)
@@ -383,7 +384,7 @@ func (d *Dialplan) Route(ctx context.Context, call module.Call, dest string) err
 //   - cancel: stops the call; the call table keeps it for EndCall.
 func (d *Dialplan) run(ctx context.Context, call module.Call, cname, dest string, t Target, cancel context.CancelFunc) error {
 	caller := call.Caller()
-	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${CONTEXT}", cname)
+	vars := strings.NewReplacer("${EXTEN}", dest, "${CALLERID}", callerID(caller.User), "${DIVERTED}", callerID(caller.Diverted), "${CONTEXT}", cname)
 	args := make([]string, len(t.Args))
 	for i, a := range t.Args {
 		args[i] = vars.Replace(extenOffset.ReplaceAllStringFunc(a, func(m string) string { return skip(dest, m) }))

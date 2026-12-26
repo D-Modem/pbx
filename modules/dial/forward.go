@@ -43,14 +43,17 @@ func (a *App) userFeatures(ctx context.Context, user string) module.UserFeatures
 // goes through the local context, as if the user dialled it, so that
 // the routes and the toll fraud policy of the user apply. The far end
 // sees the user as the caller, because most trunks accept only their
-// own numbers. The dialplan stops a loop of forwards after some jumps.
+// own numbers. The caller tells that the user forwarded the call, so
+// that a tie line can send the diversion. The dialplan stops a loop of
+// forwards after some jumps.
 //
 //   - user: the user that forwards.
 //   - number: the forward number.
-func forward(call module.Call, user, number string) error {
+//   - reason: guard.DivertUnconditional, DivertBusy or DivertNoAnswer.
+func forward(call module.Call, user, number, reason string) error {
 	return &module.Goto{
 		Context: core.ContextLocal,
 		Exten:   number,
-		Caller:  &guard.Caller{Authenticated: true, User: user, Name: call.Caller().Name},
+		Caller:  &guard.Caller{Authenticated: true, User: user, Name: call.Caller().Name, Diverted: user, DivertReason: reason},
 	}
 }
