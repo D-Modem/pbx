@@ -45,6 +45,7 @@ import (
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/cluster"
 	"github.com/D-Modem/pbx/service/crm"
+	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
 	"github.com/D-Modem/pbx/service/mdns"
@@ -210,6 +211,10 @@ type fileConfig struct {
 	// ChatBridge links the chat rooms, the text messages and the
 	// presence to Matrix and XMPP (docs/chat-bridge.md); nil for none.
 	ChatBridge *chatbridge.Config `json:"chat_bridge"`
+	// DeskPairs log users in at hot desk phones when they log in at the
+	// computer of the desk (docs/features.md#desk-pairs); nil for none.
+	// They need the web GUI.
+	DeskPairs *deskpair.Config `json:"desk_pairs"`
 	// Helpdesk opens tickets for missed calls and voicemail in
 	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
 	Helpdesk []helpdesk.Config `json:"helpdesk"`
@@ -356,6 +361,14 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if cfg.ChatBridge != nil {
 		if err := cfg.ChatBridge.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.DeskPairs != nil {
+		if cfg.Web == nil {
+			return errors.New("desk_pairs: the desk pairs need the web GUI (\"web\")")
+		}
+		if err := cfg.DeskPairs.Validate(); err != nil {
 			return err
 		}
 	}
@@ -1275,6 +1288,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		Addons: addon.New(addon.Defaults, nil)}
 	if d := cfg.diag; d != nil {
 		deps.Alarms, deps.Health = d.board, d.health
+	}
+	if deps.DeskPairs, err = startDeskPairs(ctx, cfg, dp, parts.sw, log); err != nil {
+		return nil, errors.Join(err, s.Close())
 	}
 	if cfg.trunkTests != nil {
 		deps.TrunkTests = cfg.trunkTests

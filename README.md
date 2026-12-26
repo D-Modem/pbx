@@ -59,6 +59,9 @@ exactly as it arrives. Fax can also go as T.38.
   CardDAV), call records and call recording.
 - Chat rooms, text messages and presence also on Matrix and XMPP.
 - Door phones: a feature code or the API opens the door.
+- Shared desk phones that log in and out with the user of the computer
+  next to them: a small agent for Windows, macOS and Linux, or a log-in
+  to the user portal.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with
   the text messages of a usual phone.
 - Real-time text (RTT) on SIP calls: phones see each character as it
@@ -99,6 +102,9 @@ exactly as it arrives. Fax can also go as T.38.
   of the caller in the CRM when the phone rings. Call notes with the
   summary, the transcript and the recording link on the contact in
   HubSpot, Salesforce and Zoho CRM.
+- Workflows with no code in Zapier, Make and n8n: a missed call, a
+  voicemail or an alarm starts a workflow, and a workflow can call a
+  number or open a door.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).

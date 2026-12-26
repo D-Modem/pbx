@@ -1,0 +1,17 @@
+{
+  "name": "dpbx-zapier",
+  "version": "1.0.0",
+  "description": "Zapier triggers and actions for D-PBX",
+  "main": "index.js",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  }
+}

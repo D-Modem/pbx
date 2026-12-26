@@ -88,9 +88,9 @@ func (a *App) hotdesk(ctx context.Context, call module.Call, args []string) erro
 	if err != nil || user == "" {
 		return errors.Join(err, call.Hangup(ctx, causeRejected))
 	}
-	now := a.now()
-	a.desks.HotLogin(module.HotDesk{Desk: desk, User: user, Since: now, Until: a.until(now)})
-	a.saveDesks()
+	if err := a.Login(desk, user); err != nil {
+		return err
+	}
 	a.log.Info("app.hotdesk: login", "desk", desk, "user", user)
 	return call.Hangup(ctx, causeNormal)
 }
@@ -131,6 +131,25 @@ func (a *App) until(now time.Time) time.Time {
 // Logins returns the users that are logged in at desks, sorted by
 // desk.
 func (a *App) Logins() []module.HotDesk { return a.desks.HotDesks() }
+
+// Login logs a user in at a desk with no PIN, for a trusted source such
+// as a paired computer (service/deskpair). The log-in has the same end
+// as a log-in at the phone, and is saved.
+//
+//   - desk: the device account of the desk; it must be a desk.
+//   - user: the user to log in.
+func (a *App) Login(desk, user string) error {
+	if !a.isDesk(desk) {
+		return fmt.Errorf("app.hotdesk: %q is not a desk", desk)
+	}
+	now := a.now()
+	a.desks.HotLogin(module.HotDesk{Desk: desk, User: user, Since: now, Until: a.until(now)})
+	a.saveDesks()
+	return nil
+}
+
+// DeskUser returns the user at a desk.
+func (a *App) DeskUser(desk string) (string, bool) { return a.desks.DeskUser(desk) }
 
 // Logout logs out the user of a desk and saves the log-ins. It tells
 // if a user was logged in.

@@ -35,6 +35,9 @@ type sessions struct {
 	secure bool          // set the Secure flag (the GUI is behind HTTPS)
 	ttl    time.Duration // how long a session is valid
 	now    func() time.Time
+	// hook is told of each log-in and log-out; nil for none. The user
+	// portal uses it for the desk pairs (deskpair.go).
+	hook func(r *http.Request, user string, login bool)
 }
 
 // newSessions returns sessions with a random key.
@@ -57,7 +60,13 @@ func (s *sessions) mac(parts ...string) string {
 }
 
 // start sets a new session cookie for a user.
-func (s *sessions) start(w http.ResponseWriter, user string) {
+//
+//   - w, r: the response and the request of the log-in.
+//   - user: the user of the session.
+func (s *sessions) start(w http.ResponseWriter, r *http.Request, user string) {
+	if s.hook != nil {
+		s.hook(r, user, true)
+	}
 	end := strconv.FormatInt(s.now().Add(s.ttl).Unix(), 10)
 	value := base64.RawURLEncoding.EncodeToString([]byte(user)) + "." + end
 	http.SetCookie(w, &http.Cookie{
@@ -65,6 +74,15 @@ func (s *sessions) start(w http.ResponseWriter, user string) {
 		Path: s.path, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteStrictMode,
 		MaxAge: int(s.ttl / time.Second),
 	})
+}
+
+// logout tells the hook of the log-out of the user of the request, and
+// removes the session cookie.
+func (s *sessions) logout(w http.ResponseWriter, r *http.Request) {
+	if user, _, ok := s.user(r); ok && s.hook != nil {
+		s.hook(r, user, false)
+	}
+	s.end(w)
 }
 
 // end removes the session cookie.

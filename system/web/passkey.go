@@ -206,12 +206,12 @@ func (s *Server) passkeyRoutes() {
 func (s *Server) loggedIn(w http.ResponseWriter, r *http.Request, rl *passkeyRealm, sess *sessions, home, user string) {
 	if rl != nil && s.cfg.Passkeys.SecondFactor {
 		if u, err := s.passkeyUser(r.Context(), rl.owner+user); err == nil && len(u.creds) > 0 {
-			rl.pending.start(w, user)
+			rl.pending.start(w, r, user)
 			http.Redirect(w, r, rl.base+"/login/second", http.StatusSeeOther)
 			return
 		}
 	}
-	sess.start(w, user)
+	sess.start(w, r, user)
 	http.Redirect(w, r, home, http.StatusSeeOther)
 }
 
@@ -390,7 +390,7 @@ func (s *Server) passkeyLoginFinish(rl *passkeyRealm) http.HandlerFunc {
 		}
 		ban.Success(ip)
 		s.usedPasskey(r.Context(), found, cred)
-		rl.sess.start(w, found.name())
+		rl.sess.start(w, r, found.name())
 		s.deps.Log.Info("web: passkey log-in", "user", found.name(), "ip", ip)
 		writeJSON(w, map[string]string{"redirect": rl.home()})
 	}
@@ -478,7 +478,7 @@ func (s *Server) secondFinish(rl *passkeyRealm) http.HandlerFunc {
 		}
 		s.usedPasskey(r.Context(), u, cred)
 		rl.pending.end(w)
-		rl.sess.start(w, user)
+		rl.sess.start(w, r, user)
 		writeJSON(w, map[string]string{"redirect": rl.home()})
 	}
 }

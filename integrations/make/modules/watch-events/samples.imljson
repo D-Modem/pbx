@@ -1,0 +1,6 @@
+{
+  "type": "call.end",
+  "time": "2027-01-05T09:01:05Z",
+  "record": {"id": "c1", "src": "+15551234567", "dst": "201", "trunk": "telnyx", "disposition": "answered",
+    "started": "2027-01-05T09:00:00Z", "answered": "2027-01-05T09:00:00Z", "ended": "2027-01-05T09:01:05Z"}
+}

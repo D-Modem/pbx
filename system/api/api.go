@@ -46,6 +46,9 @@ type Config struct {
 	// Context is the dialplan context of originated calls; default
 	// "local".
 	Context string `json:"context"`
+	// HooksFile is a JSON file for the webhooks that clients make with
+	// POST /api/v1/hooks. Empty: they stop at a restart.
+	HooksFile string `json:"hooks_file"`
 }
 
 // Registration is the current address of a registered SIP user.
@@ -269,6 +272,9 @@ type Deps struct {
 	Reload func(ctx context.Context) error
 	// Events gets the call events for the stream.
 	Events *Hub
+	// Hooks keeps the webhooks that clients make with the API (REST
+	// hooks for Zapier, Make and n8n); nil for none.
+	Hooks Hooks
 	// Alarms are the system alarms; nil for none.
 	Alarms *alarm.Board
 	// Health returns the last run of each health check; nil for none.
@@ -362,6 +368,10 @@ func (s *Server) routes() {
 	s.handle("DELETE /api/v1/changed-numbers/{old}", s.deleteChange)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
+	s.handle("GET /api/v1/events/recent", s.recentEvents)
+	s.handle("GET /api/v1/hooks", s.listHooks)
+	s.handle("POST /api/v1/hooks", s.addHook)
+	s.handle("DELETE /api/v1/hooks/{id}", s.deleteHook)
 	s.handle("GET /api/v1/alarms", s.alarms)
 	s.handle("GET /api/v1/alarms/log", s.alarmLog)
 	s.handle("POST /api/v1/alarms/{id}/ack", s.ackAlarm)
