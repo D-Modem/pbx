@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,8 +58,10 @@ func TestParseCCBody(t *testing.T) {
 func TestCallCompletion(t *testing.T) {
 	subs := make(chan *sip.Request, 4)
 	invites := make(chan *sip.Request, 4)
-	var provider *phone
-	provider = newPhone(t, "itsp", &answerOpts{
+	// The handler runs on a goroutine of the SIP server, so it reads
+	// the phone through an atomic pointer.
+	var provider atomic.Pointer[phone]
+	provider.Store(newPhone(t, "itsp", &answerOpts{
 		gotReq: invites, ccOffer: true,
 		codeFor: func(req *sip.Request) int {
 			if req.GetHeader("Call-Info") != nil {
@@ -75,10 +78,10 @@ func TestCallCompletion(t *testing.T) {
 			if req.GetHeader("Expires").Value() == "0" {
 				return
 			}
-			go notifyReady(t, provider, req)
+			go notifyReady(t, provider.Load(), req)
 		},
-	})
-	cfg := trunkConfig(provider)
+	}))
+	cfg := trunkConfig(provider.Load())
 	tc := cfg.Trunks["itsp"]
 	tc.CallCompletion, tc.Match = true, []string{"127.0.0.1"}
 	cfg.Trunks["itsp"] = tc
