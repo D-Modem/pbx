@@ -134,3 +134,11 @@ func (z *zoho) insert(ctx context.Context, path string, rec map[string]any) erro
 	}
 	return nil
 }
+
+// ContactURL returns the page of a contact (Linker). The CRM server of
+// the data center has the name of the API server with "crm.zoho" in
+// place of "www.zohoapis".
+func (z *zoho) ContactURL(c *Contact) string {
+	base := strings.Replace(z.cfg.URL, "://www.zohoapis.", "://crm.zoho.", 1)
+	return base + "/crm/tab/Contacts/" + url.PathEscape(c.ID)
+}

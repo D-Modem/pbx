@@ -34,9 +34,16 @@ func (c *Channel) videoEnabled() bool { return c.cfg.Video == nil || *c.cfg.Vide
 //   - s: the SDP of the far end, or the offer of D-PBX.
 //   - mode: the SRTP setting of the call.
 func videoAllowed(s *sdp.Session, mode string) bool {
-	if bundledVideo(s) {
-		return true
-	}
+	return bundledVideo(s) || plainAllowed(s, mode)
+}
+
+// plainAllowed tells if a call can carry a stream of plain RTP on its
+// own socket: not with the SRTP setting "required", and not to a
+// browser (DTLS-SRTP or ICE).
+//
+//   - s: the SDP of the far end, or the offer of D-PBX.
+//   - mode: the SRTP setting of the call.
+func plainAllowed(s *sdp.Session, mode string) bool {
 	return mode != srtpRequired && !s.DTLS() && s.ICEUfrag == ""
 }
 
@@ -189,11 +196,11 @@ func (c *call) answerVideo(answer *sdp.Session, sess *rtp.Session) error {
 	return nil
 }
 
-// closeVideo closes the video socket of the call. c.mu is held.
+// closeVideo closes the video and text sockets of the call. c.mu is
+// held.
 func (c *call) closeVideo() {
-	if c.video != nil {
-		c.video.Close()
-	}
+	closeRTP(c.video)
+	c.rtt.close()
 }
 
 // offerVideo opens the video socket of a leg and adds the video stream
@@ -284,10 +291,12 @@ func (s *stream) reofferVideo(offer *sdp.Session, next *sdp.Session) {
 	next.Video = &v
 }
 
-// closeRTP closes a socket that can be nil.
-func closeRTP(s *rtp.Session) {
-	if s != nil {
-		s.Close()
+// closeRTP closes sockets that can be nil.
+func closeRTP(socks ...*rtp.Session) {
+	for _, s := range socks {
+		if s != nil {
+			s.Close()
+		}
 	}
 }
 

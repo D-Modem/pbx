@@ -70,6 +70,7 @@ func (s *Server) phoneRoutes() {
 	s.phoneRoomRoutes()
 	s.teamRoutes()
 	s.meetRoutes()
+	s.screenPopRoutes()
 }
 
 // phoneKey is the context key of the extension of a portal request.
@@ -186,6 +187,7 @@ type phoneView struct {
 	History   bool // the portal shows the calls
 	Dial      bool // the portal has click to call
 	Team      bool // the portal has the team page
+	Pop       bool // the portal has the screen pop page
 	Meet      bool // the portal has the meeting page
 	Calls     []store.CallRow
 	Poor      float64
@@ -198,7 +200,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	ctx, e := r.Context(), phoneUser(r)
 	q := r.URL.Query()
 	p := page{Title: "Your phone", Phone: true, Notice: phoneNotices[q.Get("done")], Error: q.Get("error")}
-	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil, Team: s.deps.Team != nil,
+	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil, Team: s.deps.Team != nil, Pop: s.deps.Lines != nil,
 		Meet: s.deps.Meet != nil && s.cfg.Meet.WebSocket != ""}
 	var errs []error
 	if v.Settings = s.deps.Features != nil; v.Settings {

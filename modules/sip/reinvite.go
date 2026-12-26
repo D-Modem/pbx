@@ -40,6 +40,7 @@ type stream struct {
 	dialog dialogFns             // sends re-INVITEs to the far end
 
 	video *rtp.Session // the video socket; nil without video (video.go)
+	text  *rtp.Session // the text socket; nil without text (rtt.go)
 }
 
 // checkCSeq records the CSeq of a request from the far end. It must be
@@ -104,6 +105,7 @@ func (s *stream) reoffer(cseq uint32, offer *sdp.Session) ([]byte, error) {
 	next.SendRecv, next.Crypto = dir, crypto
 	restarted := s.restartICE(offer, &next)
 	s.reofferVideo(offer, &next)
+	s.reofferText(offer, &next)
 	if next.SendRecv != s.local.SendRecv || rekeyed || restarted {
 		next.Version = version(s.local) + 1 // RFC 3264 section 8: a changed SDP has a new version
 	}

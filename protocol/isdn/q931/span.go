@@ -68,6 +68,9 @@ type Setup struct {
 	// not in the bearer capability.
 	LowLayer *Bearer
 	Channel  int // the B channel; 0 for any
+	// Facility is the content of the facility element, or nil (Q.932),
+	// for example the invoke of a call completion recall.
+	Facility []byte
 }
 
 // DataProtocol returns the protocol of a data call on the B channel
@@ -214,6 +217,9 @@ func (s *Span) Originate(st Setup) (*Call, error) {
 		ies = append(ies, IE{IECalling, st.Calling.AppendCalling(nil)})
 	}
 	ies = append(ies, IE{IECalled, st.Called.AppendCalled(nil)}, IE{ID: IESendComplete})
+	if st.Facility != nil {
+		ies = append(ies, IE{IEFacility, st.Facility})
+	}
 	c.setup = ies
 	if err := s.send(c, MsgSetup, ies...); err != nil {
 		s.drop(c)
@@ -232,6 +238,30 @@ func (s *Span) Originate(st Setup) (*Call, error) {
 					s.drop(c)
 				}
 			})
+		}
+	})
+	return c, nil
+}
+
+// Register sends REGISTER with a facility element: a call reference
+// with no B channel for a supplementary service, for example a call
+// completion request (Q.932 6.3). Read the events of the call for the
+// answer. Release ends it.
+//
+//   - fac: the content of the facility element.
+func (s *Span) Register(fac []byte) (*Call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.newCall(key{s.newCR(), true}, Setup{Facility: fac}, 0)
+	c.Register, c.state = true, StateInitiated
+	if err := s.send(c, MsgRegister, IE{IEFacility, fac}); err != nil {
+		s.drop(c)
+		return nil, err
+	}
+	s.timer(c, T303, func() {
+		if c.state == StateInitiated {
+			s.finish(c, Event{Kind: Released, Cause: 102})
+			s.drop(c)
 		}
 	})
 	return c, nil
@@ -322,6 +352,12 @@ func (s *Span) handle(m Message) {
 			if !m.FromDst {
 				s.onSetup(m)
 			}
+		case MsgRegister:
+			if !m.FromDst {
+				c := s.newCall(key{m.CR, false}, Setup{Facility: m.Get(IEFacility)}, 0)
+				c.Register, c.state = true, StateInProceeding
+				go s.incoming(c)
+			}
 		case MsgReleaseComplete:
 		case MsgRelease:
 			s.reply(m, MsgReleaseComplete)
@@ -331,7 +367,14 @@ func (s *Span) handle(m Message) {
 		}
 		return
 	}
+	fac := m.Get(IEFacility)
 	switch m.Type {
+	case MsgFacility:
+		if c.Register {
+			c.gen++ // the answer to REGISTER: stop T303
+			c.state = StateActive
+		}
+		c.post(Event{Kind: Facility, Facility: fac})
 	case MsgCallProceeding, MsgSetupAck, MsgAlerting, MsgProgress, MsgConnect:
 		if !c.local || c.ended {
 			return
@@ -359,7 +402,7 @@ func (s *Span) handle(m Message) {
 		case MsgAlerting:
 			c.state = StateDelivered
 			c.gen++
-			c.post(Event{Kind: Ringing})
+			c.post(Event{Kind: Ringing, Facility: fac})
 		case MsgProgress:
 			c.gen++
 			c.post(Event{Kind: Progress})
@@ -367,7 +410,7 @@ func (s *Span) handle(m Message) {
 			c.state = StateActive
 			c.gen++
 			s.send(c, MsgConnectAck)
-			c.post(Event{Kind: Answered})
+			c.post(Event{Kind: Answered, Facility: fac})
 		}
 	case MsgConnectAck:
 		if c.state == StateConnectReq {
@@ -380,7 +423,7 @@ func (s *Span) handle(m Message) {
 				v = cc.Value
 			}
 		}
-		s.finish(c, Event{Kind: Released, Cause: v})
+		s.finish(c, Event{Kind: Released, Cause: v, Facility: fac})
 		c.state = StateDisconnectInd
 		s.release(c, v)
 	case MsgRelease:
@@ -390,7 +433,7 @@ func (s *Span) handle(m Message) {
 				v = cc.Value
 			}
 		}
-		s.finish(c, Event{Kind: Released, Cause: v})
+		s.finish(c, Event{Kind: Released, Cause: v, Facility: fac})
 		s.send(c, MsgReleaseComplete)
 		s.drop(c)
 	case MsgReleaseComplete:
@@ -400,7 +443,7 @@ func (s *Span) handle(m Message) {
 				v = cc.Value
 			}
 		}
-		s.finish(c, Event{Kind: Released, Cause: v})
+		s.finish(c, Event{Kind: Released, Cause: v, Facility: fac})
 		s.drop(c)
 	case MsgStatusEnquiry:
 		s.send(c, MsgStatus, cause(30), IE{IECallState, []byte{byte(c.state)}})
@@ -437,6 +480,7 @@ func (s *Span) onSetup(m Message) {
 			st.Calling = &n
 		}
 	}
+	st.Facility = m.Get(IEFacility)
 	if ie := m.Get(IELowLayer); ie != nil {
 		// An optional element: a bad one is ignored.
 		if ll, err := ParseBearer(ie); err == nil {

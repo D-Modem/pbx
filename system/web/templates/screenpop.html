@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>Screen pop</h1>
+<p><a href="/phone">Back to your phone</a></p>
+<div class="screenpop" data-events="/phone/screenpop/events" data-crm="{{if .Item}}1{{end}}">
+  <p class="hint">Keep this page open. When your phone rings, the call shows here{{if .Item}} with the page of the caller in the CRM{{end}}.</p>
+  <form class="grid">
+    <label for="pop-open">Open the page</label>
+    <span><input id="pop-open" type="checkbox"> Open the page of the caller in a new tab when the phone rings</span>
+    <label for="pop-notify">Notifications</label>
+    <span><button type="button" id="pop-notify">Show a notification for each call</button></span>
+  </form>
+  <p class="hint">The browser can block a new tab that a page opens by itself. Then allow pop-ups for this site, or click the notification or the link.</p>
+  <p class="pop-state" role="status" aria-live="polite">Not connected.</p>
+  <table>
+    <thead><tr><th>Time</th><th>Caller</th><th>State</th><th></th></tr></thead>
+    <tbody class="pop-calls"><tr class="pop-empty"><td colspan="4">No calls since you opened this page.</td></tr></tbody>
+  </table>
+</div>
+<script src="/static/screenpop.js" defer></script>
+{{end}}

@@ -163,3 +163,88 @@ func TestNoPhone(t *testing.T) {
 		t.Error("no error for a bad argument")
 	}
 }
+
+// rttCall is a call with real-time text: in gives the text that the
+// caller types, and out gets the text to the caller.
+type rttCall struct {
+	*moduletest.MediaCall
+	in, out  chan string
+	accepted bool
+}
+
+func (c *rttCall) RTTOffered() bool { return true }
+func (c *rttCall) AcceptRTT() error { c.accepted = true; return nil }
+
+// RTTMedia returns the text after AcceptRTT.
+func (c *rttCall) RTTMedia() media.TextEndpoint {
+	if !c.accepted {
+		return nil
+	}
+	return c
+}
+
+// ReadText gives the next text of in, and ErrClosed when in closes.
+func (c *rttCall) ReadText(ctx context.Context) (string, error) {
+	select {
+	case s, ok := <-c.in:
+		if !ok {
+			return "", media.ErrClosed
+		}
+		return s, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// WriteText keeps the text in out.
+func (c *rttCall) WriteText(_ context.Context, s string) error {
+	c.out <- s
+	return nil
+}
+
+// TestRelayRTT relays a caller with real-time text: the erase
+// characters change the line, and the replies go as text.
+func TestRelayRTT(t *testing.T) {
+	ph := &phones{got: make(chan module.Text, 8)}
+	a, sw := setup(t, ph)
+	call := &rttCall{MediaCall: moduletest.NewMediaCall(), in: make(chan string, 8), out: make(chan string, 8)}
+	call.From = &guard.Caller{User: "+15551234567", Trunk: "pstn"}
+	done := make(chan error, 1)
+	go func() { done <- a.Run(context.Background(), call, []string{"sip:201"}) }()
+
+	hello := next(t, ph)
+	if got := <-call.out; got != "CONNECTED TO 201. GA\u2028" {
+		t.Fatalf("greeting %q", got)
+	}
+	call.in <- "Helo"
+	call.in <- "\blo there\u2028"
+	if m := next(t, ph); m.Body != "Hello there" {
+		t.Errorf("line: %+v", m)
+	}
+	if !sw.TakeText(hello.From, module.Text{From: "201", Body: "Hi, how can I help?"}) {
+		t.Fatal("no inbox")
+	}
+	if got := <-call.out; got != "Hi, how can I help?\u2028" {
+		t.Errorf("reply %q", got)
+	}
+	close(call.in)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the relay did not end")
+	}
+	if m := next(t, ph); m.Body != textBye {
+		t.Errorf("bye: %+v", m)
+	}
+}
+
+// TestAppendTyped checks the erase character on the line of a caller.
+func TestAppendTyped(t *testing.T) {
+	got := appendTyped([]byte("ab"), []byte("é\b\bxy\b"))
+	if string(got) != "ax" {
+		t.Errorf("got %q", got)
+	}
+}

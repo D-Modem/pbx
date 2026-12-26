@@ -73,6 +73,7 @@ type fakeChannel struct {
 	inCall  map[string]bool  // the users in a call (module.LineState)
 	hidden  []bool           // DialOptions.Hide of each Dial
 	alerts  []string         // DialOptions.Alert of each Dial
+	rtt     []bool           // DialOptions.RTT of each Dial
 }
 
 // InCall tells if a user is in a call (module.LineState).
@@ -108,6 +109,7 @@ func (c *fakeChannel) Dial(ctx context.Context, target string, o module.DialOpti
 	c.froms = append(c.froms, from)
 	c.hidden = append(c.hidden, o.Hide)
 	c.alerts = append(c.alerts, o.Alert)
+	c.rtt = append(c.rtt, o.RTT)
 	b := c.targets[target]
 	c.mu.Unlock()
 	if b == nil {

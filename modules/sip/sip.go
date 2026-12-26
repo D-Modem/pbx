@@ -84,7 +84,10 @@ type Config struct {
 	T38 *bool `json:"t38"`
 	// Video relays video between two legs that both have video (video
 	// pass-through); default true. See docs/video.md.
-	Video  *bool `json:"video"`
+	Video *bool `json:"video"`
+	// RTT relays real-time text (T.140, RFC 4103) between two legs
+	// that both have text; default true. See docs/rtt.md.
+	RTT    *bool `json:"rtt"`
 	RTPMin int   `json:"rtp_min"` // the lowest RTP port; default 10000
 	RTPMax int   `json:"rtp_max"` // the highest RTP port; default 20000
 

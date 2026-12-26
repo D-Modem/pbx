@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 )
@@ -149,4 +150,9 @@ func (o *odoo) LogCall(ctx context.Context, c Call, ct *Contact) error {
 	var res any
 	return o.call(ctx, "res.partner", "message_post", []any{[]int{id}},
 		map[string]any{"body": body, "message_type": "comment", "subtype_xmlid": "mail.mt_note"}, &res)
+}
+
+// ContactURL returns the form of a partner (Linker).
+func (o *odoo) ContactURL(c *Contact) string {
+	return o.cfg.URL + "/web#model=res.partner&view_type=form&id=" + url.QueryEscape(c.ID)
 }

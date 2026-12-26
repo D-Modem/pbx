@@ -15,6 +15,10 @@ type PipedriveConfig struct {
 	Token string `json:"token"`
 	// URL is the address of the API; default "https://api.pipedrive.com".
 	URL string `json:"url"`
+	// Company is the company domain of the account, for example "acme"
+	// for acme.pipedrive.com, for the screen pop; empty: no person
+	// pages.
+	Company string `json:"company"`
 }
 
 // pipedrive is the Pipedrive connector.
@@ -107,4 +111,12 @@ func (p *pipedrive) LogCall(ctx context.Context, c Call, ct *Contact) error {
 		}
 	}
 	return doJSON(ctx, http.MethodPost, p.addr("/callLogs", nil), "", rec, nil)
+}
+
+// ContactURL returns the page of a person (Linker).
+func (p *pipedrive) ContactURL(c *Contact) string {
+	if p.cfg.Company == "" {
+		return ""
+	}
+	return "https://" + url.PathEscape(p.cfg.Company) + ".pipedrive.com/person/" + url.PathEscape(c.ID)
 }

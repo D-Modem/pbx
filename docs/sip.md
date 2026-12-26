@@ -52,6 +52,7 @@ fields are optional.
 | `srtp` | `optional` | Encrypted media: `off`, `optional` or `required`. See [srtp.md](srtp.md). |
 | `ice` | true | Answer an offer with ICE as an ICE-lite agent. See [ICE](#ice). |
 | `video` | true | Relay video between two legs that both have video. See [video.md](video.md). |
+| `rtt` | true | Relay real-time text between two legs that both have text. See [rtt.md](rtt.md). |
 | `t38` | true | Relay T.38 fax between two legs that change to T.38. See [fax.md](fax.md). |
 | `rtp_min`, `rtp_max` | 10000, 20000 | The RTP port range |
 | `trunks` | none | The SIP trunks by name (see [Trunks](#trunks)) |

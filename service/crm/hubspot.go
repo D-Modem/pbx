@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,9 @@ type HubSpotConfig struct {
 	// URL is the address of the API; default
 	// "https://api.hubapi.com".
 	URL string `json:"url"`
+	// Portal is the hub ID of the account, for the screen pop; empty:
+	// no contact pages.
+	Portal string `json:"portal"`
 }
 
 // hubSpot is the HubSpot connector.
@@ -122,4 +126,12 @@ func (h *hubSpot) AddNote(ctx context.Context, n Note, ct *Contact) error {
 		"associations": associate(ct, noteToContact),
 	}
 	return doJSON(ctx, http.MethodPost, h.cfg.URL+"/crm/v3/objects/notes", h.cfg.Token, req, nil)
+}
+
+// ContactURL returns the page of a contact (Linker).
+func (h *hubSpot) ContactURL(c *Contact) string {
+	if h.cfg.Portal == "" {
+		return ""
+	}
+	return "https://app.hubspot.com/contacts/" + url.PathEscape(h.cfg.Portal) + "/record/0-1/" + url.PathEscape(c.ID)
 }

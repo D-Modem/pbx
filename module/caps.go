@@ -88,6 +88,9 @@ type DialOptions struct {
 	// Video are the video codecs to offer, usually the video of the
 	// incoming call; nil offers no video.
 	Video []VideoCodec
+	// RTT asks the leg to offer a real-time text stream (T.140),
+	// usually because the incoming call has one.
+	RTT bool
 	// Tariff is the price of a call on a trunk. The trunk adds the cost
 	// of the call to its spend for today (guard.TrunkLimits). nil: the
 	// cost is not known.
@@ -679,6 +682,29 @@ type VideoGrid interface {
 	// returns the SSRC of the shared screen that the call sends, or 0.
 	// out is empty when the call accepted no grid.
 	GridStreams() (out []uint32, screen uint32)
+}
+
+// RTT is a leg with a real-time text stream (T.140, RFC 4103): the
+// characters that a person types, at the time that they type them. A
+// bridge of two such legs relays the text. A channel driver implements
+// it on legs that can carry text.
+type RTT interface {
+	Leg
+	// RTTMedia returns the text of the leg after the answer, or nil if
+	// the leg has no text stream.
+	RTTMedia() media.TextEndpoint
+}
+
+// RTTCall is an incoming call that can answer with real-time text.
+type RTTCall interface {
+	Call
+	RTT
+	// RTTOffered tells if the offer of the call has a text stream that
+	// the channel can accept.
+	RTTOffered() bool
+	// AcceptRTT makes Answer accept the text stream of the offer.
+	// Without it, Answer refuses the text stream.
+	AcceptRTT() error
 }
 
 // Lent is a leg that one app lends to another: the far side of a
