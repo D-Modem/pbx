@@ -95,6 +95,8 @@ exactly as it arrives. Fax can also go as T.38.
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
   text from the dialplan.
+- Cisco 79xx phones with the SCCP (Skinny) firmware: their lines,
+  speed dials and message lamp, and their configuration file.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the

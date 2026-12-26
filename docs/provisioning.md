@@ -319,6 +319,7 @@ Template functions:
 | `yealink-t4x` | T43U, T46U, T48U, T53W, T54W, T57W | untested | Accounts 1 to 12. The T43U has 12 accounts; the other models have more. |
 | `polycom-vvx` | VVX 150, VVX 250, VVX 350, VVX 450 | untested | The master file `{mac}.cfg` names the phone file `phone{mac}.cfg`. A data line sets G.711 for all lines. |
 | `cisco-spa-ata` | SPA112, SPA122, ATA191, ATA192 | untested | FXS 1 and 2. Set the Profile Rule of a new ATA one time: `https://<server>:8443/p/<token>/spa$MA.xml`. |
+| `cisco-79xx-sccp` | 7940, 7960, 7941, 7961, 7942, 7962, 7945, 7965, 7970, 7971, 7975 | untested | The SCCP firmware: `SEP<MAC>.cnf.xml` over TFTP gives the address of `channel.sccp`. The lines are in the `sccp` object ([sccp.md](sccp.md)). The setting `load` selects a firmware image. |
 
 The keys of the Yealink, Poly, Cisco SPA and Grandstream GXP and HT80x
 profiles come from the administrator guides and configuration

@@ -1,10 +1,10 @@
-package fxs
+package digitmap
 
 import "testing"
 
 // TestDigitMap checks when a number is complete.
 func TestDigitMap(t *testing.T) {
-	m, err := newDigitMap([]string{"911", "_NXXXXXX", "_1NXXNXXXXXX", "_*X.", "_0!"})
+	m, err := New([]string{"911", "_NXXXXXX", "_1NXXNXXXXXX", "_*X.", "_0!"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,15 +27,15 @@ func TestDigitMap(t *testing.T) {
 		{"0", true, true},
 		{"#", false, false},
 	} {
-		c, more := m.check(tc.digits)
+		c, more := m.Check(tc.digits)
 		if c != tc.complete || more != tc.more {
 			t.Errorf("%q: got %v %v, want %v %v", tc.digits, c, more, tc.complete, tc.more)
 		}
 	}
-	if c, more := digitMap(nil).check("123"); c || !more {
+	if c, more := Map(nil).Check("123"); c || !more {
 		t.Errorf("no map: %v %v", c, more)
 	}
-	if _, err := newDigitMap([]string{"_[12"}); err == nil {
+	if _, err := New([]string{"_[12"}); err == nil {
 		t.Error("an open [ must fail")
 	}
 	if !inSet("1-35", '2') || !inSet("1-35", '5') || inSet("1-35", '4') {

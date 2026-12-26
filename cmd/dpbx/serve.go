@@ -31,6 +31,7 @@ import (
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/multicast"
+	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
@@ -107,6 +108,8 @@ type fileConfig struct {
 	// FXS are the analog phones on the FXS ports of DAHDI cards; nil for
 	// none.
 	FXS *fxsch.Config `json:"fxs"`
+	// SCCP are the Cisco SCCP (Skinny) phones; nil for none.
+	SCCP *sccpch.Config `json:"sccp"`
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
@@ -804,6 +807,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.FXS != nil {
 		ch, err := fxsch.New(*cfg.FXS, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.SCCP != nil {
+		ch, err := sccpch.New(*cfg.SCCP, log)
 		if err != nil {
 			return err
 		}
