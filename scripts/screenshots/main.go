@@ -325,7 +325,8 @@ func (d demoLive) Queues() []web.Queue {
 
 func (demoLive) SetAgent(string, string, bool) error { return nil }
 
-func (demoLive) SetPaused(string, bool) error { return nil }
+func (demoLive) SetPaused(string, bool) error     { return nil }
+func (demoLive) Pick(string, int64, string) error { return nil }
 
 func (demoLive) Campaigns() []web.Campaign {
 	return []web.Campaign{{Name: "renewals", Queue: "sales", Running: true, Pending: 412, Calling: 2, Connected: 57, Abandoned: 1, Failed: 23, Blocked: 6}}

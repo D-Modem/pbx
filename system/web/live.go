@@ -25,6 +25,17 @@ type Queue struct {
 	// Goal is the daily target of the queue as a team on the
 	// leaderboard; nil for none.
 	Goal *module.TeamGoal
+	// Callers are the waiting callers, in their order.
+	Callers []QueueCaller
+}
+
+// QueueCaller is one waiting caller of a queue.
+type QueueCaller struct {
+	ID     int64  // the number of the caller in the queue, for Pick
+	Number string // the caller ID number; empty if not known
+	Name   string // the caller ID name, also from the CRM; empty if not known
+	Wait   time.Duration
+	Picked string // the member that picked the caller; empty for none
 }
 
 // Below tells if the service level is under its target.
@@ -77,6 +88,8 @@ type Queues interface {
 	SetAgent(queue, target string, in bool) error
 	// SetPaused pauses a member in all its queues, or ends the pause.
 	SetPaused(target string, paused bool) error
+	// Pick gives a waiting caller of a queue to a member.
+	Pick(queue string, id int64, target string) error
 	// Campaigns returns the outbound campaigns, sorted by name.
 	Campaigns() []Campaign
 	// SetCampaign starts (run true) or stops a campaign.

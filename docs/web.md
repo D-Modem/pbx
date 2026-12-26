@@ -271,6 +271,7 @@ or an extension that is not enabled, cannot log in.
 | Conference rooms | The rooms that the user owns: the PIN, the lock, and the callers in the room ([conference.md](conference.md#room-owners)). The part is there only for a user that owns a room. |
 | Your last calls | The last 20 calls from or to the extension, with the recordings, and the summaries of the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)). The part is there only with the call history ([Call history](#call-history)). |
 | Call a number | Click to call at `/phone/dial`: the phone of the user rings, and then D-PBX calls the number. A CRM can link to `/phone/dial?number=...` ([crm.md](crm.md#click-to-call)). |
+| Queues | The agent page at `/phone/queues`: the waiting callers, the counts of the user today, pause, log in and out, and pick a caller ([queues.md](queues.md#agent-page)). The link is there only when D-PBX has queues. |
 | Team | The status of colleagues, a status of the user, and text messages to colleagues and chat rooms at `/phone/team` ([presence.md](presence.md#team-page-in-the-user-portal)). |
 | Screen pop | The calls of the phone of the user at `/phone/screenpop`, live. For a call that rings, the page can open the page of the caller in the CRM and show a notification ([Screen pop](#screen-pop)). |
 | Video meeting | A form that opens the meeting page of a room ([Meeting page](#meeting-page)). The part is there only with the `meet` setting. |

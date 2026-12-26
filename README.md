@@ -37,6 +37,9 @@ exactly as it arrives. Fax can also go as T.38.
   report for each agent.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
+- An agent page in the user portal: the waiting callers with their
+  names, the counts of the day, pause, log in and out, and pick a
+  caller.
 - An agent leaderboard on the wallboard for today, the week or the
   month, with a goal for each team. Names show as "Sam K.".
 - Voice menus with text-to-speech or recorded prompts in eight
