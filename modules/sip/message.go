@@ -1,6 +1,7 @@
 package sip
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -89,7 +90,8 @@ func (c *Channel) relayOrHold(ctx context.Context, from, name, to, ctype string,
 
 // toRoom sends a message to each other member of a chat room. The
 // members get it from the room, with the sender in front of the text,
-// so that an answer goes to the room. Only a member can send.
+// so that an answer goes to the room. Only a member can send. The chat
+// bridge (SetChatHook) also gets the message.
 //
 //   - user: the sender.
 //   - room: the room, as Config.ChatRooms names it.
@@ -101,26 +103,59 @@ func (c *Channel) toRoom(ctx context.Context, user, name, room, ctype string, me
 	if mt, _, _ := strings.Cut(ctype, ";"); ctype != "" && !strings.EqualFold(strings.TrimSpace(mt), "text/plain") {
 		return 415, "Unsupported Media Type" // the name of the sender goes in front of the text
 	}
-	who := user
-	if name != "" {
-		who = name
-	}
-	text := []byte(who + ": " + string(body))
+	who := cmp.Or(name, user)
+	text := who + ": " + string(body)
 	if len(text) > maxMessage {
 		return 413, "Request Entity Too Large"
 	}
-	sent := 0
-	for _, m := range members {
-		if m == user {
-			continue
-		}
-		code, _ := c.relayOrHold(ctx, room, room, m, "", text)
-		if code/100 == 2 {
-			sent++
-		}
+	sent := c.sendRoom(ctx, room, user, members, text)
+	if h := c.chatHook.Load(); h != nil {
+		h.RoomText(room, user, name, string(body))
 	}
 	c.log.Info("sip: message to a room", "from", user, "room", room, "members", len(members)-1, "sent", sent)
 	return 200, "OK"
+}
+
+// sendRoom sends a text from a room to its members, and returns the
+// number of members that got it or that wait for it.
+//
+//   - skip: the member that does not get the text (the sender); empty
+//     for none.
+//   - text: the text, with the sender in front.
+func (c *Channel) sendRoom(ctx context.Context, room, skip string, members []string, text string) int {
+	sent := 0
+	for _, m := range members {
+		if m == skip {
+			continue
+		}
+		if code, _ := c.relayOrHold(ctx, room, room, m, "", []byte(text)); code/100 == 2 {
+			sent++
+		}
+	}
+	return sent
+}
+
+// PostToRoom sends a message from outside D-PBX, for example from a
+// Matrix room, to each member of a chat room. The chat bridge does not
+// get it back.
+//
+//   - room: the room, as Config.ChatRooms names it.
+//   - who: the name of the sender, which goes in front of the text.
+//   - text: the message.
+func (c *Channel) PostToRoom(ctx context.Context, room, who, text string) error {
+	members, ok := c.cfg.ChatRooms[room]
+	if !ok {
+		return fmt.Errorf("%w: no chat room %q", module.ErrNoText, room)
+	}
+	text = who + ": " + text
+	if len(text) > maxMessage {
+		return fmt.Errorf("sip: the message has %d bytes; the limit is %d", len(text), maxMessage)
+	}
+	ctx, cancel := context.WithTimeout(ctx, textTimeout)
+	defer cancel()
+	sent := c.sendRoom(ctx, room, "", members, text)
+	c.log.Info("sip: message to a room from a bridge", "from", who, "room", room, "sent", sent)
+	return nil
 }
 
 // toTrunk sends a message to a number with TextTrunk.

@@ -90,5 +90,6 @@ nav:
   - Hotel features: hotel.md
   - Shared lines: shared-lines.md
   - Presence and team chat: presence.md
+  - Chat bridge (Matrix, XMPP): chat-bridge.md
   - Standards: standards.md
   - Documentation style: STYLE.md

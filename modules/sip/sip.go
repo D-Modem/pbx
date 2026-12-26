@@ -202,17 +202,18 @@ type Channel struct {
 
 	ctx      context.Context // the context of Receive, the parent of all calls
 	router   module.Router
-	counts   atomic.Pointer[counter] // the voicemail counts, for the message waiting lamp; nil for none
-	mwi      mwiSubs                 // the message-summary and dialog subscriptions
-	presence presence                // the calls of each local user, for the busy lamps
-	sca      sharedLines             // the appearances of the shared lines
-	status   statuses                // the published presence of each user
-	held     heldTexts               // the messages that wait for a phone
-	features module.Features         // the host, for the DND of presence; nil for none
-	sites    module.Admission        // the host, for the bandwidth of the sites; nil for none
-	texts    module.Texter           // the host, for TextTrunk; nil if it cannot send texts
-	inboxes  module.Inboxes          // the host, for the inboxes of apps; nil for none
-	desks    module.HotDesks         // the users at shared phones; nil for none
+	counts   atomic.Pointer[counter]     // the voicemail counts, for the message waiting lamp; nil for none
+	mwi      mwiSubs                     // the message-summary and dialog subscriptions
+	presence presence                    // the calls of each local user, for the busy lamps
+	sca      sharedLines                 // the appearances of the shared lines
+	status   statuses                    // the published presence of each user
+	held     heldTexts                   // the messages that wait for a phone
+	features module.Features             // the host, for the DND of presence; nil for none
+	sites    module.Admission            // the host, for the bandwidth of the sites; nil for none
+	texts    module.Texter               // the host, for TextTrunk; nil if it cannot send texts
+	inboxes  module.Inboxes              // the host, for the inboxes of apps; nil for none
+	desks    module.HotDesks             // the users at shared phones; nil for none
+	chatHook atomic.Pointer[chatHookBox] // the chat bridge (SetChatHook); nil for none
 }
 
 // ModuleInfo returns the registry entry of the module.
