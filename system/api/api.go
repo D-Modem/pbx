@@ -68,6 +68,14 @@ type Queue struct {
 	Waiting int           `json:"waiting"`
 	Longest int           `json:"longest"`
 	Members []QueueMember `json:"members"`
+	// The live service level: Level percent of Calls calls in the last
+	// Window minutes were answered in Seconds or less. Target is the
+	// level of the alarm; 0 for none.
+	Level   float64 `json:"service_level"`
+	Calls   int     `json:"service_calls"`
+	Seconds int     `json:"service_seconds"`
+	Target  int     `json:"service_target,omitempty"`
+	Window  int     `json:"service_window"`
 }
 
 // QueueMember is one member of a call queue.
@@ -79,6 +87,10 @@ type QueueMember struct {
 	// Skills are the skills of the member and their levels; empty
 	// for none.
 	Skills map[string]int `json:"skills,omitempty"`
+	// State is the live state: idle, ringing, on-call, wrap-up or
+	// paused. Since is when it started.
+	State string    `json:"state"`
+	Since time.Time `json:"since"`
 }
 
 // Campaign is the state of an outbound campaign of a queue. The fields
@@ -229,6 +241,9 @@ type Deps struct {
 	ClearNumbers func(name string) error
 	// SetCampaign starts or stops a campaign.
 	SetCampaign func(name string, run bool) error
+	// SetPaused pauses a queue member in all its queues, or ends the
+	// pause.
+	SetPaused func(target string, paused bool) error
 	// Doors lists the names of the doors (app.door), sorted.
 	Doors func() []string
 	// OpenDoor opens a door. The name is one of Doors.
@@ -306,6 +321,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/voicemail/{box}", s.voicemail)
 	s.handle("GET /api/v1/conferences", s.conferences)
 	s.handle("GET /api/v1/queues", s.queues)
+	s.handle("PUT /api/v1/queues/members/{target}", s.setMember)
 	s.handle("GET /api/v1/schedules", s.schedules)
 	s.handle("PUT /api/v1/schedules/{name}", s.setSchedule)
 	s.handle("GET /api/v1/reminders", s.reminders)

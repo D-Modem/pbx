@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -56,12 +57,7 @@ type FaxSendConfig struct {
 	// Spool is the folder of the fax files; the worker must be able to
 	// read it. Default "/var/spool/dpbx/faxout".
 	Spool string `json:"spool"`
-	// Convert is the program that makes a TIFF fax file of a PDF file:
-	// "{in}" is the PDF and "{out}" the TIFF. Default: Ghostscript.
-	Convert []string `json:"convert"`
-	// Paper is the paper size of a converted PDF, for Ghostscript:
-	// default "letter"; "a4" for Europe.
-	Paper string `json:"paper"`
+	converter
 	// Profile is the dmodem.conf profile of the fax settings, for
 	// example the header line; empty for [general].
 	Profile string `json:"profile"`
@@ -73,6 +69,54 @@ type FaxSendConfig struct {
 	Ring  int `json:"ring"`
 	// Parallel is how many faxes go at the same time; default 2.
 	Parallel int `json:"parallel"`
+	// BroadcastParallel is how many faxes of broadcasts go at the same
+	// time, in the Parallel slots. Default Parallel-1 (at least 1), so
+	// that a long list keeps one line free for single faxes.
+	BroadcastParallel int `json:"broadcast_parallel"`
+}
+
+// converter is the conversion of PDF files to TIFF fax pages. The fax
+// settings that read PDF files have it.
+type converter struct {
+	// Convert is the program that makes a TIFF fax file of a PDF file:
+	// "{in}" is the PDF and "{out}" the TIFF. Default: Ghostscript.
+	Convert []string `json:"convert"`
+	// Paper is the paper size of a converted PDF, for Ghostscript:
+	// default "letter"; "a4" for Europe.
+	Paper string `json:"paper"`
+}
+
+// defaults sets the paper and the program, if they are not set.
+func (c *converter) defaults() {
+	if c.Paper == "" {
+		c.Paper = "letter"
+	}
+	if len(c.Convert) == 0 {
+		c.Convert = []string{"gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=tiffg3", "-r204x196",
+			"-dFIXEDMEDIA", "-sPAPERSIZE=" + c.Paper, "-dPDFFitPage", "-sOutputFile={out}", "{in}"}
+	}
+}
+
+// toTIFF converts a PDF file to a TIFF fax file, in the media sandbox.
+//
+//   - pdf: the PDF file.
+//   - tif: the TIFF file to write; it is removed if the conversion fails.
+//   - log: for the output of the program.
+func (c *converter) toTIFF(pdf, tif string, log *slog.Logger) error {
+	args := make([]string, len(c.Convert))
+	for i, a := range c.Convert {
+		args[i] = strings.NewReplacer("{in}", pdf, "{out}", tif).Replace(a)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	defer sandbox.Apply(cmd, sandbox.Media)()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		os.Remove(tif)
+		log.Warn("app.worker: fax convert", "pdf", pdf, "err", err, "output", string(out))
+		return errors.New("the PDF file could not be converted to fax pages")
+	}
+	return nil
 }
 
 // Limits of email to fax.
@@ -98,13 +142,7 @@ func (c *FaxSendConfig) validate() error {
 	if c.Spool == "" {
 		c.Spool = "/var/spool/dpbx/faxout"
 	}
-	if c.Paper == "" {
-		c.Paper = "letter"
-	}
-	if len(c.Convert) == 0 {
-		c.Convert = []string{"gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=tiffg3", "-r204x196",
-			"-dFIXEDMEDIA", "-sPAPERSIZE=" + c.Paper, "-dPDFFitPage", "-sOutputFile={out}", "{in}"}
-	}
+	c.defaults()
 	if c.Tries <= 0 {
 		c.Tries = 3
 	}
@@ -116,6 +154,9 @@ func (c *FaxSendConfig) validate() error {
 	}
 	if c.Parallel <= 0 {
 		c.Parallel = 2
+	}
+	if c.BroadcastParallel <= 0 || c.BroadcastParallel > c.Parallel {
+		c.BroadcastParallel = max(1, c.Parallel-1)
 	}
 	return nil
 }
@@ -141,6 +182,12 @@ type faxJob struct {
 	pages  int      // the pages of the last try, for the reply
 	caller string   // the user of the calls; "" for the Caller of the configuration
 	status *module.FaxStatus
+	// done is called when the job ends, in place of the removal of the
+	// files: a broadcast shares its files, and fax-on-demand keeps them.
+	// nil: the files are removed.
+	done func(sent bool)
+	// broadcast tells that the job takes a slot of the broadcasts.
+	broadcast bool
 }
 
 // faxSender reads the mailbox and sends the faxes. It runs from
@@ -151,13 +198,15 @@ type faxSender struct {
 	smtp *mailer.SMTP // for the replies; nil for none
 	sw   module.Switch
 	slot chan struct{} // a token for each fax that can go now
+	bc   chan struct{} // a token for each broadcast fax that can go now
 	stop context.CancelFunc
 	ctx  context.Context // ends at close
 	wg   sync.WaitGroup
 	seq  atomic.Int64 // for the spool file names
 
-	mu   sync.Mutex
-	jobs []*module.FaxStatus // the last keepFaxes faxes, oldest first
+	mu         sync.Mutex
+	jobs       []*module.FaxStatus // the last keepFaxes faxes, oldest first
+	broadcasts []*broadcast        // the last keepBroadcasts broadcasts, oldest first
 }
 
 // startFaxSender starts email to fax.
@@ -169,7 +218,8 @@ func (a *App) startFaxSender(cfg *FaxConfig, sw module.Switch) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	fs := &faxSender{a: a, cfg: cfg.Send, sw: sw, slot: make(chan struct{}, cfg.Send.Parallel), stop: cancel, ctx: ctx}
+	fs := &faxSender{a: a, cfg: cfg.Send, sw: sw, slot: make(chan struct{}, cfg.Send.Parallel),
+		bc: make(chan struct{}, cfg.Send.BroadcastParallel), stop: cancel, ctx: ctx}
 	if cfg.SMTP.Addr != "" {
 		fs.smtp = &cfg.SMTP
 	}
@@ -200,29 +250,12 @@ func (a *App) SendFax(u module.FaxUpload) (string, error) {
 		return "", errors.New("app.worker is closed")
 	case number == "":
 		return "", errors.New("the fax number is not valid")
-	case len(u.Files) == 0:
-		return "", errors.New("no PDF or TIFF file")
-	case len(u.Files) > maxFaxFiles:
-		return "", fmt.Errorf("more than %d files", maxFaxFiles)
 	}
-	job := &faxJob{from: u.Notify, number: number}
-	for _, f := range u.Files {
-		kind := sniffKind(f.Data)
-		if kind == "" {
-			removeAll(job.files)
-			return "", fmt.Errorf("%s is not a PDF or TIFF file", f.Name)
-		}
-		if len(f.Data) > maxFaxFile {
-			removeAll(job.files)
-			return "", fmt.Errorf("%s is larger than %d MB", f.Name, maxFaxFile>>20)
-		}
-		name, err := fs.store(kind, f.Data)
-		if err != nil {
-			removeAll(job.files)
-			return "", fmt.Errorf("%s: %w", f.Name, err)
-		}
-		job.files = append(job.files, name)
+	files, err := fs.storeFiles(u.Files)
+	if err != nil {
+		return "", err
 	}
+	job := &faxJob{from: u.Notify, number: number, files: files}
 	fs.start(job, "web", u.By)
 	a.log.Info("app.worker: fax from the web", "to", number, "by", u.By, "files", len(u.Files))
 	return job.status.ID, nil
@@ -243,23 +276,34 @@ func (a *App) Faxes() []module.FaxStatus {
 	return out
 }
 
-// start records a job in the list and starts its calls.
+// start records a job in the list of the last faxes and starts its
+// calls.
 //
 //   - job: the fax, with its files in the spool.
-//   - source: "email" or "web".
+//   - source: "email", "web" or "demand".
 //   - by: the sender.
 func (fs *faxSender) start(job *faxJob, source, by string) {
-	now := time.Now()
-	job.status = &module.FaxStatus{
-		ID: fmt.Sprintf("%s-%d", now.Format("20060102150405"), fs.seq.Add(1)), Number: job.number,
-		Source: source, By: by, Files: len(job.files), State: module.FaxQueued, Created: now, Updated: now,
-	}
+	fs.newStatus(job, source, by)
 	fs.mu.Lock()
 	fs.jobs = append(fs.jobs, job.status)
 	if len(fs.jobs) > keepFaxes {
 		fs.jobs = slices.Delete(fs.jobs, 0, len(fs.jobs)-keepFaxes)
 	}
 	fs.mu.Unlock()
+	fs.run(job)
+}
+
+// newStatus gives a job its status, in the queued state.
+func (fs *faxSender) newStatus(job *faxJob, source, by string) {
+	now := time.Now()
+	job.status = &module.FaxStatus{
+		ID: fmt.Sprintf("%s-%d", now.Format("20060102150405"), fs.seq.Add(1)), Number: job.number,
+		Source: source, By: by, Files: len(job.files), State: module.FaxQueued, Created: now, Updated: now,
+	}
+}
+
+// run starts the calls of a job that has its status.
+func (fs *faxSender) run(job *faxJob) {
 	fs.wg.Add(1)
 	go fs.send(fs.ctx, job)
 }
@@ -532,39 +576,68 @@ func (fs *faxSender) store(kind string, data []byte) (string, error) {
 		return "", err
 	}
 	defer os.Remove(pdf)
-	args := make([]string, len(fs.cfg.Convert))
-	for i, a := range fs.cfg.Convert {
-		args[i] = strings.NewReplacer("{in}", pdf, "{out}", tif).Replace(a)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	defer sandbox.Apply(cmd, sandbox.Media)()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(tif)
-		fs.a.log.Warn("app.worker: fax convert", "err", err, "output", string(out))
-		return "", errors.New("the PDF file could not be converted to fax pages")
+	if err := fs.cfg.toTIFF(pdf, tif, fs.a.log); err != nil {
+		return "", err
 	}
 	return tif, nil
+}
+
+// storeFiles checks the uploaded documents and writes them to the
+// spool as TIFF files. If one fails, it removes the files that it
+// wrote.
+//
+//   - files: the documents of a web upload.
+func (fs *faxSender) storeFiles(files []module.FaxFile) ([]string, error) {
+	switch {
+	case len(files) == 0:
+		return nil, errors.New("no PDF or TIFF file")
+	case len(files) > maxFaxFiles:
+		return nil, fmt.Errorf("more than %d files", maxFaxFiles)
+	}
+	var out []string
+	for _, f := range files {
+		kind := sniffKind(f.Data)
+		if kind == "" {
+			removeAll(out)
+			return nil, fmt.Errorf("%s is not a PDF or TIFF file", f.Name)
+		}
+		if len(f.Data) > maxFaxFile {
+			removeAll(out)
+			return nil, fmt.Errorf("%s is larger than %d MB", f.Name, maxFaxFile>>20)
+		}
+		name, err := fs.store(kind, f.Data)
+		if err != nil {
+			removeAll(out)
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		out = append(out, name)
+	}
+	return out, nil
 }
 
 // send makes the calls of a job until the fax goes or the tries end,
 // then tells the sender.
 func (fs *faxSender) send(ctx context.Context, job *faxJob) {
 	defer fs.wg.Done()
-	defer removeAll(job.files)
+	sent := false
+	defer func() {
+		if job.done != nil {
+			job.done(sent)
+		} else {
+			removeAll(job.files)
+		}
+	}()
 	var last string
 	for try := 1; try <= fs.cfg.Tries; try++ {
-		select {
-		case fs.slot <- struct{}{}:
-		case <-ctx.Done():
+		if !fs.acquire(ctx, job) {
 			fs.update(job, func(st *module.FaxStatus) { st.State, st.Problem = module.FaxFailed, "D-PBX stopped" })
 			return
 		}
 		fs.update(job, func(st *module.FaxStatus) { st.State, st.Tries = module.FaxSending, try })
 		r, err := fs.call(ctx, job)
-		<-fs.slot
+		fs.release(job)
 		if err == nil && r.result == "NO_ERROR" {
+			sent = true
 			job.pages = r.pages
 			fs.update(job, func(st *module.FaxStatus) { st.State, st.Pages, st.Problem = module.FaxSent, r.pages, "" })
 			fs.a.log.Info("app.worker: fax sent", "to", job.number, "pages", r.pages, "try", try)
@@ -588,6 +661,35 @@ func (fs *faxSender) send(ctx context.Context, job *faxJob) {
 	}
 	fs.update(job, func(st *module.FaxStatus) { st.State = module.FaxFailed })
 	fs.reply(ctx, job, fmt.Sprintf("not sent after %d tries: %s", fs.cfg.Tries, last), "")
+}
+
+// acquire waits for a free slot: first a broadcast slot for a job of
+// a broadcast, then a line. It returns false if ctx ends first.
+func (fs *faxSender) acquire(ctx context.Context, job *faxJob) bool {
+	if job.broadcast {
+		select {
+		case fs.bc <- struct{}{}:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	select {
+	case fs.slot <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		if job.broadcast {
+			<-fs.bc
+		}
+		return false
+	}
+}
+
+// release gives back the slots of acquire.
+func (fs *faxSender) release(job *faxJob) {
+	<-fs.slot
+	if job.broadcast {
+		<-fs.bc
+	}
 }
 
 // call makes one call and gives it to a worker with faxsend.

@@ -26,7 +26,7 @@ func TestAlarmsConfig(t *testing.T) {
 		Web:    &web.Config{TLSCert: "/etc/dpbx/web.pem"},
 		SIP:    json.RawMessage(`{"websocket":[{"addr":"0.0.0.0:8089","tls_cert":"/etc/dpbx/ws.pem"}]}`),
 	}
-	d, err := newDiagnostics(cfg, nil, nil, nil, metrics.New(metrics.Sources{}), slog.New(slog.DiscardHandler))
+	d, err := newDiagnostics(cfg, nil, nil, nil, nil, metrics.New(metrics.Sources{}), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

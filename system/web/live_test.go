@@ -257,6 +257,7 @@ type fakeLive struct {
 	nums   []string // the numbers of "renewals"
 	pin    string   // the PIN of "ops", which user 201 owns
 	locked bool     // "ops" is locked
+	paused bool     // sip:201 is paused
 }
 
 func (f *fakeLive) Campaigns() []Campaign {
@@ -288,11 +289,26 @@ func (f *fakeLive) AddNumbers(name string, numbers []string) (int, error) {
 func (f *fakeLive) Queues() []Queue {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	q := Queue{Name: "support", Waiting: 2, Longest: 75 * time.Second, Members: []QueueMember{{Target: "sip:201", Busy: true, Calls: 4}}}
+	state := "on-call"
+	if f.paused {
+		state = "paused"
+	}
+	q := Queue{Name: "support", Waiting: 2, Longest: 75 * time.Second, Level: 62, LevelCalls: 8, Target: 80,
+		Members: []QueueMember{{Target: "sip:201", Busy: true, Calls: 4, State: state, Since: time.Now().Add(-90 * time.Second)}}}
 	for _, a := range f.agents {
 		q.Members = append(q.Members, QueueMember{Target: a, Agent: true})
 	}
 	return []Queue{q}
+}
+
+func (f *fakeLive) SetPaused(target string, paused bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if target != "sip:201" {
+		return errors.New("not a member")
+	}
+	f.paused = paused
+	return nil
 }
 
 func (f *fakeLive) SetAgent(queue, target string, in bool) error {
@@ -383,6 +399,18 @@ func TestQueuesAndConferences(t *testing.T) {
 	page := getOK(t, c, srv.URL+"/queues")
 	if !strings.Contains(page, "Callers waiting: 2. Longest wait: 1m15s") || !strings.Contains(page, "On a call") || strings.Contains(page, "Log out</button>") {
 		t.Fatalf("queues:\n%s", page)
+	}
+	if !strings.Contains(page, `<span class="bad">62%</span> of 8 calls, target 80%`) || !strings.Contains(page, "1m30s") || !strings.Contains(page, ">Pause</button>") {
+		t.Errorf("live state:\n%s", page)
+	}
+	if loc := postForm(t, c, srv.URL+"/queues/pause", csrf, url.Values{"target": {"sip:201"}, "paused": {"1"}}); loc != "/queues?done=paused" || !live.paused {
+		t.Errorf("pause: %s", loc)
+	}
+	if page := getOK(t, c, srv.URL+"/queues?done=paused"); !strings.Contains(page, "The agent is paused in all queues.") || !strings.Contains(page, ">Ready</button>") || !strings.Contains(page, "<td>Paused</td>") {
+		t.Errorf("after pause:\n%s", page)
+	}
+	if loc := postForm(t, c, srv.URL+"/queues/pause", csrf, url.Values{"target": {"sip:299"}, "paused": {"1"}}); !strings.Contains(loc, "error=") {
+		t.Errorf("pause of no member: %s", loc)
 	}
 	if loc := postForm(t, c, srv.URL+"/queues/support/agents", csrf, url.Values{"target": {" sip:202 "}, "in": {"1"}}); loc != "/queues?done=in" {
 		t.Errorf("log in: %s", loc)

@@ -88,6 +88,13 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			log = append(log, fmt.Sprint("run ", name, " ", run))
 			return nil
 		},
+		SetPaused: func(target string, paused bool) error {
+			if target != "sip:201" {
+				return errors.New("not a member")
+			}
+			log = append(log, fmt.Sprint("pause ", target, " ", paused))
+			return nil
+		},
 		Doors: func() []string { return []string{"front", "gate"} },
 		OpenDoor: func(_ context.Context, name string) error {
 			if name == "gate" {
@@ -290,6 +297,9 @@ func TestCampaigns(t *testing.T) {
 		{"POST", "/api/v1/campaigns/renewals/numbers", `{"numbers":[]}`, 400, "", ""},
 		{"PUT", "/api/v1/campaigns/renewals", `{"running":true}`, 204, "", "run renewals true"},
 		{"PUT", "/api/v1/campaigns/renewals", `{}`, 400, "", ""},
+		{"PUT", "/api/v1/queues/members/sip:201", `{"paused":true}`, 204, "", "pause sip:201 true"},
+		{"PUT", "/api/v1/queues/members/sip:299", `{"paused":true}`, 404, "", ""},
+		{"PUT", "/api/v1/queues/members/sip:201", `{}`, 400, "", ""},
 		{"PUT", "/api/v1/campaigns/nope", `{"running":true}`, 404, "", ""},
 		{"DELETE", "/api/v1/campaigns/renewals/numbers", "", 204, "", "clear renewals"},
 	} {

@@ -146,6 +146,12 @@ type Deps struct {
 	SendFax func(u module.FaxUpload) (string, error)
 	// Faxes lists the last faxes, newest first.
 	Faxes func() []module.FaxStatus
+	// Broadcasts sends one document to a list of fax numbers, on the
+	// fax page. nil: no broadcast form.
+	Broadcasts FaxBroadcaster
+	// FaxDocuments lists the documents of fax-on-demand, for the fax
+	// page. nil: none.
+	FaxDocuments func() []module.FaxDocument
 	// Updates looks for system updates and installs them. nil: no
 	// updates page.
 	Updates Updater
@@ -354,14 +360,14 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
-	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }, "urlPath": url.PathEscape,
+	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "agentState": agentState, "sub": func(a, b int) int { return a - b }, "urlPath": url.PathEscape,
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
 		"secs":    func(n int) string { return duration(time.Duration(n) * time.Second) },
 		"presets": func() []sipprov.Preset { return sipprov.Presets },
 		"ms":      func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
+	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
 		"history", "voicemail", "mailbox", "queues", "queue-report", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {

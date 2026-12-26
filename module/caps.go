@@ -1,14 +1,17 @@
 package module
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/D-Modem/pbx/media"
@@ -962,7 +965,7 @@ const (
 type FaxStatus struct {
 	ID      string
 	Number  string
-	Source  string // "email" or "web"
+	Source  string // "email", "web", "broadcast" or "demand"
 	By      string // the sender address or the GUI user
 	Files   int
 	State   string // FaxQueued, FaxSending, FaxSent or FaxFailed
@@ -985,6 +988,53 @@ type FaxUpload struct {
 	Files  []FaxFile // the documents, in order
 	By     string    // the GUI user, for the log and the list
 	Notify string    // an email address for the result; "" for none
+}
+
+// FaxBroadcast is one document that the web GUI sends to a list of fax
+// numbers.
+type FaxBroadcast struct {
+	Name    string    // a name for the list and the report; "" for none
+	Numbers []string  // the fax numbers, with or without "+" and separators
+	Files   []FaxFile // the documents, in order, the same for each number
+	By      string    // the GUI user, for the log and the list
+	Notify  string    // an email address for the report; "" for none
+}
+
+// FaxBroadcastStatus is the state of one fax broadcast.
+type FaxBroadcastStatus struct {
+	ID      string
+	Name    string
+	By      string
+	Total   int  // the numbers of the list
+	Sent    int  // the faxes that went
+	Failed  int  // the faxes that failed after all tries
+	Done    bool // no fax of the list waits or goes
+	Created time.Time
+	Updated time.Time
+	Faxes   []FaxStatus // one for each number, in the order of the list
+}
+
+// CSV returns the report of a broadcast as CSV: one line for each
+// number, with the state, the pages, the tries and the problem.
+func (s FaxBroadcastStatus) CSV() []byte {
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	w.Write([]string{"number", "state", "pages", "tries", "problem", "updated"})
+	for _, f := range s.Faxes {
+		w.Write([]string{f.Number, f.State, strconv.Itoa(f.Pages), strconv.Itoa(f.Tries), f.Problem, f.Updated.Format(time.RFC3339)})
+	}
+	w.Flush()
+	return b.Bytes()
+}
+
+// FaxDocument is one document of fax-on-demand, with how many callers
+// got it since D-PBX started.
+type FaxDocument struct {
+	Code   string // the keys that select the document
+	Name   string // the file name, without the folder
+	Asked  int    // the callers that selected the document
+	Sent   int    // the faxes that went
+	Failed int
 }
 
 // MailboxEmail is an optional interface of the voicemail boxes: the

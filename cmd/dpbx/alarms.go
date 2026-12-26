@@ -73,8 +73,9 @@ func (d *diagnostics) health() []health.State { return d.monitor.States() }
 //
 //   - ch: the SIP channel, for the trunks and the registrations.
 //   - node: the cluster node; nil for no cluster.
+//   - queues: the service levels of the call queues; nil for none.
 //   - collector: gets the alarm counts.
-func newDiagnostics(cfg *fileConfig, ch module.Module, node *cluster.Node, acme func() *x509.Certificate, collector *metrics.Collector, log *slog.Logger) (*diagnostics, error) {
+func newDiagnostics(cfg *fileConfig, ch module.Module, node *cluster.Node, acme func() *x509.Certificate, queues func() []health.Queue, collector *metrics.Collector, log *slog.Logger) (*diagnostics, error) {
 	ac := cfg.Alarms
 	if ac == nil {
 		ac = &alarmsConfig{}
@@ -99,7 +100,7 @@ func newDiagnostics(cfg *fileConfig, ch module.Module, node *cluster.Node, acme 
 		return out
 	})
 	var checks []health.Check
-	for _, c := range diagnosticChecks(cfg, ac, ch, node, acme) {
+	for _, c := range diagnosticChecks(cfg, ac, ch, node, acme, queues) {
 		if !slices.Contains(ac.Off, c.Name) {
 			checks = append(checks, c)
 		}
@@ -125,7 +126,7 @@ func (d *diagnostics) start(ctx context.Context, cfg *fileConfig, hub *api.Hub, 
 }
 
 // diagnosticChecks returns the health checks of the configuration.
-func diagnosticChecks(cfg *fileConfig, ac *alarmsConfig, ch module.Module, node *cluster.Node, acme func() *x509.Certificate) []health.Check {
+func diagnosticChecks(cfg *fileConfig, ac *alarmsConfig, ch module.Module, node *cluster.Node, acme func() *x509.Certificate, queues func() []health.Queue) []health.Check {
 	sc, _ := ch.(*sip.Channel)
 	trunks := func() []sip.TrunkStatus {
 		if sc == nil {
@@ -167,6 +168,9 @@ func diagnosticChecks(cfg *fileConfig, ac *alarmsConfig, ch module.Module, node 
 	}, nil))
 	if sc != nil {
 		checks = append(checks, health.Registrations(func() int { return len(sc.Registrations()) }, 5))
+	}
+	if queues != nil {
+		checks = append(checks, health.Queues(queues))
 	}
 	if node != nil {
 		checks = append(checks, health.Cluster(func() []health.Node {

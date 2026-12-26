@@ -20,6 +20,8 @@ exactly as it arrives. Fax can also go as T.38.
 
 - Voicemail with email and transcripts, fax to and from email and the
   web, and a personal fax machine on each extension.
+- Fax broadcast to a list of numbers with a report, and fax-on-demand:
+  a caller keys a number and gets the document as a fax.
 - Ring groups, call queues, conference rooms with video, video meetings
   in the browser with a grid and screen share, parking, transfer,
   pickup, paging (also to multicast speakers and Poly phones),
@@ -29,6 +31,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Skills-based routing: each caller gets the best free agent with the
   necessary skills, for example a language. After the call, the caller
   can score the agent in a short keypad survey.
+- A live view of each agent (free, on a call, wrap-up, paused) and of
+  the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem

@@ -125,7 +125,9 @@ func (c *conn) read() error {
 			if wc := c.lookup(h.Call); wc != nil {
 				c.log.Info("app.worker: event", "worker", c.name, "call", h.Call, "kind", m.Kind, "text", m.Text)
 				if m.Kind == bus.EventStats && strings.HasPrefix(m.Text, "fax=1 ") {
-					wc.fax.Store(&m.Text) // the result of a received fax
+					// A copy: the reader parses the next Event into m.
+					text := m.Text
+					wc.fax.Store(&text) // the result of the fax
 				}
 			}
 		case *bus.Close:

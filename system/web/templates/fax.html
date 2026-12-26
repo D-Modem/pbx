@@ -24,4 +24,42 @@
   {{end}}
   </tbody>
 </table>
+{{if .Status.Broadcast}}
+<h2>Broadcast</h2>
+<form class="grid" method="post" action="/fax/broadcast" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="bname">Name</label><input id="bname" name="name" placeholder="Price list, March">
+  <label for="numbers">Fax numbers</label><textarea id="numbers" name="numbers" rows="6" required placeholder="+1 555 123 4567&#10;+1 555 765 4321">{{.Status.Numbers}}</textarea>
+  <p class="hint">One number on each line, or with commas between them. At most 1000. D-PBX removes the numbers that are in the list two times.</p>
+  <label for="bfiles">Documents</label><input id="bfiles" name="files" type="file" accept=".pdf,.tif,.tiff,application/pdf,image/tiff" multiple required>
+  <label for="bnotify">Email the report to</label><input id="bnotify" name="notify" type="email" placeholder="you@example.com">
+  <p class="hint">Optional. The report has the result for each number, and a CSV file.</p>
+  <div class="buttons"><button class="primary">Send to all</button></div>
+</form>
+<table>
+  <thead><tr><th>Name</th><th>Numbers</th><th>Sent</th><th>Failed</th><th>State</th><th>By</th><th>Queued</th></tr></thead>
+  <tbody>
+  {{range .Status.Broadcasts}}
+    <tr>
+      <td><a href="/fax/broadcast/{{.ID}}">{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</a></td>
+      <td>{{.Total}}</td><td>{{.Sent}}</td><td>{{.Failed}}</td>
+      <td>{{if .Done}}done{{else}}sending{{end}}</td><td>{{.By}}</td><td>{{since .Created}} ago</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No broadcasts since D-PBX started.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{if .Status.Documents}}
+<h2>Fax-on-demand</h2>
+<table>
+  <thead><tr><th>Code</th><th>Document</th><th>Asked</th><th>Sent</th><th>Failed</th></tr></thead>
+  <tbody>
+  {{range .Status.Documents}}
+    <tr><td class="mono">{{.Code}}</td><td>{{.Name}}</td><td>{{.Asked}}</td><td>{{.Sent}}</td><td>{{.Failed}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
 {{end}}

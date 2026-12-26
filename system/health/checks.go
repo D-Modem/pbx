@@ -498,3 +498,35 @@ type pathError struct {
 
 func (e *pathError) Error() string { return e.path + ": " + e.err.Error() }
 func (e *pathError) Unwrap() error { return e.err }
+
+// Queue is the live service level of one call queue.
+type Queue struct {
+	Name     string
+	Level    float64 // the service level in percent
+	Calls    int     // the calls in the window of the level
+	Target   int     // the lowest good level in percent; 0 for no check
+	MinCalls int     // the fewest calls for an alarm
+}
+
+// Queues checks that the live service level of each call queue is at
+// its target or higher. A queue with fewer calls than MinCalls is good,
+// so that one slow call on a quiet line does not raise an alarm.
+//
+//   - queues: the queues.
+func Queues(queues func() []Queue) Check {
+	return Check{Name: "queues", Title: "Queue service levels", Run: func(context.Context) []Result {
+		var out []Result
+		for _, q := range queues() {
+			if q.Target <= 0 {
+				continue
+			}
+			r := Result{Object: q.Name, Text: fmt.Sprintf("%.0f%% of %d calls, target %d%%", q.Level, q.Calls, q.Target)}
+			if q.Calls >= q.MinCalls && q.Level < float64(q.Target) {
+				r.Severity = alarm.Minor
+				r.Text = fmt.Sprintf("service level %.0f%% of %d calls, under the target %d%%", q.Level, q.Calls, q.Target)
+			}
+			out = append(out, r)
+		}
+		return out
+	}}
+}
