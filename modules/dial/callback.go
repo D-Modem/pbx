@@ -219,15 +219,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 func (q *queue) ready(w *waiter) (ok bool, wake <-chan struct{}) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for _, x := range q.waiting {
-		if x == w {
-			break
-		}
-		if !x.ringing {
-			return false, q.changed
-		}
-	}
-	return len(q.free()) > 0, q.changed
+	return len(q.available(w)) > 0, q.changed
 }
 
 // waitReady waits until the place of w comes and a member is free. It

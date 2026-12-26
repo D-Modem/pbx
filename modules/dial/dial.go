@@ -63,6 +63,7 @@ type App struct {
 	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
 	limits   *limits           // the call limits of cfg.CallLimits
 	rings    *rings            // the distinctive ring patterns of cfg.Rings
+	prepaid  *prepaidState     // app.prepaid: the accounts and rates; nil for the other apps
 	campons  campons           // the camp-ons that wait
 
 	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
@@ -87,6 +88,9 @@ type Config struct {
 	SIPREC bool `json:"siprec"`
 	// Queues are the call queues of app.queue, by name.
 	Queues map[string]QueueConfig `json:"queues"`
+	// Skills are the skills of the queue members, by target, for
+	// example {"sip:201": {"spanish": 5}}. See QueueConfig.Needs.
+	Skills map[string]Skills `json:"skills"`
 	// Campaigns are the outbound campaigns of app.queue, by name.
 	Campaigns map[string]CampaignConfig `json:"campaigns"`
 	// DoNotCall is a file of numbers that the campaigns never call,
@@ -108,6 +112,8 @@ type Config struct {
 	// Rings are the distinctive ring patterns (option "alert=name")
 	// and the patterns of callers.
 	Rings RingConfig `json:"rings"`
+	// Prepaid is the accounts, rates and target of app.prepaid.
+	Prepaid PrepaidConfig `json:"prepaid"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -177,6 +183,8 @@ func (a *App) Provision(host module.Host) error {
 		return a.provisionCampaigns()
 	case lcrInfo.ID:
 		return a.provisionLCR()
+	case prepaidInfo.ID:
+		return a.provisionPrepaid()
 	case pageInfo.ID:
 		return a.provisionPages()
 	}
@@ -213,6 +221,13 @@ type options struct {
 	exit string
 	// prio is the priority of the caller in a queue.
 	prio int
+	// needs are the skills that the caller in a queue needs, from the
+	// option "skill="; nil for none.
+	needs Skills
+	// stay keeps the incoming call up when the far side hangs up
+	// first: connect then returns errFarEnded, for example for the
+	// post-call survey of a queue.
+	stay bool
 	// cid is the name of the caller ID to send (Config.CallerIDs); ""
 	// for the number of the caller.
 	cid string
@@ -225,6 +240,9 @@ type options struct {
 	// privacy hides or shows the caller ID (privacyHide, privacyShow);
 	// privacyUser for the setting of the caller.
 	privacy int
+	// talk is the longest talk time of the bridge; 0 for no limit. The
+	// caller hears a beep one minute before the end (app.prepaid).
+	talk time.Duration
 	// alert is the name of the distinctive ring pattern (Config.Rings);
 	// "" for the pattern of the caller, or none.
 	alert string
@@ -345,6 +363,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.spy(ctx, call, args)
 	case lcrInfo.ID:
 		return a.leastCost(ctx, call, args)
+	case prepaidInfo.ID:
+		return a.prepaidRun(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {

@@ -25,6 +25,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/health"
 )
@@ -75,6 +76,9 @@ type QueueMember struct {
 	Dynamic bool   `json:"dynamic"`
 	Busy    bool   `json:"busy"`
 	Calls   int    `json:"calls"`
+	// Skills are the skills of the member and their levels; empty
+	// for none.
+	Skills map[string]int `json:"skills,omitempty"`
 }
 
 // Campaign is the state of an outbound campaign of a queue. The fields
@@ -179,6 +183,9 @@ type Deps struct {
 	EndCall func(id string) bool
 	// Hotel is the rooms of app.hotel.
 	Hotel Hotel
+	// Prepaid returns the accounts of app.prepaid; nil, or a nil
+	// result, for no app.prepaid.
+	Prepaid func() *prepaid.Store
 	// Redirect moves a call by ID to a number, and tells if it was
 	// found (core.Dialplan.Redirect).
 	Redirect func(id, context, exten string) bool
@@ -322,6 +329,10 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/rooms/{room}/checkin", s.checkIn)
 	s.handle("POST /api/v1/rooms/{room}/checkout", s.checkOut)
 	s.handle("PUT /api/v1/rooms/{room}", s.setRoom)
+	s.handle("GET /api/v1/prepaid", s.prepaidAccounts)
+	s.handle("PUT /api/v1/prepaid/{id}", s.putPrepaid)
+	s.handle("POST /api/v1/prepaid/{id}/topup", s.topUp)
+	s.handle("DELETE /api/v1/prepaid/{id}", s.deletePrepaid)
 	s.handle("POST /api/v1/reload", s.reload)
 	s.handle("GET /api/v1/events", s.events)
 	s.handle("GET /api/v1/alarms", s.alarms)
