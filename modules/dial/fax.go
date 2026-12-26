@@ -151,8 +151,17 @@ func sideUp(sd *side) bool {
 // goes to the fax context, so that the person knows why it ended.
 //
 //   - ctx: the context of the media.
-func (s *session) beepPerson(ctx context.Context) {
+func (s *session) beepPerson(ctx context.Context) { s.beep(ctx, 1) }
+
+// beepCaller plays a beep of one second to the incoming call, for the
+// warning of the talk limit.
+func (s *session) beepCaller(ctx context.Context) { s.beep(ctx, 0) }
+
+// beep plays a beep of one second to one side.
+//
+//   - i: the side: 0 for the incoming call, 1 for the other side.
+func (s *session) beep(ctx context.Context, i int) {
 	bctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	tone.NewPlayer(s.sides[1].leg.Media()).Play(bctx, tone.Beep.Source(), 0)
+	tone.NewPlayer(s.sides[i].leg.Media()).Play(bctx, tone.Beep.Source(), 0)
 }
