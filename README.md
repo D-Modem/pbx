@@ -71,6 +71,8 @@ exactly as it arrives. Fax can also go as T.38.
   phone moves.
 - Prepaid accounts and calling cards: the balance pays for each call,
   and the call ends when the balance is used.
+- Online payments with Stripe or WHMCS: users top up prepaid accounts,
+  and dial-up clients pay their invoices in the portal.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
 - Quality of service: D-PBX marks its voice and SIP packets, so that

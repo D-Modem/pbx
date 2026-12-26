@@ -15,7 +15,8 @@
       <td>{{len .Lines}}</td><td>{{dur .Talk}}</td>
       <td{{if .Unrated}} class="bad"{{end}}>{{.Unrated}}</td>
       <td class="mono">{{money .Total}}</td>
-      <td><a href="/billing/invoice?month={{$month}}&amp;account={{.Account}}">Invoice</a></td>
+      <td><a href="/billing/invoice?month={{$month}}&amp;account={{.Account}}">Invoice</a>{{if and $.Payments .Account}}
+        <form class="inline" method="post" action="/payments/bill"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="month" value="{{$month}}"><input type="hidden" name="account" value="{{.Account}}"><button>Bill online</button></form>{{end}}</td>
     </tr>
   {{else}}
     <tr><td colspan="6">No billed calls in this month.</td></tr>

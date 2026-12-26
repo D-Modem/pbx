@@ -1,0 +1,14 @@
+{{define "content"}}
+{{with .Item}}
+{{if .Canceled}}
+<h1>Payment canceled</h1>
+<p>You did not pay. You can try again from your portal.</p>
+{{else if eq .Payment.Status "paid"}}
+<h1>Thank you</h1>
+<p>We received {{money .Payment.Amount}} {{.Payment.Currency}}.</p>
+{{else}}
+<h1>Thank you</h1>
+<p>The payment shows in your portal when the payment service confirms it. This can take a minute.</p>
+{{end}}
+{{end}}
+{{end}}

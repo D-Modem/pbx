@@ -1,0 +1,8 @@
+{{define "content"}}
+{{with .Item}}
+<h1>Pay {{money .Payment.Amount}} {{.Payment.Currency}}</h1>
+<p>{{.Payment.Description}}</p>
+<p><a class="button primary" href="{{.Payment.PayURL}}" rel="noopener">Pay with {{.Provider}}</a></p>
+<p class="hint">The payment shows as paid when {{.Provider}} tells D-PBX. This can take a minute. <a href="{{.Back}}">Back</a></p>
+{{end}}
+{{end}}

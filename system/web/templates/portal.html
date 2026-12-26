@@ -23,6 +23,18 @@
 <h2>Online now</h2>
 <p>{{len $v.Online}} session{{if gt (len $v.Online) 1}}s{{end}} in progress.</p>
 {{end}}
+{{if $v.Invoices}}
+<h2>Invoices to pay</h2>
+<table>
+  <thead><tr><th>Description</th><th>Amount</th><th>Due</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.Invoices}}
+    <tr><td>{{.Description}}</td><td class="mono">{{money .Amount}} {{.Currency}}</td><td class="nowrap">{{if not .Due.IsZero}}{{.Due.Format "2006-01-02"}}{{end}}</td>
+      <td><form class="inline" method="post" action="/me/pay"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="primary">Pay</button></form></td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
 {{template "limits" $v.Now}}
 <h2>Your last sessions</h2>
 {{template "sessions" $v.Sessions}}
