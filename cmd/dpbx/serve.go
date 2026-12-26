@@ -28,6 +28,7 @@ import (
 	espach "github.com/D-Modem/pbx/modules/espa"
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
+	h323ch "github.com/D-Modem/pbx/modules/h323"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
@@ -115,6 +116,8 @@ type fileConfig struct {
 	SCCP *sccpch.Config `json:"sccp"`
 	// MGCP are the MGCP media gateways and their lines; nil for none.
 	MGCP *mgcpch.Config `json:"mgcp"`
+	// H323 are the H.323 endpoints; nil for none.
+	H323 *h323ch.Config `json:"h323"`
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
@@ -840,6 +843,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.MGCP != nil {
 		ch, err := mgcpch.New(*cfg.MGCP, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.H323 != nil {
+		ch, err := h323ch.New(*cfg.H323, log)
 		if err != nil {
 			return err
 		}

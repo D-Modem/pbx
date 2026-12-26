@@ -64,6 +64,7 @@ const (
 	IECalling      uint8 = 0x6c
 	IECalled       uint8 = 0x70
 	IELowLayer     uint8 = 0x7c // low layer compatibility
+	IEUserUser     uint8 = 0x7e // user-user information
 	IERestart      uint8 = 0x79
 	IESendComplete uint8 = 0xa1 // a single octet element
 )
@@ -81,6 +82,9 @@ type Message struct {
 	FromDst bool   // the flag: the sender did not make the call reference
 	Type    Type
 	IEs     []IE
+	// H225 tells that the user-user element has a length of 2 octets,
+	// as in H.225.0 (H.323 call signals).
+	H225 bool
 }
 
 // The errors of Decode.
@@ -126,21 +130,35 @@ func (m Message) Append(b []byte) []byte {
 			b = append(b, ie.ID)
 			continue
 		}
-		b = append(b, ie.ID, byte(len(ie.Data)))
+		if m.H225 && ie.ID == IEUserUser {
+			b = append(b, ie.ID, byte(len(ie.Data)>>8), byte(len(ie.Data)))
+		} else {
+			b = append(b, ie.ID, byte(len(ie.Data)))
+		}
 		b = append(b, ie.Data...)
 	}
 	return b
 }
 
 // Decode reads a message. The data of the elements point into b.
-func Decode(b []byte) (Message, error) {
+func Decode(b []byte) (Message, error) { return decode(b, false) }
+
+// DecodeH225 reads an H.225.0 message: the user-user element has a
+// length of 2 octets. The data of the elements point into b.
+func DecodeH225(b []byte) (Message, error) { return decode(b, true) }
+
+// decode reads a message.
+//
+//   - b: the message.
+//   - h225: true when the user-user element has a length of 2 octets.
+func decode(b []byte, h225 bool) (Message, error) {
 	if len(b) < 3 {
 		return Message{}, ErrShort
 	}
 	if b[0] != Discriminator {
 		return Message{}, fmt.Errorf("%w: protocol discriminator 0x%02x", ErrFormat, b[0])
 	}
-	m := Message{CRLen: int(b[1] & 0x0f)}
+	m := Message{CRLen: int(b[1] & 0x0f), H225: h225}
 	if m.CRLen > 2 || len(b) < 3+m.CRLen {
 		return m, ErrFormat
 	}
@@ -162,11 +180,22 @@ func Decode(b []byte) (Message, error) {
 			i++
 			continue
 		}
-		if i+2 > len(b) || i+2+int(b[i+1]) > len(b) {
+		hdr := 2
+		if h225 && id == IEUserUser {
+			hdr = 3
+		}
+		if i+hdr > len(b) {
 			return m, fmt.Errorf("%w: element 0x%02x", ErrFormat, id)
 		}
-		m.IEs = append(m.IEs, IE{ID: id, Data: b[i+2 : i+2+int(b[i+1])]})
-		i += 2 + int(b[i+1])
+		n := int(b[i+1])
+		if hdr == 3 {
+			n = n<<8 | int(b[i+2])
+		}
+		if i+hdr+n > len(b) {
+			return m, fmt.Errorf("%w: element 0x%02x", ErrFormat, id)
+		}
+		m.IEs = append(m.IEs, IE{ID: id, Data: b[i+hdr : i+hdr+n]})
+		i += hdr + n
 	}
 	return m, nil
 }

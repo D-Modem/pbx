@@ -1,0 +1,18 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "h323": {
+    "endpoints": [
+      { "user": "230", "addr": "192.168.1.50", "name": "Board room" },
+      { "user": "231", "addr": "192.168.1.51:1720", "name": "Lab" }
+    ],
+    "codecs": ["PCMU", "PCMA"]
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_23[01]": { "app": "app.dial", "args": ["h323:${EXTEN}", "30"] }
+  }
+}
