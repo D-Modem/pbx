@@ -179,7 +179,21 @@ the `linux-latest` release. Each push replaces the release.
     DPBX_PKGVER=0_git$(date -u +%Y%m%d%H%M%S) packaging/linux/build.sh out/dpbx amd64
     docker run --rm -v "$PWD:/work" debian:stable-slim /work/packaging/linux/test.sh out/linux/amd64
 
+## Signing key
+
+One OpenPGP key (RSA 4096) signs the deb, rpm and Arch Linux
+repositories. The Alpine repositories use their own key
+([packages.md](packages.md#signing-key)).
+
+| Item | Value |
+| --- | --- |
+| Public key | `packaging/linux/keys/d-modem-packages.asc` |
+| Fingerprint | `78D0 D208 6C40 0F65 FE38  B22D 820C EEA4 F1EE E839` |
+| User ID | `D-Modem Packages <321592+Neo-Desktop@users.noreply.github.com>` |
+| Expires | 2031-12-25 |
+| Secrets | `PKG_GPG_PRIVATE_KEY` (the armored private key) and `PKG_GPG_PASSPHRASE` |
+
 ## Not done yet
 
-- A signed apt and dnf repository. It needs a GPG key in a repository
-  secret. Then the system updates of D-PBX can find new versions.
+- The signed apt, dnf and pacman repositories. Then the system updates
+  of D-PBX can find new versions.
