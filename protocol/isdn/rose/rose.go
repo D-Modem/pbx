@@ -1,7 +1,8 @@
 // Package rose encodes the remote operations of ISDN supplementary
 // services (ROSE, ITU-T X.880 and Q.932) in the facility information
 // element. It has the operations of call completion on a point to point
-// line: CCBS-T and CCNR-T (ETSI EN 300 359 and EN 301 065).
+// line: CCBS-T and CCNR-T (ETSI EN 300 359 and EN 301 065), and the
+// QSIG operations of private networks (qsig.go).
 package rose
 
 import (
@@ -19,9 +20,13 @@ const (
 	Reject byte = 0xa4
 )
 
-// profile is the first octet of the facility element: the protocol
-// profile "remote operations protocol" (Q.932 4.5.3.2).
-const profile = 0x91
+// The protocol profiles: the first octet of the facility element
+// (Q.932 4.5.3.2). QSIG uses the networking extensions: a header comes
+// before the components (ECMA-165 11.3).
+const (
+	profile     = 0x91 // remote operations protocol
+	profileQSIG = 0x9f // networking extensions
+)
 
 // The BER tags that the package uses.
 const (
@@ -99,8 +104,10 @@ type Component struct {
 
 // Facility returns the content of a facility element with the
 // components.
-func Facility(cs ...Component) []byte {
-	b := []byte{profile}
+func Facility(cs ...Component) []byte { return appendComponents([]byte{profile}, cs) }
+
+// appendComponents encodes the components after a header.
+func appendComponents(b []byte, cs []Component) []byte {
 	for _, c := range cs {
 		b = c.append(b)
 	}
@@ -134,16 +141,14 @@ func (c Code) append(b []byte) []byte {
 	return appendTLV(b, tagInteger, appendInt(nil, c.Local))
 }
 
-// ParseFacility reads the components of a facility element. It returns
-// ErrSyntax for another protocol profile.
+// ParseFacility reads the components of a facility element, with the
+// remote operations profile or the QSIG profile. It skips the QSIG
+// header. It returns ErrSyntax for another protocol profile.
 func ParseFacility(b []byte) ([]Component, error) {
-	if len(b) == 0 || b[0]&0x1f != profile&0x1f {
+	if len(b) == 0 || (b[0]&0x1f != profile&0x1f && b[0]&0x1f != profileQSIG&0x1f) {
 		return nil, ErrSyntax
 	}
 	b = b[1:]
-	if len(b) > 0 && b[0]&0x80 == 0 {
-		return nil, ErrSyntax // a network facility extension: not used
-	}
 	var cs []Component
 	for len(b) > 0 {
 		tag, v, rest, err := readTLV(b)
@@ -152,7 +157,7 @@ func ParseFacility(b []byte) ([]Component, error) {
 		}
 		b = rest
 		if tag < Invoke || tag > Reject {
-			continue // for example the interpretation component
+			continue // the QSIG header: the network facility extension and the interpretation
 		}
 		c, err := parseComponent(tag, v)
 		if err != nil {

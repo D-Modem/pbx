@@ -192,6 +192,7 @@ type phoneView struct {
 	Calls     []store.CallRow
 	Poor      float64
 	Rooms     []OwnedRoom // the conference rooms of the user
+	TopUp     *topUpView  // the top-up of the prepaid account; nil for none
 }
 
 // phoneHome shows the settings, the voicemail and the last 20 calls of
@@ -216,6 +217,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	if c := s.deps.Conferences; c != nil {
 		v.Rooms = c.Owned(e.Number)
 	}
+	v.TopUp = s.topUpOf(e.Number)
 	if v.History {
 		calls, err := s.deps.Store.ListCalls(ctx, s.deps.Tenant, store.CallFilter{User: e.Number, Limit: 20, Transcripts: s.deps.Transcripts})
 		errs = append(errs, err)

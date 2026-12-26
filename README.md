@@ -72,6 +72,8 @@ exactly as it arrives. Fax can also go as T.38.
   phone moves.
 - Prepaid accounts and calling cards: the balance pays for each call,
   and the call ends when the balance is used.
+- Online payments with Stripe or WHMCS: users top up prepaid accounts,
+  and dial-up clients pay their invoices in the portal.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
 - Quality of service: D-PBX marks its voice and SIP packets, so that
@@ -87,6 +89,9 @@ exactly as it arrives. Fax can also go as T.38.
   [in your browser](https://d-modem.github.io/pbx/labels/).
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
+- QSIG tie lines to an older PBX (Avaya, Siemens, Mitel, Nortel,
+  Alcatel-Lucent), with caller names and message waiting lamps, so
+  that a site can move to D-PBX in steps.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
@@ -100,7 +105,9 @@ exactly as it arrives. Fax can also go as T.38.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
   Dynamics 365, Odoo, SuiteCRM and vtiger. The user portal opens the page
-  of the caller in the CRM when the phone rings.
+  of the caller in the CRM when the phone rings. Call notes with the
+  summary, the transcript and the recording link on the contact in
+  HubSpot, Salesforce and Zoho CRM.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.

@@ -1,6 +1,7 @@
 // Package isdn is the ISDN channel (channel.isdn): calls on primary
 // rate (E1, T1) and basic rate lines of DAHDI cards, as the user side
-// or the network side of the line.
+// or the network side of the line, with the ETSI protocol or QSIG (a
+// tie line to another PBX).
 package isdn
 
 import (
@@ -52,8 +53,16 @@ type SpanConfig struct {
 	// "incoming".
 	Context string `json:"context,omitempty"`
 	// CallCompletion accepts the call completion offers of the network
-	// (CCBS-T and CCNR-T). Only the user side.
+	// (CCBS-T and CCNR-T). Only the user side of an ETSI line.
 	CallCompletion bool `json:"call_completion,omitempty"`
+	// Protocol is "etsi" (the default) or "qsig": a tie line to
+	// another PBX (ECMA-143). A QSIG line sends and receives the names
+	// of the callers (ECMA-164).
+	Protocol string `json:"protocol,omitempty"`
+	// MWI maps a voicemail box of D-PBX to the number of a phone on the
+	// other PBX. D-PBX sends the message waiting lamp of the box to that
+	// phone (ECMA-242). Only QSIG.
+	MWI map[string]string `json:"mwi,omitempty"`
 }
 
 // bchan is a B channel: audio and a Close.
@@ -89,6 +98,8 @@ func (l *dahdiLine) B(ts int, data bool) (bchan, error) {
 // span is one configured line.
 type span struct {
 	cfg     SpanConfig
+	qsig    bool       // a QSIG line
+	mwiMu   sync.Mutex // one message waiting indication at a time
 	line    line
 	q931    *q931.Span
 	l2      q921.Config
@@ -195,11 +206,21 @@ func (c *Channel) resolve(sc SpanConfig) (*span, error) {
 	default:
 		return bad("side %q is not user or network", sc.Side)
 	}
-	if sc.CallCompletion && network {
-		return bad("call_completion is only for the user side")
+	switch sc.Protocol {
+	case "", "etsi":
+	case "qsig":
+		s.qsig = true
+	default:
+		return bad("protocol %q is not etsi or qsig", sc.Protocol)
 	}
-	if sc.PTMP && (network || pri) {
-		return bad("ptmp is only for the user side of a basic rate line")
+	if sc.CallCompletion && (network || s.qsig) {
+		return bad("call_completion is only for the user side of an etsi line")
+	}
+	if len(sc.MWI) > 0 && !s.qsig {
+		return bad("mwi is only for a qsig line")
+	}
+	if sc.PTMP && (network || pri || s.qsig) {
+		return bad("ptmp is only for the user side of an etsi basic rate line")
 	}
 	if sc.Channel < 1 {
 		return bad("channel must be the DAHDI number of timeslot 1")

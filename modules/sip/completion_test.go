@@ -58,9 +58,8 @@ func TestParseCCBody(t *testing.T) {
 func TestCallCompletion(t *testing.T) {
 	subs := make(chan *sip.Request, 4)
 	invites := make(chan *sip.Request, 4)
-	// The handler of the provider runs in a goroutine of the SIP
-	// server, which starts before newPhone returns: it gets the phone
-	// through an atomic pointer.
+	// The handler of the provider runs in another goroutine: it reads
+	// the provider through an atomic pointer.
 	var self atomic.Pointer[phone]
 	provider := newPhone(t, "itsp", &answerOpts{
 		gotReq: invites, ccOffer: true,

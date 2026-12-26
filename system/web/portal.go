@@ -7,6 +7,7 @@ import (
 	"net/url"
 
 	"github.com/D-Modem/pbx/service/clients"
+	"github.com/D-Modem/pbx/service/payments"
 )
 
 // portalNotices are the notices of the portal.
@@ -115,6 +116,7 @@ type portalView struct {
 	Now      usageNow
 	Online   []clients.Online // the sessions of the client in progress
 	Sessions []clients.Session
+	Invoices []payments.Payment // the invoices that the client can pay
 }
 
 // portalHome shows the account of the client: the phone numbers, the
@@ -122,7 +124,7 @@ type portalView struct {
 func (s *Server) portalHome(w http.ResponseWriter, r *http.Request) {
 	ctx, c := r.Context(), portalClient(r)
 	p := page{Title: "Your account", Portal: true, Notice: portalNotices[r.URL.Query().Get("done")], Error: r.URL.Query().Get("error")}
-	v := portalView{Client: c}
+	v := portalView{Client: c, Invoices: s.openInvoices(c.Name)}
 	var err error
 	v.Now, err = s.usage(ctx, c)
 	var online []clients.Online

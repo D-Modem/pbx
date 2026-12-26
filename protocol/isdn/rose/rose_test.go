@@ -72,7 +72,7 @@ func TestParseErrors(t *testing.T) {
 	for i := range good {
 		ParseFacility(good[:i]) // must not panic
 	}
-	for _, b := range [][]byte{nil, {0x9f}, {0x91, 0xa1, 0x05, 0x02}, {0x91, 0xa1, 0x80}, {0x91, 0xa1, 0x02, 0x04, 0x00}} {
+	for _, b := range [][]byte{nil, {0x92}, {0x91, 0xa1, 0x05, 0x02}, {0x91, 0xa1, 0x80}, {0x91, 0xa1, 0x02, 0x04, 0x00}} {
 		if _, err := ParseFacility(b); err == nil {
 			t.Errorf("% x: no error", b)
 		}
@@ -92,6 +92,8 @@ func FuzzParseFacility(f *testing.F) {
 		}
 		for _, c := range cs {
 			ParseCCRequest(c.Arg)
+			ParseName(c.Arg)
+			ParseMWI(c.Arg)
 		}
 	})
 }

@@ -53,8 +53,10 @@ import (
 	"github.com/D-Modem/pbx/service/modempool"
 	"github.com/D-Modem/pbx/service/otp"
 	"github.com/D-Modem/pbx/service/pad"
+	"github.com/D-Modem/pbx/service/payments"
 	"github.com/D-Modem/pbx/service/phonebook"
 	"github.com/D-Modem/pbx/service/portmap"
+	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/service/provision"
 	"github.com/D-Modem/pbx/service/publicip"
 	"github.com/D-Modem/pbx/service/screen"
@@ -168,6 +170,9 @@ type fileConfig struct {
 	// billing page of the GUI; nil for none. It needs the call records
 	// in the database.
 	Billing *billing.Config `json:"billing"`
+	// Payments takes online payments with Stripe or WHMCS: top-ups of
+	// prepaid accounts and invoices, in the web GUI; nil for none.
+	Payments *payments.Config `json:"payments"`
 	// Prompts is the folder of the recorded voice prompts that
 	// "dpbx -fetch-prompts" downloads. nil uses the folder "prompts" if
 	// it exists, or no prompts.
@@ -941,6 +946,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		wait := helpdesk.Start(deskCtx, hub, cfg.Helpdesk, log)
 		defer func() { deskCancel(); wait() }()
 	}
+	var notes noteSink // the CRM, for the call notes; nil for none
 	var crmc *crm.CRM
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
@@ -952,6 +958,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		crmc = c
 		recorders = append(recorders, c)
 		dp.SetCallerLookup(c)
+		if cfg.CRM.Notes != nil {
+			notes = c
+		}
 	}
 	// app.hotel gives the rooms their class of service and gets the
 	// calls of the guests for their charges.
@@ -959,7 +968,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	dp.SetRestrictor(hotels)
 	recorders = append(recorders, hotels)
 	dp.SetRecorder(module.Recorders(recorders...))
-	if err := startTranscripts(ctx, cfg, dp, pool, hub, log); err != nil {
+	if err := startTranscripts(ctx, cfg, dp, pool, hub, notes, log); err != nil {
 		return err
 	}
 
@@ -1220,6 +1229,36 @@ func guiCalls(dp *core.Dialplan) func() []web.Call {
 	}
 }
 
+// guiPayments makes the payments of the GUI, and polls a provider
+// that sends no events until ctx ends. A paid top-up goes to the
+// prepaid account. It returns nil with no "payments" object.
+//
+//   - accounts: the prepaid accounts of app.prepaid.
+func guiPayments(ctx context.Context, cfg *fileConfig, accounts func() *prepaid.Store, log *slog.Logger) (*payments.Manager, error) {
+	if cfg.Payments == nil {
+		return nil, nil
+	}
+	m, err := payments.New(*cfg.Payments, log)
+	if err != nil {
+		return nil, err
+	}
+	m.OnPaid = func(p payments.Payment) error {
+		if p.Kind != payments.KindTopUp {
+			return nil
+		}
+		st := accounts()
+		if st == nil {
+			return errors.New("no route uses app.prepaid")
+		}
+		_, err := st.Add(p.Account, p.Amount)
+		return err
+	}
+	if every := m.PollInterval(); every > 0 {
+		go m.Poll(ctx, every)
+	}
+	return m, nil
+}
+
 // guiBilling makes the biller of the billing page. It returns nil with
 // no "billing" object.
 //
@@ -1343,6 +1382,10 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		deps.Analytics = cfg.Analytics
 	}
 	if deps.Billing, err = guiBilling(ctx, cfg, s); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	deps.Prepaid = prepaidStore(dp)
+	if deps.Payments, err = guiPayments(ctx, cfg, deps.Prepaid, log); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	if a, _ := dp.App("app.dial"); a != nil {

@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$csrf := .CSRF}}{{$v := .Item}}
+<h1>Payments</h1>
+<p class="hint">The payers pay with {{$v.Provider}}. Users top up their prepaid accounts in the user portal. Dial-up clients pay their invoices in the client portal.</p>
+<table>
+  <thead><tr><th>Created</th><th>Kind</th><th>Account</th><th>Description</th><th>Amount ({{$v.Currency}})</th><th>Status</th><th>Due</th><th></th></tr></thead>
+  <tbody>
+  {{range $v.List}}
+    <tr>
+      <td class="nowrap">{{.Created.Local.Format "2006-01-02 15:04"}}</td>
+      <td>{{if eq .Kind "topup"}}Top-up{{else}}Invoice{{end}}</td>
+      <td class="mono"><a href="/payments?account={{.Account}}">{{.Account}}</a></td>
+      <td>{{.Description}}</td>
+      <td class="mono">{{money .Amount}}</td>
+      <td>{{if eq .Status "paid"}}<span class="yes">paid {{.Paid.Local.Format "2006-01-02"}}</span>{{else}}{{.Status}}{{end}}</td>
+      <td class="nowrap">{{if not .Due.IsZero}}{{.Due.Format "2006-01-02"}}{{end}}</td>
+      <td>{{if .Open}}<form class="inline" method="post" action="/payments/cancel"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="id" value="{{.ID}}"><button class="danger">Cancel</button></form>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="8">No payments.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<h2>New invoice</h2>
+<form method="post" action="/payments"><input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Account <input name="account" required></label>
+  <label>Description <input name="description" required></label>
+  <label>Amount ({{$v.Currency}}) <input name="amount" required inputmode="decimal" pattern="[0-9]+([.][0-9]{1,3})?"></label>
+  <label>Due <input type="date" name="due"></label>
+  <button class="primary">Add</button>
+</form>
+<p class="hint">The account is the name of a dial-up client or the number of a user. The payer sees the invoice in the portal.</p>
+{{end}}
