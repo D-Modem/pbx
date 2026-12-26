@@ -43,6 +43,8 @@ exactly as it arrives. Fax can also go as T.38.
   cards, and collect calls that the called person accepts.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
+- Executive and assistant: the calls of an executive ring the assistant
+  first. The assistant transfers the calls that the executive must take.
 - Hotline and warm line phones that call one number when the user lifts
   the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and

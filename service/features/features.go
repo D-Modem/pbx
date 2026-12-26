@@ -80,6 +80,7 @@ type extraFields struct {
 	HideCallerID    bool       `json:"hide_callerid,omitempty"`
 	SpeedDial       [10]string `json:"speed_dial"`
 	Blocked         []string   `json:"blocked,omitempty"`
+	FilterOff       bool       `json:"filter_off,omitempty"`
 }
 
 // UserFeatures returns the settings of a user, or the zero value if
@@ -107,7 +108,7 @@ func (s *Store) UserFeatures(ctx context.Context, user string) (module.UserFeatu
 			return f, err
 		}
 		f.RejectAnonymous, f.CallWaitingOff, f.FollowMeOff, f.HideCallerID = x.RejectAnonymous, x.CallWaitingOff, x.FollowMeOff, x.HideCallerID
-		f.SpeedDial, f.Blocked = x.SpeedDial, x.Blocked
+		f.SpeedDial, f.Blocked, f.FilterOff = x.SpeedDial, x.Blocked, x.FilterOff
 	}
 	return f, nil
 }
@@ -120,7 +121,7 @@ func (s *Store) SetUserFeatures(ctx context.Context, user string, f module.UserF
 	if s.extra {
 		x, err := json.Marshal(extraFields{
 			RejectAnonymous: f.RejectAnonymous, CallWaitingOff: f.CallWaitingOff, FollowMeOff: f.FollowMeOff,
-			HideCallerID: f.HideCallerID, SpeedDial: f.SpeedDial, Blocked: f.Blocked,
+			HideCallerID: f.HideCallerID, SpeedDial: f.SpeedDial, Blocked: f.Blocked, FilterOff: f.FilterOff,
 		})
 		if err != nil {
 			return err
