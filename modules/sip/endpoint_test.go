@@ -70,8 +70,8 @@ func TestNetworks(t *testing.T) {
 	if len(ch.eps) != 2 || ch.eps[0].bind.String() != "127.0.0.1" || ch.eps[1].bind.String() != "127.0.0.2" {
 		t.Fatalf("endpoints: %v %v", ch.eps[0].bind, ch.eps[1].bind)
 	}
-	notify := make(chan *sip.Request, 2)
-	p := newPhone(t, "201", &answerOpts{code: 486, gotNotify: notify})
+	notify, info := make(chan *sip.Request, 2), make(chan *sip.Request, 1)
+	p := newPhone(t, "201", &answerOpts{code: 486, gotNotify: notify, gotInfo: info})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	register := func(i int) int {
@@ -119,6 +119,19 @@ func TestNetworks(t *testing.T) {
 	}
 	if err := ch.Notify(ctx, "999", "check-sync"); err == nil {
 		t.Fatal("NOTIFY to a user that is not registered")
+	}
+
+	// An INFO with a body, as the uaCSTA control of a desk phone.
+	if err := ch.PhoneRequest(ctx, "201", PhoneMessage{Method: "INFO", ContentType: "application/csta+xml", Body: []byte("<HoldCall/>")}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case n := <-info:
+		if n.GetHeader("Content-Type").Value() != "application/csta+xml" || string(n.Body()) != "<HoldCall/>" {
+			t.Fatalf("INFO %s", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no INFO")
 	}
 }
 

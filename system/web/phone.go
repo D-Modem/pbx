@@ -1,15 +1,18 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/metrics"
+	"github.com/D-Modem/pbx/service/phonectl"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -22,6 +25,7 @@ const maxForward = 32
 // phoneNotices are the notices of the user portal, by the "done" value
 // of the query.
 var phoneNotices = map[string]string{
+	"desk":     "The desk phone got the key.",
 	"saved":    "Your settings are saved.",
 	"dialing":  "Your phone rings now. Answer it to start the call.",
 	"heard":    "The message is marked as heard.",
@@ -66,6 +70,9 @@ func (s *Server) phoneRoutes() {
 		}))
 		s.mux.HandleFunc("POST /phone/voicemail/{id}/heard", s.phoneAuth(s.phoneMessage("heard")))
 		s.mux.HandleFunc("POST /phone/voicemail/{id}/delete", s.phoneAuth(s.phoneMessage("deleted")))
+	}
+	if s.deps.Phones != nil {
+		s.mux.HandleFunc("POST /phone/desk", s.phoneAuth(s.phoneDesk))
 	}
 	s.phoneRoomRoutes()
 	s.teamRoutes()
@@ -191,6 +198,7 @@ type phoneView struct {
 	Pop       bool // the portal has the screen pop page
 	Queues    bool // the portal has the agent page
 	Meet      bool // the portal has the meeting page
+	Desk      bool // the portal controls the desk phone
 	Calls     []store.CallRow
 	Poor      float64
 	Rooms     []OwnedRoom // the conference rooms of the user
@@ -204,7 +212,7 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	p := page{Title: "Your phone", Phone: true, Notice: phoneNotices[q.Get("done")], Error: q.Get("error")}
 	v := phoneView{Ext: e, Poor: metrics.PoorMOS, History: s.deps.History, Dial: s.deps.Dial != nil, Team: s.deps.Team != nil, Pop: s.deps.Lines != nil, Queues: s.deps.Queues != nil,
-		Meet: s.deps.Meet != nil && s.cfg.Meet.WebSocket != ""}
+		Meet: s.deps.Meet != nil && s.cfg.Meet.WebSocket != "", Desk: s.deps.Phones != nil}
 	var errs []error
 	if v.Settings = s.deps.Features != nil; v.Settings {
 		f, err := s.deps.Features.UserFeatures(ctx, e.Number)
@@ -231,6 +239,33 @@ func (s *Server) phoneHome(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Item = v
 	s.render(w, r, "phone", p)
+}
+
+// deskUser returns the SIP user of the desk phone of an extension: the
+// hot desk where a desk pair logged the user in, else the own phone.
+func (s *Server) deskUser(e store.Extension) string {
+	if s.deps.DeskPairs != nil {
+		if desk, ok := s.deps.DeskPairs.DeskOf(e.Number); ok {
+			return desk
+		}
+	}
+	return cmp.Or(e.SIPUser, e.Number)
+}
+
+// phoneDesk presses a key of the "do" field on the desk phone of the
+// user: answer, hold, resume or hangup.
+func (s *Server) phoneDesk(w http.ResponseWriter, r *http.Request) {
+	e, action := phoneUser(r), r.PostFormValue("do")
+	if !slices.Contains(phonectl.Actions, action) {
+		http.Error(w, "no such action", http.StatusBadRequest)
+		return
+	}
+	if err := s.deps.Phones.Do(r.Context(), s.deskUser(e), action); err != nil {
+		s.deps.Log.Info("web: desk phone", "user", e.Number, "action", action, "err", err)
+		http.Redirect(w, r, "/phone?error="+url.QueryEscape("The desk phone did not do it: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/phone?done=desk", http.StatusSeeOther)
 }
 
 // phoneFeatures saves do not disturb and the forward numbers of the

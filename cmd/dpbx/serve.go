@@ -59,6 +59,7 @@ import (
 	"github.com/D-Modem/pbx/service/pad"
 	"github.com/D-Modem/pbx/service/payments"
 	"github.com/D-Modem/pbx/service/phonebook"
+	"github.com/D-Modem/pbx/service/phonectl"
 	"github.com/D-Modem/pbx/service/portmap"
 	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/service/provision"
@@ -226,6 +227,10 @@ type fileConfig struct {
 	// computer of the desk (docs/features.md#desk-pairs); nil for none.
 	// They need the web GUI.
 	DeskPairs *deskpair.Config `json:"desk_pairs"`
+	// PhoneControl answers, holds and ends the calls of the desk phones
+	// from the CRM and the web GUI, and shows texts on them
+	// (docs/phone-control.md); nil for none.
+	PhoneControl *phonectl.Config `json:"phone_control"`
 	// Lookups are the named SQL, HTTP and LDAP sources of the site for
 	// caller names, routing and scripts (docs/lookups.md); nil for none.
 	Lookups *lookup.Config `json:"lookups"`
@@ -302,6 +307,8 @@ type fileConfig struct {
 	// brand is the look of Branding; nil for the standard look. Validate
 	// makes it.
 	brand *brand.Brand
+	// phones controls the desk phones; nil without "phone_control".
+	phones *phonectl.Controller
 	// trunkTests runs the trunk tests (set by serve); nil for none.
 	trunkTests *trunkmon.Monitor
 	// trace and captures are the SIP trace and the packet captures
@@ -400,6 +407,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 			return errors.New("desk_pairs: the desk pairs need the web GUI (\"web\")")
 		}
 		if err := cfg.DeskPairs.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.PhoneControl != nil {
+		if err := cfg.PhoneControl.Validate(); err != nil {
 			return err
 		}
 	}
@@ -933,7 +945,8 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if cfg.diag, err = newDiagnostics(cfg, m, node, leaf, liveApps{dp}.serviceLevels, collector, log); err != nil {
 		return err
 	}
-	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, log); err != nil {
+	cfg.phones = newPhoneControl(cfg.PhoneControl, m)
+	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, cfg.phones, log); err != nil {
 		return err
 	}
 	if err := startMetrics(ctx, cfg, collector, log); err != nil {
@@ -1378,6 +1391,9 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 		Addons: addon.New(addon.Defaults, nil)}
 	if d := cfg.diag; d != nil {
 		deps.Alarms, deps.Health = d.board, d.health
+	}
+	if cfg.phones != nil {
+		deps.Phones = cfg.phones
 	}
 	if deps.DeskPairs, err = startDeskPairs(ctx, cfg, dp, parts.sw, log); err != nil {
 		return nil, errors.Join(err, s.Close())

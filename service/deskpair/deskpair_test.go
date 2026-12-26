@@ -87,6 +87,12 @@ func TestAgent(t *testing.T) {
 	must(EventLock, "201", "")
 	must(EventUnlock, "201", "201")
 	must(EventLogin, "202", "202") // a new user at the computer
+	if d, ok := m.DeskOf("202"); !ok || d != "desk1" {
+		t.Errorf("DeskOf 202: %q %v", d, ok)
+	}
+	if _, ok := m.DeskOf("201"); ok {
+		t.Error("DeskOf 201 after the new user")
+	}
 	must(EventLogout, "202", "")
 	if err := m.Agent(p, "dance", "201"); err == nil {
 		t.Error("an unknown event gave no error")

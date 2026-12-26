@@ -199,3 +199,42 @@ func TestClickToCall(t *testing.T) {
 		t.Errorf("no CSRF: %s", res.Status)
 	}
 }
+
+// fakeDesk keeps the keys that the portal presses on a desk phone.
+type fakeDesk struct{ got []string }
+
+// Do keeps the action.
+func (f *fakeDesk) Do(_ context.Context, user, action string) error {
+	f.got = append(f.got, user+" "+action)
+	return nil
+}
+
+// Text is not used by the portal.
+func (f *fakeDesk) Text(context.Context, string, string) error { return nil }
+
+// TestDeskControl presses the desk phone keys from the user portal.
+func TestDeskControl(t *testing.T) {
+	desk := &fakeDesk{}
+	srv, st, tenant, _ := testGUIWith(t, func(d *Deps) { d.Phones = desk })
+	if _, err := st.AddExtension(context.Background(), tenant, store.Extension{Number: "201", SIPUser: "ann", SIPSecret: "x", PIN: "4711", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	_, _, csrf := phoneLogIn(t, c, srv.URL, "201", "4711")
+	if page := getOK(t, c, srv.URL+"/phone"); !strings.Contains(page, `action="/phone/desk"`) {
+		t.Fatal("no desk phone buttons")
+	}
+	if loc := postForm(t, c, srv.URL+"/phone/desk", csrf, url.Values{"do": {"hold"}}); loc != "/phone?done=desk" {
+		t.Errorf("hold: %s", loc)
+	}
+	res, err := c.PostForm(srv.URL+"/phone/desk", url.Values{"do": {"dance"}, "csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body(t, res); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("unknown action: %s", res.Status)
+	}
+	if strings.Join(desk.got, ",") != "ann hold" {
+		t.Errorf("keys %v", desk.got)
+	}
+}

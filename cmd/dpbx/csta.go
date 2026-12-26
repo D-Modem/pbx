@@ -9,6 +9,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/phonectl"
 	"github.com/D-Modem/pbx/system/csta"
 )
 
@@ -16,7 +17,9 @@ import (
 // nothing. The server stops when ctx ends.
 //
 //   - phones: the SIP channel, which gives the line events.
-func startCSTA(ctx context.Context, cfg *csta.Config, sw *core.Switch, dp *core.Dialplan, phones module.Module, log *slog.Logger) error {
+//   - desk: controls the keys of the desk phones; nil refuses
+//     AnswerCall, HoldCall and RetrieveCall.
+func startCSTA(ctx context.Context, cfg *csta.Config, sw *core.Switch, dp *core.Dialplan, phones module.Module, desk *phonectl.Controller, log *slog.Logger) error {
 	if cfg == nil {
 		return nil
 	}
@@ -24,7 +27,7 @@ func startCSTA(ctx context.Context, cfg *csta.Config, sw *core.Switch, dp *core.
 	if !ok {
 		return errors.New("csta: the SIP channel gives no line events")
 	}
-	srv, err := csta.New(*cfg, csta.Deps{
+	deps := csta.Deps{
 		Watch: lines.WatchLines,
 		Originate: func(target, dest string, c guard.Caller, ring time.Duration) (string, <-chan error, error) {
 			return sw.Originate(dp, target, dest, c, ring)
@@ -32,7 +35,11 @@ func startCSTA(ctx context.Context, cfg *csta.Config, sw *core.Switch, dp *core.
 		EndCall:  dp.EndCall,
 		Redirect: dp.Redirect,
 		Log:      log,
-	})
+	}
+	if desk != nil {
+		deps.Phone = desk.Do
+	}
+	srv, err := csta.New(*cfg, deps)
 	if err != nil {
 		return err
 	}

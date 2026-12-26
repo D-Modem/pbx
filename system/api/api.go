@@ -252,6 +252,8 @@ type Deps struct {
 	// SetPaused pauses a queue member in all its queues, or ends the
 	// pause.
 	SetPaused func(target string, paused bool) error
+	// Phones controls the calls of the desk phones; nil answers 501.
+	Phones PhoneControl
 	// Doors lists the names of the doors (app.door), sorted.
 	Doors func() []string
 	// OpenDoor opens a door. The name is one of Doors.
@@ -351,6 +353,7 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/doors/{name}/open", s.openDoor)
 	s.handle("GET /api/v1/alerts", s.alerts)
 	s.handle("POST /api/v1/alerts/{name}/send", s.sendAlert)
+	s.handle("POST /api/v1/phones/{user}/{action}", s.phoneAction)
 	s.handle("GET /api/v1/hotdesks", s.hotDesks)
 	s.handle("DELETE /api/v1/hotdesks/{desk}", s.hotLogout)
 	s.handle("GET /api/v1/cluster", s.cluster)
