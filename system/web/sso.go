@@ -79,7 +79,7 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 			s.ssoFail(w, r, purpose, http.StatusForbidden, "You are not an administrator of D-PBX.")
 			return
 		}
-		s.sess.start(w, id.User)
+		s.sess.start(w, r, id.User)
 		s.deps.Log.Info("web: single sign-on log-in", "user", id.User, "ip", ip)
 		ssoRedirect(w, "/")
 	case ssoPhone:
@@ -89,7 +89,7 @@ func (s *Server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 			s.ssoFail(w, r, purpose, http.StatusForbidden, "No extension is for your user.")
 			return
 		}
-		s.psess.start(w, e.Number)
+		s.psess.start(w, r, e.Number)
 		s.deps.Log.Info("web: user portal single sign-on log-in", "user", e.Number, "directory_user", id.User, "ip", ip)
 		ssoRedirect(w, "/phone")
 	}

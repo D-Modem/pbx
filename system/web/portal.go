@@ -99,7 +99,7 @@ func (s *Server) portalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cban.Success(ip)
-	s.csess.start(w, c.Name)
+	s.csess.start(w, r, c.Name)
 	http.Redirect(w, r, "/me", http.StatusSeeOther)
 }
 
