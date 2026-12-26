@@ -40,6 +40,7 @@ type answerOpts struct {
 	fax       *net.UDPConn                      // if set, accept a re-INVITE to T.38 on this socket; else 488
 	video     *net.UDPConn                      // if set, accept video on this socket
 	videoPT   uint8                             // the payload type of the video answer; 0 keeps the offer's
+	text      *net.UDPConn                      // if set, accept real-time text on this socket, with t140 99 and red 101
 	codeFor   func(*sip.Request) int            // if set, the final response of each INVITE, in place of code
 	onSub     sipgo.RequestHandler              // if set, handles each SUBSCRIBE
 	ccOffer   bool                              // a failure response offers call completion (RFC 6910)
@@ -184,6 +185,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 				c.PT = o.videoPT
 			}
 			ans.Video = &sdp.Video{Index: offer.Video.Index, Addr: o.video.LocalAddr().(*net.UDPAddr).AddrPort(), Proto: offer.Video.Proto, Codecs: []sdp.VideoCodec{c}, RTCPMux: true}
+		}
+		if o.text != nil && offer.Text != nil {
+			ans.Text = &sdp.Video{Media: "text", Index: offer.Text.Index, Addr: o.text.LocalAddr().(*net.UDPAddr).AddrPort(), Proto: offer.Text.Proto, Codecs: sdp.TextCodecs(99, 101)}
 		}
 		if err := dlg.RespondSDP(ans.Marshal()); err != nil {
 			// D-PBX sends ACK and then BYE to a plain answer to an SRTP

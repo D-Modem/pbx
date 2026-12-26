@@ -5,7 +5,8 @@ hard-of-hearing people in the USA. It sends text as Baudot tones on a
 usual phone line.
 
 `app.tty` lets a TTY caller talk in text with a user that has a usual
-SIP phone:
+SIP phone. A caller with real-time text (RTT, [rtt.md](rtt.md)) can use
+it too:
 
 1. The TTY caller dials the TTY number.
 2. D-PBX sends a text message to the phone of the user: "TTY call from
@@ -55,6 +56,14 @@ The configuration is in `apps`, under `app.tty`. It is optional.
 - If the phone does not take text messages (for example, it is not
   registered), the caller reads "SORRY, 201 CANNOT TAKE TEXT NOW. SK",
   and D-PBX hangs up.
+
+## Callers with real-time text
+
+When the call has real-time text, `app.tty` answers with text and uses
+the text in place of the TTY tones. The caller can use lowercase
+letters and all characters. An erase character changes the line that
+the caller types. The replies go to the caller at once: real-time text
+is full duplex, so `max_wait` does not apply.
 
 ## Limits
 

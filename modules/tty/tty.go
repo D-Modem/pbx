@@ -1,9 +1,11 @@
-// Package tty is the app.tty module: a relay between a TTY (TDD) caller
-// and the text messages of a phone. The TTY caller types; D-PBX decodes
-// the Baudot tones and sends the text to the phone of a user as SIP
-// MESSAGE. The user replies to the message; D-PBX sends the reply to
-// the TTY as Baudot tones. Thus a hearing user with a usual SIP phone
-// can talk with a deaf caller in text.
+// Package tty is the app.tty module: a relay between a text caller and
+// the text messages of a phone. The caller is a TTY (TDD) or a phone
+// with real-time text (RTT, T.140). The caller types; D-PBX decodes the
+// Baudot tones, or takes the text, and sends it to the phone of a user
+// as SIP MESSAGE. The user replies to the message; D-PBX sends the
+// reply to the caller as Baudot tones or as real-time text. Thus a
+// hearing user with a usual SIP phone can talk with a deaf caller in
+// text.
 package tty
 
 import (
@@ -16,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/baudot"
@@ -105,13 +108,33 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	if caller == "" {
 		caller = "an unknown number"
 	}
+	rc, rtt := module.As[module.RTTCall](call)
+	if rtt && rc.RTTOffered() {
+		rc.AcceptRTT() // an error answers with no text: the caller is a TTY
+	}
 	if err := call.Answer(ctx); err != nil {
 		return err
 	}
 	r := &relay{app: a, call: call, target: target, user: user, caller: caller,
-		enc: baudot.NewEncoder(), play: tone.NewPlayer(call.Media()),
 		replies: make(chan string, replyQueue), typed: make(chan []byte, typedQueue)}
+	if rtt && rc.RTTMedia() != nil {
+		r.term = &rttTerm{text: rc.RTTMedia()}
+	} else {
+		r.term = &ttyTerm{call: call, enc: baudot.NewEncoder(), play: tone.NewPlayer(call.Media())}
+	}
 	return r.run(ctx)
+}
+
+// terminal is the side of the caller: a TTY with Baudot tones, or a
+// phone with real-time text.
+type terminal interface {
+	// listen sends the characters of the caller to typed until the
+	// call ends. A line end is CR LF or LF.
+	listen(ctx context.Context, typed chan<- []byte)
+	// say sends a text to the caller, and a line end after it.
+	say(ctx context.Context, text string)
+	// typing tells if the caller types now: a TTY line is half duplex.
+	typing() bool
 }
 
 // relay is the state of one TTY call.
@@ -121,13 +144,9 @@ type relay struct {
 	target, user, caller string
 	addr                 string // the inbox of the call: the sender of the messages to the phone
 
-	enc     *baudot.Encoder
-	play    *tone.Player
+	term    terminal
 	replies chan string // the texts of the user to the caller
 	typed   chan []byte // the characters of the caller
-
-	carrier atomic.Int64 // the last time (UnixNano) that the caller sent a TTY tone
-	quiet   atomic.Int64 // the decoder skips the audio until this time (UnixNano): the echo of a reply
 }
 
 // run opens the inbox, tells the user, and relays until the caller
@@ -144,16 +163,16 @@ func (r *relay) run(ctx context.Context) error {
 
 	if err := r.send(ctx, fmt.Sprintf(textHello, r.caller)); err != nil {
 		r.app.log.Warn("app.tty: the phone does not take text", "target", r.target, "err", err)
-		r.say(ctx, fmt.Sprintf(textNoPhone, r.user))
+		r.term.say(ctx, fmt.Sprintf(textNoPhone, r.user))
 		return r.call.Hangup(ctx, causeNormal)
 	}
 	r.app.log.Info("app.tty: relay", "caller", r.caller, "target", r.target, "inbox", r.addr)
-	r.say(ctx, fmt.Sprintf(textConnected, r.user))
+	r.term.say(ctx, fmt.Sprintf(textConnected, r.user))
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		r.listen(ctx)
+		r.term.listen(ctx, r.typed)
 	}()
 	idle := time.NewTimer(time.Hour)
 	idle.Stop()
@@ -175,7 +194,7 @@ func (r *relay) run(ctx context.Context) error {
 			}
 			return nil
 		case b := <-r.typed:
-			line = append(line, b...)
+			line = appendTyped(line, b)
 			if strings.ContainsAny(string(b), "\r\n") || len(line) >= maxLine {
 				flush()
 				idle.Stop()
@@ -186,7 +205,7 @@ func (r *relay) run(ctx context.Context) error {
 			flush()
 		case text := <-r.replies:
 			r.waitTurn(ctx)
-			r.say(ctx, text)
+			r.term.say(ctx, text)
 		}
 	}
 }
@@ -216,7 +235,7 @@ func (r *relay) send(ctx context.Context, text string) error {
 // a TTY line is half duplex.
 func (r *relay) waitTurn(ctx context.Context) {
 	limit := time.Now().Add(time.Duration(r.app.cfg.MaxWait) * time.Second)
-	for r.typing() && time.Now().Before(limit) {
+	for r.term.typing() && time.Now().Before(limit) {
 		select {
 		case <-ctx.Done():
 			return
@@ -225,24 +244,34 @@ func (r *relay) waitTurn(ctx context.Context) {
 	}
 }
 
+// ttyTerm is a TTY caller: Baudot tones in the audio of the call.
+type ttyTerm struct {
+	call module.Call
+	enc  *baudot.Encoder
+	play *tone.Player
+
+	carrier atomic.Int64 // the last time (UnixNano) that the caller sent a TTY tone
+	quiet   atomic.Int64 // the decoder skips the audio until this time (UnixNano): the echo of a reply
+}
+
 // typing tells if the caller sent a TTY tone in the last 300 ms. A
 // frame with no tone, or no frame, ends it.
-func (r *relay) typing() bool {
+func (r *ttyTerm) typing() bool {
 	return time.Since(time.Unix(0, r.carrier.Load())) < carrierHold
 }
 
 // say sends text to the TTY as Baudot tones, in real time. The decoder
 // skips the audio of the caller meanwhile, so that the echo of the
 // line does not come back as typing.
-func (r *relay) say(ctx context.Context, text string) {
+func (r *ttyTerm) say(ctx context.Context, text string) {
 	sound := r.enc.Encode(text)
 	r.quiet.Store(time.Now().Add(time.Duration(len(sound))*time.Second/baudot.Rate + echoGuard).UnixNano())
 	_ = r.play.Play(ctx, &samples{s: sound}, 0)
 }
 
 // listen decodes the audio of the caller until the call ends, and
-// sends the characters to r.typed.
-func (r *relay) listen(ctx context.Context) {
+// sends the characters to typed.
+func (r *ttyTerm) listen(ctx context.Context, typed chan<- []byte) {
 	ep := r.call.Media()
 	decode := g711.DecodeULaw
 	if ep.Format().Codec == media.CodecPCMA {
@@ -271,12 +300,61 @@ func (r *relay) listen(ctx context.Context) {
 		}
 		if len(out) > 0 {
 			select {
-			case r.typed <- append([]byte(nil), out...):
+			case typed <- append([]byte(nil), out...):
 			case <-ctx.Done():
 				return
 			}
 		}
 	}
+}
+
+// rttTerm is a caller with real-time text (T.140). It types and reads
+// at the same time, so it never waits for its turn.
+type rttTerm struct {
+	text media.TextEndpoint
+}
+
+// typing is always false: real-time text is full duplex.
+func (*rttTerm) typing() bool { return false }
+
+// say sends a text and a line end.
+func (r *rttTerm) say(ctx context.Context, text string) {
+	r.text.WriteText(ctx, text+string(media.TextNewLine))
+}
+
+// listen reads the text of the caller until the call ends, and sends
+// it to typed. The line end of T.140 becomes LF.
+func (r *rttTerm) listen(ctx context.Context, typed chan<- []byte) {
+	for {
+		t, err := r.text.ReadText(ctx)
+		if err != nil {
+			return
+		}
+		t = strings.ReplaceAll(t, string(media.TextNewLine), "\n")
+		select {
+		case typed <- []byte(t):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// appendTyped adds characters of the caller to the line that waits. An
+// erase character removes the last character of the line.
+func appendTyped(line, typed []byte) []byte {
+	for len(typed) > 0 {
+		if typed[0] != media.TextErase {
+			line = append(line, typed[0])
+			typed = typed[1:]
+			continue
+		}
+		typed = typed[1:]
+		if len(line) > 0 {
+			_, n := utf8.DecodeLastRune(line)
+			line = line[:len(line)-n]
+		}
+	}
+	return line
 }
 
 // cleanLine makes a message of the characters of the caller: a line

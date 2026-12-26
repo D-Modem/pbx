@@ -144,11 +144,18 @@ type Session struct {
 	// Video, they are also in Other, and an answer that accepts one
 	// puts it here.
 	More []*Video
+
+	// Text is the real-time text stream (m=text, T.140 in RTP, RFC
+	// 4103), or nil. Like Video, it is also in Other, and an answer
+	// that accepts it sets Text.
+	Text *Video
 }
 
-// Video is a video stream. D-PBX does not decode video: it gives the
-// codecs of one leg to the other, and relays the packets.
+// Video is a video stream, or a real-time text stream. D-PBX does not
+// decode video: it gives the codecs of one leg to the other, and
+// relays the packets.
 type Video struct {
+	Media    string         // "video" (empty) or "text"
 	Index    int            // the position in the m= lines
 	Addr     netip.AddrPort // the address and port of the video RTP
 	Proto    string         // "RTP/AVP" or "RTP/AVPF"
@@ -316,8 +323,7 @@ func Parse(b []byte) (*Session, error) {
 	var other *Other // the current m= line if it is not the audio stream
 	var image *Image // the current m= line if it is the T.38 stream
 	var imageAddr netip.Addr
-	var video *Video // the current m= line if it is the video stream
-	var videoAddr netip.Addr
+	var video *Video        // the current m= line if it is a video or text stream
 	index := 0              // the number of m= lines before this one
 	byPT := map[uint8]int{} // payload type to index in Codecs
 
@@ -343,7 +349,7 @@ func Parse(b []byte) (*Session, error) {
 			if inAudio {
 				mediaAddr = a
 			} else if video != nil {
-				videoAddr = a
+				video.Addr = netip.AddrPortFrom(a, video.Addr.Port())
 			} else if image != nil {
 				imageAddr = a
 			} else if index == 0 {
@@ -374,6 +380,10 @@ func Parse(b []byte) (*Session, error) {
 				other = &s.Other[len(s.Other)-1]
 				if v := parseVideoLine(f, index-1); v != nil {
 					switch {
+					case v.Media == "text":
+						if s.Text == nil && v.Addr.Port() != 0 {
+							s.Text, video = v, v
+						}
 					case s.Video == nil && v.Addr.Port() != 0:
 						s.Video, video = v, v
 					case s.Video != nil:
@@ -465,17 +475,8 @@ func Parse(b []byte) (*Session, error) {
 			}
 		}
 	}
-	if s.Video != nil {
-		a := videoAddr
-		if !a.IsValid() {
-			a = sessAddr
-		}
-		if !a.IsValid() || len(s.Video.Codecs) == 0 {
-			s.Video = nil // a video stream that D-PBX cannot use
-		} else {
-			s.Video.Addr = netip.AddrPortFrom(a, s.Video.Addr.Port())
-		}
-	}
+	s.Video = usable(s.Video, sessAddr)
+	s.Text = usable(s.Text, sessAddr)
 	s.More = usableMore(s.Video, s.More)
 	if s.Image != nil {
 		a := imageAddr
@@ -626,6 +627,9 @@ func (s *Session) Marshal() []byte {
 		secs = append(secs, section{s.Image.Index, func() { s.Image.marshal(&b) }})
 	}
 	accepted := map[int]bool{}
+	if s.Text != nil {
+		videos = append(videos[:len(videos):len(videos)], s.Text)
+	}
 	for _, v := range videos {
 		accepted[v.Index] = true
 		secs = append(secs, section{v.Index, func() { v.marshal(&b, s) }})
@@ -736,18 +740,38 @@ func usableMore(first *Video, more []*Video) []*Video {
 	return out
 }
 
+// usable returns a video or text stream with its address, or nil if
+// D-PBX cannot use it: it has no address or no codecs.
+//
+//   - sessAddr: the address of the session c= line, for a stream
+//     with no c= line of its own.
+func usable(v *Video, sessAddr netip.Addr) *Video {
+	if v == nil {
+		return nil
+	}
+	a := v.Addr.Addr()
+	if !a.IsValid() {
+		a = sessAddr
+	}
+	if !a.IsValid() || len(v.Codecs) == 0 {
+		return nil
+	}
+	v.Addr = netip.AddrPortFrom(a, v.Addr.Port())
+	return v
+}
+
 // videoProtos are the transports of a video stream that Parse reads:
 // plain RTP, and the DTLS-SRTP of a browser (WebRTC).
 var videoProtos = []string{AVP, "RTP/AVPF", "UDP/TLS/RTP/SAVPF"}
 
-// parseVideoLine returns the video stream of an m= line, or nil if the
-// line is not a video stream on one of videoProtos. The port can be 0,
-// for a stream with a=bundle-only.
+// parseVideoLine returns the video or text stream of an m= line, or nil
+// if the line is not such a stream on one of videoProtos. The port can
+// be 0, for a stream with a=bundle-only.
 //
 //   - f: the fields of the m= line.
 //   - index: the position of the line.
 func parseVideoLine(f []string, index int) *Video {
-	if len(f) < 4 || f[0] != "video" || !slices.Contains(videoProtos, f[2]) {
+	if len(f) < 4 || (f[0] != "video" && f[0] != "text") || !slices.Contains(videoProtos, f[2]) {
 		return nil
 	}
 	port, err := strconv.ParseUint(f[1], 10, 16)
@@ -755,6 +779,9 @@ func parseVideoLine(f []string, index int) *Video {
 		return nil
 	}
 	v := &Video{Index: index, Proto: f[2], Addr: netip.AddrPortFrom(netip.Addr{}, uint16(port))}
+	if f[0] == "text" {
+		v.Media = "text"
+	}
 	for _, p := range f[3:] {
 		if pt, err := strconv.ParseUint(p, 10, 7); err == nil {
 			v.Codecs = append(v.Codecs, VideoCodec{PT: uint8(pt)})
@@ -809,7 +836,7 @@ func (v *Video) attr(name, arg string) {
 	}
 }
 
-// marshal writes the video m= line and its attributes.
+// marshal writes the video or text m= line and its attributes.
 //
 //   - s: the session, for the transport attributes of a bundled video.
 func (v *Video) marshal(b *strings.Builder, s *Session) {
@@ -817,7 +844,11 @@ func (v *Video) marshal(b *strings.Builder, s *Session) {
 	if proto == "" {
 		proto = AVP
 	}
-	fmt.Fprintf(b, "m=video %d %s", v.Addr.Port(), proto)
+	kind := v.Media
+	if kind == "" {
+		kind = "video"
+	}
+	fmt.Fprintf(b, "m=%s %d %s", kind, v.Addr.Port(), proto)
 	for _, c := range v.Codecs {
 		fmt.Fprintf(b, " %d", c.PT)
 	}
@@ -861,4 +892,46 @@ func (v *Video) marshal(b *strings.Builder, s *Session) {
 			fmt.Fprintf(b, "a=fingerprint:%s\r\na=setup:%s\r\n", s.Fingerprint, s.Setup)
 		}
 	}
+}
+
+// The codecs of a real-time text stream (RFC 4103): T.140, and T.140
+// with redundancy (RFC 2198) with two older generations.
+var (
+	T140    = VideoCodec{PT: 98, Name: "t140", Rate: 1000}
+	T140Red = VideoCodec{PT: 100, Name: "red", Rate: 1000, Fmtp: "98/98/98"}
+)
+
+// TextPTs returns the payload types of a text stream: the one of T.140,
+// and the one of T.140 with redundancy, or 0 if the stream has no
+// redundancy. ok is false if the stream has no T.140.
+func (v *Video) TextPTs() (pt, red uint8, ok bool) {
+	for _, c := range v.Codecs {
+		if strings.EqualFold(c.Name, T140.Name) {
+			pt, ok = c.PT, true
+			break
+		}
+	}
+	if !ok {
+		return 0, 0, false
+	}
+	for _, c := range v.Codecs {
+		if strings.EqualFold(c.Name, T140Red.Name) && (c.Fmtp == "" || strings.HasPrefix(c.Fmtp, strconv.Itoa(int(pt))+"/")) {
+			return pt, c.PT, true
+		}
+	}
+	return pt, 0, true
+}
+
+// TextCodecs returns the codecs of a text stream with these payload
+// types: T.140 with redundancy first, if red is not 0.
+func TextCodecs(pt, red uint8) []VideoCodec {
+	t := T140
+	t.PT = pt
+	if red == 0 {
+		return []VideoCodec{t}
+	}
+	r := T140Red
+	r.PT = red
+	r.Fmtp = fmt.Sprintf("%d/%d/%d", pt, pt, pt)
+	return []VideoCodec{r, t}
 }

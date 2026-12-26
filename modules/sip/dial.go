@@ -459,12 +459,13 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		offer.Proto = sdp.SAVP
 	}
 	video := c.offerVideo(opts, offer, ep, latch, c.srtpMode(t), qm.video)
+	text := c.offerText(opts, offer, ep, latch, c.srtpMode(t), qm.audio)
 	var iceCreds ice.Credentials
 	if ep.webRTC() {
 		// A browser needs DTLS-SRTP and ICE, whatever the SRTP setting.
 		if iceCreds, err = setWebRTCOffer(offer); err != nil {
 			sess.Close()
-			closeRTP(video)
+			closeRTP(video, text)
 			return nil, &module.DialError{Cause: 47, Text: err.Error()}
 		}
 	}
@@ -478,12 +479,13 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	dlg, err := ep.dialogs.WriteInvite(ctx, req)
 	if err != nil {
 		sess.Close()
-		closeRTP(video)
+		closeRTP(video, text)
 		return nil, hopFailed(t, &module.DialError{Cause: 38, Text: err.Error()})
 	}
 	if id := dlg.InviteRequest.CallID(); id != nil {
 		c.tapRTP(sess, id.Value())
 		c.tapRTP(video, id.Value())
+		c.tapRTP(text, id.Value())
 	}
 	var (
 		auth  sipgo.AnswerOptions
@@ -500,7 +502,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	if err := dlg.WaitAnswer(ctx, auth); err != nil {
 		sess.Close()
-		closeRTP(video)
+		closeRTP(video, text)
 		dlg.Close()
 		if resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err); ok {
 			code := resErr.Res.StatusCode
@@ -532,7 +534,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	if err != nil {
 		sess.Close()
-		closeRTP(video)
+		closeRTP(video, text)
 		dlg.Bye(context.WithoutCancel(ctx))
 		return nil, &module.DialError{Cause: 79, Text: "answer SDP: " + err.Error()}
 	}
@@ -544,7 +546,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	}
 	if err != nil {
 		sess.Close()
-		closeRTP(video)
+		closeRTP(video, text)
 		dlg.Bye(context.WithoutCancel(ctx))
 		return nil, &module.DialError{Cause: 88, Text: "answer SDP: " + err.Error()}
 	}
@@ -577,7 +579,8 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		sent.Crypto, remoteKey = []sdp.Crypto{*crypto}, usableCrypto(answer).Key
 	}
 	l.video, l.videoCodecs = answeredVideo(video, &sent, answer)
-	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP, video: l.video,
+	l.answeredText(text, &sent, answer)
+	l.stream = &stream{id: dlg.ID, peer: sourceAddr(dlg.InviteResponse.Source()), rtp: sess, codec: answer.Codecs[0], local: &sent, ref: ref, ep: ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP, video: l.video, text: l.rtt.sock,
 		t38: c.t38Requests(), dialog: dialogFns{do: dlg.Do, write: dlg.WriteRequest}}
 	if cont := dlg.InviteResponse.Contact(); cont != nil {
 		l.stream.dialog.target = cont.Address
@@ -662,6 +665,7 @@ type leg struct {
 	// Video (video.go): the socket and the codecs; nil without video.
 	video       *rtp.Session
 	videoCodecs []sdp.VideoCodec
+	rtt         rttMedia // the text stream (rtt.go); zero without text
 	// The user and Call-ID of a call to a local user, for the busy
 	// lamps; empty for a trunk.
 	// mu guards blfUser, blfID, sca and ended: Dial sets them after
@@ -728,6 +732,7 @@ func (l *leg) end() {
 		l.ch.removeStream(l.stream)
 		l.rtp.Close()
 		closeRTP(l.video)
+		l.rtt.close()
 		l.dlg.Close()
 		if l.trunk != nil {
 			var cost int64

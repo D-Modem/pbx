@@ -108,6 +108,7 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 	if v, ok := module.As[module.VideoCall](call); ok && opts.mode == media.ModeVoice {
 		dopts.Video = v.VideoCodecs() // the legs offer the video of the caller
 	}
+	dopts.RTT = offersRTT(call, opts)
 	// A leg that accepts with a key can take longer than the ring
 	// time: its check ends only when another leg wins or the caller
 	// hangs up.
