@@ -55,7 +55,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Hotline and warm line phones that call one number when the user lifts
   the handset, for lobbies, elevators and doors.
 - Busy lamps, shared lines on many phones, presence, text messages and
-  chat rooms, a company phonebook, call records and call recording.
+  chat rooms, a company phonebook (also from Google Contacts and
+  CardDAV), call records and call recording.
 - Chat rooms, text messages and presence also on Matrix and XMPP.
 - Door phones: a feature code or the API opens the door.
 - A TTY relay: a deaf caller types on a TTY, and a user answers with

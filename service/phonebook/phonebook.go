@@ -20,6 +20,7 @@ import (
 type Book struct {
 	contacts []module.Contact // sorted by name
 	byNumber map[string]int   // the index of each number in contacts
+	byKey    map[string]int   // the index of each number by its last 10 digits; numbers of 7 digits or more
 	keys     [][]string       // the keypad digits of the words of each name
 }
 
@@ -27,7 +28,7 @@ type Book struct {
 // error. Two contacts with the same number are an error too: a number
 // has one name.
 func New(contacts []module.Contact) (*Book, error) {
-	b := &Book{contacts: slices.Clone(contacts), byNumber: make(map[string]int, len(contacts))}
+	b := &Book{contacts: slices.Clone(contacts), byNumber: make(map[string]int, len(contacts)), byKey: map[string]int{}}
 	slices.SortStableFunc(b.contacts, func(x, y module.Contact) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), cmp.Compare(x.Number, y.Number))
 	})
@@ -43,6 +44,11 @@ func New(contacts []module.Contact) (*Book, error) {
 			errs = append(errs, fmt.Errorf("phonebook: %q and %q have the same number %s", b.contacts[j].Name, c.Name, c.Number))
 		}
 		b.byNumber[c.Number] = i
+		if k := key(c.Number); k != "" {
+			if _, ok := b.byKey[k]; !ok {
+				b.byKey[k] = i
+			}
+		}
 		b.keys = append(b.keys, wordKeys(c.Name))
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -62,7 +68,9 @@ func (b *Book) Contacts() []module.Contact {
 
 // Name returns the name of a number, and false if the number is not in
 // the phonebook. A number with a "+" also matches the same digits with
-// no "+", and the other way: trunks send both forms.
+// no "+", and the other way: trunks send both forms. Last, a number of
+// 7 digits or more matches a contact with the same last 10 digits, so
+// that "+15551234567" finds "5551234567".
 func (b *Book) Name(number string) (string, bool) {
 	if b == nil || number == "" {
 		return "", false
@@ -76,9 +84,28 @@ func (b *Book) Name(number string) (string, bool) {
 		}
 	}
 	if !ok {
+		if k := key(number); k != "" {
+			i, ok = b.byKey[k]
+		}
+	}
+	if !ok {
 		return "", false
 	}
 	return b.contacts[i].Name, true
+}
+
+// key returns the last 10 digits of a number of 7 digits or more, or "".
+func key(number string) string {
+	d := make([]byte, 0, len(number))
+	for i := range len(number) {
+		if number[i] >= '0' && number[i] <= '9' {
+			d = append(d, number[i])
+		}
+	}
+	if len(d) < 7 {
+		return ""
+	}
+	return string(d[max(0, len(d)-10):])
 }
 
 // Match returns the contacts with a word of the name that starts with

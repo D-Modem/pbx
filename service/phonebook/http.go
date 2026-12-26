@@ -34,6 +34,13 @@ type Config struct {
 	Allow []string `json:"allow"`
 	// Title is the title that some phones show; default "Phonebook".
 	Title string `json:"title"`
+	// Sources are address books outside D-PBX: CardDAV (Nextcloud,
+	// iCloud and others) and Google Contacts. Their contacts go after
+	// the contacts of the file and the users.
+	Sources []SourceConfig `json:"sources"`
+	// Refresh is the time in minutes between two reads of the sources;
+	// default 60.
+	Refresh int `json:"refresh"`
 }
 
 // Validate checks the configuration and returns the networks of Allow.
@@ -41,6 +48,14 @@ func (c *Config) Validate() (guard.AllowList, error) {
 	nets, err := guard.ParseAllow(c.Allow)
 	if err != nil {
 		return nil, fmt.Errorf("phonebook: %w", err)
+	}
+	for i := range c.Sources {
+		if err := c.Sources[i].validate(); err != nil {
+			return nil, err
+		}
+	}
+	if c.Refresh < 0 {
+		return nil, errors.New("phonebook: refresh must be 0 or more")
 	}
 	if c.Listen != "" {
 		if _, _, err := net.SplitHostPort(c.Listen); err != nil {
