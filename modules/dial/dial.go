@@ -267,6 +267,9 @@ type options struct {
 	// nofilter rings an executive and not the assistant (a transfer
 	// from the assistant).
 	nofilter bool
+	// cc gets the call completion offer of a failed trunk leg, if it
+	// is not nil (option "campon").
+	cc *module.Completion
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -430,6 +433,10 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return forward(call, user, f.ForwardAll)
 	}
 
+	var cc module.Completion
+	if opts.campon && single {
+		opts.cc = &cc
+	}
 	call.Ring(ctx)
 	cause := causeNoAnswer
 	for _, targets := range steps {
@@ -452,8 +459,10 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 	case noAnswer(cause) && f.ForwardNoAnswer != "":
 		return forward(call, user, f.ForwardNoAnswer)
 	}
-	if opts.campon && user != "" && (cause == causeBusy || noAnswer(cause)) && a.offerCampOn(ctx, call, user, cause) {
-		return nil
+	if opts.campon && (cause == causeBusy || noAnswer(cause)) {
+		if t := a.campTargetOf(user, cc, steps[0][0], cause, opts); t != nil && single && a.offerCampOn(ctx, call, t, cause) {
+			return nil
+		}
 	}
 	if opts.vm && (cause == causeBusy || noAnswer(cause)) {
 		if opts.vmBox != "" {

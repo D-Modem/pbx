@@ -1,5 +1,6 @@
 // Package crm connects D-PBX to CRM systems: HubSpot, Salesforce, Zoho
-// CRM and the contacts of Microsoft 365. For an incoming call, it finds
+// CRM, Zoho Desk, Pipedrive, Dynamics 365, Odoo, SuiteCRM, vtiger CRM
+// and the contacts of Microsoft 365. For an incoming call, it finds
 // the contact of the caller, and the call shows the name of the
 // contact. At the end of a call with a number outside, it writes the
 // call to the CRM, with the contact.
@@ -24,6 +25,12 @@ type Config struct {
 	Salesforce *SalesforceConfig `json:"salesforce"`
 	Zoho       *ZohoConfig       `json:"zoho"`
 	Microsoft  *MicrosoftConfig  `json:"microsoft365"`
+	Pipedrive  *PipedriveConfig  `json:"pipedrive"`
+	ZohoDesk   *ZohoDeskConfig   `json:"zoho_desk"`
+	Dynamics   *DynamicsConfig   `json:"dynamics365"`
+	Odoo       *OdooConfig       `json:"odoo"`
+	SuiteCRM   *SuiteCRMConfig   `json:"suitecrm"`
+	Vtiger     *VtigerConfig     `json:"vtiger"`
 	// NoLog writes no calls to the CRM; only the caller lookup works.
 	NoLog bool `json:"no_log"`
 	// Timeout is the longest wait for a caller lookup, in
@@ -130,11 +137,29 @@ func New(cfg Config, log *slog.Logger) (*CRM, error) {
 	if cfg.Microsoft != nil {
 		errs = append(errs, add(newMicrosoft(*cfg.Microsoft, log)))
 	}
+	if cfg.Pipedrive != nil {
+		errs = append(errs, add(newPipedrive(*cfg.Pipedrive)))
+	}
+	if cfg.ZohoDesk != nil {
+		errs = append(errs, add(newZohoDesk(*cfg.ZohoDesk)))
+	}
+	if cfg.Dynamics != nil {
+		errs = append(errs, add(newDynamics(*cfg.Dynamics)))
+	}
+	if cfg.Odoo != nil {
+		errs = append(errs, add(newOdoo(*cfg.Odoo)))
+	}
+	if cfg.SuiteCRM != nil {
+		errs = append(errs, add(newSuiteCRM(*cfg.SuiteCRM)))
+	}
+	if cfg.Vtiger != nil {
+		errs = append(errs, add(newVtiger(*cfg.Vtiger)))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	if len(conns) == 0 {
-		return nil, errors.New("crm: set hubspot, salesforce, zoho or microsoft365")
+		return nil, errors.New("crm: set at least one connector, for example hubspot or pipedrive")
 	}
 	return newCRM(cfg, conns, log), nil
 }

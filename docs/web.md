@@ -71,7 +71,7 @@ menu or the Escape key closes it. A wide table scrolls to the side.
 | Applications | Extensions, Devices, Key labels |
 | Connectivity | Trunks, Trunk tests, Routes |
 | Clients | Clients, Online, Billing |
-| Reports | History, Modem lines, Queue reports, SIP trace, Captures |
+| Reports | History, Modem lines, Queue reports, Call analytics, SIP trace, Captures |
 | Admin | The add-on services (dmodem-login, BBS) and Updates |
 
 A page shows in the menu only when D-PBX has it. A menu with no pages

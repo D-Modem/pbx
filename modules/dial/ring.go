@@ -146,6 +146,9 @@ func (a *App) ring(ctx context.Context, call module.Call, targets []string, opts
 			case r.err == nil:
 				r.leg.Hangup(context.WithoutCancel(ctx), 16) // another target was first
 			default:
+				if de, ok := errors.AsType[*module.DialError](r.err); ok && de.Completion != nil && opts.cc != nil {
+					*opts.cc = de.Completion
+				}
 				c := causeOf(rctx, r.err)
 				if c == causeBusy {
 					busy++

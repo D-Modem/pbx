@@ -97,6 +97,7 @@ trunk in `"trunks"` has these fields:
 | `from_domain` | the host of `host` | The host part of the From address |
 | `register` | false | Register with the provider, so that it sends incoming calls to D-PBX |
 | `expires` | 600 | The registration time in seconds |
+| `call_completion` | false | Accept the call completion offers of the provider: a call back when a busy number is free (RFC 6910). See [features.md](features.md#call-back-when-busy). |
 | `gin` | false | Register all the numbers of the account with one `REGISTER` (RFC 6140, SIPconnect 2.0). Use it only if the provider asks for it. |
 | `codecs` | the `codecs` of `"sip"` | The codecs for this trunk, in order of preference |
 | `srtp` | the `srtp` of `"sip"` | Encrypted media on this trunk: `off`, `optional` or `required` ([srtp.md](srtp.md)) |

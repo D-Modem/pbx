@@ -86,6 +86,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/alarms` | The alarms ([alarms.md](alarms.md)): `counts` (the active alarms of each level), `active` (the most severe first) and `cleared` (the last 100, the newest first) |
 | `GET /api/v1/alarms/log` | The status log: the last 1000 events of the alarms, the newest first: `time`, `kind` (`raise`, `change`, `clear` or `ack`), `alarm` and `from` (the level before the event) |
 | `POST /api/v1/alarms/{id}/ack` | Acknowledges an active alarm in the name of `api`: 204, or 404 for an alarm that is not active |
+| `GET /api/v1/analytics` | The call analytics of a period ([analytics.md](analytics.md)). The query has `from` and `to` (RFC 3339 times); the default is the last 7 days. The answer has `calls`, `sentiment`, `sentiment_calls`, `caller_talk_pct`, `silence_pct`, `keywords` (`name`, `calls`), `agents` and `flagged`. 501 with no `"analytics"` object. |
 | `GET /api/v1/health` | The last run of each health check: `name`, `title`, `severity`, `results` (`object`, `severity`, `text`), `checked` and `took_ns` |
 | `GET /api/v1/cluster` | The nodes of the cluster, this node first: `name`, `self`, `up`, `active`, `priority`, `last_seen`. 501 with no cluster. See [cluster.md](cluster.md). |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
@@ -134,6 +135,8 @@ a type and one line of JSON:
 | `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
 | `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
 | `queue.survey` | `data`: a caller answered the post-call survey of a queue: `call_id`, `queue`, `member`, `caller`, `scores`, one key for each question (0 is no answer), and `via` (`keys` or `sms`) ([queues.md](queues.md#post-call-survey)) |
+| `call.analytics` | `data`: the analysis of a call: `id`, `call_id`, `caller`, `queue`, `agent`, `state`, `sentiment`, `caller_sentiment`, `agent_sentiment`, `caller_talk_pct`, `silence_ms`, `longest_silence_ms`, `overtalk_ms`, `keywords`, `topics` and `alerts` ([analytics.md](analytics.md)) |
+| `call.analytics_alert` | `data`: the fields of `call.analytics`, for a call with an alert ([analytics.md](analytics.md#alerts)) |
 | `queue.survey_low` | `data`: a survey with a mean score under `below` of the survey `alert`, with the fields of `queue.survey` ([queues.md](queues.md#low-score-alerts)) |
 | `alert.sent` | `data`: a mass notification ended: `name`, `text`, `by`, `time`, `paged`, `texted` and `answered` ([alerts.md](alerts.md)) |
 | `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` | `data`: the alarm ([alarms.md](alarms.md)): `id`, `source`, `object`, `severity` (`critical`, `major`, `minor`, `warning` or `cleared`), `text`, `raised`, `changed`, `cleared`, `acked`, `acked_by`, `acked_at`, `severest`, and `from`, the level before the change |
@@ -160,7 +163,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `queue.survey`, `queue.survey_low`, `espa.call`, `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `call.analytics`, `call.analytics_alert`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `queue.survey`, `queue.survey_low`, `espa.call`, `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |

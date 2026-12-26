@@ -35,7 +35,7 @@ helpdesk that wants the notice.
 | `project` | none | Jira: the project key, for example `SUP`. Jira needs it. |
 | `issue_type` | `Task` | Jira: the issue type, for example the request type of your service project |
 | `group` | none | The group that gets the tickets: the group ID (Zendesk, Freshdesk) or the assignment group (ServiceNow) |
-| `notices` | `missed`, `voicemail` | The notices that open a ticket: `missed`, `voicemail`, `emergency`, `quality`, `call`, `alert`, `survey`, `alarm` (one ticket for each new alarm of [alarms.md](alarms.md)) |
+| `notices` | `missed`, `voicemail` | The notices that open a ticket: `missed`, `voicemail`, `emergency`, `quality`, `call`, `alert`, `survey`, `analytics`, `alarm` (one ticket for each new alarm of [alarms.md](alarms.md)) |
 | `numbers` | all | Only calls to these numbers, or messages in these mailboxes, open a ticket |
 | `min_mos` | 3.5 | For `quality`: a call under this MOS |
 | `prefix` | none | The text before each subject, for example the name of the site |

@@ -43,6 +43,7 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	if d := cfg.diag; d != nil {
 		deps.Alarms, deps.Health = d.board, d.health
 	}
+	deps.Analytics = cfg.analytics
 	srv, err := api.New(acfg, deps)
 	if err != nil {
 		return nil, err

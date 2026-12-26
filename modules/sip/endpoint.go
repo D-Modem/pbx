@@ -235,6 +235,7 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 	ep.srv.OnOptions(on(c.onOptions))
 	ep.srv.OnRefer(on(c.onRefer))
 	ep.srv.OnSubscribe(on(c.onSubscribe))
+	ep.srv.OnNotify(on(c.onNotify))
 	ep.srv.OnPublish(on(c.onPublish))
 	ep.srv.OnMessage(on(c.onMessage))
 	ep.srv.OnInfo(on(c.onInfo))

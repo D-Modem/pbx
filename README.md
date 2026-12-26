@@ -32,6 +32,9 @@ exactly as it arrives. Fax can also go as T.38.
   necessary skills, for example a language. After the call, the caller
   can score the agent in a short keypad or SMS survey. A low score
   alerts the supervisors.
+- Call analytics from the transcripts: keyword rules, the sentiment of
+  the caller and the agent, talk ratio and silence, with alerts and a
+  report for each agent.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
@@ -43,6 +46,8 @@ exactly as it arrives. Fax can also go as T.38.
   cards, and collect calls that the called person accepts.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
+- Call back when busy, for extensions and for outside numbers on SIP
+  trunks that offer call completion.
 - Executive and assistant: the calls of an executive ring the assistant
   first. The assistant transfers the calls that the executive must take.
 - Hotline and warm line phones that call one number when the user lifts
@@ -86,6 +91,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Nurse call, alarm and paging systems with ESPA 4.4.4: their calls
   show on the screens of the phones.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
+- Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
+  Dynamics 365, Odoo, SuiteCRM and vtiger.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).

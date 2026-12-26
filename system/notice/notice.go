@@ -26,10 +26,11 @@ const (
 	Alert     = "alert"     // a mass notification of app.alert
 	Alarm     = "alarm"     // a system alarm is raised, changes or clears
 	Survey    = "survey"    // a low score of a post-call survey of a queue
+	Analytics = "analytics" // a call analysis with an alert: a keyword rule or a low sentiment
 )
 
 // Kinds are all the kinds, in the order of the docs.
-var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert, Alarm, Survey}
+var Kinds = []string{Missed, Voicemail, Emergency, Quality, Call, Alert, Alarm, Survey, Analytics}
 
 // AlarmEvent is the data of the "alarm.raise", "alarm.change",
 // "alarm.clear" and "alarm.ack" events of the hub.
@@ -141,6 +142,22 @@ func From(e api.Event, minMOS float64) (Notice, bool) {
 		}
 		n := Notice{Kind: Survey, Number: m.Queue, From: m.Caller, Time: e.Time}
 		n.Text = fmt.Sprintf("Low survey score %v in queue %s for %s, from %s", m.Scores, m.Queue, m.Member, n.Caller())
+		return n, true
+	case e.Type == "call.analytics_alert":
+		var m struct {
+			Queue  string   `json:"queue"`
+			Agent  string   `json:"agent"`
+			Caller string   `json:"caller"`
+			Alerts []string `json:"alerts"`
+		}
+		if !decode(e.Data, &m) {
+			return Notice{}, false
+		}
+		n := Notice{Kind: Analytics, Number: m.Queue, From: m.Caller, Time: e.Time}
+		n.Text = fmt.Sprintf("Call alert (%s): %s with %s", strings.Join(m.Alerts, ", "), n.Caller(), cmp.Or(m.Agent, "nobody"))
+		if m.Queue != "" {
+			n.Text += " in queue " + m.Queue
+		}
 		return n, true
 	case e.Type == "alert.sent":
 		var m struct {

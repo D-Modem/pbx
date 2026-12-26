@@ -29,6 +29,13 @@ import (
 //   - opts: the options of the leg. A trunk call must pass the policy
 //     and the limits of the trunk.
 func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptions) (module.Leg, error) {
+	return c.dial(ctx, target, opts, nil)
+}
+
+// dial is Dial with a change to the INVITE of a trunk call.
+//
+//   - edit: changes the INVITE to the trunk before it goes, or nil.
+func (c *Channel) dial(ctx context.Context, target string, opts module.DialOptions, edit func(*sip.Request)) (module.Leg, error) {
 	user, trunkName, _ := strings.Cut(strings.TrimPrefix(target, "sip:"), "@")
 	if user == "" {
 		return nil, &module.DialError{Cause: 28, Text: "invalid target " + target}
@@ -58,7 +65,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 		if err := t.limits.Start(); err != nil {
 			return nil, &module.DialError{Cause: 34, Text: err.Error()}
 		}
-		req = c.trunkInvite(t, user, opts)
+		req = c.trunkInvite(t, user, opts, edit)
 		ep = c.endpointNamed(t.cfg.Network)
 		latch, trusted = false, true
 	} else {
@@ -100,7 +107,7 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 			break
 		}
 		c.log.Warn("sip: trunk server failed; next server", "trunk", t.name, "err", he.err)
-		req = c.trunkInvite(t, user, opts)
+		req = c.trunkInvite(t, user, opts, edit)
 		leg, err = c.invite(ctx, ep, req, t, opts, latch, trusted, newReferable(by, false))
 	}
 	if he, ok := errors.AsType[*hopError](err); ok {
@@ -128,7 +135,8 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 //   - t: the trunk.
 //   - user: the number to call.
 //   - opts: the options of the leg.
-func (c *Channel) trunkInvite(t *trunk, user string, opts module.DialOptions) *sip.Request {
+//   - edit: changes the INVITE, or nil.
+func (c *Channel) trunkInvite(t *trunk, user string, opts module.DialOptions, edit func(*sip.Request)) *sip.Request {
 	req := c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(t.callerID(opts))))
 	if h := t.contactHeader(c.endpointNamed(t.cfg.Network)); h != nil {
 		req.AppendHeader(h)
@@ -137,6 +145,9 @@ func (c *Channel) trunkInvite(t *trunk, user string, opts module.DialOptions) *s
 	t.route(req)
 	if opts.Hide {
 		hideCaller(req, true)
+	}
+	if edit != nil {
+		edit(req)
 	}
 	return req
 }
@@ -476,10 +487,18 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		c.tapRTP(video, id.Value())
 		c.tapRTP(text, id.Value())
 	}
-	var auth sipgo.AnswerOptions
+	var (
+		auth  sipgo.AnswerOptions
+		early *sip.Response // a 18x that offers call completion on no reply
+	)
 	if t != nil {
 		d := t.digest()
-		auth = sipgo.AnswerOptions{Username: d.Username, Password: d.Password}
+		auth = sipgo.AnswerOptions{Username: d.Username, Password: d.Password, OnResponse: func(res *sip.Response) error {
+			if res.IsProvisional() && res.GetHeader("Call-Info") != nil {
+				early = res
+			}
+			return nil
+		}}
 	}
 	if err := dlg.WaitAnswer(ctx, auth); err != nil {
 		sess.Close()
@@ -487,11 +506,17 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		dlg.Close()
 		if resErr, ok := errors.AsType[*sipgo.ErrDialogResponse](err); ok {
 			code := resErr.Res.StatusCode
-			de := &module.DialError{Cause: q850Cause(code), Text: resErr.Error(), Declined: code == 603 && t == nil}
+			de := &module.DialError{Cause: q850Cause(code), Text: resErr.Error(), Declined: code == 603 && t == nil,
+				Completion: c.completion(ep, t, req, resErr.Res, opts)}
 			if code == 503 {
 				return nil, hopFailed(t, de) // the server is out of service (RFC 3263, section 4.3)
 			}
 			return nil, de
+		}
+		if cc := c.completion(ep, t, req, early, opts); cc != nil && ctx.Err() != nil {
+			// The ring time ended: the 18x offered call completion
+			// on no reply.
+			return nil, &module.DialError{Cause: 19, Text: err.Error(), Completion: cc}
 		}
 		if unreachable(err) {
 			return nil, hopFailed(t, err)
