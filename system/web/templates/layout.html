@@ -3,25 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · D-PBX</title>
+<title>{{.Title}} · {{.Brand.Name}}</title>
 {{if .Refresh}}<meta http-equiv="refresh" content="{{.Refresh}}">{{end}}
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/brand/style.css">
+{{if .Brand.Favicon}}<link rel="icon" href="/brand/favicon">{{end}}
 </head>
-<body>
+<body class="layout-{{.Brand.Layout}}{{if or .Phone .Portal}} portal{{end}}">
 {{if and .User .Phone}}
 <header>
-  <a class="home" href="/phone">D-PBX</a>
+  <a class="home" href="/phone">{{template "brand" .Brand}}</a>
   <form method="post" action="/phone/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
 </header>
 {{else if and .User .Portal}}
 <header>
-  <a class="home" href="/me">D-PBX</a>
+  <a class="home" href="/me">{{template "brand" .Brand}}</a>
   <form method="post" action="/me/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Log out {{.User}}</button></form>
 </header>
 {{else if .User}}
 <header>
   <button type="button" class="menu-toggle" aria-controls="drawer" aria-expanded="false"><span aria-hidden="true">☰</span> Menu</button>
-  <a class="home" href="/">D-PBX</a>
+  <a class="home" href="/">{{template "brand" .Brand}}</a>
   {{if ge .Alarms 0}}<a class="light sev-{{.AlarmLevel}}" href="/alarms/log" title="{{.AlarmTitle}}" aria-label="System status: {{.AlarmTitle}}"></a>{{end}}
   <div id="drawer" class="drawer">
   <nav aria-label="Main" class="menu">
@@ -34,8 +36,11 @@
   </div>
   <script src="/static/menu.js" defer></script>
 </header>
+{{else}}
+<header class="brand-only"><span class="home">{{template "brand" .Brand}}</span></header>
 {{end}}
 <main>
+{{if and (not .User) .Brand.LoginText}}<p class="login-text">{{.Brand.LoginText}}</p>{{end}}
 {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{template "content" .}}
@@ -46,3 +51,5 @@
 {{define "summary"}}{{$state := index . 1}}{{if eq $state "done"}}<div class="hint">{{with index . 0}}{{.}} {{end}}<a href="{{index . 2}}">Transcript</a></div>{{else if eq $state "failed"}}<div class="hint">No transcript: the AI server failed.</div>{{end}}{{end}}
 {{/* badge shows the count of a menu item or group: a menuItem or menuGroup. */}}
 {{define "badge"}}{{if gt .Badge 0}} <span class="badge{{with .Level}} sev-{{.}}{{end}}">{{.Badge}}</span>{{end}}{{end}}
+{{/* brand shows the logo or the name of the site: a brand.Look. */}}
+{{define "brand"}}{{if .Logo}}<img class="logo" src="/brand/logo" alt="{{.Name}}">{{else}}{{.Name}}{{end}}{{end}}

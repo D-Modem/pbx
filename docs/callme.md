@@ -45,6 +45,10 @@ The visitor pays nothing for the call. The form needs no account.
 
 A change to the `callme` object needs a restart of `dpbx serve`.
 
+The form uses the name, the logo, the colors and the layout of the
+`"branding"` object ([branding.md](branding.md)). The form always shows
+the footer "Powered by D-Modem / D-PBX".
+
 ## What the caller sees
 
 The members of the queue see the caller ID name `Web <number>`, for

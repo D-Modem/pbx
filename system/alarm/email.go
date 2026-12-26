@@ -97,5 +97,6 @@ func emailOf(e Event, to, prefix string) mailer.Message {
 		lines = append(lines, "Cleared: "+a.Cleared.Local().Format("2006-01-02 15:04:05 MST"))
 	}
 	lines = append(lines, "", "Sent by D-PBX.")
-	return mailer.Message{To: to, Subject: prefix + " " + e.Text(), Date: time.Now(), Text: strings.Join(lines, "\n") + "\n"}
+	return mailer.Message{To: to, Subject: prefix + " " + e.Text(), Date: time.Now(), Text: strings.Join(lines, "\n") + "\n",
+		Kind: "alarm", Fields: map[string]string{"Alarm": e.Text(), "Severity": a.Severity.String(), "Source": a.Source, "Object": a.Object}}
 }

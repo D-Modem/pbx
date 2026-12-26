@@ -13,10 +13,20 @@ input { width: 100%; box-sizing: border-box; font-size: 1.1rem; padding: .5rem; 
 button { margin-top: .8rem; font-size: 1rem; padding: .55rem 1.2rem; border: 0; border-radius: 4px; background: #1f5fbf; color: #fff; cursor: pointer; }
 p.msg { padding: .6rem; border-radius: 4px; background: #fdecea; }
 p.msg.ok { background: #e6f4ea; }
+:root { --accent: #1f5fbf; --bg: #fff; --panel: #fff; --text: #1d2733; }
+body { background: var(--bg); color: var(--text); }
+button { background: var(--accent); }
+.logo { display: block; max-height: 3rem; max-width: 14rem; margin-bottom: 1rem; }
+body.layout-centered main { margin: 0 auto; }
+body.layout-wide main { max-width: 40rem; }
+footer.powered-by { display: block !important; visibility: visible !important; opacity: 1 !important; margin-top: 2rem; font-size: .8rem; }
+footer.powered-by a { color: #5f6b7a !important; }
 </style>
+<style>{{.CSS}}</style>
 </head>
-<body>
+<body class="layout-{{.Look.Layout}}">
 <main>
+{{with .Logo}}<img class="logo" src="{{.}}" alt="{{$.Look.Name}}">{{end}}
 <h1>{{.Title}}</h1>
 {{if .Msg}}<p class="msg{{if .OK}} ok{{end}}" role="status">{{.Msg}}</p>{{end}}
 {{if not .OK}}
