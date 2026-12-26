@@ -1,6 +1,11 @@
 package core
 
-import "github.com/D-Modem/pbx/service/guard"
+import (
+	"fmt"
+	"maps"
+
+	"github.com/D-Modem/pbx/service/guard"
+)
 
 // Restrictor gives a different context to the calls of some local
 // users. For example, the phone of a hotel room can call only inside
@@ -23,15 +28,38 @@ func (d *Dialplan) SetRestrictor(r Restrictor) {
 	d.restrictor.Store(&r)
 }
 
-// restrict returns the caller with the context of the restrictor, and
-// false if the restrictor does not change the caller. Only an
+// SetUserContexts sets the context of the calls of some local users,
+// for example "payphone" for the payphones (a line class). Each
+// context must exist. The restrictor comes first: a hotel room keeps
+// the context of its class of service. It is safe while calls run.
+//
+//   - m: the user to the context; nil or empty for none.
+func (d *Dialplan) SetUserContexts(m map[string]string) error {
+	contexts := *d.contexts.Load()
+	for user, name := range m {
+		if _, ok := contexts[name]; !ok {
+			return fmt.Errorf("core: user %s: no context %q", user, name)
+		}
+	}
+	m = maps.Clone(m)
+	d.userCtx.Store(&m)
+	return nil
+}
+
+// restrict returns the caller with the context of the restrictor or of
+// the user, and false if neither changes the caller. Only an
 // authenticated local caller has a restriction.
 func (d *Dialplan) restrict(c guard.Caller) (guard.Caller, bool) {
-	p := d.restrictor.Load()
-	if p == nil || !c.Authenticated || c.Trunk != "" {
+	if !c.Authenticated || c.Trunk != "" {
 		return c, false
 	}
-	name, ok := (*p).UserContext(c.User)
+	name, ok := "", false
+	if p := d.restrictor.Load(); p != nil {
+		name, ok = (*p).UserContext(c.User)
+	}
+	if m := d.userCtx.Load(); !ok && m != nil {
+		name, ok = (*m)[c.User]
+	}
 	if !ok || name == c.Context {
 		return c, false
 	}

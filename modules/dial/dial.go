@@ -250,6 +250,11 @@ type options struct {
 	// alert is the name of the distinctive ring pattern (Config.Rings);
 	// "" for the pattern of the caller, or none.
 	alert string
+	// collect is a collect call (app.collect): the legs hear the offer
+	// with the recorded name of the caller in offer (nil if the caller
+	// said nothing).
+	collect bool
+	offer   []int16
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -369,6 +374,8 @@ func (a *App) Run(ctx context.Context, call module.Call, args []string) error {
 		return a.leastCost(ctx, call, args)
 	case prepaidInfo.ID:
 		return a.prepaidRun(ctx, call, args)
+	case collectInfo.ID:
+		return a.collectRun(ctx, call, args)
 	}
 	steps, opts, err := a.parse(args)
 	if err != nil {
