@@ -46,17 +46,29 @@ type QueueConfig struct {
 	// {"sip:203": 2}. A member rings only when no free member has a
 	// lower penalty. A member that is not in the map has 0.
 	Penalties map[string]int `json:"penalties"`
+	// Needs are the skills that each caller of the queue needs, with
+	// the lowest level, for example {"spanish": 3}. A route can add
+	// more with the option "skill=". Only the members with these skills
+	// ring. Empty: any member.
+	Needs Skills `json:"needs"`
+	// Relax is the seconds of wait after which a caller takes any
+	// member, also a member without the skills; 0 never.
+	Relax int `json:"relax"`
+	// Survey asks the caller a few questions after the member hangs
+	// up; nil for none.
+	Survey *SurveyConfig `json:"survey"`
 }
 
 // The strategies of a queue: which free members ring for one try.
-var strategies = map[string]func(q *queue, free []*qmember) []*qmember{
+// Each gets the queue, the waiter that rings and its free members.
+var strategies = map[string]strategy{
 	// ringall rings all free members at the same time.
-	"ringall": func(_ *queue, free []*qmember) []*qmember { return free },
+	"ringall": func(_ *queue, _ *waiter, free []*qmember) []*qmember { return free },
 	// linear rings the first free member in the order of the list.
-	"linear": func(_ *queue, free []*qmember) []*qmember { return free[:1] },
+	"linear": func(_ *queue, _ *waiter, free []*qmember) []*qmember { return free[:1] },
 	// roundrobin rings the first free member after the member that
 	// took the last call.
-	"roundrobin": func(q *queue, free []*qmember) []*qmember {
+	"roundrobin": func(q *queue, _ *waiter, free []*qmember) []*qmember {
 		for _, m := range free {
 			if m.index > q.last {
 				return []*qmember{m}
@@ -66,16 +78,22 @@ var strategies = map[string]func(q *queue, free []*qmember) []*qmember{
 	},
 	// leastrecent rings the free member whose last queue call ended
 	// first.
-	"leastrecent": func(_ *queue, free []*qmember) []*qmember {
+	"leastrecent": func(_ *queue, _ *waiter, free []*qmember) []*qmember {
 		return []*qmember{slices.MinFunc(free, func(a, b *qmember) int { return a.lastEnd.Compare(b.lastEnd) })}
 	},
 	// fewest rings the free member with the fewest queue calls.
-	"fewest": func(_ *queue, free []*qmember) []*qmember {
+	"fewest": func(_ *queue, _ *waiter, free []*qmember) []*qmember {
 		return []*qmember{slices.MinFunc(free, func(a, b *qmember) int { return a.calls - b.calls })}
 	},
 	// random rings one free member.
-	"random": func(_ *queue, free []*qmember) []*qmember { return []*qmember{free[rand.IntN(len(free))]} },
+	"random": func(_ *queue, _ *waiter, free []*qmember) []*qmember { return []*qmember{free[rand.IntN(len(free))]} },
+	// skills rings the free member with the best skills for the caller.
+	"skills": bestSkill,
 }
+
+// strategy selects the members that ring for a waiter from its free
+// members.
+type strategy func(q *queue, w *waiter, free []*qmember) []*qmember
 
 // qmember is one member of a queue.
 type qmember struct {
@@ -88,6 +106,7 @@ type qmember struct {
 	lastEnd  time.Time // the end of the last queue call
 	start    time.Time // the start of the queue call in progress
 	penalty  int       // a member rings only when no free member has a lower penalty
+	skills   Skills    // the skills of the member; nil for none
 }
 
 // waiter is one waiting caller.
@@ -97,6 +116,7 @@ type waiter struct {
 	ringing bool      // has reserved members
 	member  string    // the member that took the call; only the goroutine of the waiter uses it
 	took    time.Time // when a member answered; only the goroutine of the waiter uses it
+	needs   Skills    // the skills that the caller needs; nil for none
 }
 
 // note returns the record of the wait of w for the call record.
@@ -123,7 +143,10 @@ func (q *queue) note(ctx context.Context, w *waiter, callback bool) module.Queue
 type queue struct {
 	name string
 	cfg  QueueConfig
-	pick func(q *queue, free []*qmember) []*qmember
+	pick strategy
+	// skills are the skills of each member target (Config.Skills);
+	// nil for none.
+	skills map[string]Skills
 
 	mu      sync.Mutex
 	members []*qmember
@@ -142,6 +165,9 @@ type queue struct {
 // their state.
 func (a *App) provisionQueues() error {
 	a.queues = map[string]*queue{}
+	if err := checkSkills(a.cfg.Skills); err != nil {
+		return err
+	}
 	for name, c := range a.cfg.Queues {
 		if c.Strategy == "" {
 			c.Strategy = "ringall"
@@ -156,7 +182,7 @@ func (a *App) provisionQueues() error {
 		if c.Retry <= 0 {
 			c.Retry = 5
 		}
-		if c.Wait < 0 || c.MaxLen < 0 || c.Wrapup < 0 {
+		if c.Wait < 0 || c.MaxLen < 0 || c.Wrapup < 0 || c.Relax < 0 {
 			return fmt.Errorf("app.queue: queue %q: a negative limit", name)
 		}
 		if c.Callback != nil {
@@ -173,7 +199,17 @@ func (a *App) provisionQueues() error {
 			}
 			c.Announce = &an
 		}
-		q := &queue{name: name, cfg: c, pick: pick, changed: make(chan struct{}), last: -1, now: time.Now,
+		if err := checkNeeds(c.Needs); err != nil {
+			return fmt.Errorf("app.queue: queue %q: %w", name, err)
+		}
+		if c.Survey != nil {
+			sv := *c.Survey
+			if err := sv.validate(); err != nil {
+				return fmt.Errorf("app.queue: queue %q: %w", name, err)
+			}
+			c.Survey = &sv
+		}
+		q := &queue{name: name, cfg: c, pick: pick, skills: a.cfg.Skills, changed: make(chan struct{}), last: -1, now: time.Now,
 			ringTime: time.Duration(c.Ring) * time.Second, retryIn: time.Duration(c.Retry) * time.Second}
 		for _, t := range c.Members {
 			q.add(t, false)
@@ -189,7 +225,8 @@ func (q *queue) add(target string, dynamic bool) bool {
 	if slices.ContainsFunc(q.members, func(m *qmember) bool { return m.target == target }) {
 		return false
 	}
-	q.members = append(q.members, &qmember{target: target, index: len(q.members), dynamic: dynamic, penalty: q.cfg.Penalties[target]})
+	q.members = append(q.members, &qmember{target: target, index: len(q.members), dynamic: dynamic,
+		penalty: q.cfg.Penalties[target], skills: q.skills[target]})
 	return true
 }
 
@@ -263,13 +300,14 @@ func (a *App) SetAgent(name, target string, in bool) error {
 // a higher priority. It returns nil if the queue is full.
 //
 //   - prio: the priority of the caller; 0 is the usual priority.
-func (q *queue) join(prio int) *waiter {
+//   - needs: the skills that the caller needs; nil for none.
+func (q *queue) join(prio int, needs Skills) *waiter {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.cfg.MaxLen > 0 && len(q.waiting) >= q.cfg.MaxLen {
 		return nil
 	}
-	w := &waiter{prio: prio, since: q.now()}
+	w := &waiter{prio: prio, since: q.now(), needs: needs}
 	i := len(q.waiting)
 	for i > 0 && q.waiting[i-1].prio < prio {
 		i--
@@ -289,8 +327,9 @@ func (q *queue) leave(w *waiter) {
 }
 
 // take selects the members that ring for a caller now, and reserves
-// them. It returns no members if a caller before w does not ring yet,
-// so that the first caller gets the first free member.
+// them. A caller before w that does not ring yet keeps the free
+// members that can take its call, so that the first caller gets the
+// first free member. With no skills, that is all free members.
 // empty tells that the queue has no members at all.
 func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}) {
 	q.mu.Lock()
@@ -299,19 +338,11 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 	if len(q.members) == 0 {
 		return nil, true, wake
 	}
-	for _, x := range q.waiting {
-		if x == w {
-			break
-		}
-		if !x.ringing {
-			return nil, false, wake
-		}
-	}
-	free := q.free()
+	free := q.available(w)
 	if len(free) == 0 {
 		return nil, false, wake
 	}
-	ms = q.pick(q, free)
+	ms = q.pick(q, w, free)
 	for _, m := range ms {
 		m.reserved = true
 	}
@@ -319,15 +350,33 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 	return ms, false, wake
 }
 
-// free returns the members that can ring now: not busy, not reserved,
-// after their wrap-up time, and with the lowest penalty of these. The
-// caller holds q.mu.
-func (q *queue) free() []*qmember {
+// available returns the free members of w that no caller before w
+// keeps: a caller that does not ring yet keeps the free members that
+// can take its call. The caller holds q.mu.
+func (q *queue) available(w *waiter) []*qmember {
+	free := q.free(w)
+	for _, x := range q.waiting {
+		if x == w || len(free) == 0 {
+			break
+		}
+		if !x.ringing {
+			free = slices.DeleteFunc(free, func(m *qmember) bool { return q.qualifies(m, x) })
+		}
+	}
+	return free
+}
+
+// free returns the members that can ring now for a waiter: not busy,
+// not reserved, after their wrap-up time, with the skills of the
+// waiter, and with the lowest penalty of these. The caller holds q.mu.
+//
+//   - w: the waiter; nil for any caller.
+func (q *queue) free(w *waiter) []*qmember {
 	var free []*qmember
 	low := 0
 	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
 	for _, m := range q.members {
-		if m.busy || m.reserved || m.lastEnd.After(ready) {
+		if m.busy || m.reserved || m.lastEnd.After(ready) || !q.qualifies(m, w) {
 			continue
 		}
 		switch {
@@ -384,6 +433,7 @@ type MemberStatus struct {
 	Dynamic bool   `json:"dynamic"`
 	Busy    bool   `json:"busy"`
 	Calls   int    `json:"calls"`
+	Skills  Skills `json:"skills,omitempty"`
 }
 
 // Queues returns the state of the queues of app.queue, sorted by name.
@@ -396,7 +446,7 @@ func (a *App) Queues() []QueueStatus {
 			s.Longest = int(q.now().Sub(q.waiting[0].since) / time.Second)
 		}
 		for _, m := range q.members {
-			s.Members = append(s.Members, MemberStatus{Target: m.target, Dynamic: m.dynamic, Busy: m.busy || m.reserved, Calls: m.calls})
+			s.Members = append(s.Members, MemberStatus{Target: m.target, Dynamic: m.dynamic, Busy: m.busy || m.reserved, Calls: m.calls, Skills: m.skills})
 		}
 		q.mu.Unlock()
 		out = append(out, s)
@@ -413,7 +463,7 @@ const (
 
 // parseQueueOptions reads the options of a route of app.queue that
 // change the queue for its callers (a virtual queue): "prio=N",
-// "wait=seconds" and "exit=number".
+// "wait=seconds", "exit=number" and "skill=name:level".
 func parseQueueOptions(opts *options, args []string) error {
 	for _, arg := range args {
 		k, v, ok := strings.Cut(arg, "=")
@@ -433,6 +483,13 @@ func parseQueueOptions(opts *options, args []string) error {
 			}
 		case "exit":
 			opts.exit = v
+		case "skill":
+			if opts.needs == nil {
+				opts.needs = Skills{}
+			}
+			if err := parseSkill(opts.needs, v); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -474,7 +531,7 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 		return err
 	}
 	notes := module.NotesFrom(ctx)
-	w := q.join(opts.prio)
+	w := q.join(opts.prio, mergeNeeds(q.cfg.Needs, opts.needs))
 	if w == nil {
 		notes.SetQueue(module.QueueNote{Name: q.name, Result: module.QueueFull})
 		return call.Hangup(ctx, causeQueueFull)
@@ -497,8 +554,12 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 		defer release()
 		a.say(ctx, call, cb.Prompt)
 	}
+	opts.stay = q.cfg.Survey != nil
 	for {
 		key, err := a.wait(ctx, call, q, w, opts, keys, release)
+		if errors.Is(err, errFarEnded) {
+			return a.survey(ctx, call, q, w.member)
+		}
 		if !key {
 			return err
 		}

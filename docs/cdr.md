@@ -61,6 +61,9 @@ second record.
 | `queue` | `queue` | The call queue of `app.queue`, if the call waited in one |
 | `queue_result` | `queue_result` | How the wait ended: `answered`, `abandoned`, `timeout`, `full` or `callback` ([queues.md](queues.md#reports)) |
 | `queue_wait` | `queue_wait` | The seconds of the wait |
+| | `survey` | The answers of the post-call survey, one key for each question, for example `5,4,0`. 0 is no answer. NULL: no survey ([queues.md](queues.md#post-call-survey)). |
+| | `survey_score` | The mean of the answered keys times 100 (450 is 4.5). NULL: no answer. |
+| | `survey_member` | The queue member that the survey is about, for example `sip:201` |
 | | `bytes_in`, `bytes_out` | The data bytes of a modem call: from the caller's modem to the BBS or the server, and back |
 | | `modem_modulation` | The modulation of a modem call, for example `V.32bis`. An empty value is a modem call that did not connect. NULL is not a modem call. |
 | | `modem_rx_rate`, `modem_tx_rate` | The receive and send rates of a modem call, in bit/s |
@@ -72,7 +75,8 @@ The CSV times are RFC 3339 in UTC. The database times are UTC.
 
 A caller that hangs up before an answer gives `no-answer`.
 
-The modem columns (database migration 17) are new on 25 December
+The survey columns (database migration 18) are new on 26 December
+2026. The modem columns (database migration 17) are new on 25 December
 2026. The CSV file does not have them.
 The `account` column (database migration 11) and the queue columns
 (migration 12) are new on 24 December 2026. The quality columns are new on 23 December 2026 (database

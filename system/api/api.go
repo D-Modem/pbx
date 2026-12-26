@@ -76,6 +76,9 @@ type QueueMember struct {
 	Dynamic bool   `json:"dynamic"`
 	Busy    bool   `json:"busy"`
 	Calls   int    `json:"calls"`
+	// Skills are the skills of the member and their levels; empty
+	// for none.
+	Skills map[string]int `json:"skills,omitempty"`
 }
 
 // Campaign is the state of an outbound campaign of a queue. The fields

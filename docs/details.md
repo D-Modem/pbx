@@ -123,6 +123,8 @@ The packages in each folder:
 | `modules/sip/tenant.go` | Tenants: SIP domains, users as `user@tenant`, and the walls between tenants ([tenants.md](tenants.md)) |
 | `modules/conference/` | `app.conference`: conference rooms with a PIN, a member limit and mute ([conference.md](conference.md)) |
 | `modules/wakeup/` | `app.wakeup`: wake-up and reminder calls with snooze, tries and daily calls, kept in a file ([wakeup.md](wakeup.md)) |
+| `modules/dial/skills.go` | Skills-based routing of `app.queue`: a member is free for a caller only with each needed skill at the level or higher, until the `relax` time. A caller that does not ring yet keeps only the free members that qualify for it, so a later caller with other needs takes a different member. The strategy `skills` rings the best sum of levels. One try of the last of 20 callers in a queue of 50 members takes about 6.5 µs ([queues.md](queues.md#skills-based-routing)) |
+| `modules/dial/survey.go` | The post-call survey of `app.queue`: with `survey`, the bridge keeps the caller when the member hangs up first (`options.stay`, `errFarEnded`). The caller answers each question with one key; the scores go to the call record (migration 18) and the event `queue.survey` ([queues.md](queues.md#post-call-survey)) |
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/dial/campaign.go` | Outbound campaigns of `app.queue`: a pacer for each campaign calls numbers when the queue has free members (times `ratio`, less the calls that ring), and each person that answers waits in the queue as the queue callback does ([queues.md](queues.md#outbound-campaigns)) |
 | `modules/tty/` | `app.tty`: a relay between a TTY caller and the SIP text messages of a phone, through an inbox of the call (`core/inbox.go`) ([tty.md](tty.md)) |
@@ -300,6 +302,7 @@ Other benchmarks:
 | Dial by name, 3 keys, last names, in a phonebook of 10000 contacts (`./phonebook`) | 266 µs | 14 |
 | Call monitoring, one 20 ms frame through the two taps of a bridge, with no supervisor and with one in barge mode, pipes included (`./modules/dial`) | 0.29 µs / 1.2 µs | 0 |
 | Call queue, one try of a caller in a queue of 50 members: select and free (`./modules/dial`) | 1.3 µs | 9 |
+| Call queue with skills, one try of the last of 20 callers in a queue of 50 members (`./modules/dial`) | 6.5 µs | 7 |
 | Time condition, one check of a schedule with four spans and ten holidays (`./modules/timecond`) | 37 ns | 0 |
 | Busy lamp document of a user with two calls, for each NOTIFY (`./modules/sip`) | 1.4 µs | 22 |
 | Call-Info header of a shared line with 12 keys and 3 calls, for each NOTIFY (`./modules/sip`) | 2.2 µs | 15 |

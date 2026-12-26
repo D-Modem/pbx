@@ -13,6 +13,9 @@ puts a call in a queue.
 - The queue can tell each caller the place in the queue and the
   expected wait.
 - Some callers can have a higher priority, and some members a penalty.
+- Members can have skills, and a caller can need skills. The best free
+  member with the skills gets the call.
+- After the call, the caller can answer a short survey with the keys.
 
 ## Set up
 
@@ -53,6 +56,9 @@ Each queue has these fields. All are optional.
 | `music` | the default class | The class of the music on hold. See [moh.md](moh.md). |
 | `penalties` | none | The penalty of some members, for example `{"sip:203": 2}`. See [Penalties](#penalties). |
 | `announce` | none | Tells the callers their place and the expected wait. See [Announcements](#announcements). |
+| `needs` | none | The skills that each caller needs, for example `{"spanish": 3}`. See [Skills-based routing](#skills-based-routing). |
+| `relax` | 0 | The seconds of wait after which a caller takes any member. 0 is never. |
+| `survey` | none | The questions after the call. See [Post-call survey](#post-call-survey). |
 
 The route can add the options of `app.dial` after the queue name:
 `record` records the call, `moh=class` sets the music, and `nocn`
@@ -71,6 +77,7 @@ A change to the queues needs a restart of `dpbx serve`.
 | `leastrecent` | The free member whose last queue call ended first |
 | `fewest` | The free member with the fewest queue calls |
 | `random` | One free member |
+| `skills` | The free member with the best skills for the caller. See [Skills-based routing](#skills-based-routing). |
 
 A member is free when it is not in a queue call, does not ring for
 another caller, and its wrap-up time is over. A member with do not
@@ -94,6 +101,88 @@ time, or ringing for a different caller. A member that is not in
 members with the lowest penalty. A member that logs in with the
 feature code gets its penalty from `penalties` too.
 
+## Skills-based routing
+
+Give skills to the members, and tell which skills the callers need.
+Only a member with each needed skill rings for a caller. Each skill has
+a level from 1 up. A higher level is a better skill.
+
+    "app.queue": {
+      "skills": {
+        "sip:201": { "spanish": 5, "billing": 2 },
+        "sip:202": { "spanish": 2 },
+        "sip:203": { "billing": 4 }
+      },
+      "queues": {
+        "support": {
+          "members": ["sip:201", "sip:202", "sip:203"],
+          "strategy": "skills",
+          "relax": 90
+        }
+      }
+    },
+    "routes": {
+      "600": { "app": "app.queue", "args": ["support"] },
+      "601": { "app": "app.queue", "args": ["support", "skill=spanish:3"] },
+      "602": { "app": "app.queue", "args": ["support", "skill=billing"] }
+    }
+
+- `skills` in `app.queue` gives the skills of each member, by target.
+  A member that logs in with the feature code gets its skills too.
+- `needs` of a queue gives the skills of all its callers.
+- The route option `skill=name:level` adds a skill for the callers of
+  the route. `skill=name` is level 1. Use the option more than one
+  time for more skills. A voice menu can send each caller to the route
+  of the language or the topic.
+- A member qualifies when it has each needed skill at the level or
+  higher. Here a caller of 601 gets only 201.
+- With the strategy `skills`, the qualified member with the highest
+  sum of levels rings. Of equal members, the member whose last queue
+  call ended first rings. The other strategies also ring only the
+  qualified members.
+- With `relax`, a caller that waits that many seconds takes any member.
+  Thus a caller does not wait for a long time for a rare skill.
+
+The first caller in the queue keeps only the members that can take its
+call. A later caller with different needs can take a different free
+member. Penalties apply to the qualified members.
+
+## Post-call survey
+
+With `survey`, the caller stays on the line when the member hangs up
+first. The caller hears the questions and answers each one with a key.
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "survey": {
+        "questions": [
+          "How satisfied are you with the agent? Press 1 to 5.",
+          "Did we solve your problem? Press 1 for no, 5 for yes."
+        ]
+      }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `questions` | none | The texts of the questions. One or more are necessary. |
+| `intro` | "Please stay on the line for a short survey about your call." | Said before the first question |
+| `thanks` | "Thank you for your answers. Goodbye." | Said after the last question |
+| `scale` | 5 | The highest key of an answer, from 2 to 9 |
+| `timeout` | 6 | The seconds to wait for each answer |
+
+- Tell the members to hang up first, so that the caller gets the survey.
+  A caller that hangs up first gets no survey.
+- A key during a text answers the next question.
+- No key in the time, or a key that is not from 1 to `scale`, is no
+  answer (0).
+- The member is free for the next caller during the survey.
+
+The answers go to the call record (`survey`, `survey_score` and
+`survey_member`, see [cdr.md](cdr.md#the-fields)) and to the event
+`queue.survey` of the event stream and the webhooks
+([api.md](api.md#events)). The texts go through the text-to-speech
+engine ([ivr.md](ivr.md)). With no engine, the caller hears a beep.
+
 ## Priority and virtual queues
 
 A route can give its callers a priority, and change the queue for its
@@ -110,6 +199,7 @@ with different rules for different numbers.
 | `prio=N` | The priority of the caller. A caller waits before all callers with a lower priority, and after the callers with the same priority. The default is 0. A negative priority waits after the usual callers. |
 | `wait=seconds` | The longest wait for the callers of this route, in place of `wait` of the queue. 0 is no limit. |
 | `exit=number` | The number after the wait, in place of `exit` of the queue |
+| `skill=name:level` | A skill that the callers of the route need. See [Skills-based routing](#skills-based-routing). |
 
 For example, a VIP number or the callers of a support contract get
 `prio=5`. The place in the announcements counts the callers before the
