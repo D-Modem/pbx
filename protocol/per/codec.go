@@ -336,11 +336,14 @@ func encodeInt(w *Writer, n int64, o opts) error {
 //
 //   - o: the options of the field.
 func sizeBounds(o opts) (lb, ub int, err error) {
-	if o.lb < 0 || o.lb > math.MaxInt32 || (o.hasUB && (o.ub < o.lb || o.ub > math.MaxInt32)) {
+	if o.lb < 0 || o.lb > math.MaxInt32 {
 		return 0, 0, ErrRange
 	}
 	lb, ub = int(o.lb), -1
 	if o.hasUB {
+		if o.ub < o.lb || o.ub > math.MaxInt32 {
+			return 0, 0, ErrRange
+		}
 		ub = int(o.ub)
 	}
 	return lb, ub, nil
