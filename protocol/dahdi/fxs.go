@@ -27,6 +27,7 @@ const (
 	EventFlash     EventKind = 3  // a hook flash
 	EventRingerOn  EventKind = 10 // a ring burst starts
 	EventRingerOff EventKind = 11 // a ring burst ends
+	EventBits      EventKind = 13 // the received ABCD bits of a CAS channel changed
 	EventRemoved   EventKind = 20 // the card is gone
 	EventPulse     EventKind = 1 << 16
 )
@@ -75,24 +76,33 @@ type fxsFile interface {
 // goroutine reads the audio.
 type FXS struct {
 	BChannel
-	ctl    fxsFile
-	events chan Event
+	eventQueue
+	ctl fxsFile
 }
 
 // newFXS makes a port on an open channel file.
 func newFXS(f fxsFile, format media.Format) *FXS {
-	return &FXS{BChannel: BChannel{f: f, format: format}, ctl: f, events: make(chan Event, 16)}
+	return &FXS{BChannel: BChannel{f: f, format: format}, eventQueue: newEventQueue(), ctl: f}
 }
+
+// eventQueue is the queue of the signal events of a channel. FXS and
+// CAS have one.
+type eventQueue struct{ events chan Event }
+
+// newEventQueue makes an empty queue.
+func newEventQueue() eventQueue { return eventQueue{events: make(chan Event, 16)} }
 
 // Events returns the signal events. They come only while a goroutine
 // reads the audio, because the driver gives them with the reads.
-func (p *FXS) Events() <-chan Event { return p.events }
+func (q eventQueue) Events() <-chan Event { return q.events }
 
 // event queues an event. If nobody takes the events, the oldest is
 // kept and the new one is dropped.
-func (p *FXS) event(v int) {
+//
+//   - v: the value of DAHDI_GETEVENT.
+func (q eventQueue) event(v int) {
 	select {
-	case p.events <- decodeEvent(v):
+	case q.events <- decodeEvent(v):
 	default:
 	}
 }

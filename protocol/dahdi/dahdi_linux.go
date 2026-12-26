@@ -26,6 +26,8 @@ const (
 	ioctlSetCadence   = 0x4040da2a // DAHDI_SETCADENCE: 16 ints
 	ioctlOnHookXfer   = 0x4004da33 // DAHDI_ONHOOKTRANSFER
 	ioctlVMWI         = 0xc004da5e // DAHDI_VMWI
+	ioctlGetRxBits    = 0x8004da2b // DAHDI_GETRXBITS
+	ioctlSetTxBits    = 0x4004da2b // DAHDI_SETTXBITS
 	errnoELAST        = 500        // the driver has an event for the channel
 	lawULaw           = 1
 	lawALaw           = 2
@@ -118,6 +120,23 @@ func (c *chanFile) onHookTransfer(ms int) error { return c.ioctl(ioctlOnHookXfer
 // vmwi sets the message waiting lamp (fxsFile).
 func (c *chanFile) vmwi(n int) error { return c.ioctl(ioctlVMWI, n) }
 
+// setTxBits sets the sent ABCD bits (casFile).
+func (c *chanFile) setTxBits(abcd int) error { return c.ioctl(ioctlSetTxBits, abcd) }
+
+// rxBits reads the received ABCD bits (casFile).
+func (c *chanFile) rxBits() (int, error) {
+	rc, err := c.f.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var v int
+	var ierr error
+	if err := rc.Control(func(fd uintptr) { v, ierr = unix.IoctlGetInt(int(fd), ioctlGetRxBits) }); err != nil {
+		return 0, err
+	}
+	return v, ierr
+}
+
 // Read reads one block or one frame. It takes the events that the
 // driver reports.
 func (c *chanFile) Read(b []byte) (int, error) {
@@ -180,6 +199,22 @@ func OpenFXS(n int, ulaw bool, log *slog.Logger) (*FXS, error) {
 		}
 	}
 	p := newFXS(c, format)
+	c.onEvent = p.event
+	return p, nil
+}
+
+// OpenCAS opens a timeslot with channel associated signalling, for
+// R2. The channel must have the cas signalling in
+// /etc/dahdi/system.conf.
+//
+//   - ulaw: true for µ-law, false for A-law.
+func OpenCAS(n int, ulaw bool, log *slog.Logger) (*CAS, error) {
+	b, err := OpenB(n, ulaw, false, log)
+	if err != nil {
+		return nil, err
+	}
+	c := b.f.(*chanFile)
+	p := newCAS(c, b.format)
 	c.onEvent = p.event
 	return p, nil
 }
