@@ -29,6 +29,8 @@ const (
 	MsgRelease         Type = 0x4d
 	MsgRestartAck      Type = 0x4e
 	MsgReleaseComplete Type = 0x5a
+	MsgFacility        Type = 0x62 // Q.932
+	MsgRegister        Type = 0x64 // Q.932: a call reference with no B channel, for supplementary services
 	MsgNotify          Type = 0x6e
 	MsgStatusEnquiry   Type = 0x75
 	MsgInformation     Type = 0x7b
@@ -40,7 +42,7 @@ var typeNames = map[Type]string{MsgAlerting: "ALERTING", MsgCallProceeding: "CAL
 	MsgSetup: "SETUP", MsgConnect: "CONNECT", MsgSetupAck: "SETUP ACKNOWLEDGE", MsgConnectAck: "CONNECT ACKNOWLEDGE",
 	MsgDisconnect: "DISCONNECT", MsgRestart: "RESTART", MsgRelease: "RELEASE", MsgRestartAck: "RESTART ACKNOWLEDGE",
 	MsgReleaseComplete: "RELEASE COMPLETE", MsgNotify: "NOTIFY", MsgStatusEnquiry: "STATUS ENQUIRY",
-	MsgInformation: "INFORMATION", MsgStatus: "STATUS"}
+	MsgInformation: "INFORMATION", MsgStatus: "STATUS", MsgFacility: "FACILITY", MsgRegister: "REGISTER"}
 
 // String returns the name of the type.
 func (t Type) String() string {
@@ -55,6 +57,7 @@ const (
 	IEBearer       uint8 = 0x04
 	IECause        uint8 = 0x08
 	IECallState    uint8 = 0x14
+	IEFacility     uint8 = 0x1c // Q.932: ROSE components of supplementary services
 	IEChannel      uint8 = 0x18
 	IEProgress     uint8 = 0x1e
 	IEDisplay      uint8 = 0x28

@@ -47,7 +47,7 @@ exactly as it arrives. Fax can also go as T.38.
 - Intercept tones and messages for numbers that are not in service,
   changed numbers (with the new number) and blocked numbers.
 - Call back when busy, for extensions and for outside numbers on SIP
-  trunks that offer call completion.
+  trunks and ISDN lines that offer call completion.
 - Executive and assistant: the calls of an executive ring the assistant
   first. The assistant transfers the calls that the executive must take.
 - Hotline and warm line phones that call one number when the user lifts
