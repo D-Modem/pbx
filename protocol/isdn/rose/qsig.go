@@ -6,8 +6,11 @@ var (
 	CalledName    = Code{Local: 1} // the name of the called user, in ALERTING
 	ConnectedName = Code{Local: 2} // the name of the user that answers, in CONNECT
 	BusyName      = Code{Local: 3} // the name of a busy user, in DISCONNECT
-	MWIActivate   = Code{Local: 80}
-	MWIDeactivate = Code{Local: 81}
+	// DivertingLegInformation2 tells the PINX of the new called user
+	// that the call was forwarded, in SETUP (ECMA-174).
+	DivertingLegInformation2 = Code{Local: 21}
+	MWIActivate              = Code{Local: 80}
+	MWIDeactivate            = Code{Local: 81}
 )
 
 // maxName is the longest name of ECMA-164 (NameData), in octets.
@@ -70,6 +73,86 @@ func ParseName(arg []byte) (Name, error) {
 		return Name{Restricted: true}, nil
 	}
 	return Name{}, errorf("name tag 0x%02x", tag)
+}
+
+// The diversion reasons of ECMA-174.
+const (
+	DivertUnknown = 0
+	DivertCFU     = 1 // call forwarding unconditional
+	DivertCFB     = 2 // call forwarding busy
+	DivertCFNR    = 3 // call forwarding no reply
+)
+
+// Diversion is the argument of DivertingLegInformation2 (ECMA-174).
+type Diversion struct {
+	Counter   int    // the number of diversions of the call, 1 or more
+	Reason    int    // DivertUnknown, DivertCFU, DivertCFB or DivertCFNR
+	Diverting string // the number of the user that forwarded the call; "" if not available
+	Original  string // the first called number, if the call was forwarded more than once; "" for none
+	Name      Name   // the name of the user that forwarded the call; no text for none
+}
+
+// Append encodes the argument. The numbers are for presentation.
+func (d Diversion) Append(b []byte) []byte {
+	v := appendTLV(nil, tagInteger, appendInt(nil, max(d.Counter, 1)))
+	v = appendTLV(v, tagEnum, appendInt(nil, d.Reason))
+	if d.Diverting != "" {
+		v = appendTLV(v, 0xa1, appendTLV(nil, 0xa0, appendPartyNumber(nil, d.Diverting))) // [1] divertingNr: presentationAllowedAddress
+	}
+	if d.Original != "" {
+		v = appendTLV(v, 0xa2, appendTLV(nil, 0xa0, appendPartyNumber(nil, d.Original))) // [2] originalCalledNr
+	}
+	if d.Name.Text != "" {
+		v = appendTLV(v, 0xa3, d.Name.Append(nil)) // [3] redirectingName
+	}
+	return appendTLV(b, tagSequence, v)
+}
+
+// ParseDiversion reads the argument of DivertingLegInformation2. A
+// restricted or missing number is "".
+func ParseDiversion(arg []byte) (Diversion, error) {
+	var d Diversion
+	tag, v, _, err := readTLV(arg)
+	if err != nil || tag != tagSequence {
+		return d, ErrSyntax
+	}
+	t, x, v, err := readTLV(v)
+	if err != nil || t != tagInteger {
+		return d, ErrSyntax
+	}
+	d.Counter = parseInt(x)
+	if t, x, v, err = readTLV(v); err != nil || t != tagEnum {
+		return d, ErrSyntax
+	}
+	d.Reason = parseInt(x)
+	for len(v) > 0 {
+		if t, x, v, err = readTLV(v); err != nil {
+			return d, err
+		}
+		switch t {
+		case 0xa1:
+			d.Diverting, err = presentedNumber(x)
+		case 0xa2:
+			d.Original, err = presentedNumber(x)
+		case 0xa3:
+			d.Name, err = ParseName(x)
+		}
+		if err != nil {
+			return d, err
+		}
+	}
+	return d, nil
+}
+
+// presentedNumber reads a PresentedNumberUnscreened: the number of
+// presentationAllowedAddress [0], or "" for the other choices.
+func presentedNumber(b []byte) (string, error) {
+	tag, v, _, err := readTLV(b)
+	if err != nil || tag != 0xa0 {
+		return "", err
+	}
+	n, _, err := parsePartyNumber(v)
+	return n, err
 }
 
 // MWI is the argument of MWIActivate and MWIDeactivate (ECMA-242): the

@@ -51,6 +51,24 @@ func TestQSIGNames(t *testing.T) {
 	}
 }
 
+// TestQSIGDiversion checks that a forwarded call tells the other PBX
+// who forwarded it and why (DivertingLegInformation2), and that the
+// other PBX reads it into the caller.
+func TestQSIGDiversion(t *testing.T) {
+	w := newWire()
+	a, _ := start(t, SpanConfig{Name: "tie", Channel: 1, Protocol: "qsig"}, end{w, 0})
+	_, rb := start(t, SpanConfig{Name: "tie", Channel: 1, Protocol: "qsig", Side: "network"}, end{w, 1})
+	for _, reason := range []string{guard.DivertUnconditional, guard.DivertBusy, guard.DivertNoAnswer} {
+		caller := guard.Caller{Name: "Zoë Smith", Diverted: "202", DivertReason: reason}
+		l := dialUp(t, a, "isdn:4201@tie", module.DialOptions{From: "201", Caller: caller})
+		<-rb.dests
+		if c := <-rb.callers; c.Name != "Zoë Smith" || c.Diverted != "202" || c.DivertReason != reason {
+			t.Errorf("%s: caller %+v", reason, c)
+		}
+		l.Hangup(context.Background(), 16)
+	}
+}
+
 // TestQSIGMWI checks the message waiting indications to the other PBX:
 // MWIActivate with the count, then MWIDeactivate. It also checks that
 // D-PBX refuses a signalling connection from the other PBX.

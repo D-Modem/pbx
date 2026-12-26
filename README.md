@@ -89,8 +89,9 @@ exactly as it arrives. Fax can also go as T.38.
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
 - QSIG tie lines to an older PBX (Avaya, Siemens, Mitel, Nortel,
-  Alcatel-Lucent), with caller names and message waiting lamps, so
-  that a site can move to D-PBX in steps.
+  Alcatel-Lucent), with caller names, forwarded calls to the D-PBX
+  voicemail, and message waiting lamps, so that a site can move to
+  D-PBX in steps.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
@@ -112,6 +113,10 @@ exactly as it arrives. Fax can also go as T.38.
 - Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
   name, a VIP queue for a VIP customer, and scripts that read and write
   customer records at each call.
+- Self-service voice menu templates: account balance (by the caller
+  number, or another account with its PIN), order and ticket status,
+  appointments, hours and locations, outage notices, PIN reset and
+  callbacks.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.
