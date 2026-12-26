@@ -77,6 +77,11 @@ type DialOptions struct {
 	// AutoAnswer asks the phone to answer at once, on its speaker, for
 	// paging and intercom. A trunk ignores it.
 	AutoAnswer bool
+	// Alert is the value of the Alert-Info header for a distinctive
+	// ring, for example "<http://127.0.0.1/Bellcore-dr2>;info=Bellcore-dr2";
+	// empty for the usual ring. A phone gets it only without
+	// AutoAnswer. A trunk ignores it.
+	Alert string
 	// Video are the video codecs to offer, usually the video of the
 	// incoming call; nil offers no video.
 	Video []VideoCodec

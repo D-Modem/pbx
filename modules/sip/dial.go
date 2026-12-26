@@ -185,9 +185,7 @@ func (c *Channel) phoneInvite(b Binding, opts module.DialOptions) (*endpoint, *s
 	ep := c.endpointNamed(b.Network)
 	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.contactHost()})
 	req.SetDestination(b.Source)
-	if opts.AutoAnswer {
-		autoAnswer(req, ep.contactHost())
-	}
+	ringHeaders(req, opts, ep.contactHost())
 	if opts.Hide {
 		hideCaller(req, false)
 	}
@@ -299,6 +297,21 @@ func (t *trunk) callerID(opts module.DialOptions) string {
 		return opts.From
 	}
 	return t.cfg.FromUser
+}
+
+// ringHeaders adds the headers that tell a phone how to ring: auto
+// answer for paging and intercom, or else the distinctive ring pattern
+// of the call.
+//
+//   - req: the INVITE to the phone.
+//   - opts: the options of the leg: AutoAnswer and Alert.
+//   - host: the host of D-PBX, for the URI of Call-Info.
+func ringHeaders(req *sip.Request, opts module.DialOptions, host string) {
+	if opts.AutoAnswer {
+		autoAnswer(req, host)
+	} else if opts.Alert != "" {
+		req.AppendHeader(sip.NewHeader("Alert-Info", opts.Alert))
+	}
 }
 
 // autoAnswer adds the headers that ask a phone to answer at once.

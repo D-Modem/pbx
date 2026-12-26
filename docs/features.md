@@ -644,6 +644,59 @@ Rules:
 - In some places, the law requires that the parties know about the
   monitoring. Use `beep`, or tell the callers with a prompt.
 
+## Distinctive ring
+
+A distinctive ring gives a call its own ring pattern. Users can then
+know the type of call before they answer. A fax machine or a modem on a
+shared line can answer only the calls for its own number.
+
+D-PBX sends the pattern to the phone or ATA in the `Alert-Info` header
+of the INVITE. The phone or ATA rings with the cadence of that pattern.
+A page or an intercom call does not get a pattern.
+
+### Select the pattern
+
+- **For a number:** add the option `alert=name` to the `app.dial` or
+  `app.hunt` route of that number. This option wins.
+- **For a caller:** put the caller number in `"rings"` → `"callers"`.
+  A number that ends with `*` is a prefix. The longest match wins.
+
+    "app.dial": {
+      "rings": {
+        "callers": {"+15551234567": "dr2", "+1800*": "dr3"},
+        "patterns": {"fax": "<http://127.0.0.1/Bellcore-dr4>;info=Bellcore-dr4"}
+      }
+    }
+
+    "routes": {
+      "5551000": {"app": "app.dial", "args": ["sip:201", "alert=dr2"]},
+      "5551001": {"app": "app.dial", "args": ["sip:201", "alert=fax"]}
+    }
+
+### The patterns
+
+D-PBX has the five patterns of Telcordia GR-506 (Bellcore):
+
+| Name | `Alert-Info` | Cadence |
+| --- | --- | --- |
+| `dr1` | `<http://127.0.0.1/Bellcore-dr1>;info=Bellcore-dr1` | The usual ring: 2 s on, 4 s off |
+| `dr2` | `<http://127.0.0.1/Bellcore-dr2>;info=Bellcore-dr2` | Two short rings |
+| `dr3` | `<http://127.0.0.1/Bellcore-dr3>;info=Bellcore-dr3` | Short, short, long |
+| `dr4` | `<http://127.0.0.1/Bellcore-dr4>;info=Bellcore-dr4` | Short, long, short |
+| `dr5` | `<http://127.0.0.1/Bellcore-dr5>;info=Bellcore-dr5` | One short ring |
+
+Most phones and ATAs know these names. If your device needs a
+different value, add a pattern in `"patterns"` with the value of the
+device. A pattern with the same name replaces the built-in pattern.
+
+### Set the device
+
+Set the cadence of each pattern name in the phone or the ATA. To let a
+fax machine or a modem answer only its own number, connect it to an ATA
+port. Then set that port to answer only its pattern, if the ATA has
+this function. Some fax machines and modems also detect the ring
+pattern themselves.
+
 ## Hot-desking
 
 With hot-desking, users share phones. A user logs in at a free phone

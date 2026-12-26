@@ -133,3 +133,25 @@ func TestAutoAnswer(t *testing.T) {
 		t.Errorf("Alert-Info: %v", h)
 	}
 }
+
+// TestRingHeaders checks the distinctive ring: the INVITE gets the
+// Alert-Info of the call, and a page gets only the auto answer
+// headers.
+func TestRingHeaders(t *testing.T) {
+	const alert = "<http://127.0.0.1/Bellcore-dr2>;info=Bellcore-dr2"
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "201", Host: "10.0.0.5"})
+	ringHeaders(req, module.DialOptions{Alert: alert}, "pbx.example")
+	if h := req.GetHeader("Alert-Info"); h == nil || h.Value() != alert {
+		t.Errorf("Alert-Info: %v", h)
+	}
+	req = sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "201", Host: "10.0.0.5"})
+	ringHeaders(req, module.DialOptions{Alert: alert, AutoAnswer: true}, "pbx.example")
+	if hs := req.GetHeaders("Alert-Info"); len(hs) != 1 || !strings.Contains(hs[0].Value(), "alert-autoanswer") {
+		t.Errorf("page Alert-Info: %v", hs)
+	}
+	req = sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "201", Host: "10.0.0.5"})
+	ringHeaders(req, module.DialOptions{}, "pbx.example")
+	if h := req.GetHeader("Alert-Info"); h != nil {
+		t.Errorf("usual ring Alert-Info: %v", h)
+	}
+}
