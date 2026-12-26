@@ -12,6 +12,7 @@ import (
 	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
 	r2ch "github.com/D-Modem/pbx/modules/r2"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
+	unistimch "github.com/D-Modem/pbx/modules/unistim"
 	"github.com/D-Modem/pbx/system/store"
 )
 
@@ -143,6 +144,21 @@ func TestR2Example(t *testing.T) {
 		t.Fatalf("r2: %+v", cfg.R2)
 	}
 	if _, err := r2ch.New(*cfg.R2, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestUNISTIMExample loads the UNISTIM phone example and its channel.
+func TestUNISTIMExample(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-unistim.json")
+	cfg, err := readConfig("../../examples/dpbx-unistim.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UNISTIM == nil || len(cfg.UNISTIM.Phones) != 2 {
+		t.Fatalf("unistim: %+v", cfg.UNISTIM)
+	}
+	if _, err := unistimch.New(*cfg.UNISTIM, nil); err != nil {
 		t.Fatal(err)
 	}
 }

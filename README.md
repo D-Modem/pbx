@@ -108,6 +108,9 @@ exactly as it arrives. Fax can also go as T.38.
   text from the dialplan.
 - Cisco 79xx phones with the SCCP (Skinny) firmware: their lines,
   speed dials and message lamp, and their configuration file.
+- Nortel and Avaya IP phones with the UNISTIM firmware (1100 and 1200
+  series, i2002, i2004): their lines, speed dials, display and soft
+  keys.
 - The lines of MGCP gateways: ATAs and the FXS ports of Cisco IOS
   voice gateways.
 - H.323 video phones, room systems and gateways, with G.711 audio.

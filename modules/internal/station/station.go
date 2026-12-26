@@ -1,7 +1,7 @@
 // Package station is the call logic of a phone that sends its hook and
 // its keys one at a time, and that gets its tones and its ring from
-// D-PBX: an SCCP phone (channel.sccp) or a line of an MGCP gateway
-// (channel.mgcp). The channel gives the signals of its protocol (a
+// D-PBX: an SCCP phone (channel.sccp), a UNISTIM phone
+// (channel.unistim) or a line of an MGCP gateway (channel.mgcp). The channel gives the signals of its protocol (a
 // Device); the station gives the dial tone, collects the digits with
 // the digit map, routes the number, rings the phone for a call, and
 // connects the audio.
