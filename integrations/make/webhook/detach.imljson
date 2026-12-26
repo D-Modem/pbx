@@ -1,0 +1,4 @@
+{
+  "url": "/hooks/{{encodeURL(webhook.externalHookId)}}",
+  "method": "DELETE"
+}

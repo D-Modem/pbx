@@ -1,0 +1,39 @@
+# Integrations: the tests of the Zapier app, and a JSON check of the Make
+# app and the n8n templates (integrations/).
+#
+# The workflow runs only when integrations/ or this file changes. The
+# tests use a fake zapier-platform-core, so the job installs no package.
+name: Integrations
+
+on:
+  push:
+    branches: [main]
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  pull_request:
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Zapier app tests
+        working-directory: integrations/zapier
+        run: node --test test/*.test.js
+      - name: JSON check
+        run: |
+          find integrations -name '*.json' -o -name '*.imljson' | while read -r f; do
+            node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" || { echo "::error file=$f::bad JSON"; exit 1; }
+          done

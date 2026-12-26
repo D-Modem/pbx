@@ -35,6 +35,7 @@ JSON. A program can:
 | `network` | none | The network of the API, usually the management network. D-PBX uses the address of the network and the port of `addr`. See [networks.md](networks.md). |
 | `tokens` | none | The SHA-256 hashes (hex) of the tokens. At least one is necessary. |
 | `context` | `local` | The dialplan context of originated calls |
+| `hooks_file` | none | The file that keeps the webhooks that programs add through `/api/v1/hooks`. With no file, these webhooks stop when D-PBX stops. See [REST hooks](#rest-hooks). |
 
 ## Security
 
@@ -91,6 +92,10 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/cluster` | The nodes of the cluster, this node first: `name`, `self`, `up`, `active`, `priority`, `last_seen`. 501 with no cluster. See [cluster.md](cluster.md). |
 | `POST /api/v1/reload` | Applies the users, trunks and routes of the configuration again. 204, or 500 with the error. |
 | `GET /api/v1/events` | The call events. See [Events](#events). |
+| `GET /api/v1/events/recent?type=call.end&limit=3` | The last events of one type, the newest first: 1 to 10, default 3. D-PBX keeps the last 10 events of each type in memory. |
+| `GET /api/v1/hooks` | The webhooks that programs added: `id`, `url`, `events` and `created`. The secret is not in the answer. |
+| `POST /api/v1/hooks` | Adds a webhook with the body `{"url": "...", "events": ["call.end"], "secret": "..."}`: 201 with the webhook, or 400. See [REST hooks](#rest-hooks). |
+| `DELETE /api/v1/hooks/{id}` | Removes a webhook that a program added: 204, or 404 |
 
 An endpoint that this server does not have (for example voicemail with
 no `"voicemail"` object) gives 501.
@@ -205,6 +210,38 @@ two with a constant-time compare. In Python:
 
 Use `https` for a receiver outside the management network: the body
 has the numbers of the callers.
+
+### REST hooks
+
+A program can add and remove its own webhooks through the control API.
+Zapier, Make and n8n use this method. They add a webhook when a user
+turns on a workflow, and remove it when the user turns it off. See
+[integrations.md](integrations.md).
+
+1. Add a webhook:
+
+        curl -H "Authorization: Bearer $TOKEN" -d '{"url":"https://hooks.example.com/x","events":["call.end"]}' \
+          http://10.10.0.1:8090/api/v1/hooks
+
+   The answer has the `id` of the webhook.
+
+2. Remove the webhook:
+
+        curl -X DELETE -H "Authorization: Bearer $TOKEN" http://10.10.0.1:8090/api/v1/hooks/<id>
+
+These webhooks have the same keys, body, signature and new tries as the
+webhooks of the configuration file. The rules are:
+
+- The `url` must be `http` or `https`.
+- The API keeps at most 100 of these webhooks.
+- Set `hooks_file` in the `"api"` object, so that the webhooks stay
+  after a restart. D-PBX writes the file with mode 0600, because it
+  has the secrets.
+- `/api/v1/hooks` does not show or change the webhooks of the
+  configuration file.
+
+`GET /api/v1/events/recent` gives examples of real events, so that a
+user can test a workflow before a call comes.
 
 ## Example
 

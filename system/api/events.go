@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,11 +68,36 @@ func qualityOf(q module.MediaQuality) *Quality {
 type Hub struct {
 	mu      sync.Mutex
 	subs    map[chan Event]*atomic.Int64 // each client and its count of lost events
+	recent  map[string][]Event           // the last events of each type, oldest first
 	dropped atomic.Int64
 }
 
+// recentSize is the number of events of each type that the hub keeps
+// for Recent.
+const recentSize = 10
+
 // NewHub makes a hub with no clients.
-func NewHub() *Hub { return &Hub{subs: map[chan Event]*atomic.Int64{}} }
+func NewHub() *Hub {
+	return &Hub{subs: map[chan Event]*atomic.Int64{}, recent: map[string][]Event{}}
+}
+
+// Recent returns the last events of a type, newest first: the samples
+// of Zapier, Make and n8n, and the triggers that poll.
+//
+//   - typ: the event type; empty for all types.
+//   - n: the most events to return.
+func (h *Hub) Recent(typ string, n int) []Event {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Event
+	for t, list := range h.recent {
+		if typ == "" || t == typ {
+			out = append(out, list...)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Event) int { return b.Time.Compare(a.Time) })
+	return out[:min(n, len(out))]
+}
 
 // CallStarted sends a "call.start" event.
 func (h *Hub) CallStarted(c core.CallInfo) {
@@ -99,6 +125,8 @@ func (h *Hub) Event(kind string, data any) {
 func (h *Hub) send(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	r := append(h.recent[e.Type], e)
+	h.recent[e.Type] = r[max(0, len(r)-recentSize):]
 	for ch, lost := range h.subs {
 		select {
 		case ch <- e:

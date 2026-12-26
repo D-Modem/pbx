@@ -1,0 +1,33 @@
+{
+  "name": "D-PBX: new voicemail to email",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "dpbx-voicemail", "responseMode": "onReceived", "options": {}},
+      "id": "b2f1c0de-0001-4000-8000-000000000001",
+      "name": "D-PBX event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "dpbx-voicemail"
+    },
+    {
+      "parameters": {
+        "fromEmail": "pbx@example.com",
+        "toEmail": "office@example.com",
+        "subject": "={{ 'New voicemail in box ' + $json.body.data.mailbox }}",
+        "emailFormat": "text",
+        "text": "={{ 'From: ' + ($json.body.data.from_name || '') + ' ' + $json.body.data.from + '\\nLength: ' + $json.body.data.seconds + ' seconds' }}",
+        "options": {}
+      },
+      "id": "b2f1c0de-0002-4000-8000-000000000002",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [240, 0]
+    }
+  ],
+  "connections": {
+    "D-PBX event": {"main": [[{"node": "Send email", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

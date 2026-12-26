@@ -1,0 +1,11 @@
+{
+  "url": "{{parameters.url}}",
+  "method": "{{parameters.method}}",
+  "body": "{{parameters.body}}",
+  "response": {
+    "output": {
+      "status": "{{statusCode}}",
+      "body": "{{body}}"
+    }
+  }
+}

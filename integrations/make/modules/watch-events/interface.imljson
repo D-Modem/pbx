@@ -1,0 +1,23 @@
+[
+  {"name": "type", "type": "text", "label": "Event type"},
+  {"name": "time", "type": "date", "label": "Time"},
+  {"name": "call", "type": "collection", "label": "Call", "spec": [
+    {"name": "id", "type": "text", "label": "Call ID"},
+    {"name": "from", "type": "text", "label": "From"},
+    {"name": "trunk", "type": "text", "label": "Trunk"},
+    {"name": "dest", "type": "text", "label": "Number"},
+    {"name": "app", "type": "text", "label": "App"}
+  ]},
+  {"name": "record", "type": "collection", "label": "Call record", "spec": [
+    {"name": "id", "type": "text", "label": "Call ID"},
+    {"name": "src", "type": "text", "label": "From"},
+    {"name": "dst", "type": "text", "label": "To"},
+    {"name": "trunk", "type": "text", "label": "Trunk"},
+    {"name": "disposition", "type": "text", "label": "Result"},
+    {"name": "started", "type": "date", "label": "Started"},
+    {"name": "answered", "type": "date", "label": "Answered"},
+    {"name": "ended", "type": "date", "label": "Ended"},
+    {"name": "recording", "type": "text", "label": "Recording"}
+  ]},
+  {"name": "data", "type": "any", "label": "Data"}
+]
