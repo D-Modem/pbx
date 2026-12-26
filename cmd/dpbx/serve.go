@@ -33,6 +33,7 @@ import (
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
 	"github.com/D-Modem/pbx/modules/multicast"
+	r2ch "github.com/D-Modem/pbx/modules/r2"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
@@ -109,6 +110,9 @@ type fileConfig struct {
 	ISUP *isupch.Config `json:"isup"`
 	// ISDN are the ISDN lines of DAHDI cards; nil for none.
 	ISDN *isdnch.Config `json:"isdn"`
+	// R2 are the E1 lines with MFC-R2 signalling of DAHDI cards; nil for
+	// none.
+	R2 *r2ch.Config `json:"r2"`
 	// FXS are the analog phones on the FXS ports of DAHDI cards; nil for
 	// none.
 	FXS *fxsch.Config `json:"fxs"`
@@ -819,6 +823,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.ISDN != nil {
 		ch, err := isdnch.New(*cfg.ISDN, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.R2 != nil {
+		ch, err := r2ch.New(*cfg.R2, log)
 		if err != nil {
 			return err
 		}

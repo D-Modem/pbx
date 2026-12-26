@@ -106,3 +106,28 @@ func TestFXS(t *testing.T) {
 		}
 	}
 }
+
+// fakeCAS is a CAS channel file that keeps the bits.
+type fakeCAS struct {
+	fake
+	tx, rx int
+}
+
+func (f *fakeCAS) setTxBits(v int) error { f.tx = v; return nil }
+func (f *fakeCAS) rxBits() (int, error)  { return f.rx, nil }
+
+// TestCAS sets and reads the bits, and queues the bits event.
+func TestCAS(t *testing.T) {
+	f := &fakeCAS{rx: 0x1d}
+	c := newCAS(f, media.G711a20)
+	if err := c.SetBits(0x19); err != nil || f.tx != 0x09 {
+		t.Fatalf("tx %x %v", f.tx, err)
+	}
+	if b, err := c.Bits(); err != nil || b != 0x0d {
+		t.Fatalf("rx %x %v", b, err)
+	}
+	c.event(int(EventBits))
+	if ev := <-c.Events(); ev.Kind != EventBits {
+		t.Fatalf("event %+v", ev)
+	}
+}

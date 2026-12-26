@@ -1,0 +1,22 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "r2": {
+    "spans": [
+      { "name": "telco", "channel": 1, "variant": "MX", "max_dnis": 4, "context": "from-telco" }
+    ]
+  },
+  "contexts": {
+    "from-telco": {
+      "routes": {
+        "_2XXX": { "app": "app.dial", "args": ["sip:201", "30"] }
+      }
+    }
+  },
+  "routes": {
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_9X.": { "app": "app.dial", "args": ["r2:${EXTEN:1}@telco", "60"] }
+  }
+}

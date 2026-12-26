@@ -26,6 +26,7 @@ nav:
   - Telex gateway: telex.md
   - SS7 signalling: ss7.md
   - ISDN lines: isdn.md
+  - R2 trunks: r2.md
   - Analog phones (FXS): fxs.md
   - Cisco SCCP phones: sccp.md
   - MGCP gateways: mgcp.md

@@ -94,6 +94,8 @@ exactly as it arrives. Fax can also go as T.38.
   [in your browser](https://d-modem.github.io/pbx/labels/).
 - SIP and IAX2 trunks, ISDN lines (E1, T1, basic rate) on DAHDI cards,
   SS7 carrier links, and USB cellular modems.
+- R2 trunks on E1 lines, with the variants of Latin America, China and
+  other countries.
 - QSIG tie lines to an older PBX (Avaya, Siemens, Mitel, Nortel,
   Alcatel-Lucent), with caller names, forwarded calls to the D-PBX
   voicemail, and message waiting lamps, so that a site can move to

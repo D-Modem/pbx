@@ -14,3 +14,6 @@ func OpenB(n int, ulaw, data bool, log *slog.Logger) (*BChannel, error) {
 
 // OpenFXS is only on Linux.
 func OpenFXS(n int, ulaw bool, log *slog.Logger) (*FXS, error) { return nil, ErrNotSupported }
+
+// OpenCAS is only on Linux.
+func OpenCAS(n int, ulaw bool, log *slog.Logger) (*CAS, error) { return nil, ErrNotSupported }

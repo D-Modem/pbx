@@ -10,6 +10,7 @@ import (
 	fxsch "github.com/D-Modem/pbx/modules/fxs"
 	h323ch "github.com/D-Modem/pbx/modules/h323"
 	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
+	r2ch "github.com/D-Modem/pbx/modules/r2"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/system/store"
 )
@@ -127,6 +128,21 @@ func TestFXSExample(t *testing.T) {
 		t.Fatalf("fxs: %+v", cfg.FXS)
 	}
 	if _, err := fxsch.New(*cfg.FXS, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestR2Example loads the R2 trunk example and its channel.
+func TestR2Example(t *testing.T) {
+	checkExample(t, "../../examples/dpbx-r2.json")
+	cfg, err := readConfig("../../examples/dpbx-r2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.R2 == nil || len(cfg.R2.Spans) != 1 {
+		t.Fatalf("r2: %+v", cfg.R2)
+	}
+	if _, err := r2ch.New(*cfg.R2, nil); err != nil {
 		t.Fatal(err)
 	}
 }
