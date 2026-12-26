@@ -62,6 +62,7 @@ type App struct {
 	queues   map[string]*queue // app.queue: the queues of cfg.Queues
 	plan     *lcr.Plan         // app.lcr: the rates of cfg.Config
 	limits   *limits           // the call limits of cfg.CallLimits
+	rings    *rings            // the distinctive ring patterns of cfg.Rings
 	campons  campons           // the camp-ons that wait
 
 	campaigns     map[string]*campaign // app.queue: the campaigns of cfg.Campaigns
@@ -104,6 +105,9 @@ type Config struct {
 	Pages []ScheduledPage `json:"pages"`
 	// Alerts are the mass notifications of app.alert, by name.
 	Alerts map[string]Alert `json:"alerts"`
+	// Rings are the distinctive ring patterns (option "alert=name")
+	// and the patterns of callers.
+	Rings RingConfig `json:"rings"`
 	// Config has the trunks and rates of app.lcr: "trunks" and
 	// "max_rate".
 	lcr.Config
@@ -148,6 +152,9 @@ func (a *App) Provision(host module.Host) error {
 	}
 	var err error
 	if a.limits, err = newLimits(a.cfg.CallLimits); err != nil {
+		return fmt.Errorf("%s: %w", a.info.ID, err)
+	}
+	if a.rings, err = newRings(a.cfg.Rings); err != nil {
 		return fmt.Errorf("%s: %w", a.info.ID, err)
 	}
 	a.music, _ = host.(module.Music)
@@ -218,6 +225,9 @@ type options struct {
 	// privacy hides or shows the caller ID (privacyHide, privacyShow);
 	// privacyUser for the setting of the caller.
 	privacy int
+	// alert is the name of the distinctive ring pattern (Config.Rings);
+	// "" for the pattern of the caller, or none.
+	alert string
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -229,8 +239,8 @@ const ContextVoicemail = "voicemail"
 //
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
 //     "vm=box", "record", "siprec", "reckeys", "reckeys=caller", "reckeys=called",
-//     "intercom", "cid=name", "limit=name", "campon", "hide" and
-//     "show".
+//     "intercom", "cid=name", "limit=name", "campon", "hide",
+//     "show" and "alert=name".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -268,6 +278,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.vm, o.vmBox = true, strings.TrimPrefix(a, "vm=")
 		case strings.HasPrefix(a, "cid="):
 			o.cid = strings.TrimPrefix(a, "cid=")
+		case strings.HasPrefix(a, "alert="):
+			o.alert = strings.TrimPrefix(a, "alert=")
 		case strings.HasPrefix(a, "limit="):
 			o.limit = strings.TrimPrefix(a, "limit=")
 		case strings.HasPrefix(a, "moh="):
