@@ -8,6 +8,7 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/hotel"
 	"github.com/D-Modem/pbx/modules/wakeup"
+	"github.com/D-Modem/pbx/service/prepaid"
 )
 
 // errNoHotel tells that no route uses app.hotel.
@@ -113,4 +114,19 @@ func (l hotelLink) Currency() string {
 func (l hotelLink) Linked() bool {
 	h, ok := l.app()
 	return ok && h.Linked()
+}
+
+// prepaidStore returns a function that finds the accounts of
+// app.prepaid at each use, because a reload can load the app. The
+// function returns nil if no route uses app.prepaid.
+//
+//   - dp: the dialplan.
+func prepaidStore(dp *core.Dialplan) func() *prepaid.Store {
+	return func() *prepaid.Store {
+		a, _ := dp.App("app.prepaid")
+		if p, ok := a.(interface{ Prepaid() *prepaid.Store }); ok {
+			return p.Prepaid()
+		}
+		return nil
+	}
 }

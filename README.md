@@ -38,6 +38,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Least-cost routing, robocall screening with STIR/SHAKEN, and 911 with
   the callback number and the location of the phone, also when the
   phone moves.
+- Prepaid accounts and calling cards: the balance pays for each call,
+  and the call ends when the balance is used.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
 
