@@ -27,6 +27,7 @@ nav:
   - ISDN lines: isdn.md
   - Analog phones (FXS): fxs.md
   - Cisco SCCP phones: sccp.md
+  - MGCP gateways: mgcp.md
   - Mobile network trunks: gsm.md
   - IAX2: iax.md
   - Networks and VLANs: networks.md

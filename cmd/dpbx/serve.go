@@ -30,6 +30,7 @@ import (
 	gsmch "github.com/D-Modem/pbx/modules/gsm"
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
+	mgcpch "github.com/D-Modem/pbx/modules/mgcp"
 	"github.com/D-Modem/pbx/modules/multicast"
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/modules/sip"
@@ -112,6 +113,8 @@ type fileConfig struct {
 	FXS *fxsch.Config `json:"fxs"`
 	// SCCP are the Cisco SCCP (Skinny) phones; nil for none.
 	SCCP *sccpch.Config `json:"sccp"`
+	// MGCP are the MGCP media gateways and their lines; nil for none.
+	MGCP *mgcpch.Config `json:"mgcp"`
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
@@ -829,6 +832,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.SCCP != nil {
 		ch, err := sccpch.New(*cfg.SCCP, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.MGCP != nil {
+		ch, err := mgcpch.New(*cfg.MGCP, log)
 		if err != nil {
 			return err
 		}

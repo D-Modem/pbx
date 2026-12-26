@@ -104,6 +104,8 @@ exactly as it arrives. Fax can also go as T.38.
   text from the dialplan.
 - Cisco 79xx phones with the SCCP (Skinny) firmware: their lines,
   speed dials and message lamp, and their configuration file.
+- The lines of MGCP gateways: ATAs and the FXS ports of Cisco IOS
+  voice gateways.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the
