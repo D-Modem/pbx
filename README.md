@@ -100,6 +100,9 @@ exactly as it arrives. Fax can also go as T.38.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
   Dynamics 365, Odoo, SuiteCRM and vtiger. The user portal opens the page
   of the caller in the CRM when the phone rings.
+- Lookups in the databases of the site (SQL, HTTP and LDAP): the caller
+  name, a VIP queue for a VIP customer, and scripts that read and write
+  customer records at each call.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.

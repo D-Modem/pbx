@@ -48,6 +48,7 @@ import (
 	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/service/lookup"
 	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/modempool"
@@ -215,6 +216,9 @@ type fileConfig struct {
 	// computer of the desk (docs/features.md#desk-pairs); nil for none.
 	// They need the web GUI.
 	DeskPairs *deskpair.Config `json:"desk_pairs"`
+	// Lookups are the named SQL, HTTP and LDAP sources of the site for
+	// caller names, routing and scripts (docs/lookups.md); nil for none.
+	Lookups *lookup.Config `json:"lookups"`
 	// Helpdesk opens tickets for missed calls and voicemail in
 	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
 	Helpdesk []helpdesk.Config `json:"helpdesk"`
@@ -361,6 +365,11 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 	}
 	if cfg.ChatBridge != nil {
 		if err := cfg.ChatBridge.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.Lookups != nil {
+		if err := cfg.Lookups.Validate(); err != nil {
 			return err
 		}
 	}
@@ -905,7 +914,8 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, records)
 	}
 	var hub *api.Hub
-	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || len(cfg.Helpdesk) > 0 || cfg.MQTT != nil {
+	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || len(cfg.Helpdesk) > 0 || cfg.MQTT != nil ||
+		(cfg.Lookups != nil && cfg.Lookups.Events != nil) {
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
@@ -942,6 +952,19 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer func() { deskCancel(); wait() }()
 	}
 	var crmc *crm.CRM
+	// The caller names of trunk calls: the lookup sources of the site
+	// first, then the CRM.
+	var names callerChain
+	lookups, err := startLookups(ctx, cfg, sw, hub, log)
+	if err != nil {
+		return err
+	}
+	if lookups != nil {
+		defer lookups.Close()
+		if cfg.Lookups.Caller != nil {
+			names = append(names, lookups)
+		}
+	}
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
 		c, err := crm.New(*cfg.CRM, log)
@@ -951,7 +974,10 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer c.Close()
 		crmc = c
 		recorders = append(recorders, c)
-		dp.SetCallerLookup(c)
+		names = append(names, c)
+	}
+	if len(names) > 0 {
+		dp.SetCallerLookup(names)
 	}
 	// app.hotel gives the rooms their class of service and gets the
 	// calls of the guests for their charges.

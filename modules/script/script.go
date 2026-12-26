@@ -50,6 +50,7 @@ type env struct {
 	asr     module.Recognizer // nil if the host has none
 	dir     module.Directory  // nil if the host has none
 	clients module.Clients    // nil if the host has none
+	lookups module.Lookups    // the named lookup sources; nil if the host has none
 	pin     *pin.Checker
 	log     *slog.Logger
 	maxTime time.Duration
@@ -110,6 +111,9 @@ func provision[P any](eng engine[P]) func(module.Host) (module.RunFunc, error) {
 			}
 			if c, ok := host.(module.Clients); ok {
 				e.clients = c
+			}
+			if l, ok := host.(module.Lookups); ok {
+				e.lookups = l
 			}
 		}
 		if cfg.MaxTime <= 0 {

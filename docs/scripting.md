@@ -54,6 +54,8 @@ Lua, give them in sequence: `ask("Press 1", 1)`.
 | `check_pin(user, entry)` | user, entry | true or false | Checks a PIN or a time-based PIN of a user, with the lockout of `app.auth` ([security.md](security.md)) |
 | `digits(s)` | s | words | The words that say each digit of `s`, for `say` |
 | `log(message)` | message | | Writes the message to the D-PBX log, with the call ID. `print` does the same. |
+| `lookup(source, key)` | source, key | a dict (a table in Lua), or `None` (`nil`) | Reads the record of a key in a named lookup source ([lookups.md](lookups.md)). The values are text. |
+| `store(source, record)` | source, record (a dict or a table of text, numbers and booleans) | | Writes a record to a named lookup source ([lookups.md](lookups.md)) |
 
 Two values are also available:
 
