@@ -62,7 +62,8 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
 | `GET /api/v1/prepaid`, `PUT /api/v1/prepaid/{id}`, `POST /api/v1/prepaid/{id}/topup`, `DELETE /api/v1/prepaid/{id}` | The prepaid accounts: see [prepaid.md](prepaid.md#control-api). 501 if no route uses `app.prepaid`. |
 | `GET /api/v1/conferences` | The conference rooms that have members: `name`, `members`. See [conference.md](conference.md). |
-| `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), and `members` with `target`, `dynamic`, `busy`, `calls` and `skills`. See [queues.md](queues.md). |
+| `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), the live service level (`service_level`, `service_calls`, `service_seconds`, `service_target`, `service_window`), and `members` with `target`, `dynamic`, `busy`, `calls`, `skills`, `state` and `since`. See [queues.md](queues.md). |
+| `PUT /api/v1/queues/members/{target}` | Pauses (`{"paused": true}`) a member in all its queues, or ends the pause (`{"paused": false}`). The target is for example `sip:201`. 204, 400 or 404. See [queues.md](queues.md#live-agent-states). |
 | `GET /api/v1/campaigns` | The outbound campaigns: `name`, `queue`, `running`, and the count of numbers in each state. See [queues.md](queues.md#outbound-campaigns). |
 | `PUT /api/v1/campaigns/{name}` | Starts (`{"running": true}`) or stops (`{"running": false}`) a campaign. 204, 400 or 404. |
 | `GET /api/v1/campaigns/{name}/numbers` | The numbers of a campaign and their results |

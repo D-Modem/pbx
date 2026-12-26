@@ -16,6 +16,9 @@ puts a call in a queue.
 - Members can have skills, and a caller can need skills. The best free
   member with the skills gets the call.
 - After the call, the caller can answer a short survey with the keys.
+- The Queues page and the wallboard show the live state of each agent
+  and the live service level. A low service level raises an alarm.
+- An agent can pause from the phone, the web GUI or the API.
 
 ## Set up
 
@@ -59,6 +62,7 @@ Each queue has these fields. All are optional.
 | `needs` | none | The skills that each caller needs, for example `{"spanish": 3}`. See [Skills-based routing](#skills-based-routing). |
 | `relax` | 0 | The seconds of wait after which a caller takes any member. 0 is never. |
 | `survey` | none | The questions after the call. See [Post-call survey](#post-call-survey). |
+| `service` | see below | The live service level and its alarm. See [Service level](#service-level). |
 
 The route can add the options of `app.dial` after the queue name:
 `record` records the call, `moh=class` sets the music, and `nocn`
@@ -222,6 +226,66 @@ for example at the end of a shift. Thus, a queue cannot have the name
 `logout`.
 
     "*46": { "app": "app.queue", "args": ["logout"] }
+
+## Live agent states
+
+Each member of a queue has a live state:
+
+| State | Description |
+| --- | --- |
+| Free (`idle`) | Can take the next call |
+| Ringing (`ringing`) | Rings for a waiting caller |
+| On a call (`on-call`) | In a queue call |
+| Wrap-up (`wrap-up`) | In the `wrapup` time after a queue call |
+| Paused (`paused`) | Gets no queue calls |
+
+The Queues page, the wallboard and `GET /api/v1/queues` show the state
+and the time in the state. A member that is free shows the time since
+its last call, its log-in or the end of its pause.
+
+A member can pause in all its queues at one time, for example for a
+break. A call in progress goes on. The member gets no queue calls until
+the pause ends. Use one of these:
+
+- The feature code: a route with the argument `pause`. The first call
+  pauses the caller (two beeps). The next call ends the pause (three
+  short tones). Thus, a queue cannot have the name `pause`.
+- The Pause and Ready buttons on the Queues page.
+- `PUT /api/v1/queues/members/{target}` with `{"paused": true}` or
+  `{"paused": false}` ([api.md](api.md)).
+
+```
+"*47": { "app": "app.queue", "args": ["pause"] }
+```
+
+The pause applies to the queues of the member at that time. D-PBX keeps
+the pause in memory only: after a restart, all members are free.
+
+## Service level
+
+The live service level of a queue is the part of its calls that a member
+answered in `seconds` or less. It counts the calls of the last `window`
+minutes: answered, abandoned, timeout and full calls. A callback is not
+in it, as in the reports. The Queues page, the wallboard, the API and
+Prometheus show it.
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "service": { "seconds": 20, "target": 80 }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `seconds` | 20 | The longest wait of a call in the service level |
+| `target` | 0 | The lowest good level in percent. Under it, the level is red and the alarm `queues` is raised. 0 is no target and no alarm. |
+| `window` | 60 | The minutes of calls in the level |
+| `min_calls` | 5 | The fewest calls in the window for an alarm |
+
+The health check looks at the levels at each interval of the checks
+(30 seconds by default). The alarm goes to the Alarms page, email, SNMP
+and the webhooks, as all alarms do ([alarms.md](alarms.md)). It clears
+when the level is at the target again. The live level is in memory: a
+restart starts it again from zero.
 
 ## Queue callback
 

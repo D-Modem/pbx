@@ -51,7 +51,55 @@ type Queue struct {
 	Waiting int           // the callers that wait
 	Longest time.Duration // the wait of the caller that waited longest
 	Members int           // all members
-	Busy    int           // the members on a call
+	Busy    int           // the members on a call, or that ring for one
+	Paused  int           // the members that are paused
+	Wrapup  int           // the members in the wrap-up time
+	// Level is the live service level in percent, of LevelCalls calls.
+	// Target is the lowest good level; 0 for none.
+	Level      float64
+	LevelCalls int
+	Target     int
+	Agents     []Agent // the members and their live states
+}
+
+// Agent is the live state of one queue member.
+type Agent struct {
+	Target string    // for example "sip:201"
+	State  string    // "idle", "ringing", "on-call", "wrap-up" or "paused"
+	Since  time.Time // the start of the state
+	Queues []string  // the queues of the member (Snapshot.Agents only)
+}
+
+// stateRank orders the live states: a member in two queues shows the
+// state of the higher rank.
+var stateRank = map[string]int{"on-call": 4, "ringing": 3, "paused": 2, "wrap-up": 1}
+
+// Below tells if the service level of the queue is under its target.
+func (q Queue) Below() bool { return q.Target > 0 && q.LevelCalls > 0 && q.Level < float64(q.Target) }
+
+// agentsOf merges the members of the queues into one list of agents,
+// sorted by target. An agent in more than one queue has the state of
+// the highest rank.
+func agentsOf(queues []Queue) []Agent {
+	byTarget := map[string]*Agent{}
+	for _, q := range queues {
+		for _, a := range q.Agents {
+			x, ok := byTarget[a.Target]
+			if !ok {
+				x = &Agent{Target: a.Target, State: a.State, Since: a.Since}
+				byTarget[a.Target] = x
+			} else if stateRank[a.State] > stateRank[x.State] {
+				x.State, x.Since = a.State, a.Since
+			}
+			x.Queues = append(x.Queues, q.Name)
+		}
+	}
+	out := make([]Agent, 0, len(byTarget))
+	for _, a := range byTarget {
+		out = append(out, *a)
+	}
+	slices.SortFunc(out, func(a, b Agent) int { return strings.Compare(a.Target, b.Target) })
+	return out
 }
 
 // Conference is a conference room with members.
@@ -88,6 +136,7 @@ type Snapshot struct {
 	Registrations int
 	HotDesks      int
 	Queues        []Queue
+	Agents        []Agent // the members of all queues, once each
 	Conferences   []Conference
 	Cluster       []Node // nil for no cluster
 	Sites         []Site // sorted by name; nil for none
@@ -257,6 +306,7 @@ func (c *Collector) Snapshot() Snapshot {
 	}
 	if f := c.src.Queues; f != nil {
 		s.Queues = slices.SortedFunc(slices.Values(f()), func(a, b Queue) int { return strings.Compare(a.Name, b.Name) })
+		s.Agents = agentsOf(s.Queues)
 	}
 	if f := c.src.Conferences; f != nil {
 		s.Conferences = slices.SortedFunc(slices.Values(f()), func(a, b Conference) int { return strings.Compare(a.Name, b.Name) })

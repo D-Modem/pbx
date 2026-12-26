@@ -32,11 +32,18 @@ func newCollector(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cl
 			}
 			var out []metrics.Queue
 			for _, s := range q.Queues() {
-				mq := metrics.Queue{Name: s.Name, Waiting: s.Waiting, Longest: time.Duration(s.Longest) * time.Second, Members: len(s.Members)}
+				mq := metrics.Queue{Name: s.Name, Waiting: s.Waiting, Longest: time.Duration(s.Longest) * time.Second, Members: len(s.Members),
+					Level: s.Level, LevelCalls: s.Calls, Target: s.Target}
 				for _, m := range s.Members {
-					if m.Busy {
+					switch {
+					case m.Busy:
 						mq.Busy++
+					case m.State == dial.StatePaused:
+						mq.Paused++
+					case m.State == dial.StateWrapup:
+						mq.Wrapup++
 					}
+					mq.Agents = append(mq.Agents, metrics.Agent{Target: m.Target, State: m.State, Since: m.Since})
 				}
 				out = append(out, mq)
 			}

@@ -4,19 +4,21 @@
 {{$csrf := .CSRF}}
 {{range .Items}}
 <h2>{{.Name}}</h2>
-<p>Callers waiting: {{.Waiting}}{{if .Waiting}}. Longest wait: {{dur .Longest}}{{end}}</p>
+<p>Callers waiting: {{.Waiting}}{{if .Waiting}}. Longest wait: {{dur .Longest}}{{end}}.
+{{if .LevelCalls}}Service level: <span{{if .Below}} class="bad"{{end}}>{{printf "%.0f" .Level}}%</span> of {{.LevelCalls}} calls{{if .Target}}, target {{.Target}}%{{end}}.{{else}}No calls for the service level yet.{{end}}</p>
 {{$q := .Name}}
 <table>
-  <thead><tr><th>Member</th><th>Kind</th><th>State</th><th>Calls taken</th><th></th></tr></thead>
+  <thead><tr><th>Member</th><th>Kind</th><th>State</th><th>Time in state</th><th>Calls taken</th><th></th></tr></thead>
   <tbody>
   {{range .Members}}
     <tr>
       <td class="mono">{{.Target}}</td><td>{{if .Agent}}Agent{{else}}Configuration{{end}}</td>
-      <td>{{if .Busy}}On a call{{else}}Free{{end}}</td><td>{{.Calls}}</td>
-      <td>{{if .Agent}}<form class="inline" method="post" action="/queues/{{$q}}/agents"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{.Target}}"><input type="hidden" name="in" value="0"><button>Log out</button></form>{{end}}</td>
+      <td>{{agentState .State}}</td><td>{{since .Since}}</td><td>{{.Calls}}</td>
+      <td><form class="inline" method="post" action="/queues/pause"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{.Target}}"><input type="hidden" name="paused" value="{{if eq .State "paused"}}0{{else}}1{{end}}"><button>{{if eq .State "paused"}}Ready{{else}}Pause{{end}}</button></form>
+      {{if .Agent}}<form class="inline" method="post" action="/queues/{{$q}}/agents"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="target" value="{{.Target}}"><input type="hidden" name="in" value="0"><button>Log out</button></form>{{end}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="5">No members.</td></tr>
+    <tr><td colspan="6">No members.</td></tr>
   {{end}}
   </tbody>
 </table>

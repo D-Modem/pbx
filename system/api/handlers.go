@@ -374,6 +374,28 @@ func (s *Server) setCampaign(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// setMember answers PUT /api/v1/queues/members/{target} with the body
+// {"paused": true} or {"paused": false}: it pauses the member in all its
+// queues, or ends the pause.
+func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
+	if s.deps.SetPaused == nil {
+		notImplemented(w)
+		return
+	}
+	var body struct {
+		Paused *bool `json:"paused"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Paused == nil {
+		writeError(w, http.StatusBadRequest, `the body must be {"paused": true} or {"paused": false}`)
+		return
+	}
+	if err := s.deps.SetPaused(r.PathValue("target"), *body.Paused); err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // campaignNumbers answers GET /api/v1/campaigns/{name}/numbers: the
 // numbers and their results.
 func (s *Server) campaignNumbers(w http.ResponseWriter, r *http.Request) {

@@ -17,11 +17,24 @@
 {{if .Queues}}
 <h2>Queues</h2>
 <table>
-  <thead><tr><th>Queue</th><th>Waiting</th><th>Longest wait</th><th>Agents free</th><th>Agents on a call</th></tr></thead>
+  <thead><tr><th>Queue</th><th>Waiting</th><th>Longest wait</th><th>Service level</th><th>Agents free</th><th>On a call</th><th>Wrap-up</th><th>Paused</th></tr></thead>
   <tbody>
   {{$alert := .Alert}}
   {{range .Queues}}
-    <tr><td>{{.Name}}</td><td>{{.Waiting}}</td><td{{if ge .Longest $alert}} class="bad"{{end}}>{{dur .Longest}}</td><td>{{sub .Members .Busy}}</td><td>{{.Busy}}</td></tr>
+    <tr><td>{{.Name}}</td><td>{{.Waiting}}</td><td{{if ge .Longest $alert}} class="bad"{{end}}>{{dur .Longest}}</td>
+      <td{{if .Below}} class="bad"{{end}}>{{if .LevelCalls}}{{printf "%.0f" .Level}}%{{if .Target}} (target {{.Target}}%){{end}}{{else}}-{{end}}</td>
+      <td>{{sub (sub (sub .Members .Busy) .Paused) .Wrapup}}</td><td>{{.Busy}}</td><td>{{.Wrapup}}</td><td>{{.Paused}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}
+{{if .Agents}}
+<h2>Agents</h2>
+<table>
+  <thead><tr><th>Agent</th><th>State</th><th>Time in state</th><th>Queues</th></tr></thead>
+  <tbody>
+  {{range .Agents}}
+    <tr><td class="mono">{{.Target}}</td><td class="state-{{.State}}">{{agentState .State}}</td><td>{{since .Since}}</td><td>{{join .Queues ", "}}</td></tr>
   {{end}}
   </tbody>
 </table>

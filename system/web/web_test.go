@@ -99,7 +99,9 @@ func testGUIConfig(t *testing.T, change func(*Deps), config func(*Config)) (*htt
 		Wallboard: func() metrics.Snapshot {
 			return metrics.Snapshot{
 				Calls: 3, ByOrigin: map[string]int{"trunk": 2}, Registrations: 12,
-				Queues: []metrics.Queue{{Name: "support", Waiting: 2, Longest: 75 * time.Second, Members: 4, Busy: 1}},
+				Queues: []metrics.Queue{{Name: "support", Waiting: 2, Longest: 75 * time.Second, Members: 4, Busy: 1, Paused: 1,
+					Level: 55, LevelCalls: 9, Target: 80}},
+				Agents: []metrics.Agent{{Target: "sip:201", State: "wrap-up", Since: time.Now().Add(-20 * time.Second), Queues: []string{"sales", "support"}}},
 				Today:  metrics.Today{Answered: 40, Missed: 3, AvgAnswer: 9 * time.Second},
 			}
 		},
@@ -461,7 +463,8 @@ func TestWallboard(t *testing.T) {
 	}
 	page := body(t, res)
 	for _, want := range []string{`<span class="value">3</span><span class="label">Calls now`, `<span class="value">2</span><span class="label">Outside calls`,
-		`tile bad"><span class="value">1m15s`, ">support<", "<td>3</td><td>1</td>", "Missed today", "Log out", `http-equiv="refresh"`} {
+		`tile bad"><span class="value">1m15s`, ">support<", "<td>2</td><td>1</td><td>0</td><td>1</td>", `class="bad">55% (target 80%)`,
+		`<td class="state-wrap-up">Wrap-up</td><td>20s</td><td>sales, support</td>`, "Missed today", "Log out", `http-equiv="refresh"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the wallboard has no %q", want)
 		}

@@ -360,7 +360,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 // parsePages parses each page template with the layout.
 func parsePages() (map[string]*template.Template, error) {
-	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "sub": func(a, b int) int { return a - b }, "urlPath": url.PathEscape,
+	funcs := template.FuncMap{"join": joinList, "context": store.RouteContext, "otpLink": otpLink, "apps": appIDs, "since": since, "bytes": byteSize, "dur": duration, "agentState": agentState, "sub": func(a, b int) int { return a - b }, "urlPath": url.PathEscape,
 		"when": when, "talk": talkTime, "list": func(v ...any) []any { return v },
 		"secs":    func(n int) string { return duration(time.Duration(n) * time.Second) },
 		"presets": func() []sipprov.Preset { return sipprov.Presets },

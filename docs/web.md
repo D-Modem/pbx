@@ -164,8 +164,14 @@ screen in the office. It loads again every 5 seconds.
 | Poor calls today | The voice calls since midnight with a leg under MOS 3.6 |
 
 The queue table shows each queue with its callers, its longest wait,
-and the agents that are free and on a call. The conference table shows
-the rooms that have members.
+its live service level, and the count of agents in each state: free,
+on a call, wrap-up and paused. A service level under its target is red
+([queues.md](queues.md#service-level)).
+
+The agent table shows each queue member one time: its state, the time
+in that state, and its queues. An agent in two queues shows the state
+of the call or the ring. The conference table shows the rooms that have
+members.
 
 A screen on the wall must not have an administrator session. Set
 `wallboard_key` to a long random value and open

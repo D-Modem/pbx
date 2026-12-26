@@ -57,6 +57,9 @@ type QueueConfig struct {
 	// Survey asks the caller a few questions after the member hangs
 	// up; nil for none.
 	Survey *SurveyConfig `json:"survey"`
+	// Service is the live service level and its alarm; nil for the
+	// defaults with no alarm.
+	Service *ServiceConfig `json:"service"`
 }
 
 // The strategies of a queue: which free members ring for one try.
@@ -107,6 +110,12 @@ type qmember struct {
 	start    time.Time // the start of the queue call in progress
 	penalty  int       // a member rings only when no free member has a lower penalty
 	skills   Skills    // the skills of the member; nil for none
+	// The live state (see queue.state).
+	paused   bool
+	joined   time.Time // when the member was added or logged in
+	rang     time.Time // the start of the last ring
+	pausedAt time.Time // the start of the pause
+	unpaused time.Time // the end of the last pause
 }
 
 // waiter is one waiting caller.
@@ -155,6 +164,10 @@ type queue struct {
 	changed chan struct{} // closed and replaced at each change
 	last    int           // the index of the member that took the last call; -1 for none
 	avgTalk time.Duration // the average talk time of the queue calls; 0 before the first call
+	// service is the service level of cfg.Service with the defaults,
+	// and outcomes are the ends of the waits in its window.
+	service  ServiceConfig
+	outcomes []outcome
 
 	// From cfg; tests change them.
 	now               func() time.Time
@@ -202,6 +215,13 @@ func (a *App) provisionQueues() error {
 		if err := checkNeeds(c.Needs); err != nil {
 			return fmt.Errorf("app.queue: queue %q: %w", name, err)
 		}
+		var service ServiceConfig
+		if c.Service != nil {
+			service = *c.Service
+		}
+		if err := service.validate(); err != nil {
+			return fmt.Errorf("app.queue: queue %q: %w", name, err)
+		}
 		if c.Survey != nil {
 			sv := *c.Survey
 			if err := sv.validate(); err != nil {
@@ -209,7 +229,7 @@ func (a *App) provisionQueues() error {
 			}
 			c.Survey = &sv
 		}
-		q := &queue{name: name, cfg: c, pick: pick, skills: a.cfg.Skills, changed: make(chan struct{}), last: -1, now: time.Now,
+		q := &queue{name: name, cfg: c, pick: pick, skills: a.cfg.Skills, service: service, changed: make(chan struct{}), last: -1, now: time.Now,
 			ringTime: time.Duration(c.Ring) * time.Second, retryIn: time.Duration(c.Retry) * time.Second}
 		for _, t := range c.Members {
 			q.add(t, false)
@@ -226,7 +246,7 @@ func (q *queue) add(target string, dynamic bool) bool {
 		return false
 	}
 	q.members = append(q.members, &qmember{target: target, index: len(q.members), dynamic: dynamic,
-		penalty: q.cfg.Penalties[target], skills: q.skills[target]})
+		penalty: q.cfg.Penalties[target], skills: q.skills[target], joined: q.now()})
 	return true
 }
 
@@ -344,7 +364,7 @@ func (q *queue) take(w *waiter) (ms []*qmember, empty bool, wake <-chan struct{}
 	}
 	ms = q.pick(q, w, free)
 	for _, m := range ms {
-		m.reserved = true
+		m.reserved, m.rang = true, q.now()
 	}
 	w.ringing = true
 	return ms, false, wake
@@ -376,7 +396,7 @@ func (q *queue) free(w *waiter) []*qmember {
 	low := 0
 	ready := q.now().Add(-time.Duration(q.cfg.Wrapup) * time.Second)
 	for _, m := range q.members {
-		if m.busy || m.reserved || m.lastEnd.After(ready) || !q.qualifies(m, w) {
+		if m.busy || m.reserved || m.paused || m.lastEnd.After(ready) || !q.qualifies(m, w) {
 			continue
 		}
 		switch {
@@ -425,6 +445,16 @@ type QueueStatus struct {
 	Waiting int            `json:"waiting"`
 	Longest int            `json:"longest"` // the seconds of the longest wait
 	Members []MemberStatus `json:"members"`
+	// Level is the live service level in percent: the calls of the
+	// last Window minutes that a member answered in Seconds or less.
+	// Calls is the count of these calls; Level is 0 with no calls.
+	Level   float64 `json:"service_level"`
+	Calls   int     `json:"service_calls"`
+	Seconds int     `json:"service_seconds"`
+	Target  int     `json:"service_target,omitempty"` // 0 for no alarm
+	Window  int     `json:"service_window"`           // minutes
+	// MinCalls is the fewest calls for an alarm.
+	MinCalls int `json:"-"`
 }
 
 // MemberStatus is the state of one member of a queue.
@@ -434,6 +464,10 @@ type MemberStatus struct {
 	Busy    bool   `json:"busy"`
 	Calls   int    `json:"calls"`
 	Skills  Skills `json:"skills,omitempty"`
+	// State is the live state: StateIdle, StateRinging, StateOnCall,
+	// StateWrapup or StatePaused. Since is when it started.
+	State string    `json:"state"`
+	Since time.Time `json:"since"`
 }
 
 // Queues returns the state of the queues of app.queue, sorted by name.
@@ -441,12 +475,17 @@ func (a *App) Queues() []QueueStatus {
 	out := make([]QueueStatus, 0, len(a.queues))
 	for _, q := range a.queues {
 		q.mu.Lock()
-		s := QueueStatus{Name: q.name, Waiting: len(q.waiting), Members: make([]MemberStatus, 0, len(q.members))}
+		now := q.now()
+		s := QueueStatus{Name: q.name, Waiting: len(q.waiting), Members: make([]MemberStatus, 0, len(q.members)),
+			Seconds: q.service.Seconds, Target: q.service.Target, Window: q.service.Window, MinCalls: q.service.MinCalls}
+		s.Level, s.Calls = q.serviceLevel(now)
 		if len(q.waiting) > 0 {
-			s.Longest = int(q.now().Sub(q.waiting[0].since) / time.Second)
+			s.Longest = int(now.Sub(q.waiting[0].since) / time.Second)
 		}
 		for _, m := range q.members {
-			s.Members = append(s.Members, MemberStatus{Target: m.target, Dynamic: m.dynamic, Busy: m.busy || m.reserved, Calls: m.calls, Skills: m.skills})
+			ms := MemberStatus{Target: m.target, Dynamic: m.dynamic, Busy: m.busy || m.reserved, Calls: m.calls, Skills: m.skills}
+			ms.State, ms.Since = q.state(m, now)
+			s.Members = append(s.Members, ms)
 		}
 		q.mu.Unlock()
 		out = append(out, s)
@@ -512,8 +551,11 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	if len(rest) == 0 {
 		return errNoQueue
 	}
-	if rest[0] == "logout" {
+	switch rest[0] {
+	case "logout":
 		return a.logoutAll(ctx, call)
+	case "pause":
+		return a.pause(ctx, call)
 	}
 	q, ok := a.queues[rest[0]]
 	if !ok {
@@ -538,7 +580,9 @@ func (a *App) queue(ctx context.Context, call module.Call, args []string) error 
 	}
 	kept := false // a callback keeps the place of the caller
 	defer func() {
-		notes.SetQueue(q.note(ctx, w, kept))
+		n := q.note(ctx, w, kept)
+		notes.SetQueue(n)
+		q.addOutcome(n)
 		if !kept {
 			q.leave(w)
 		}

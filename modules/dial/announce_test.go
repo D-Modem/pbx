@@ -44,7 +44,7 @@ func TestAnnounceConfig(t *testing.T) {
 // TestAnnouncement checks the texts for each place, with and without
 // an average talk time.
 func TestAnnouncement(t *testing.T) {
-	q := &queue{cfg: QueueConfig{Announce: &AnnounceConfig{Every: 30, Say: []string{"position", "wait"}}}, changed: make(chan struct{})}
+	q := &queue{cfg: QueueConfig{Announce: &AnnounceConfig{Every: 30, Say: []string{"position", "wait"}}}, changed: make(chan struct{}), now: time.Now}
 	q.add("sip:201", false)
 	q.add("sip:202", false)
 	w1, w2, w3 := &waiter{}, &waiter{}, &waiter{}
