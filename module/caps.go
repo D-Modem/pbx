@@ -786,6 +786,16 @@ type CallHistory interface {
 	LastDialled(user string) (number string, ok bool)
 }
 
+// Surveys keeps the answers of a survey that comes after the call
+// record, for example an SMS reply to a post-call survey. The core gives
+// a host that implements it to all apps; with no call records in a
+// database, the answers go nowhere.
+type Surveys interface {
+	// RecordSurvey adds the survey to the call record of callID. It
+	// must not block for long.
+	RecordSurvey(callID string, s SurveyNote)
+}
+
 // EventSink sends the events of apps to the event stream and the
 // webhooks of the control API, for example the result of a reminder
 // call. The core gives a host that implements it to all apps; with no

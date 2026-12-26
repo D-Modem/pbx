@@ -44,6 +44,7 @@ incoming webhook of the room. These rooms work:
 | `quality` | A call ends with a MOS below `min_mos` on one leg | ⚠️ Poor call quality (MOS 2.9): +15550001111 to 201, 3m12s |
 | `call` | A call from a trunk starts | 📞 Call from +15550001111 to 15552234567 |
 | `alert` | A mass notification was sent ([alerts.md](alerts.md)) | 📢 Alert "lockdown" sent by 201: Lockdown. Stay in your room and lock the door. |
+| `survey` | A caller gives a low score in the post-call survey of a queue with an `alert` ([queues.md](queues.md#post-call-survey)). `numbers` filters by queue. | 📉 Low survey score [2] in queue support for sip:201, from +15550001111 |
 | `alarm` | A system alarm of `min_severity` or higher is raised, changes or clears ([alarms.md](alarms.md)). The icon is the color of the level. | 🔴 CRITICAL alarm: span span 1: red alarm: no signal or no framing from the line (LOS/LOF) |
 
 Times are in the time zone of the server.

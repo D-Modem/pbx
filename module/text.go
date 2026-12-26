@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"errors"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -93,6 +94,28 @@ type Inboxes interface {
 	// TakeText gives a message to the inbox of addr, and tells if the
 	// inbox exists.
 	TakeText(addr string, t Text) bool
+}
+
+// AnswerInbox returns the inbox address that gets a short answer by
+// text message from a number, for example the SMS reply to a survey.
+// A channel gives a message of one key ("1" to "9") from the number to
+// this inbox, when an app has it open.
+//
+//   - number: the number of the sender, for example "+15551234567".
+func AnswerInbox(number string) string {
+	return "answer-" + strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, number)
+}
+
+// IsAnswer tells if the body of a text message is a short answer: one
+// key from "1" to "9", with spaces around it.
+func IsAnswer(body string) bool {
+	b := strings.TrimSpace(body)
+	return len(b) == 1 && b[0] >= '1' && b[0] <= '9'
 }
 
 // ErrInboxTaken tells that another app has an inbox with the address.

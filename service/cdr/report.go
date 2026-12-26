@@ -29,6 +29,10 @@ type QueueStats struct {
 	AvgWait    int     `json:"avg_wait"` // the average wait of the answered calls, in seconds
 	MaxWait    int     `json:"max_wait"` // the longest wait of all calls, in seconds
 	AvgTalk    int     `json:"avg_talk"` // the average talk of the answered calls, in seconds
+	// Surveys is the count of calls with a survey answer, and Score
+	// is the mean of their scores; 0 with no answers.
+	Surveys int     `json:"surveys"`
+	Score   float64 `json:"score"`
 	// Agents are the members that answered calls, sorted by calls.
 	Agents []AgentStats `json:"agents"`
 }
@@ -39,6 +43,29 @@ type AgentStats struct {
 	Calls   int    `json:"calls"`
 	Talk    int    `json:"talk"`     // all talk, in seconds
 	AvgTalk int    `json:"avg_talk"` // the average talk, in seconds
+	// Surveys is the count of calls with a survey answer, and Score
+	// is the mean of their scores; 0 with no answers.
+	Surveys int     `json:"surveys"`
+	Score   float64 `json:"score"`
+}
+
+// scoreSum adds the survey scores of calls: the count and the sum of
+// the scores times 100.
+type scoreSum struct{ n, sum int }
+
+// add adds the score of one call; 0 is no answer.
+func (s *scoreSum) add(score int) {
+	if score > 0 {
+		s.n, s.sum = s.n+1, s.sum+score
+	}
+}
+
+// mean returns the mean score; 0 with no answers.
+func (s scoreSum) mean() float64 {
+	if s.n == 0 {
+		return 0
+	}
+	return float64(s.sum) / float64(s.n) / 100
 }
 
 // DefaultServiceLevel is the wait that counts as good service when the
@@ -57,12 +84,15 @@ func QueueReport(calls []store.QueueCall, level time.Duration) []QueueStats {
 		agents          map[string]*AgentStats
 		agentTalk       map[string]time.Duration
 		serviceableCall int
+		scores          scoreSum
+		agentScores     map[string]*scoreSum
 	}
 	byQueue := map[string]*acc{}
 	for _, c := range calls {
 		a := byQueue[c.Queue]
 		if a == nil {
-			a = &acc{s: QueueStats{Queue: c.Queue}, agents: map[string]*AgentStats{}, agentTalk: map[string]time.Duration{}}
+			a = &acc{s: QueueStats{Queue: c.Queue}, agents: map[string]*AgentStats{}, agentTalk: map[string]time.Duration{},
+				agentScores: map[string]*scoreSum{}}
 			byQueue[c.Queue] = a
 		}
 		a.s.Calls++
@@ -86,7 +116,12 @@ func QueueReport(calls []store.QueueCall, level time.Duration) []QueueStats {
 				}
 				ag.Calls++
 				a.agentTalk[c.Member] += c.Talk
+				if a.agentScores[c.Member] == nil {
+					a.agentScores[c.Member] = &scoreSum{}
+				}
+				a.agentScores[c.Member].add(c.Score)
 			}
+			a.scores.add(c.Score)
 		case "abandoned":
 			a.s.Abandoned++
 		case "timeout":
@@ -107,9 +142,11 @@ func QueueReport(calls []store.QueueCall, level time.Duration) []QueueStats {
 		if a.serviceableCall > 0 {
 			s.ServicePct = float64(s.InService) * 100 / float64(a.serviceableCall)
 		}
+		s.Surveys, s.Score = a.scores.n, a.scores.mean()
 		for m, ag := range a.agents {
 			ag.Talk = int(a.agentTalk[m] / time.Second)
 			ag.AvgTalk = ag.Talk / ag.Calls
+			ag.Surveys, ag.Score = a.agentScores[m].n, a.agentScores[m].mean()
 			s.Agents = append(s.Agents, *ag)
 		}
 		slices.SortFunc(s.Agents, func(x, y AgentStats) int {
@@ -133,10 +170,10 @@ func ReportText(stats []QueueStats, from, to time.Time, level time.Duration) str
 		return b.String()
 	}
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(tw, "Queue\tCalls\tAnswered\tAbandoned\tTimeout\tCallback\tIn %ds\tAvg wait\tMax wait\tAvg talk\n", int(level/time.Second))
+	fmt.Fprintf(tw, "Queue\tCalls\tAnswered\tAbandoned\tTimeout\tCallback\tIn %ds\tAvg wait\tMax wait\tAvg talk\tScore\n", int(level/time.Second))
 	for _, s := range stats {
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%.0f%%\t%s\t%s\t%s\n", s.Queue, s.Calls, s.Answered, s.Abandoned,
-			s.Timeout+s.Full, s.Callback, s.ServicePct, clock(s.AvgWait), clock(s.MaxWait), clock(s.AvgTalk))
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%.0f%%\t%s\t%s\t%s\t%s\n", s.Queue, s.Calls, s.Answered, s.Abandoned,
+			s.Timeout+s.Full, s.Callback, s.ServicePct, clock(s.AvgWait), clock(s.MaxWait), clock(s.AvgTalk), scoreText(s.Score, s.Surveys))
 	}
 	tw.Flush()
 	for _, s := range stats {
@@ -145,13 +182,22 @@ func ReportText(stats []QueueStats, from, to time.Time, level time.Duration) str
 		}
 		fmt.Fprintf(&b, "\nMembers of %s\n", s.Queue)
 		tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "Member\tCalls\tTalk\tAvg talk")
+		fmt.Fprintln(tw, "Member\tCalls\tTalk\tAvg talk\tScore")
 		for _, a := range s.Agents {
-			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", a.Member, a.Calls, clock(a.Talk), clock(a.AvgTalk))
+			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\n", a.Member, a.Calls, clock(a.Talk), clock(a.AvgTalk), scoreText(a.Score, a.Surveys))
 		}
 		tw.Flush()
 	}
 	return b.String()
+}
+
+// scoreText writes a mean survey score and its count, for example
+// "4.5 (12)"; "-" with no answers.
+func scoreText(score float64, n int) string {
+	if n == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f (%d)", score, n)
 }
 
 // clock writes seconds as m:ss, or h:mm:ss from one hour.

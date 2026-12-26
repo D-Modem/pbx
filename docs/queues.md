@@ -173,6 +173,9 @@ first. The caller hears the questions and answers each one with a key.
 | `thanks` | "Thank you for your answers. Goodbye." | Said after the last question |
 | `scale` | 5 | The highest key of an answer, from 2 to 9 |
 | `timeout` | 6 | The seconds to wait for each answer |
+| `via` | `keys` | How the caller answers: `keys` (the keypad, on the call), `sms` (one question by SMS after the call) or `both` (the keypad when the member hangs up first, else an SMS) |
+| `sms` | none | The SMS survey. See [SMS survey](#sms-survey). It is necessary for `sms` and `both`. |
+| `alert` | none | Tells the supervisors about a low score. See [Low score alerts](#low-score-alerts). |
 
 - Tell the members to hang up first, so that the caller gets the survey.
   A caller that hangs up first gets no survey.
@@ -186,6 +189,64 @@ The answers go to the call record (`survey`, `survey_score` and
 `queue.survey` of the event stream and the webhooks
 ([api.md](api.md#events)). The texts go through the text-to-speech
 engine ([ivr.md](ivr.md)). With no engine, the caller hears a beep.
+
+### SMS survey
+
+With `via` set to `sms` or `both`, the caller can get one question by
+SMS after the call, and answers with one digit.
+
+    "support": {
+      "members": ["sip:201", "sip:202"],
+      "survey": {
+        "via": "both",
+        "questions": ["How satisfied are you with the agent? Press 1 to 5."],
+        "sms": { "text": "Thank you for your call to Acme. How did we do? Reply 1 (bad) to 5 (very good)." }
+      }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `text` | none | The question. It is necessary. |
+| `from` | `survey` | The local user that sends the SMS. Put it in `senders` of the SMS account, or leave `senders` empty. |
+| `target` | `sms:{number}` | The target of the SMS. `{number}` is the number of the caller. |
+| `wait` | 60 | The minutes that D-PBX waits for the answer |
+
+- Only a caller with a number gets the SMS. An extension and an
+  anonymous caller do not.
+- The SMS goes through the SMS channel ([sms.md](sms.md)) or another
+  channel of the target.
+- The answer is one digit from 1 to `scale`. A digit over `scale` is no
+  answer (0). Other replies go to the usual targets of the SMS account.
+- With no answer in `wait` minutes, D-PBX records nothing.
+- A number gets one SMS survey at a time.
+
+The answer goes to the call record of the call (`survey`,
+`survey_score` and `survey_member`) and to the event `queue.survey`
+with `via` `sms`. The call record must be in the database
+([cdr.md](cdr.md)).
+
+### Low score alerts
+
+With `alert`, a survey with a low mean score tells the supervisors:
+
+    "survey": {
+      "questions": ["How satisfied are you with the agent? Press 1 to 5."],
+      "alert": { "below": 3, "to": ["sip:300"] }
+    }
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `below` | 3 | A mean score under this value is low |
+| `to` | none | The targets of a text message about the low score, for example `sip:300` |
+
+A low score also sends the event `queue.survey_low` to the event
+stream and the webhooks ([api.md](api.md#events)), and the alert
+`survey` to the chat rooms ([chat-alerts.md](chat-alerts.md)).
+
+### Survey reports
+
+The queue reports show the mean survey score of each queue and of each
+member, with the count of answers ([Reports](#reports)).
 
 ## Priority and virtual queues
 
@@ -519,6 +580,8 @@ The queue reports show, for each queue in a period:
   average talk time.
 - For each member: the calls answered, the talk time and the average
   talk time.
+- The mean score of the post-call surveys, with the count of answers,
+  for each queue and each member.
 
 The reports read the call records in the database. Set
 `"database": true` in the `"cdr"` object ([cdr.md](cdr.md)). Each call

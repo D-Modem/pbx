@@ -164,7 +164,7 @@ func (r *room) wants(kind, number string) bool {
 
 // icons start the text of each kind of alert.
 var icons = map[string]string{
-	notice.Call: "📞", notice.Missed: "📵", notice.Quality: "⚠️", notice.Voicemail: "📼", notice.Emergency: "🚨", notice.Alert: "📢",
+	notice.Call: "📞", notice.Missed: "📵", notice.Quality: "⚠️", notice.Voicemail: "📼", notice.Emergency: "🚨", notice.Alert: "📢", notice.Survey: "📉",
 }
 
 // alert returns the text of the alert of an event, and false if the

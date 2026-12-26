@@ -40,6 +40,7 @@ type Switch struct {
 	sites     atomic.Pointer[module.Admission]
 	inboxes   inboxes // the text inboxes of the apps
 	events    atomic.Pointer[module.EventSink]
+	surveys   atomic.Pointer[module.Surveys]
 }
 
 // NewSwitch makes a switch with no channels.
