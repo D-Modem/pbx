@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Voice menus</h1>
+<p class="hint">Draw a call flow with menus, announcements, time rules and targets. D-PBX writes the routes of the flow.</p>
+<div class="actions"><a href="/flows/new">Add a voice menu</a></div>
+<table>
+  <thead><tr><th>Name</th><th>Context</th><th>Number</th><th>Enabled</th><th></th></tr></thead>
+  <tbody>
+  {{$csrf := .CSRF}}
+  {{range .Items}}
+    <tr>
+      <td><a href="/flows/{{.ID}}">{{.Name}}</a></td>
+      <td class="mono">{{context .Direction}}</td><td class="mono">{{.Number}}</td>
+      <td class="{{if .Enabled}}yes{{else}}no{{end}}">{{if .Enabled}}yes{{else}}no{{end}}</td>
+      <td><form class="inline" method="post" action="/flows/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="danger">Delete</button></form></td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">No voice menus.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

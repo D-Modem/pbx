@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .Item}}
+<h1>{{if $.New}}New voice menu{{else}}Voice menu {{.Name}}{{end}}</h1>
+<form class="flow-form" method="post" action="{{if $.New}}/flows{{else}}/flows/{{.ID}}{{end}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="grid flow-settings">
+    <label for="name">Name</label><input id="name" name="name" value="{{.Name}}" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="main" required>
+    <label for="context">Context</label><input id="context" name="context" value="{{.Direction}}" class="mono" required>
+    <p class="hint">The context of the number: "in" for calls from the trunks, "out" for calls from the phones.</p>
+    <label for="number">Number</label><input id="number" name="number" value="{{.Number}}" class="mono" placeholder="15552234567" required>
+    <label for="enabled">Enabled</label><input id="enabled" name="enabled" type="checkbox" {{if .Enabled}}checked{{end}}>
+  </div>
+  <div class="flow-editor" hidden>
+    <div class="flow-tools" role="toolbar" aria-label="Add a box">
+      <button type="button" data-add="menu">Menu</button>
+      <button type="button" data-add="say">Announcement</button>
+      <button type="button" data-add="time">Time rule</button>
+      <button type="button" data-add="dial">Call</button>
+      <button type="button" data-add="queue">Queue</button>
+      <button type="button" data-add="voicemail">Voicemail</button>
+      <button type="button" data-add="goto">Go to</button>
+      <button type="button" data-add="hangup">Hang up</button>
+    </div>
+    <div class="flow-main">
+      <div class="flow-canvas" tabindex="0" aria-label="The call flow"><svg class="flow-links" aria-hidden="true"></svg></div>
+      <aside class="flow-panel" aria-live="polite"><p class="hint">Select a box to change it. Click an output dot, then a box, to connect them.</p></aside>
+    </div>
+  </div>
+  <details class="flow-json"><summary>Flow as JSON</summary>
+    <textarea name="graph" rows="12" class="mono" spellcheck="false">{{.Graph}}</textarea>
+  </details>
+  <div class="buttons"><button class="primary">Save</button><a href="/flows">Cancel</a></div>
+</form>
+{{end}}
+<script src="/static/flow-editor.js" defer></script>
+{{end}}

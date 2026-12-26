@@ -35,7 +35,8 @@ exactly as it arrives. Fax can also go as T.38.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
-  languages, office hours, wake-up calls and a speaking clock.
+  languages, office hours, wake-up calls and a speaking clock. Make
+  voice menus with drag and drop in the web GUI.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
 - Payphone lines: free emergency, toll-free and operator calls, calling
