@@ -255,6 +255,9 @@ type options struct {
 	// said nothing).
 	collect bool
 	offer   []int16
+	// tty makes a gateway between real-time text on one side and the
+	// Baudot tones of a TTY on the other side (rtt.go).
+	tty bool
 }
 
 // ContextVoicemail is the context that gets the calls that app.dial
@@ -267,7 +270,7 @@ const ContextVoicemail = "voicemail"
 //   - args: "data", "nocn", "nomoh", "moh=class", "ring=seconds", "vm",
 //     "vm=box", "record", "siprec", "reckeys", "reckeys=caller", "reckeys=called",
 //     "intercom", "cid=name", "limit=name", "campon", "hide",
-//     "show" and "alert=name".
+//     "show", "alert=name" and "tty".
 //     Other arguments are not options and stay for the app.
 //   - ring: the default ring time.
 func parseOptions(args []string, ring time.Duration) (options, []string) {
@@ -292,6 +295,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 			o.recKeys = parseRecKeys(v)
 		case a == "intercom":
 			o.intercom = true
+		case a == "tty":
+			o.tty = true
 		case a == "campon":
 			o.campon = true
 		case a == "hide":
@@ -351,7 +356,8 @@ func parseOptions(args []string, ring time.Duration) (options, []string) {
 // CallLimits lets it. "campon" offers a call back when the one local
 // user is busy or does not answer. "hide" sends the call with no caller
 // ID, and "show" with the caller ID, in place of the setting of the
-// caller.
+// caller. "tty" makes a gateway between the real-time text of one side
+// and the Baudot tones of a TTY on the other side.
 //
 //   - call: the incoming call. It is answered only when a target
 //     answers, with the same codec, so that no transcoding is

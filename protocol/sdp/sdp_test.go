@@ -344,3 +344,55 @@ func TestMoreVideo(t *testing.T) {
 		t.Errorf("%d accepted video streams, want 3:\n%s", n, out)
 	}
 }
+
+// TestText checks a real-time text stream (RFC 4103): the parse of an
+// offer with video and text, the payload types, and an answer that
+// accepts the text.
+func TestText(t *testing.T) {
+	in := "v=0\r\no=- 1 1 IN IP4 192.0.2.1\r\ns=-\r\nc=IN IP4 192.0.2.1\r\nt=0 0\r\n" +
+		"m=audio 4000 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n" +
+		"m=video 4002 RTP/AVP 96\r\nc=IN IP4 192.0.2.9\r\na=rtpmap:96 H264/90000\r\n" +
+		"m=text 4004 RTP/AVP 100 98\r\na=rtpmap:100 red/1000\r\na=fmtp:100 98/98/98\r\na=rtpmap:98 t140/1000\r\n"
+	s, err := Parse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Video == nil || s.Video.Addr.String() != "192.0.2.9:4002" {
+		t.Fatalf("video %+v", s.Video)
+	}
+	x := s.Text
+	if x == nil || x.Media != "text" || x.Index != 2 || x.Addr.String() != "192.0.2.1:4004" {
+		t.Fatalf("text %+v", x)
+	}
+	if pt, red, ok := x.TextPTs(); pt != 98 || red != 100 || !ok {
+		t.Fatalf("payload types %d %d %v", pt, red, ok)
+	}
+	if len(s.Other) != 2 {
+		t.Fatalf("other %+v", s.Other)
+	}
+
+	ans := &Session{ID: 2, Addr: netip.MustParseAddrPort("198.51.100.1:5000"), Codecs: []Codec{PCMU}, Other: s.Other}
+	ans.Text = &Video{Media: "text", Index: 2, Addr: netip.MustParseAddrPort("198.51.100.1:5004"), Proto: AVP, Codecs: TextCodecs(98, 100)}
+	out := string(ans.Marshal())
+	for _, want := range []string{"m=video 0 RTP/AVP 96\r\n", "m=text 5004 RTP/AVP 100 98\r\n", "a=fmtp:100 98/98/98\r\n", "a=rtpmap:98 t140/1000\r\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if i, j := strings.Index(out, "m=video"), strings.Index(out, "m=text"); i > j {
+		t.Errorf("m= lines out of order:\n%s", out)
+	}
+	back, err := Parse([]byte(out))
+	if err != nil || back.Text == nil || back.Video != nil {
+		t.Fatalf("round trip %+v %v", back, err)
+	}
+
+	// A text stream with no redundancy, and one with no T.140.
+	plain := &Video{Codecs: TextCodecs(99, 0)}
+	if pt, red, ok := plain.TextPTs(); pt != 99 || red != 0 || !ok {
+		t.Errorf("plain %d %d %v", pt, red, ok)
+	}
+	if _, _, ok := (&Video{Codecs: []VideoCodec{{PT: 96, Name: "H264"}}}).TextPTs(); ok {
+		t.Error("no T.140 must not be ok")
+	}
+}

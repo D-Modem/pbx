@@ -21,6 +21,7 @@ nav:
   - Browser phones (WebRTC): webrtc.md
   - Fax over IP (T.38): fax.md
   - Video calls: video.md
+  - Real-time text (RTT): rtt.md
   - SS7 signalling: ss7.md
   - ISDN lines: isdn.md
   - Analog phones (FXS): fxs.md

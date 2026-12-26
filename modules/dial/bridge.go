@@ -71,6 +71,7 @@ func (a *App) bridge(ctx context.Context, call module.Call, p peer, opts options
 		return errors.New("dial: the two legs have no common codec for data")
 	}
 	acceptVideo(call, far.leg)
+	acceptRTT(call, far.leg, opts.tty)
 	if err := call.Answer(ctx); err != nil {
 		far.end(ctx)
 		return err
@@ -147,6 +148,9 @@ type session struct {
 	mon    monitor
 	native atomic.Bool
 	fax    *faxWatch // finds a fax caller; nil for none
+	// gate is the TTY gateway of the real-time text (rtt.go); nil for
+	// none.
+	gate atomic.Pointer[ttyGate]
 	// The talk limit (options.talk): warn fires a minute before the
 	// end, and limit at the end. nil without a limit.
 	warn, limit <-chan time.Time
@@ -215,7 +219,8 @@ func (a *App) connect(ctx context.Context, near, far *side, opts options) (err e
 			s.warn = wt.C
 		}
 	}
-	stopVideo := s.relayVideo(base)
+	stopV, stopT := s.relayVideo(base), s.relayRTT(base)
+	stopVideo := func() { stopV(); stopT() } // the video and the text
 	defer func() { stopVideo() }()
 	for {
 		bctx, stop := context.WithCancel(base)
@@ -314,7 +319,7 @@ func (s *session) run(bctx context.Context) error {
 	// noise and no music. A recording needs G.711.
 	// A supervisor needs G.711 too: accept starts run again when one
 	// joins after the check.
-	if s.rec == nil && s.srs == nil && s.recKeys == nil && s.opts.mode == media.ModeVoice {
+	if s.rec == nil && s.srs == nil && s.recKeys == nil && s.gate.Load() == nil && s.opts.mode == media.ModeVoice {
 		if na, nb, ok := native(s.sides[0].leg, s.sides[1].leg); ok {
 			s.native.Store(true)
 			if s.mon.joined.Load() == 0 {
@@ -346,6 +351,14 @@ func (s *session) run(bctx context.Context) error {
 		return media.Bridge(bctx, s.opts.mode, near, far)
 	}
 	far = g711.Convert(far, near.Format())
+	if g := s.gate.Load(); g != nil {
+		// The TTY side gets the tones of the text of the other side.
+		if g.side == 0 {
+			near = g.tap(near)
+		} else {
+			far = g.tap(far)
+		}
+	}
 	near, far = s.mon.tap(near, 0), s.mon.tap(far, 1)
 	if !s.opts.cn {
 		return media.Bridge(bctx, s.opts.mode, near, far)

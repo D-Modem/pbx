@@ -56,6 +56,7 @@ The packages in each folder:
 | `media/g711/` | G.711 mu-law and A-law encode and decode |
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
+| `protocol/t140/` | Real-time text in RTP (RFC 4103): the sender with redundancy (RFC 2198) each 300 ms, and the receiver that gets the text of lost packets back ([rtt.md](rtt.md)) |
 | `media/baudot/` | The TTY (TDD) signal: encodes text to Baudot FSK tones at 45.45 baud, and decodes them with two tone filters ([tty.md](tty.md)) |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
@@ -108,6 +109,7 @@ The packages in each folder:
 | `protocol/ice/`, `modules/sip/ice.go` | ICE-lite: answers the STUN checks on the RTP socket ([sip.md](sip.md#ice)) |
 | `protocol/srtp/`, `modules/sip/srtp.go` | Encrypted media: SRTP with keys from the SDP ([srtp.md](srtp.md)) |
 | `modules/sip/websocket.go`, `modules/sip/webrtc.go` | Browser phones: SIP over WebSocket, and WebRTC offers to browsers ([webrtc.md](webrtc.md)) |
+| `modules/sip/rtt.go`, `modules/dial/rtt.go` | Real-time text: the text socket of each leg, the relay of the text, and the TTY gateway of `app.dial tty` ([rtt.md](rtt.md)) |
 | `modules/sip/video.go`, `modules/dial/video.go` | Video pass-through: the video codecs of one leg go to the other, and the bridge relays the video packets ([video.md](video.md)) |
 | `modules/sip/t38.go`, `media/packets.go` | T.38 fax pass-through: the change of two legs to T.38, and the relay of the UDPTL packets ([fax.md](fax.md)) |
 | `modules/dial/fax.go`, `modules/voicemail/voicemail.go`, `media/tone/detect.go` | The personal fax machine: `tone.FaxWatcher` finds the fax calling tone (CNG) in the caller audio. Voicemail and an answered call send a fax caller to the fax context; voicemail also uses silence after the beep ([fax.md](fax.md#a-personal-fax-machine-for-each-user)) |
@@ -133,7 +135,7 @@ The packages in each folder:
 | `modules/dial/agentstate.go` | The live state of each queue member (idle, ringing, on a call, wrap-up, paused) from its times, the pause in all queues, and the live service level: a list of the ends of the waits in the window, cut at each read ([queues.md](queues.md#live-agent-states)). `health.Queues` raises the alarm under the target; `metrics.agentsOf` merges the members of all queues for the wallboard. |
 | `modules/dial/callback.go` | The queue callback: the caller hangs up, keeps the place, and gets a call back when a member is free ([queues.md](queues.md#queue-callback)) |
 | `modules/dial/campaign.go` | Outbound campaigns of `app.queue`: a pacer for each campaign calls numbers when the queue has free members (times `ratio`, less the calls that ring), and each person that answers waits in the queue as the queue callback does ([queues.md](queues.md#outbound-campaigns)) |
-| `modules/tty/` | `app.tty`: a relay between a TTY caller and the SIP text messages of a phone, through an inbox of the call (`core/inbox.go`) ([tty.md](tty.md)) |
+| `modules/tty/` | `app.tty`: a relay between a TTY caller, or a caller with real-time text, and the SIP text messages of a phone, through an inbox of the call (`core/inbox.go`) ([tty.md](tty.md)) |
 | `modules/timecond/` | `app.timecond`: open hours, holidays and day and night mode ([timecond.md](timecond.md)) |
 | `modules/voicemail/` | `app.voicemail` and `app.vmmain`: leave a message, listen to messages, record the greeting ([voicemail.md](voicemail.md)) |
 | `system/api/` | The control API: HTTP with JSON, bearer tokens, and the event stream ([api.md](api.md)) |
@@ -295,6 +297,7 @@ Other benchmarks:
 | DTMF detector, one 20 ms frame of speech, 8 Goertzel filters (`./media/dtmf`) | 1.3 µs | 0 |
 | Caller ID sound, one MDMF message with the channel seizure: 4,500 samples (`./media/callerid`) | 165 µs | 0 |
 | Fax watcher, one 20 ms G.711 frame (`./media/tone`, BenchmarkFaxWatcher) | 1.1 µs | 0 |
+| Real-time text, one packet with redundancy: make it and read it (`./protocol/t140`) | 0.64 µs | 9 |
 | Ring group of 10 phones that answer at once: settings, pickup entry, dials, hang-up of 9 legs (`./modules/dial`, no SIP) | 31 µs | 101 |
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |
 | Mu-law to A-law conversion in a bridge, two 20 ms frames (`./media/g711`) | 266 ns | 0 |

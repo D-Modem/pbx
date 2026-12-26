@@ -56,6 +56,9 @@ type call struct {
 	video       *rtp.Session     // the video socket; nil without video
 	bundled     *rtp.Bundle      // the video of a browser, on the socket of the audio; nil for none
 	grid        grid             // the tiles and the shared screen of a browser (grid.go)
+	// Real-time text (rtt.go).
+	rttOn bool     // AcceptRTT accepted the text stream
+	rtt   rttMedia // the text stream after Answer
 }
 
 // Replaces returns the Call-ID of the dialog that the call replaces,
@@ -246,6 +249,12 @@ func (c *call) Answer(ctx context.Context) error {
 		c.reject(500, "Server Internal Error")
 		return err
 	}
+	if err := c.answerText(answer); err != nil {
+		sess.Close()
+		c.closeVideo()
+		c.reject(500, "Server Internal Error")
+		return err
+	}
 	tr, err := answerDTLS(c.srtp, c.offer, answer, sess.WritePacket)
 	if err != nil {
 		sess.Close()
@@ -268,7 +277,7 @@ func (c *call) Answer(ctx context.Context) error {
 	// Record the stream before the 200 OK: the caller can send a
 	// re-INVITE as soon as it has the answer.
 	req := c.dlg.InviteRequest
-	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP, video: c.video,
+	st := &stream{id: c.dlg.ID, cseq: req.CSeq().SeqNo, peer: sourceAddr(req.Source()), rtp: sess, codec: codecs[0], local: answer, ref: c.ref, ep: c.ep, remoteKey: remoteKey, ice: agent, remoteFP: remoteFP, video: c.video, text: c.rtt.sock,
 		t38: c.ch.t38Requests(), dialog: dialogFns{do: c.dlg.Do, write: c.dlg.WriteRequest}}
 	if cont := req.Contact(); cont != nil {
 		st.dialog.target = cont.Address
