@@ -193,6 +193,22 @@ type Clients interface {
 	ClientOf(ctx context.Context, number string) (string, bool)
 }
 
+// Logins checks the passwords of clients (the users of the BBS). The
+// core gives a host that implements it to all apps.
+type Logins interface {
+	// Login checks the user name and the password of a client. It
+	// returns the phone numbers of the client. It returns ErrNoLogins
+	// when there is no client directory, and another error when the
+	// log-in is not correct.
+	//
+	//   - user: the user name of the client.
+	//   - password: the password, in clear text.
+	Login(ctx context.Context, user, password string) ([]string, error)
+}
+
+// ErrNoLogins tells that the PBX has no client directory.
+var ErrNoLogins = errors.New("module: no client directory; set the \"store\" object")
+
 // Music gives music on hold. The core gives a host that implements it
 // to all apps.
 type Music interface {

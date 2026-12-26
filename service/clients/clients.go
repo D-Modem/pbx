@@ -155,6 +155,20 @@ func (d *Directory) Check(ctx context.Context, name, password string) (*Client, 
 	return c, nil
 }
 
+// Login checks the password of a client, as Check does, and returns
+// the phone numbers of the client (module.Logins).
+//
+//   - name: the user name.
+//   - password: the password, in clear text.
+func (d *Directory) Login(ctx context.Context, name, password string) ([]string, error) {
+	c, err := d.Check(ctx, name, password)
+	if err != nil {
+		return nil, err
+	}
+	nums, err := d.numbers(ctx, c.Name)
+	return nums[c.Name], err
+}
+
 // List returns all clients with their numbers, in the order of their
 // names.
 func (d *Directory) List(ctx context.Context) ([]Client, error) {

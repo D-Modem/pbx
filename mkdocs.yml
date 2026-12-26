@@ -68,6 +68,7 @@ nav:
   - Key labels: key-labels.md
   - PPP: ppp.md
   - Modem-on-hold: modem-on-hold.md
+  - Dial-back security: dial-back.md
   - X.25 PAD: pad.md
   - Clients: clients.md
   - dmodem-login and the BBS: login-bbs.md
