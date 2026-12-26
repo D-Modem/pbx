@@ -178,8 +178,44 @@ func Clean(s string) string {
 	}, s)
 }
 
+// cleanBody makes the text of a message safe for the SMTP DATA: each
+// line break (CR LF, a lone LF or a lone CR) becomes CR LF, and the
+// other control characters, except tab, are removed. A lone CR or LF
+// can end the DATA early on some servers (SMTP smuggling), so the text
+// must not keep one.
+//
+//   - s: the text, from the caller and possibly from a user.
+func cleanBody(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.ReplaceAll(s, "\n", "\r\n")
+}
+
+// mediaType returns a MIME type that is safe in a part header: the
+// parsed and formatted form of t, or application/octet-stream when t
+// is not a valid type.
+//
+//   - t: the type of an attachment, for example "application/pdf".
+func mediaType(t string) string {
+	mt, params, err := mime.ParseMediaType(t)
+	if err != nil {
+		return "application/octet-stream"
+	}
+	if f := mime.FormatMediaType(mt, params); f != "" {
+		return f
+	}
+	return "application/octet-stream"
+}
+
 // Build makes the MIME message: a text part and the attachments. The
-// subject and the file names are cleaned.
+// subject, the text, the types and the file names are cleaned, so that
+// no value can add a header, a MIME part or an end of the DATA.
 func Build(from, to *mail.Address, m Message) ([]byte, error) {
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
@@ -201,7 +237,7 @@ func Build(from, to *mail.Address, m Message) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	io.WriteString(text, strings.ReplaceAll(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n", "\r\n"))
+	io.WriteString(text, cleanBody(m.Text))
 	for _, a := range m.Attachments {
 		name := strings.Map(func(r rune) rune {
 			if r == '"' || r == '\\' || r < 0x20 || r == 0x7f {
@@ -210,7 +246,7 @@ func Build(from, to *mail.Address, m Message) ([]byte, error) {
 			return r
 		}, a.Name)
 		part, err := mw.CreatePart(textproto.MIMEHeader{
-			"Content-Type":              {a.Type},
+			"Content-Type":              {mediaType(a.Type)},
 			"Content-Transfer-Encoding": {"base64"},
 			"Content-Disposition":       {`attachment; filename="` + name + `"`},
 		})

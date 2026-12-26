@@ -47,7 +47,11 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 	deps.Analytics = cfg.analytics
 	if hub != nil {
 		// The webhooks that clients make: the triggers of Zapier, Make and n8n.
-		reg, err := webhook.NewRegistry(ctx, hub, acfg.HooksFile, log)
+		policy, err := webhook.ParseAddrPolicy(acfg.HooksAllow)
+		if err != nil {
+			return nil, err
+		}
+		reg, err := webhook.NewRegistry(ctx, hub, acfg.HooksFile, policy, log)
 		if err != nil {
 			return nil, err
 		}

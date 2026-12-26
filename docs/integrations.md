@@ -28,6 +28,11 @@ The files are in the `integrations/` folder of the source:
 3. Make the API available on the internet through a reverse proxy with
    HTTPS. Zapier and Make are services on the internet. n8n on your
    own network does not need this step.
+4. For n8n on your own network, add the network of n8n to
+   `hooks_allow` in the `"api"` object. Without it, D-PBX does not
+   send events to a private or local address:
+
+        "hooks_allow": ["192.168.1.0/24"]
 
 > **Warning:** Do not give the API to the internet with no HTTPS. The
 > token and the numbers of the callers go in each request.

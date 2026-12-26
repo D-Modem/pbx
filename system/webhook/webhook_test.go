@@ -115,7 +115,10 @@ func TestValidate(t *testing.T) {
 	}{
 		{Config{URL: "https://crm.example/hook"}, true},
 		{Config{URL: "http://10.0.0.5:8080/x", Events: []string{"call.start"}}, true},
+		{Config{URL: "http://[fd00::5]:8080/x"}, true},
 		{Config{URL: "ftp://x/y"}, false},
+		{Config{URL: "https://user:pass@x/y"}, false},
+		{Config{URL: "https://x/y z"}, false},
 		{Config{URL: "https://x/y", Events: []string{"call.ring"}}, false},
 		{Config{URL: "https://x/y", Timeout: -1}, false},
 	} {

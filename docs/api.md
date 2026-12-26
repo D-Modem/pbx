@@ -36,6 +36,7 @@ JSON. A program can:
 | `tokens` | none | The SHA-256 hashes (hex) of the tokens. At least one is necessary. |
 | `context` | `local` | The dialplan context of originated calls |
 | `hooks_file` | none | The file that keeps the webhooks that programs add through `/api/v1/hooks`. With no file, these webhooks stop when D-PBX stops. See [REST hooks](#rest-hooks). |
+| `hooks_allow` | none | The private or local networks (CIDR, for example `192.168.1.0/24` or `127.0.0.1/32`) that the webhooks of `/api/v1/hooks` can send to. With no list, these webhooks send only to public addresses. See [REST hooks](#rest-hooks). |
 
 ## Security
 
@@ -232,7 +233,17 @@ turns on a workflow, and remove it when the user turns it off. See
 These webhooks have the same keys, body, signature and new tries as the
 webhooks of the configuration file. The rules are:
 
-- The `url` must be `http` or `https`.
+- The `url` must be `http` or `https`. It must not have a user name or
+  a password.
+- These webhooks send only to public addresses. D-PBX refuses a
+  connection to this host, to a link-local address (for example the
+  metadata service of a cloud server), to a private network and to a
+  special network. D-PBX does this check after DNS and after each
+  redirect. Thus, a client of the API cannot use D-PBX to send
+  requests into your networks.
+- To send to a receiver on your own network, for example n8n, add its
+  network to `hooks_allow` in the `"api"` object.
+- These webhooks do not use the HTTP proxy of the environment.
 - The API keeps at most 100 of these webhooks.
 - Set `hooks_file` in the `"api"` object, so that the webhooks stay
   after a restart. D-PBX writes the file with mode 0600, because it

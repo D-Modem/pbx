@@ -43,7 +43,7 @@ func TestRegistry(t *testing.T) {
 	defer cancel()
 	hub := api.NewHub()
 	log := slog.New(slog.DiscardHandler)
-	reg, err := NewRegistry(ctx, hub, file, log)
+	reg, err := NewRegistry(ctx, hub, file, testPolicy, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestRegistry(t *testing.T) {
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"secret": "k"`) {
 		t.Errorf("file %s", b)
 	}
-	reg2, err := NewRegistry(ctx, api.NewHub(), file, log)
+	reg2, err := NewRegistry(ctx, api.NewHub(), file, testPolicy, log)
 	if err != nil || len(reg2.ListHooks()) != 1 {
 		t.Fatalf("restart: %v %+v", err, reg2.ListHooks())
 	}

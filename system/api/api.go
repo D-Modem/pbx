@@ -49,6 +49,10 @@ type Config struct {
 	// HooksFile is a JSON file for the webhooks that clients make with
 	// POST /api/v1/hooks. Empty: they stop at a restart.
 	HooksFile string `json:"hooks_file"`
+	// HooksAllow are the private or local networks (CIDR) that the
+	// webhooks of POST /api/v1/hooks can reach. Empty: only public
+	// addresses.
+	HooksAllow []string `json:"hooks_allow"`
 }
 
 // Registration is the current address of a registered SIP user.
