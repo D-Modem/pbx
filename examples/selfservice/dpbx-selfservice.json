@@ -1,0 +1,68 @@
+{
+  "lookups": {
+    "sources": {
+      "accounts": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT account, name, pin, balance, last_payment, last_payment_date, zip FROM accounts WHERE phone = ? OR phone = '+' || ?"
+      },
+      "account_numbers": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT totp FROM accounts WHERE account = ?",
+        "insert": "UPDATE accounts SET pin = {pin} WHERE account = {account}",
+        "cache": -1
+      },
+      "orders": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT status, eta FROM orders WHERE id = ?"
+      },
+      "tickets": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT status, eta FROM tickets WHERE id = ?"
+      },
+      "appointments": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT id, at, with_whom FROM appointments WHERE phone = ? AND status = 'booked' ORDER BY at LIMIT 1",
+        "insert": "UPDATE appointments SET status = {status} WHERE id = {id}",
+        "cache": -1
+      },
+      "slots": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT id, label FROM slots WHERE taken = 0 ORDER BY n LIMIT 1 OFFSET CAST(? AS INTEGER) - 1",
+        "cache": -1
+      },
+      "bookings": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT label FROM slots WHERE phone = ?",
+        "insert": "UPDATE slots SET taken = 1, phone = {phone} WHERE id = {slot} AND taken = 0",
+        "cache": -1
+      },
+      "locations": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT name, address, hours FROM locations WHERE zip = ?"
+      },
+      "outages": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT notice FROM outages WHERE zip = ? AND active = 1"
+      },
+      "callbacks": {
+        "type": "sql", "database": "sqlite", "dsn": "file:/var/lib/dpbx/selfservice.db",
+        "query": "SELECT number, queue, requested FROM callbacks WHERE number = ?",
+        "insert": "INSERT INTO callbacks (number, queue) VALUES ({number}, {queue})",
+        "cache": -1
+      }
+    }
+  },
+  "apps": {
+    "app.starlark": { "dir": "/etc/dpbx/selfservice" }
+  },
+  "routes": {
+    "800": { "app": "app.starlark", "args": ["account.star", "0"] },
+    "801": { "app": "app.starlark", "args": ["order-status.star", "orders", "0"] },
+    "802": { "app": "app.starlark", "args": ["order-status.star", "tickets", "0"] },
+    "803": { "app": "app.starlark", "args": ["appointments.star", "0"] },
+    "804": { "app": "app.starlark", "args": ["hours.star"] },
+    "805": { "app": "app.starlark", "args": ["outage.star", "800"] },
+    "806": { "app": "app.starlark", "args": ["pin-reset.star", "0"] },
+    "807": { "app": "app.starlark", "args": ["callback.star", "support"] }
+  }
+}

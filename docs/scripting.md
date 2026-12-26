@@ -55,6 +55,7 @@ Lua, give them in sequence: `ask("Press 1", 1)`.
 | `digits(s)` | s | words | The words that say each digit of `s`, for `say` |
 | `log(message)` | message | | Writes the message to the D-PBX log, with the call ID. `print` does the same. |
 | `lookup(source, key)` | source, key | a dict (a table in Lua), or `None` (`nil`) | Reads the record of a key in a named lookup source ([lookups.md](lookups.md)). The values are text. |
+| `verify(source, key, entry)` | source, key, entry | true or false | Checks the keys of the caller against the `pin` field (and the `totp` field, a time-based PIN) of the record of a key in a lookup source. Five wrong entries lock the key for 15 minutes, as `check_pin` does. |
 | `store(source, record)` | source, record (a dict or a table of text, numbers and booleans) | | Writes a record to a named lookup source ([lookups.md](lookups.md)) |
 
 Two values are also available:
