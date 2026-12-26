@@ -259,7 +259,7 @@ Each entry of `files`:
 | `.MAC` | The MAC address, 12 lower-case hex digits |
 | `.Device` | The device row: `Name`, `AdminUser`, `AdminSecret` and the other fields |
 | `.Model` | The model |
-| `.Lines` | Each line: `Port`, `Number`, `Name`, `User`, `Secret`, `ModemSafe`, `ModemOnHold`, `Codecs`, `Settings` |
+| `.Lines` | Each line: `Port`, `Number`, `Name`, `User`, `Secret`, `ModemSafe`, `ModemOnHold`, `Hotline`, `HotlineDelay`, `Codecs`, `Settings` |
 | `.Line` | The line of a file with `"each": "line"` |
 | `.Server` | `SIPHost`, `SIPPort`, `Transport`, `ProvScheme`, `ProvHost`, `ProvPath`, `VoiceVLAN`, `MgmtVLAN`, `NTP` |
 | `.Settings` | The profile defaults, with the device settings on top |
@@ -274,6 +274,11 @@ and set a fixed jitter buffer, if the device has these settings.
 waiting with the caller ID of the waiting call. Without it, the
 template must turn off call waiting, because the call waiting tone
 stops a modem. Refer to [modem-on-hold.md](modem-on-hold.md).
+
+`Hotline` and `HotlineDelay` come from the line settings `hotline` and
+`hotline_delay`. `Hotline` is empty if the setting has a character
+that is not `0`-`9`, `*`, `#` or `+`. Refer to
+[features.md](features.md#hotline-and-warm-line).
 
 Use `.Raw` to let the sysop set a vendor parameter that the template
 does not know. For example, the device setting `raw.P30` writes

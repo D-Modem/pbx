@@ -24,6 +24,10 @@ a V.92 modem can go on hold for a waiting call.
   <Display_Name_{{.Port}}_ ua="na">{{xml .Name}}</Display_Name_{{.Port}}_>
   <User_ID_{{.Port}}_ ua="na">{{xml .User}}</User_ID_{{.Port}}_>
   <Password_{{.Port}}_ ua="na">{{xml .Secret}}</Password_{{.Port}}_>
+{{- if .Hotline}}
+  <!-- {{if .HotlineDelay}}Warm line: dial tone for {{.HotlineDelay}} s{{else}}Hotline{{end}} to {{.Hotline}} -->
+  <Dial_Plan_{{.Port}}_ ua="na">{{if .HotlineDelay}}(P{{.HotlineDelay}}&lt;:{{.Hotline}}&gt;|[x*#].){{else}}(P0&lt;:{{.Hotline}}&gt;){{end}}</Dial_Plan_{{.Port}}_>
+{{- end}}
 {{- if .ModemSafe}}
   <!-- Data line: G.711 only, no silence suppression, no echo canceller -->
   <Preferred_Codec_{{.Port}}_ ua="na">G711u</Preferred_Codec_{{.Port}}_>

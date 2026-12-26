@@ -32,6 +32,9 @@ sip-ua
 voice-port {{$slot}}/{{add .Port -1}}
  description {{iosText .Name}}
  caller-id enable
+{{- if and .Hotline (not .HotlineDelay)}}
+ connection plar {{ios .Hotline}}
+{{- end}}
 {{- if .ModemSafe}}
  no echo-cancel enable
  playout-delay mode fixed
