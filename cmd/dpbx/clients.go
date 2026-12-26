@@ -14,7 +14,10 @@ import (
 )
 
 // The apps find the client of a caller ID through the switch.
-var _ module.Clients = (*clients.Directory)(nil)
+var (
+	_ module.Clients = (*clients.Directory)(nil)
+	_ module.Logins  = (*clients.Directory)(nil)
+)
 
 // openClients opens the database of the configuration and the client
 // directory (the users of the BBS). It does not apply the migrations:

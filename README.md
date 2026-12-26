@@ -100,6 +100,8 @@ exactly as it arrives. Fax can also go as T.38.
   PPP itself.
 - V.92 modem-on-hold: a dial-up user answers a waiting voice call, and
   the internet session waits until the call ends.
+- Dial-back security: a dial-up user logs in, and D-PBX calls the user
+  back on a known number before the session starts.
 - Videotex: a Minitel or another videotex terminal dials in and reaches
   a videotex server on the internet.
 - An X.25 PAD: a dial-up caller types X.28 commands and reaches X.25
