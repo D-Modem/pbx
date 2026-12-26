@@ -48,6 +48,7 @@ import (
 	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/otp"
+	"github.com/D-Modem/pbx/service/pad"
 	"github.com/D-Modem/pbx/service/phonebook"
 	"github.com/D-Modem/pbx/service/portmap"
 	"github.com/D-Modem/pbx/service/provision"
@@ -162,6 +163,9 @@ type fileConfig struct {
 	// Radius is the RADIUS server for the clients; nil for none. It
 	// needs Store with the users table of the BBS.
 	Radius *radiusConfig `json:"radius"`
+	// PAD is the X.25 PAD for dial-up callers (docs/pad.md); nil for
+	// none.
+	PAD *pad.Config `json:"pad"`
 	// MOH are the classes of music on hold, by name; "default" plays
 	// when a route gives no class.
 	MOH map[string]moh.ClassConfig `json:"moh"`
@@ -627,6 +631,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 			return err
 		}
 		defer func() { rcancel(); err = errors.Join(err, stop()) }()
+	}
+	if cfg.PAD != nil {
+		stop, err := startPAD(ctx, *cfg.PAD, log)
+		if err != nil {
+			return err
+		}
+		defer stop()
 	}
 	// The call records. The writer closes last, after the calls.
 	records, err := openCDR(ctx, cfg, log)

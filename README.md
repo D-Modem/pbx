@@ -85,6 +85,8 @@ exactly as it arrives. Fax can also go as T.38.
   the internet session waits until the call ends.
 - Videotex: a Minitel or another videotex terminal dials in and reaches
   a videotex server on the internet.
+- An X.25 PAD: a dial-up caller types X.28 commands and reaches X.25
+  hosts over XOT.
 - dmodem-login and the D-Modem BBS come as packages, each with its own
   limits, so a busy BBS cannot slow the calls. The web GUI configures
   them.

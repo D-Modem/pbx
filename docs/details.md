@@ -77,6 +77,8 @@ The packages in each folder:
 | `internal/lru/` | A small cache of the most recently used values |
 | `internal/typed/` | The configuration objects that select their kind with `"type"`: a registry of constructors, and a decoder that refuses unknown keys. The DNS providers and the PMS drivers use it. |
 | `internal/dnsclient/` | DNS queries that the Go resolver does not send: NAPTR records. It asks the name servers of `/etc/resolv.conf`. |
+| `protocol/x25/` | The X.25 packet layer, modulo 8, over XOT (RFC 1613): call request and answer, data with the M and Q bits, flow control with RR and RNR, reset, interrupt and clear. One TCP connection carries one virtual call ([pad.md](pad.md)) |
+| `service/pad/` | The X.25 PAD: X.28 commands and service signals, the X.3 parameters, and X.29 messages from the host. A session runs on the TCP socket of a modem profile ([pad.md](pad.md)) |
 | `service/otp/` | Time-based PINs (RFC 6238), as authenticator apps show them |
 | `service/pin/` | Checks keypad PINs, with the replay check and the lockout |
 | `modules/door/` | `app.door`: a feature code that opens a door, with an HTTP request to the relay of the door station or with a call that sends the DTMF door code ([door.md](door.md)) |
