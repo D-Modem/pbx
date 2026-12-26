@@ -95,6 +95,8 @@ exactly as it arrives. Fax can also go as T.38.
   Alcatel-Lucent), with caller names, forwarded calls to the D-PBX
   voicemail, and message waiting lamps, so that a site can move to
   D-PBX in steps.
+- DPNSS tie lines to older UK PBXs (BT, Siemens, Mitel), with caller
+  names and call forwarding.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
   Rotary phones dial too, and ADSI phones show voicemail counts and
