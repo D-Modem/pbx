@@ -58,11 +58,18 @@ func newMicrosoft(cfg MicrosoftConfig, log *slog.Logger) (Connector, error) {
 	if cfg.Refresh <= 0 {
 		cfg.Refresh = 60
 	}
-	return &microsoft{cfg: cfg, log: log, token: &tokenSource{
-		url: cfg.Login + "/" + url.PathEscape(cfg.Tenant) + "/oauth2/v2.0/token",
-		form: url.Values{"grant_type": {"client_credentials"}, "client_id": {cfg.ClientID},
-			"client_secret": {cfg.ClientSecret}, "scope": {cfg.Graph + "/.default"}},
-	}}, nil
+	return &microsoft{cfg: cfg, log: log, token: entraTokens(cfg.Login, cfg.Tenant, cfg.ClientID, cfg.ClientSecret, cfg.Graph)}, nil
+}
+
+// entraTokens returns the token source of an app of Microsoft Entra ID
+// for one resource.
+//
+//   - login: the login service; tenant: the directory ID.
+//   - resource: the address of the API, for example the Graph API or a
+//     Dynamics 365 organization.
+func entraTokens(login, tenant, clientID, secret, resource string) *tokenSource {
+	return clientCredentials(login+"/"+url.PathEscape(tenant)+"/oauth2/v2.0/token", clientID, secret,
+		url.Values{"scope": {resource + "/.default"}})
 }
 
 func (m *microsoft) Name() string { return "microsoft365" }

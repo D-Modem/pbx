@@ -84,6 +84,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Nurse call, alarm and paging systems with ESPA 4.4.4: their calls
   show on the screens of the phones.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
+- Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
+  Dynamics 365, Odoo, SuiteCRM and vtiger.
 - Wideband audio, video, and encrypted calls (SRTP).
 - Users from LDAP or Active Directory. Single sign-on with Microsoft,
   Google or Okta, and new extensions from the directory (SCIM).
