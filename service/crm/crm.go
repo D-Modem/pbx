@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,11 @@ type Config struct {
 	// Cache is the time in minutes that a lookup result stays in
 	// memory; default 10.
 	Cache int `json:"cache"`
+	// ScreenPop is the address of the page that the user portal opens
+	// for a call that rings, with {number}, {id} and {name} in it, for
+	// example "https://crm.example.com/search?phone={number}". Empty:
+	// the page of the contact in the CRM, if the connector knows it.
+	ScreenPop string `json:"screen_pop"`
 }
 
 // Contact is a contact of a CRM.
@@ -47,6 +53,7 @@ type Contact struct {
 	Name    string // the name of the person
 	Company string // the company; empty if not known
 	Kind    string // the object type in the CRM, for example "Contact" or "Account"
+	URL     string // the page of the contact in the CRM; empty if not known
 }
 
 // Display returns the caller name of a contact: the name, and the
@@ -82,6 +89,14 @@ type Connector interface {
 	Lookup(ctx context.Context, number string) (*Contact, error)
 }
 
+// Linker is a Connector that knows the page of a contact in the CRM,
+// for the screen pop.
+type Linker interface {
+	// ContactURL returns the address of the page of a contact; empty
+	// if the connector cannot make it.
+	ContactURL(c *Contact) string
+}
+
 // CallLogger is a Connector that can write calls.
 type CallLogger interface {
 	// LogCall writes a call. contact is the contact of Call.Number;
@@ -97,6 +112,7 @@ type CRM struct {
 	timeout time.Duration
 	ttl     time.Duration
 	noLog   bool
+	pop     string // Config.ScreenPop
 	now     func() time.Time
 
 	mu    sync.Mutex
@@ -158,15 +174,15 @@ func New(cfg Config, log *slog.Logger) (*CRM, error) {
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	if len(conns) == 0 {
-		return nil, errors.New("crm: set at least one connector, for example hubspot or pipedrive")
+	if len(conns) == 0 && cfg.ScreenPop == "" {
+		return nil, errors.New("crm: set at least one connector, for example hubspot or pipedrive, or screen_pop")
 	}
 	return newCRM(cfg, conns, log), nil
 }
 
 // newCRM sets the defaults and starts the call log.
 func newCRM(cfg Config, conns []Connector, log *slog.Logger) *CRM {
-	c := &CRM{conns: conns, log: log, noLog: cfg.NoLog, now: time.Now,
+	c := &CRM{conns: conns, log: log, noLog: cfg.NoLog, now: time.Now, pop: cfg.ScreenPop,
 		timeout: 1500 * time.Millisecond, ttl: 10 * time.Minute,
 		cache: map[string]cached{}, q: make(chan module.CallRecord, 256), done: make(chan struct{})}
 	if cfg.Timeout > 0 {
@@ -203,6 +219,9 @@ func (c *CRM) Contact(ctx context.Context, number string) *Contact {
 			continue
 		}
 		if ct != nil {
+			if l, ok := conn.(Linker); ok && ct.URL == "" {
+				ct.URL = l.ContactURL(ct)
+			}
 			found = ct
 			break
 		}
@@ -227,6 +246,27 @@ func (c *CRM) CallerName(ctx context.Context, number string) (string, bool) {
 		return ct.Display(), true
 	}
 	return "", false
+}
+
+// ScreenPop returns the caller name and the page to open for a call
+// from a number that rings a user, within the lookup timeout. The page
+// is Config.ScreenPop with the fields filled in, or else the page of
+// the contact in the CRM. Both are empty if not known.
+func (c *CRM) ScreenPop(ctx context.Context, number string) (name, link string) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	ct := c.Contact(ctx, number)
+	if ct != nil {
+		name, link = ct.Display(), ct.URL
+	}
+	if c.pop != "" {
+		var id, cname string
+		if ct != nil {
+			id, cname = ct.ID, ct.Name
+		}
+		link = strings.NewReplacer("{number}", url.QueryEscape(number), "{id}", url.QueryEscape(id), "{name}", url.QueryEscape(cname)).Replace(c.pop)
+	}
+	return name, link
 }
 
 // RecordCall puts a call record in the queue of the call log. It does

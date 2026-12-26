@@ -105,3 +105,12 @@ func (s *suiteCRM) LogCall(ctx context.Context, c Call, ct *Contact) error {
 	}
 	return s.do(ctx, http.MethodPost, "/module", map[string]any{"data": map[string]any{"type": "Calls", "attributes": attrs}}, nil)
 }
+
+// ContactURL returns the page of a contact (Linker): the page of
+// SuiteCRM 8 for an API under /legacy, else the page of SuiteCRM 7.
+func (s *suiteCRM) ContactURL(c *Contact) string {
+	if base, ok := strings.CutSuffix(s.cfg.URL, "/legacy"); ok {
+		return base + "/#/contacts/record/" + url.PathEscape(c.ID)
+	}
+	return s.cfg.URL + "/index.php?module=Contacts&action=DetailView&record=" + url.QueryEscape(c.ID)
+}

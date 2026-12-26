@@ -158,3 +158,10 @@ func (v *vtiger) LogCall(ctx context.Context, c Call, ct *Contact) error {
 	}
 	return ans.result(nil)
 }
+
+// ContactURL returns the page of a contact (Linker). The record number
+// is the part of the ID after "x", for example 4 of "12x4".
+func (v *vtiger) ContactURL(c *Contact) string {
+	_, rec, _ := strings.Cut(c.ID, "x")
+	return v.cfg.URL + "/index.php?module=Contacts&view=Detail&record=" + url.QueryEscape(rec)
+}

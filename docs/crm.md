@@ -23,6 +23,8 @@ D-PBX connects to these CRM systems:
   result, the talk time and the user.
 - **Click to call**: a link in the CRM rings the phone of the user, and
   then calls the number. See [Click to call](#click-to-call).
+- **Screen pop**: the user portal opens the page of the caller in the
+  CRM when the phone rings. See [Screen pop](#screen-pop).
 
 ## Configuration
 
@@ -43,6 +45,7 @@ D-PBX writes each call to each connector that has a call log.
 | `no_log` | `false` | Write no calls; only the caller lookup works |
 | `timeout` | `1500` | The longest wait for a caller lookup, in milliseconds. The caller waits for the lookup. |
 | `cache` | `10` | The time in minutes that D-PBX keeps a lookup result |
+| `screen_pop` | | The page that the screen pop opens, with `{number}`, `{id}` and `{name}`. See [Screen pop](#screen-pop). |
 
 A change to the `crm` object needs a restart of `dpbx serve`.
 
@@ -53,7 +56,9 @@ A change to the `crm` object needs a restart of `dpbx serve`.
    `crm.objects.contacts.write`.
 3. Copy the access token of the app.
 
-        "hubspot": {"token": "pat-na1-..."}
+        "hubspot": {"token": "pat-na1-...", "portal": "12345678"}
+
+Set `portal` to the hub ID of the account for the screen pop.
 
 D-PBX finds the contacts with the number in the fields `phone` or
 `mobilephone`.
@@ -136,6 +141,7 @@ call after the start waits for the first read.
 | --- | --- | --- |
 | `token` | | The personal API token |
 | `url` | `https://api.pipedrive.com` | The API server |
+| `company` | | The company domain, for example `acme` for `acme.pipedrive.com`, for the screen pop |
 
 The call log has the outcome `connected`, `busy` or `no_answer`.
 
@@ -284,6 +290,43 @@ D-PBX writes these calls:
 D-PBX does not write calls between users. It writes the calls in the
 background. If the CRM fails, the log tells it, and D-PBX does not try
 again.
+
+## Screen pop
+
+The screen pop page of the user portal shows each call that rings the
+phone of the user ([web.md](web.md#screen-pop)). For an
+incoming call, D-PBX finds the contact of the caller and gives the
+page of the contact in the CRM:
+
+| CRM | Page of the contact |
+| --- | --- |
+| HubSpot | The contact record. Set `portal`. |
+| Salesforce | The Lightning page of the contact or the account |
+| Zoho CRM | The contact in the CRM of the data center |
+| Pipedrive | The person. Set `company`. |
+| Dynamics 365 | The contact form |
+| Odoo | The contact form |
+| SuiteCRM | The contact: the SuiteCRM 8 page for a `url` with `/legacy`, else the SuiteCRM 7 page |
+| vtiger CRM | The contact |
+| Zoho Desk, Microsoft 365 | No page. Use `screen_pop`. |
+
+With `screen_pop`, D-PBX opens that page for each call, also for a
+caller with no contact. For example, a search page of the CRM:
+
+    "crm": {
+      "zoho_desk": {"...": "..."},
+      "screen_pop": "https://desk.zoho.com/agent/acme/search?q={number}"
+    }
+
+| Field | Value |
+| --- | --- |
+| `{number}` | The number of the caller, as the trunk gave it |
+| `{id}` | The ID of the contact in the CRM; empty for no contact |
+| `{name}` | The name of the contact; empty for no contact |
+
+D-PBX encodes each value for a URL. A `crm` object with only
+`screen_pop` and no connector is correct: the screen pop then opens
+the page for each call.
 
 ## Click to call
 
