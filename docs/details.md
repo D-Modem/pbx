@@ -62,8 +62,10 @@ The packages in each folder:
 | `media/baudot/` | 5-bit start-stop text as FSK tones: the TTY (TDD) signal at 45.45 baud and the ED1000 telex line at 50 baud, with the US and ITA2 character sets ([tty.md](tty.md), [telex-details.md](telex-details.md)) |
 | `protocol/itelex/` | The packets of the i-Telex protocol and the query of its number servers ([telex-details.md](telex-details.md)) |
 | `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
+| `media/mfr2/` | The tones of MFC-R2 register signals: a generator and a detector (Goertzel filters) for the forward and the backward tones |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
+| `protocol/r2/` | MFC-R2 signalling: the line signals in the ABCD bits, the variants of the countries, and the compelled register cycle of the calling side (`Dial`) and of the called side (`Receive`) |
 | `protocol/sccp/`, `modules/sccp/` | Cisco SCCP (Skinny) phones: the messages, and the `sccp` channel. The read loop of the TCP session answers the requests about the buttons, and gives the hook and the keys to the station of the phone ([sccp.md](sccp.md), [sccp-details.md](sccp-details.md)) |
 | `protocol/mgcp/`, `modules/mgcp/` | MGCP gateways: the messages, the retransmission of commands and the responses to repeated commands, and the `mgcp` channel. Each line has a station; a sender goroutine sends the last request of the line ([mgcp.md](mgcp.md), [mgcp-details.md](mgcp-details.md)) |
 | `modules/internal/station/` | The call logic of a phone that sends its hook and its keys one at a time: the dial tone, the digits, the route, the ring and the answer. One goroutine of each phone owns the state. A channel gives the signals of its protocol (a `Device`) and the audio of each call (a `Media`) ([sccp.md](sccp.md)) |
@@ -323,6 +325,7 @@ Other benchmarks:
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
 | Modem and fax tone detector, one 20 ms G.711 frame, 4 Goertzel filters (`./media/tone`) | 1.05 µs | 0 |
 | DTMF detector, one 20 ms frame of speech, 8 Goertzel filters (`./media/dtmf`) | 1.3 µs | 0 |
+| MFC-R2 tone detector, one second of a tone, 6 Goertzel filters (`./media/mfr2`) | 53 µs | 0 |
 | Caller ID sound, one MDMF message with the channel seizure: 4,500 samples (`./media/callerid`) | 165 µs | 0 |
 | Fax watcher, one 20 ms G.711 frame (`./media/tone`, BenchmarkFaxWatcher) | 1.1 µs | 0 |
 | Real-time text, one packet with redundancy: make it and read it (`./protocol/t140`) | 0.64 µs | 9 |
