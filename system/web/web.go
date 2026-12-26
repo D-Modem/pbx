@@ -32,6 +32,7 @@ import (
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/payments"
+	"github.com/D-Modem/pbx/service/phonectl"
 	"github.com/D-Modem/pbx/service/pin"
 	"github.com/D-Modem/pbx/service/prepaid"
 	"github.com/D-Modem/pbx/service/sipprov"
@@ -213,6 +214,9 @@ type Deps struct {
 	// Brand is the look of each site: the name, the logo, the colors
 	// and the layout. nil: the standard look.
 	Brand *brand.Brand
+	// Phones controls the calls of the desk phones from the user
+	// portal; nil hides the "Desk phone" buttons.
+	Phones phonectl.Control
 	// DeskPairs logs users in at hot desk phones from their computers.
 	// nil: no desk pairs page and no desk agent endpoint.
 	DeskPairs *deskpair.Manager

@@ -139,7 +139,15 @@ func (c *Channel) SetMessageWaiting(user string, newMsgs, oldMsgs int) {
 //   - b: the binding of the phone.
 //   - contact: the parsed Contact of the binding.
 func (c *Channel) outNotify(ep *endpoint, user string, b Binding, contact sip.Uri) *sip.Request {
-	req := sip.NewRequest(sip.NOTIFY, contact)
+	return c.outRequest(sip.NOTIFY, ep, user, b, contact)
+}
+
+// outRequest builds a request with no dialog to a registered phone,
+// from the account of the user.
+//
+//   - method: the SIP method, for example sip.INFO.
+func (c *Channel) outRequest(method sip.RequestMethod, ep *endpoint, user string, b Binding, contact sip.Uri) *sip.Request {
+	req := sip.NewRequest(method, contact)
 	from := &sip.FromHeader{Address: c.accountURI(ep, user)}
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
@@ -396,6 +404,28 @@ var errNotRegistered = errors.New("sip: the user is not registered")
 // It returns an error if the user is not registered, or if the phone
 // does not answer with 2xx.
 func (c *Channel) Notify(ctx context.Context, user, event string) error {
+	return c.PhoneRequest(ctx, user, PhoneMessage{Method: "NOTIFY", Event: event})
+}
+
+// PhoneMessage is a request with no dialog to a registered phone.
+type PhoneMessage struct {
+	Method      string // "NOTIFY" or "INFO"
+	Event       string // the Event header of a NOTIFY
+	ContentType string // the type of Body; empty for no body
+	Body        []byte
+}
+
+// PhoneRequest sends a request with no dialog to the registered phone
+// of a user, for example a NOTIFY "talk" or an INFO with uaCSTA XML
+// (service/phonectl). It goes out on the network that the phone
+// registered on.
+//
+//   - user: the SIP user of the phone.
+//   - m: the request.
+//
+// It returns an error if the user is not registered, or if the phone
+// does not answer with 2xx.
+func (c *Channel) PhoneRequest(ctx context.Context, user string, m PhoneMessage) error {
 	b, ok := c.reg.get(user)
 	if !ok {
 		return errNotRegistered
@@ -405,17 +435,23 @@ func (c *Channel) Notify(ctx context.Context, user, event string) error {
 		return fmt.Errorf("sip: contact of %s: %w", user, err)
 	}
 	ep := c.endpointNamed(b.Network)
-	req := c.outNotify(ep, user, b, contact)
-	req.AppendHeader(sip.NewHeader("Event", event))
-	req.AppendHeader(sip.NewHeader("Subscription-State", "active"))
+	req := c.outRequest(sip.RequestMethod(m.Method), ep, user, b, contact)
+	if m.Method == "NOTIFY" {
+		req.AppendHeader(sip.NewHeader("Event", m.Event))
+		req.AppendHeader(sip.NewHeader("Subscription-State", "active"))
+	}
+	if m.ContentType != "" {
+		req.AppendHeader(sip.NewHeader("Content-Type", m.ContentType))
+		req.SetBody(m.Body)
+	}
 	res, err := ep.client.Do(ctx, req)
 	switch {
 	case err != nil:
 		return err
 	case res == nil:
-		return errors.New("sip: no response to NOTIFY")
+		return fmt.Errorf("sip: no response to %s", m.Method)
 	case !res.IsSuccess():
-		return fmt.Errorf("sip: NOTIFY %s: %d %s", event, res.StatusCode, res.Reason)
+		return fmt.Errorf("sip: %s %s: %d %s", m.Method, m.Event, res.StatusCode, res.Reason)
 	}
 	return nil
 }

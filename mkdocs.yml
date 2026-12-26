@@ -47,6 +47,7 @@ nav:
   - Music on hold: moh.md
   - Dialplan scripts: scripting.md
   - Lookups and data scripts: lookups.md
+  - Desk phone control: phone-control.md
   - Self-service templates: selfservice.md
   - Time services: time.md
   - Web GUI: web.md

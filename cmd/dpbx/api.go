@@ -45,6 +45,9 @@ func startAPI(ctx context.Context, cfg *fileConfig, sw *core.Switch, dp *core.Di
 		deps.Alarms, deps.Health = d.board, d.health
 	}
 	deps.Analytics = cfg.analytics
+	if cfg.phones != nil {
+		deps.Phones = cfg.phones
+	}
 	if hub != nil {
 		// The webhooks that clients make: the triggers of Zapier, Make and n8n.
 		reg, err := webhook.NewRegistry(ctx, hub, acfg.HooksFile, log)

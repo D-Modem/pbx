@@ -15,6 +15,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/service/guard"
+	"github.com/D-Modem/pbx/service/phonectl"
 )
 
 const token = "test-token"
@@ -103,6 +104,7 @@ func newTest(t *testing.T) (*httptest.Server, *Hub, *[]string) {
 			log = append(log, "open "+name)
 			return nil
 		},
+		Phones:    &fakePhones{log: &log},
 		HotDesks:  func() []HotDesk { return []HotDesk{{Desk: "desk1", User: "201"}} },
 		HotLogout: func(desk string) bool { return desk == "desk1" },
 		Cluster:   func() []ClusterNode { return []ClusterNode{{Name: "pbx1", Self: true, Up: true, Active: true}} },
@@ -327,6 +329,53 @@ func TestDoors(t *testing.T) {
 	}
 	if got := (*log)[len(*log)-1]; got != "open front" {
 		t.Errorf("log %q", got)
+	}
+}
+
+// fakePhones keeps the phone actions in the log of the test.
+type fakePhones struct{ log *[]string }
+
+// Do keeps the action; phone 299 is not registered and 202 cannot hang up.
+func (f *fakePhones) Do(_ context.Context, user, action string) error {
+	switch {
+	case user == "299":
+		return errors.New("not registered")
+	case user == "202" && action == "hangup":
+		return phonectl.ErrNotSupported
+	}
+	*f.log = append(*f.log, action+" "+user)
+	return nil
+}
+
+// Text keeps the text.
+func (f *fakePhones) Text(_ context.Context, user, text string) error {
+	*f.log = append(*f.log, "text "+user+" "+text)
+	return nil
+}
+
+// TestPhones checks the control of the desk phones.
+func TestPhones(t *testing.T) {
+	ts, _, log := newTest(t)
+	for _, c := range []struct {
+		path, body string
+		code       int
+		log        string
+	}{
+		{"/api/v1/phones/201/answer", "", 204, "answer 201"},
+		{"/api/v1/phones/201/hold", "", 204, "hold 201"},
+		{"/api/v1/phones/201/text", `{"text":"Call from ACME"}`, 204, "text 201 Call from ACME"},
+		{"/api/v1/phones/201/text", `{}`, 400, ""},
+		{"/api/v1/phones/201/dance", "", 404, ""},
+		{"/api/v1/phones/299/answer", "", 502, ""},
+		{"/api/v1/phones/202/hangup", "", 422, ""},
+	} {
+		n := len(*log)
+		if code, body := do(t, ts, "POST", c.path, c.body); code != c.code {
+			t.Errorf("%s: %d %s", c.path, code, body)
+		}
+		if c.log != "" && (len(*log) == n || (*log)[len(*log)-1] != c.log) {
+			t.Errorf("%s: log %q", c.path, *log)
+		}
 	}
 }
 

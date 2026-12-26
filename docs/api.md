@@ -82,6 +82,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `GET /api/v1/alerts` | The names of the alerts of `app.alert`. See [alerts.md](alerts.md). |
 | `POST /api/v1/alerts/{name}/send` | Sends an alert. 202 when it starts, or 404 for an unknown alert. |
 | `POST /api/v1/doors/{name}/open` | Opens a door. 204, 404 for an unknown door, or 502 when the door station fails. |
+| `POST /api/v1/phones/{user}/{action}` | Sends a key to the desk phone of a SIP user: `answer`, `hold`, `resume` or `hangup`. The action `text` shows the text of the body `{"text": "..."}`. 204, 404 for an unknown action, 422 if the phone cannot do the action, 502 if the phone does not answer, 501 without `phone_control`. See [phone-control.md](phone-control.md). |
 | `GET /api/v1/hotdesks` | The users at shared phones: `desk`, `user`, `since`, and `until` if the log-in ends. See [features.md](features.md#hot-desking). |
 | `DELETE /api/v1/hotdesks/{desk}` | Logs out the user of a desk. 204, or 404 if no user is at the desk. |
 | `GET /api/v1/alarms` | The alarms ([alarms.md](alarms.md)): `counts` (the active alarms of each level), `active` (the most severe first) and `cleared` (the last 100, the newest first) |

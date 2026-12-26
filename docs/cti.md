@@ -43,6 +43,9 @@ A device is an extension number, for example `201`. D-PBX also takes
 | `MonitorStop` | Stops the events of a monitor |
 | `MakeCall` | Rings `callingDevice`. When the user answers, D-PBX calls `calledDirectoryNumber`. The answer comes after the user answers, at most `ring` seconds. |
 | `ClearConnection` | Ends the call |
+| `AnswerCall` | Answers the ringing call on the desk phone. It needs `phone_control` ([phone-control.md](phone-control.md)). |
+| `HoldCall` | Puts the call of the desk phone on hold. It needs `phone_control`. |
+| `RetrieveCall` | Takes the held call back on the desk phone. It needs `phone_control`. |
 | `SingleStepTransferCall` | Moves the other party of the call to `transferredTo` |
 | `DeflectCall` | Moves a ringing call to `newDestination` |
 | `SystemStatus` | Answers, so that a client can check the link |
@@ -63,8 +66,11 @@ The `callID` of a connection is the ID of the call in D-PBX. Use it in
 
 ## Limits
 
-- D-PBX does not hold, retrieve or answer a call for the phone. The
-  user does these on the phone.
+- To answer, hold or retrieve a call, D-PBX sends a key to the desk
+  phone ([phone-control.md](phone-control.md)). Without
+  `phone_control`, the user does these on the phone. The device of the
+  connection is the phone. If the connection has no device, D-PBX
+  finds the phone that has the `callID`.
 - A transfer moves the caller of the call to the new number. Use it on
   calls that the user gets.
 - `ClearConnection` ends all of the call, also for the other party.
