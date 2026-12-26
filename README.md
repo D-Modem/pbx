@@ -38,7 +38,8 @@ exactly as it arrives. Fax can also go as T.38.
 - A live view of each agent (free, on a call, wrap-up, paused) and of
   the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
-  languages, office hours, wake-up calls and a speaking clock.
+  languages, office hours, wake-up calls and a speaking clock. Make
+  voice menus with drag and drop in the web GUI.
 - Distinctive ring for each number or caller, so that a fax or a modem
   on a shared line answers only its own calls.
 - Payphone lines: free emergency, toll-free and operator calls, calling
@@ -59,6 +60,8 @@ exactly as it arrives. Fax can also go as T.38.
   and the call ends when the balance is used.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
+- Quality of service: D-PBX marks its voice and SIP packets, so that
+  the network gives them priority.
 
 ### Connects to what you have
 
@@ -72,7 +75,8 @@ exactly as it arrives. Fax can also go as T.38.
   SS7 carrier links, and USB cellular modems.
 - Analog phones, fax machines and modems on the FXS ports of DAHDI
   cards, with caller ID, call waiting and the message waiting lamp.
-  Rotary phones dial too.
+  Rotary phones dial too, and ADSI phones show voicemail counts and
+  text from the dialplan.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the

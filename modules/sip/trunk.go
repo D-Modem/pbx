@@ -26,27 +26,28 @@ import (
 // speaks SIP can be a trunk: with digest authentication, with
 // registration, or with IP authentication only.
 type TrunkConfig struct {
-	Provider   string   `json:"provider"`    // a preset of service/sipprov, for example "telnyx"; it gives the fields that are not set
-	Account    string   `json:"account"`     // for a provider: the {account} field of its host
-	Region     string   `json:"region"`      // for a provider: the {region} field of its host; default its first region
-	GIN        bool     `json:"gin"`         // register all numbers with one REGISTER (RFC 6140, SIPconnect 2.0)
-	Host       string   `json:"host"`        // host or host:port of the provider, for example "sip.example.net"
-	Transport  string   `json:"transport"`   // "udp", "tcp", "tls", or "auto" to select it with DNS; default "udp"
-	Proxy      string   `json:"proxy"`       // host:port to send requests to, if not Host (an outbound proxy)
-	User       string   `json:"user"`        // the account: the user part of the registration
-	AuthUser   string   `json:"auth_user"`   // the user name for digest authentication; default User
-	Password   string   `json:"password"`    // the password for digest authentication; empty for IP authentication
-	FromUser   string   `json:"from_user"`   // the caller ID to send; empty sends the caller's number
-	FromDomain string   `json:"from_domain"` // the host of the From address; default the host of Host
-	Register   bool     `json:"register"`    // register with the provider, so that it sends incoming calls
-	Expires    int      `json:"expires"`     // the registration time in seconds; default 600
-	Codecs     []string `json:"codecs"`      // codecs in order of preference; default the codecs of channel.sip
-	Match      []string `json:"match"`       // IP addresses or prefixes of incoming calls; default the addresses and ports of Host and Proxy
-	Allow      []string `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
-	Deny       []string `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
-	Context    string   `json:"context"`     // the dialplan context of incoming calls; default "incoming"
-	SRTP       string   `json:"srtp"`        // "off", "optional" or "required"; default the setting of channel.sip
-	Network    string   `json:"network"`     // the network (a "listen" entry) to use, usually the internet network; default the first
+	Provider   string     `json:"provider"`    // a preset of service/sipprov, for example "telnyx"; it gives the fields that are not set
+	Account    string     `json:"account"`     // for a provider: the {account} field of its host
+	Region     string     `json:"region"`      // for a provider: the {region} field of its host; default its first region
+	GIN        bool       `json:"gin"`         // register all numbers with one REGISTER (RFC 6140, SIPconnect 2.0)
+	Host       string     `json:"host"`        // host or host:port of the provider, for example "sip.example.net"
+	Transport  string     `json:"transport"`   // "udp", "tcp", "tls", or "auto" to select it with DNS; default "udp"
+	Proxy      string     `json:"proxy"`       // host:port to send requests to, if not Host (an outbound proxy)
+	User       string     `json:"user"`        // the account: the user part of the registration
+	AuthUser   string     `json:"auth_user"`   // the user name for digest authentication; default User
+	Password   string     `json:"password"`    // the password for digest authentication; empty for IP authentication
+	FromUser   string     `json:"from_user"`   // the caller ID to send; empty sends the caller's number
+	FromDomain string     `json:"from_domain"` // the host of the From address; default the host of Host
+	Register   bool       `json:"register"`    // register with the provider, so that it sends incoming calls
+	Expires    int        `json:"expires"`     // the registration time in seconds; default 600
+	Codecs     []string   `json:"codecs"`      // codecs in order of preference; default the codecs of channel.sip
+	Match      []string   `json:"match"`       // IP addresses or prefixes of incoming calls; default the addresses and ports of Host and Proxy
+	Allow      []string   `json:"allow"`       // number prefixes that can go out; default guard.DefaultAllow
+	Deny       []string   `json:"deny"`        // number prefixes that cannot; default guard.DefaultDeny
+	Context    string     `json:"context"`     // the dialplan context of incoming calls; default "incoming"
+	SRTP       string     `json:"srtp"`        // "off", "optional" or "required"; default the setting of channel.sip
+	Network    string     `json:"network"`     // the network (a "listen" entry) to use, usually the internet network; default the first
+	DSCP       DSCPConfig `json:"dscp"`        // the DSCP marking of the SIP and RTP packets of the trunk, over that of channel.sip
 
 	// ContactHost is the DNS name of D-PBX for the Contact and From of
 	// the trunk, in place of its IP address. Microsoft Teams and Zoom
@@ -162,6 +163,9 @@ func newTrunk(name string, tc TrunkConfig, l locator) (*trunk, error) {
 	}
 	if tc.Host == "" {
 		return nil, fmt.Errorf("trunk %s: no host", name)
+	}
+	if err := tc.DSCP.check("trunk " + name + " dscp"); err != nil {
+		return nil, err
 	}
 	t := &trunk{name: name, given: given, cfg: tc, host: tc.Host}
 	var err error

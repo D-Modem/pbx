@@ -52,7 +52,8 @@ func menuGroups(p *page, path string, addons []menuItem) []menuGroup {
 			item(p.Queues, "/queues", "Queues"), item(p.Conferences, "/conferences", "Conferences"),
 			item(p.Hotel, "/hotel", "Hotel"), item(p.Voicemail, "/voicemail", "Voicemail"), item(p.Fax, "/fax", "Fax"))},
 		{Title: "Applications", Items: join(
-			item(true, "/extensions", "Extensions"), item(p.Devices, "/devices", "Devices"), item(true, "/labels", "Key labels"))},
+			item(true, "/extensions", "Extensions"), item(p.Devices, "/devices", "Devices"), item(true, "/labels", "Key labels"),
+			item(true, "/flows", "Voice menus"))},
 		{Title: "Connectivity", Items: join(
 			item(true, "/trunks", "Trunks"), item(p.TrunkTests, "/trunks/tests", "Trunk tests"), item(true, "/routes", "Routes"), item(p.Changes, "/changed-numbers", "Changed numbers"))},
 		{Title: "Clients", Items: join(

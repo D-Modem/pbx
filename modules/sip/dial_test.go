@@ -19,6 +19,7 @@ import (
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/protocol/rtp"
 	"github.com/D-Modem/pbx/protocol/sdp"
+	"github.com/D-Modem/pbx/service/guard"
 )
 
 // answerOpts controls how a test phone answers calls.
@@ -449,5 +450,26 @@ func TestHideCaller(t *testing.T) {
 		if trunk != (pai != nil) || (pai != nil && !strings.Contains(pai.Value(), "+15550199@pbx.example")) {
 			t.Fatalf("trunk %v: P-Asserted-Identity %v", trunk, pai)
 		}
+	}
+}
+
+// TestPhoneInviteName checks that the INVITE to a phone has the name
+// of the caller, for the display and for the caller ID of an ATA.
+func TestPhoneInviteName(t *testing.T) {
+	c := &Channel{eps: []*endpoint{{host: netip.MustParseAddr("192.0.2.1")}}}
+	b := Binding{Contact: "sip:201@192.0.2.20:5060", Source: "192.0.2.20:5060"}
+	_, req, err := c.phoneInvite(b, module.DialOptions{From: "5550100", Caller: guard.Caller{Name: ` Ada "The" Lovelace\` + "\r\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := req.From(); f.DisplayName != "Ada The Lovelace" || f.Address.User != "5550100" {
+		t.Errorf("From %s", f.Value())
+	}
+	_, req, _ = c.phoneInvite(b, module.DialOptions{From: "5550100", Caller: guard.Caller{Name: "Ada"}, Hide: true})
+	if f := req.From(); f.DisplayName != "Anonymous" {
+		t.Errorf("hidden: From %s", f.Value())
+	}
+	if got := displayName(strings.Repeat("é", 70)); len([]rune(got)) != 64 {
+		t.Errorf("long name: %d runes", len([]rune(got)))
 	}
 }

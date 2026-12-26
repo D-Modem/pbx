@@ -142,3 +142,25 @@ func BenchmarkModulate(b *testing.B) {
 		buf = Bell202.Modulate(buf[:0], SeizureBits, OnHookMarks, msg)
 	}
 }
+
+// TestADSIScreen checks the display commands of a screen.
+func TestADSIScreen(t *testing.T) {
+	got := ADSIScreen([]string{"Hi", "a line that is longer than twenty", "3", "4", "5"}, AlignLeft)
+	want := []byte{0x82, 6, 1, 0x40, 0xff, 'H', 'i', 0xff}
+	if !bytes.HasPrefix(got, want) {
+		t.Errorf("line 1: % x", got[:len(want)])
+	}
+	if !bytes.Contains(got, append([]byte{0x82, 24, 2, 0x40, 0xff}, "a line that is longe"...)) {
+		t.Errorf("line 2 must have 20 characters: % x", got)
+	}
+	if bytes.Contains(got, []byte{0x82, 4, 5}) {
+		t.Error("a fifth line must be dropped")
+	}
+	if !bytes.HasSuffix(got, []byte{0x83, 1, 1, 0x87, 1, 0}) {
+		t.Errorf("end: % x", got[len(got)-6:])
+	}
+	msg := ADSI(TypeADSIDisplay, 1, got)
+	if d := demodulate(Bell202, Bell202.Modulate(nil, 0, 180, msg)); !bytes.Equal(d, msg) {
+		t.Errorf("round trip: % x", d)
+	}
+}

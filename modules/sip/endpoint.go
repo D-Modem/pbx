@@ -10,11 +10,13 @@ import (
 	"net/netip"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/D-Modem/pbx/system/network"
+	"github.com/D-Modem/pbx/system/qos"
 )
 
 // ListenConfig is one SIP socket on a named network (the "networks"
@@ -161,17 +163,24 @@ func (c *Channel) specs(nets network.Set) ([]endpointSpec, error) {
 func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, error) {
 	ep := &endpoint{name: s.name, host: s.host, auto: s.auto, noRegister: s.noRegister, transport: s.transport}
 	var err error
+	// The packets of each socket get a DSCP mark (qos.go).
 	switch s.transport {
-	case "ws":
-		ep.ln, err = net.Listen("tcp", s.addr)
-	case "wss":
-		ep.ln, err = tls.Listen("tcp", s.addr, &tls.Config{GetCertificate: s.getCert, MinVersion: tls.VersionTLS12})
+	case "ws", "wss":
+		var ln net.Listener
+		if ln, err = net.Listen("tcp", s.addr); err != nil {
+			return nil, err
+		}
+		ep.ln = qos.Listener{Listener: ln, DSCP: c.marks(nil, "").sip}
+		if s.transport == "wss" {
+			ep.ln = tls.NewListener(ep.ln, &tls.Config{GetCertificate: s.getCert, MinVersion: tls.VersionTLS12})
+		}
 	default:
 		ep.transport = "udp"
-		ep.conn, err = net.ListenPacket("udp", s.addr)
-	}
-	if err != nil {
-		return nil, err
+		var pc net.PacketConn
+		if pc, err = net.ListenPacket("udp", s.addr); err != nil {
+			return nil, err
+		}
+		ep.conn = c.markedConn(pc)
 	}
 	local := ep.localAddr()
 	ep.bind = local.Addr().Unmap()
@@ -180,12 +189,22 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		return nil, err
 	}
 	if s.tlsAddr != "" && ep.transport == "udp" {
-		if err := ep.listenTLS(s.tlsAddr, s.getCert); err != nil {
+		if err := ep.listenTLS(s.tlsAddr, s.getCert, c.marks(nil, "").sip); err != nil {
 			return fail(fmt.Errorf("tls: %w", err))
 		}
 	}
+	// The TCP and TLS connections that D-PBX opens, for example to a
+	// TLS trunk, get the DSCP mark of their address.
+	dialer := func(laddr net.Addr) net.Dialer {
+		return net.Dialer{Timeout: time.Minute, LocalAddr: laddr, Control: c.dialControl()}
+	}
+	transports := sip.TransportsConfig{
+		TCP: &sip.TransportTCP{DialerCreate: dialer},
+		TLS: &sip.TransportTLS{TransportTCP: &sip.TransportTCP{DialerCreate: dialer}},
+	}
 	if ep.ua, err = sipgo.NewUA(sipgo.WithUserAgent("D-PBX"), sipgo.WithUserAgenTLSConfig(tlsConf),
-		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerTLSServerName(c.tlsServerName))); err != nil {
+		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerTLSServerName(c.tlsServerName),
+			sip.WithTransportLayerTransports(transports))); err != nil {
 		return fail(err)
 	}
 	if ep.srv, err = sipgo.NewServer(ep.ua, sipgo.WithServerLogger(c.log)); err != nil {

@@ -135,6 +135,10 @@ func (s *session) mailbox(box string) error {
 		return err
 	}
 	n, o := countNew(ms)
+	// An ADSI phone also shows the counts on its display.
+	if sc, ok := module.As[module.Screen](s.call); ok {
+		sc.ShowText(s.ctx, []string{"Voicemail " + box, fmt.Sprintf("%d new, %d old", n, o)})
+	}
 	intro := fmt.Sprintf("You have %s and %s.", plural(n, "new"), plural(o, "old"))
 	if _, err := s.say(intro); err != nil {
 		return err

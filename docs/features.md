@@ -742,6 +742,54 @@ A number that the user dials during the dial tone uses the context of
 the caller. Thus, a lobby phone in a restricted context can call only
 the numbers of that context.
 
+## Caller ID on call waiting
+
+When a user is in a call and a second call comes, the phone shows the
+number and the name of the second caller:
+
+- A SIP phone or an ATA gets the name in the `From` header of the
+  INVITE. An ATA sends the name and the number to the analog phone as
+  Type II caller ID (the FSK signal after the call waiting tone).
+- A phone on an FXS port of D-PBX gets the Type II caller ID from D-PBX
+  ([fxs.md](fxs.md#call-waiting)).
+
+| Device | Caller ID on call waiting |
+| --- | --- |
+| Cisco SPA112, SPA122, ATA191, ATA192 | The provisioning file turns it on for each voice line |
+| Grandstream HT801, HT802 | On by default. Set it on the web page of the ATA if it is off. |
+| FXS ports of D-PBX | Always, when the line has caller ID |
+
+The phone must be able to show the caller ID off hook. If the user
+turned call waiting off (`*56`), the second call is busy.
+
+## ADSI screens
+
+An ADSI phone on an FXS port of D-PBX shows text on its display. D-PBX
+sends ADSI messages (Telcordia SR-3004) when the phone answers the CAS
+tone with `A`:
+
+- Voicemail shows the box and the counts of new and old messages when
+  the user opens a box.
+- `app.display` shows the text of the dialplan, and then goes to the
+  next route.
+
+For example, a route that shows a welcome on the phone, and then sends
+the call to the BBS:
+
+    "routes": {
+      "8100": { "app": "app.display",
+                "args": ["Welcome to", "D-Modem BBS", "next=5552000"] }
+    }
+
+| Argument | Description |
+| --- | --- |
+| text | One argument for each line: at most 4 lines of 20 characters |
+| `next=NUMBER` | The next route. Without it, the call ends. |
+| `context=NAME` | The context of the next route. The default is the context of the caller. |
+
+A phone that cannot show text gets no text, and the call continues.
+A phone that answers the CAS with `D` gets no CAS again in this call.
+
 ## Hot-desking
 
 With hot-desking, users share phones. A user logs in at a free phone

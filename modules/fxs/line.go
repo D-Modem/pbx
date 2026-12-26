@@ -134,7 +134,8 @@ type line struct {
 	muted     bool       // a data signal plays: no session gets the audio
 	ringing   *ringReq   // the call that rings the phone, or that waits
 	recall    *session   // a held call that rings the phone again
-	casWait   *ringReq   // a call waiting caller ID that waits for the key of the phone
+	cas       *casJob    // a data signal that waits for the answer of the phone to a CAS
+	adsi      int        // the phone answered a CAS with 'A' (1) or 'D' (-1); 0 before
 	dialled   string
 	newMsgs   int
 	mwiSent   int // -1: unknown, 0: off, 1: on
@@ -323,6 +324,8 @@ func (l *line) onMsg(m any) {
 		if l.mwiFSK && l.state == stIdle {
 			l.startTimer(tMWI, mwiDelay)
 		}
+	case *screenReq:
+		l.onScreen(m)
 	case playDoneMsg:
 		if m.gen == l.soundGen {
 			l.onSoundDone()
@@ -346,9 +349,8 @@ func (l *line) onTimer(k timerKind) {
 		}
 	case k == tCallerID && l.state == stRinging && l.ringing != nil:
 		l.sendCallerID(l.ringing)
-	case k == tCASAck && l.casWait != nil:
-		l.casWait = nil
-		l.unmute()
+	case k == tCASAck && l.cas != nil:
+		l.casTimeout()
 	case k == tWaitBeep && l.state == stCall && l.ringing != nil && !l.muted:
 		l.mute()
 		l.playSound(tone.Samples(callerid.SAS()), 0)
@@ -397,13 +399,8 @@ func (l *line) onKey(k byte) {
 			return
 		}
 		l.startTimer(tDigit, l.nextDigit)
-	case l.casWait != nil && (k == 'A' || k == 'D'):
-		// The phone muted its handset and can show the caller ID.
-		r := l.casWait
-		l.casWait = nil
-		l.stopTimer(tCASAck)
-		pcm := l.fsk.Modulate(nil, 0, callerid.OffHookMarks, l.callerInfo(r).MDMF())
-		l.playSound(tone.Samples(pcm), 0)
+	case l.cas != nil:
+		l.casKey(k)
 	}
 }
 
@@ -457,7 +454,7 @@ func (l *line) onRing(r *ringReq) {
 		sound := callerid.SAS()
 		if l.fsk != nil {
 			sound = append(append(sound, make([]int16, 80)...), callerid.CAS()...)
-			l.casWait = r
+			l.cas = &casJob{ring: r}
 		}
 		l.playSound(tone.Samples(sound), 0)
 		l.startTimer(tWaitBeep, waitBeepAgain)
@@ -576,8 +573,8 @@ func (l *line) onCancel(r *ringReq) {
 	default:
 		// A waiting call.
 		l.ringing = nil
-		if l.casWait == r {
-			l.casWait = nil
+		if l.cas != nil && l.cas.ring == r {
+			l.cas.ring = nil
 		}
 		l.stopTimer(tWaitBeep)
 	}
@@ -601,10 +598,8 @@ func (l *line) flash() {
 	switch {
 	case l.ringing != nil:
 		l.stopTimer(tWaitBeep)
-		l.stopTimer(tCASAck)
-		l.casWait = nil
 		l.stopPlay()
-		l.muted = false
+		l.casDone(errScreenStopped)
 		l.connect(l.ringing)
 	case len(l.sessions) == 2:
 		other := l.sessions[0]
@@ -625,9 +620,8 @@ func (l *line) onHook() {
 	}
 	l.listen.Store(false)
 	l.stopPlay()
-	l.muted, l.casWait = false, nil
+	l.casDone(errScreenStopped)
 	l.stopTimer(tWaitBeep)
-	l.stopTimer(tCASAck)
 	switch {
 	case l.ringing != nil:
 		l.startRing(l.ringing)
@@ -660,6 +654,10 @@ func (l *line) onEnd(s *session, cause int) {
 		return
 	}
 	l.drop(s)
+	if l.cas != nil && l.cas.screen != nil && l.cas.screen.s == s {
+		l.stopPlay()
+		l.casDone(errScreenStopped)
+	}
 	switch {
 	case l.recall == s:
 		l.recall = nil
@@ -722,7 +720,8 @@ func (l *line) reset(cause int) {
 	for _, s := range l.sessions {
 		s.close()
 	}
-	l.sessions, l.recall, l.casWait = nil, nil, nil
+	l.casDone(errScreenStopped)
+	l.sessions, l.recall = nil, nil
 	if l.ringing != nil {
 		l.ringing.reply <- ringResult{err: &module.DialError{Cause: cause, Text: "fxs: the port closed"}}
 		l.ringing = nil
@@ -760,9 +759,8 @@ func (l *line) unmute() {
 func (l *line) onSoundDone() {
 	l.stopPlay()
 	switch {
-	case l.casWait != nil:
-		// The CAS ended: wait for the key of the phone.
-		l.startTimer(tCASAck, casAckTime)
+	case l.cas != nil:
+		l.casSoundDone()
 	case l.muted:
 		l.unmute()
 	}

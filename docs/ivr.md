@@ -34,7 +34,7 @@ For better voices, send the text to a GPU server with the `ai` object
 
 | App | Arguments | Function |
 | --- | --- | --- |
-| `app.say` | words, `repeat=`, `sound=`, `prompt=`, `lang=` | Answers, says the words, and hangs up |
+| `app.say` | words, `repeat=`, `sound=`, `prompt=`, `lang=`, `next=` | Answers and says the words. Then it hangs up, or with `next=context,number` it goes to that route. |
 | `app.menu` | words, `context=`, `digits=`, `wait=`, `tries=`, `sound=`, `prompt=`, `lang=` | A voice menu ([Menus](#menus)) |
 | `app.receptionist` | the name of the receptionist | A menu where the caller speaks with their own words ([receptionist.md](receptionist.md)) |
 | `app.readback` | none | Says the digits that the caller keys (DTMF readback test line) |
@@ -90,6 +90,49 @@ Then the call goes to the route of the keys in the menu context:
 
 A modem app after a menu works: a G.711 call can change to data mode
 after the answer, because D-PBX does not change G.711 audio.
+
+## Visual editor
+
+The web GUI page **Applications > Voice menus** has a visual editor
+for call flows. Drag boxes onto the canvas, then link the outputs of a
+box to other boxes. Save the flow to make its routes.
+
+![The voice menu editor](images/gui-flow-editor.png)
+
+| Box | Function | Outputs |
+| --- | --- | --- |
+| Menu | Says the words and waits for keys (`app.menu`) | One for each key, and `i` and `t` |
+| Say | Says the words (`app.say`) | `next`. With no link, the call ends. |
+| Time | Uses a schedule (`app.timecond`) | `open` and `closed` |
+| Dial | Calls a target (`app.dial`) | None |
+| Queue | Puts the caller in a call queue (`app.queue`) | None |
+| Voicemail | The caller leaves a message (`app.voicemail`) | None |
+| Go to | Goes to `context,number` (`app.goto`) | None |
+| Hang up | Ends the call (`app.hangup`) | None |
+
+The settings of a flow:
+
+- **Name**: lower-case letters and digits, with one `-` between them.
+- **Context** and **Number**: the route that starts the flow, for
+  example the context `incoming` and the number `15552234567`.
+- **Enabled**: with this off, D-PBX removes the routes of the flow.
+
+When you save a flow, D-PBX writes these routes:
+
+- The start route: `app.goto flow-<name>,<start box>`.
+- One route for each box, in the context `flow-<name>`. The number of
+  the route is the ID of the box, for example `n3`.
+- One route for each key of a menu, in the context
+  `flow-<name>--<box ID>`.
+
+The editor owns these routes. Do not change them on the Routes page,
+because the next save of the flow replaces them. A route in another
+context that is `app.goto flow-<name>` is also part of the flow, and
+the next save removes it. When you delete the flow, D-PBX deletes its
+routes.
+
+The section "Flow as JSON" under the canvas shows the flow as text. Copy
+it to keep a backup, or paste it to copy a flow.
 
 ## Phones
 

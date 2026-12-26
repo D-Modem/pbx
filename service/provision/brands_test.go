@@ -100,7 +100,8 @@ func TestPendingOUI(t *testing.T) {
 
 // TestModemOnHold checks the call waiting of data lines on the Cisco
 // SPA ATAs: off by default, and on with caller ID when the line setting
-// modem_on_hold is yes. A voice line gets no call waiting setting.
+// modem_on_hold is yes. A voice line keeps the call waiting setting of
+// its user, with the caller ID of the waiting call on.
 func TestModemOnHold(t *testing.T) {
 	c, err := LoadCatalog("")
 	if err != nil {
@@ -128,6 +129,12 @@ func TestModemOnHold(t *testing.T) {
 	}
 	if strings.Contains(s, "CW_Setting_2_") {
 		t.Error("the voice line got a call waiting setting")
+	}
+	// A voice line shows the caller ID of a waiting call.
+	for _, want := range []string{`<CWCID_Serv_2_ ua="na">Yes`, `<CWCID_Setting_2_ ua="na">Yes`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %s", want)
+		}
 	}
 }
 

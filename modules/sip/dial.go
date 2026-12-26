@@ -188,6 +188,9 @@ func (c *Channel) phoneInvite(b Binding, opts module.DialOptions) (*endpoint, *s
 	}
 	ep := c.endpointNamed(b.Network)
 	req := c.newInvite(contact, sip.Uri{Scheme: "sip", User: fromOrAnonymous(opts.From), Host: ep.contactHost()})
+	// The phone or ATA shows the name of the caller, also for a
+	// waiting call: an ATA sends it in the Type II caller ID.
+	req.From().DisplayName = displayName(opts.Caller.Name)
 	req.SetDestination(b.Source)
 	ringHeaders(req, opts, ep.contactHost())
 	if opts.Hide {
@@ -355,6 +358,24 @@ func hideCaller(req *sip.Request, trunk bool) {
 	req.AppendHeader(sip.NewHeader("Privacy", "id"))
 }
 
+// displayName returns a caller name that can go in the quotes of a
+// From header: no quotes, backslashes or control characters, and at
+// most 64 characters.
+//
+//   - name: the caller name; it can be empty.
+func displayName(name string) string {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '"' || r == '\\' || r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name))
+	if r := []rune(name); len(r) > 64 {
+		name = strings.TrimSpace(string(r[:64]))
+	}
+	return name
+}
+
 // fromOrAnonymous returns the caller ID user, or "anonymous" if it is
 // empty.
 func fromOrAnonymous(from string) string {
@@ -407,7 +428,12 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 		}
 	}()
 	codecs := offerCodecs(opts, prefer, c.comfortNoise())
-	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch})
+	line := ""
+	if t == nil {
+		line = ref.by.User // the called phone
+	}
+	qm := c.marks(t, line)
+	sess, err := c.openRTP(ep.bind, rtp.SessionConfig{Latch: latch, DSCP: qm.audio})
 	if err != nil {
 		return nil, &module.DialError{Cause: 47, Text: err.Error()}
 	}
@@ -421,7 +447,7 @@ func (c *Channel) invite(ctx context.Context, ep *endpoint, req *sip.Request, t 
 	if len(offer.Crypto) > 0 {
 		offer.Proto = sdp.SAVP
 	}
-	video := c.offerVideo(opts, offer, ep, latch, c.srtpMode(t))
+	video := c.offerVideo(opts, offer, ep, latch, c.srtpMode(t), qm.video)
 	var iceCreds ice.Credentials
 	if ep.webRTC() {
 		// A browser needs DTLS-SRTP and ICE, whatever the SRTP setting.
