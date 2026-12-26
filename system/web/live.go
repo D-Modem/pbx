@@ -14,7 +14,15 @@ type Queue struct {
 	Waiting int           // the callers that wait
 	Longest time.Duration // the longest wait now
 	Members []QueueMember
+	// Level is the live service level in percent, of LevelCalls calls
+	// in the window. Target is the lowest good level; 0 for none.
+	Level      float64
+	LevelCalls int
+	Target     int
 }
+
+// Below tells if the service level is under its target.
+func (q Queue) Below() bool { return q.Target > 0 && q.LevelCalls > 0 && q.Level < float64(q.Target) }
 
 // QueueMember is one member of a queue.
 type QueueMember struct {
@@ -22,6 +30,24 @@ type QueueMember struct {
 	Agent  bool   // logged in with the agent feature code or the GUI; false for a member of the configuration
 	Busy   bool   // on a queue call, or rings for one
 	Calls  int    // the queue calls that the member took
+	// State is the live state: "idle", "ringing", "on-call", "wrap-up"
+	// or "paused". Since is when it started.
+	State string
+	Since time.Time
+}
+
+// stateNames are the names of the live states of the queue members on
+// the pages.
+var stateNames = map[string]string{
+	"idle": "Free", "ringing": "Ringing", "on-call": "On a call", "wrap-up": "Wrap-up", "paused": "Paused",
+}
+
+// agentState returns the name of a live state of a queue member.
+func agentState(state string) string {
+	if n, ok := stateNames[state]; ok {
+		return n
+	}
+	return state
 }
 
 // Campaign is the state of one outbound campaign, for the queues page.
@@ -43,6 +69,8 @@ type Queues interface {
 	Queues() []Queue
 	// SetAgent logs a member in (in true) or out of a queue.
 	SetAgent(queue, target string, in bool) error
+	// SetPaused pauses a member in all its queues, or ends the pause.
+	SetPaused(target string, paused bool) error
 	// Campaigns returns the outbound campaigns, sorted by name.
 	Campaigns() []Campaign
 	// SetCampaign starts (run true) or stops a campaign.
@@ -100,6 +128,8 @@ type OwnedRoom struct {
 var liveNotices = map[string]string{
 	"in":       "The agent is logged in.",
 	"out":      "The agent is logged out.",
+	"paused":   "The agent is paused in all queues.",
+	"ready":    "The agent is ready for calls.",
 	"muted":    "The member is muted.",
 	"unmuted":  "The member can talk.",
 	"kicked":   "The member is removed from the room.",
@@ -115,6 +145,7 @@ func (s *Server) liveRoutes() {
 		s.mux.HandleFunc("GET /queues", s.auth(s.queues))
 		s.mux.HandleFunc("GET /queues/report", s.auth(s.queueReport))
 		s.mux.HandleFunc("POST /queues/{name}/agents", s.auth(s.setAgent))
+		s.mux.HandleFunc("POST /queues/pause", s.auth(s.setPaused))
 		s.mux.HandleFunc("POST /campaigns/{name}", s.auth(s.setCampaign))
 		s.mux.HandleFunc("POST /campaigns/{name}/numbers", s.auth(s.addNumbers))
 	}
@@ -184,6 +215,23 @@ func (s *Server) addNumbers(w http.ResponseWriter, r *http.Request) {
 	}
 	s.deps.Log.Info("web: campaign numbers", "user", user, "campaign", name, "added", n)
 	http.Redirect(w, r, "/queues?added="+strconv.Itoa(n), http.StatusSeeOther)
+}
+
+// setPaused pauses the member of the form "target" in all its queues,
+// or ends the pause, as the form "paused" ("1" or "0") tells.
+func (s *Server) setPaused(w http.ResponseWriter, r *http.Request) {
+	target, paused := strings.TrimSpace(r.PostFormValue("target")), r.PostFormValue("paused") == "1"
+	user, _, _ := s.sess.user(r)
+	if err := s.deps.Queues.SetPaused(target, paused); err != nil {
+		http.Redirect(w, r, "/queues?error="+url.QueryEscape("No change: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	done := "ready"
+	if paused {
+		done = "paused"
+	}
+	s.deps.Log.Info("web: queue agent "+done, "user", user, "target", target)
+	http.Redirect(w, r, "/queues?done="+done, http.StatusSeeOther)
 }
 
 // setAgent logs the member of the form "target" in or out of a queue,

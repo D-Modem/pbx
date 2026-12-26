@@ -781,7 +781,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	if nsvc.acme != nil {
 		leaf = nsvc.acme.Leaf
 	}
-	if cfg.diag, err = newDiagnostics(cfg, m, node, leaf, collector, log); err != nil {
+	if cfg.diag, err = newDiagnostics(cfg, m, node, leaf, liveApps{dp}.serviceLevels, collector, log); err != nil {
 		return err
 	}
 	if err := startCSTA(ctx, cfg.CSTA, sw, dp, m, log); err != nil {

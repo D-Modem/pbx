@@ -158,8 +158,16 @@ func (c *Collector) WriteTo(w io.Writer) (int64, error) {
 	}
 	p.family("dpbx_queue_members", "gauge", "Members of each queue, by state.")
 	for _, q := range s.Queues {
-		p.sample("dpbx_queue_members", float64(q.Members-q.Busy), "queue", q.Name, "state", "idle")
+		p.sample("dpbx_queue_members", float64(q.Members-q.Busy-q.Paused-q.Wrapup), "queue", q.Name, "state", "idle")
 		p.sample("dpbx_queue_members", float64(q.Busy), "queue", q.Name, "state", "busy")
+		p.sample("dpbx_queue_members", float64(q.Paused), "queue", q.Name, "state", "paused")
+		p.sample("dpbx_queue_members", float64(q.Wrapup), "queue", q.Name, "state", "wrapup")
+	}
+	p.family("dpbx_queue_service_level_percent", "gauge", "The live service level of each queue: the calls in the window that a member answered in time.")
+	for _, q := range s.Queues {
+		if q.LevelCalls > 0 {
+			p.sample("dpbx_queue_service_level_percent", q.Level, "queue", q.Name)
+		}
 	}
 	p.family("dpbx_conference_members", "gauge", "Members of each conference room.")
 	for _, r := range s.Conferences {

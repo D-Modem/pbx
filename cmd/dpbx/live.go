@@ -7,6 +7,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/modules/conference"
 	"github.com/D-Modem/pbx/modules/dial"
+	"github.com/D-Modem/pbx/system/health"
 	"github.com/D-Modem/pbx/system/web"
 )
 
@@ -55,13 +56,39 @@ func (l liveApps) Queues() []web.Queue {
 	}
 	var out []web.Queue
 	for _, s := range q.Queues() {
-		wq := web.Queue{Name: s.Name, Waiting: s.Waiting, Longest: time.Duration(s.Longest) * time.Second}
+		wq := web.Queue{Name: s.Name, Waiting: s.Waiting, Longest: time.Duration(s.Longest) * time.Second,
+			Level: s.Level, LevelCalls: s.Calls, Target: s.Target}
 		for _, m := range s.Members {
-			wq.Members = append(wq.Members, web.QueueMember{Target: m.Target, Agent: m.Dynamic, Busy: m.Busy, Calls: m.Calls})
+			wq.Members = append(wq.Members, web.QueueMember{Target: m.Target, Agent: m.Dynamic, Busy: m.Busy, Calls: m.Calls,
+				State: m.State, Since: m.Since})
 		}
 		out = append(out, wq)
 	}
 	return out
+}
+
+// serviceLevels returns the live service level of each queue, for the
+// health check of the queues.
+func (l liveApps) serviceLevels() []health.Queue {
+	q, ok := l.queueApp()
+	if !ok {
+		return nil
+	}
+	var out []health.Queue
+	for _, s := range q.Queues() {
+		out = append(out, health.Queue{Name: s.Name, Level: s.Level, Calls: s.Calls, Target: s.Target, MinCalls: s.MinCalls})
+	}
+	return out
+}
+
+// SetPaused pauses a member in all its queues, or ends the pause
+// (web.Queues).
+func (l liveApps) SetPaused(target string, paused bool) error {
+	q, ok := l.queueApp()
+	if !ok {
+		return errNoQueues
+	}
+	return q.SetPaused(target, paused)
 }
 
 // SetAgent logs a member in or out of a queue (web.Queues).

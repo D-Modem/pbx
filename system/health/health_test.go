@@ -188,3 +188,19 @@ func TestDisk(t *testing.T) {
 		t.Errorf("Disk = %+v", r)
 	}
 }
+
+// TestQueues checks the alarm of a queue under its service level.
+func TestQueues(t *testing.T) {
+	c := Queues(func() []Queue {
+		return []Queue{
+			{Name: "sales", Level: 60, Calls: 10, Target: 80, MinCalls: 5},
+			{Name: "quiet", Level: 0, Calls: 2, Target: 80, MinCalls: 5},
+			{Name: "good", Level: 90, Calls: 10, Target: 80, MinCalls: 5},
+			{Name: "none", Level: 10, Calls: 10},
+		}
+	})
+	rs := c.Run(context.Background())
+	if len(rs) != 3 || rs[0].Severity != alarm.Minor || rs[1].Severity != alarm.Cleared || rs[2].Severity != alarm.Cleared {
+		t.Fatalf("results %+v", rs)
+	}
+}

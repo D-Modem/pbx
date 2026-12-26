@@ -101,9 +101,11 @@ func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster
 		}
 		var out []api.Queue
 		for _, s := range q.Queues() {
-			aq := api.Queue{Name: s.Name, Waiting: s.Waiting, Longest: s.Longest}
+			aq := api.Queue{Name: s.Name, Waiting: s.Waiting, Longest: s.Longest,
+				Level: s.Level, Calls: s.Calls, Seconds: s.Seconds, Target: s.Target, Window: s.Window}
 			for _, m := range s.Members {
-				aq.Members = append(aq.Members, api.QueueMember{Target: m.Target, Dynamic: m.Dynamic, Busy: m.Busy, Calls: m.Calls, Skills: m.Skills})
+				aq.Members = append(aq.Members, api.QueueMember{Target: m.Target, Dynamic: m.Dynamic, Busy: m.Busy, Calls: m.Calls,
+					Skills: m.Skills, State: m.State, Since: m.Since})
 			}
 			out = append(out, aq)
 		}
@@ -160,6 +162,13 @@ func apiDeps(sw *core.Switch, dp *core.Dialplan, ch module.Module, node *cluster
 			return err
 		}
 		return q.SetCampaign(name, run)
+	}
+	deps.SetPaused = func(target string, paused bool) error {
+		q, err := queueApp()
+		if err != nil {
+			return err
+		}
+		return q.SetPaused(target, paused)
 	}
 	wakeApp := func() (*wakeup.App, bool) {
 		a, _ := dp.App("app.wakeup")

@@ -29,6 +29,8 @@ exactly as it arrives. Fax can also go as T.38.
 - Skills-based routing: each caller gets the best free agent with the
   necessary skills, for example a language. After the call, the caller
   can score the agent in a short keypad survey.
+- A live view of each agent (free, on a call, wrap-up, paused) and of
+  the service level of each queue, with an alarm when it is too low.
 - Voice menus with text-to-speech or recorded prompts in eight
   languages, office hours, wake-up calls and a speaking clock.
 - Distinctive ring for each number or caller, so that a fax or a modem

@@ -56,7 +56,8 @@ The Prometheus configuration:
 | `dpbx_site_legs` | gauge | `site` | The call legs on the WAN link of each site. Only with sites. |
 | `dpbx_queue_waiting` | gauge | `queue` | The callers that wait in each queue |
 | `dpbx_queue_longest_wait_seconds` | gauge | `queue` | The longest wait in each queue |
-| `dpbx_queue_members` | gauge | `queue`, `state` | The members of each queue: `state` is `idle` or `busy` |
+| `dpbx_queue_members` | gauge | `queue`, `state` | The members of each queue: `state` is `idle`, `busy` (on a call or ringing), `paused` or `wrapup` |
+| `dpbx_queue_service_level_percent` | gauge | `queue` | The live service level of each queue ([queues.md](queues.md#service-level)). No sample before the first call of the window. |
 | `dpbx_alarms` | gauge | `severity` | The active alarms of each level: `critical`, `major`, `minor` and `warning` ([alarms.md](alarms.md)) |
 | `dpbx_conference_members` | gauge | `room` | The members of each conference room |
 | `dpbx_calls_total` | counter | `origin`, `disposition`, `mode` | The calls that ended. `disposition` is `answered`, `busy`, `no-answer` or `failed`. `mode` is `voice` or `data`. |

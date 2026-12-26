@@ -69,6 +69,7 @@ the default interval of 30 seconds, a fault raises an alarm after about
 | DNS | `dns` | That the DNS servers answer for the host of each trunk and for the names of `dns` | Major for each name with no answer |
 | Phone registrations | `registrations` | A sudden fall of the registrations, for example after a switch or a router failed | Major when less than half of the most registrations of the last hour stay (with 5 or more) |
 | Cluster | `cluster` | That the other nodes of the cluster send heartbeats | Major for each node with no heartbeats |
+| Queue service levels | `queues` | The live service level of each call queue with a `target` ([queues.md](queues.md#service-level)) | Minor when the level is under the target, with `min_calls` calls or more in the window |
 
 A standby node of a cluster does not register its trunks, so its trunk
 check is quiet.
