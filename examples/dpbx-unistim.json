@@ -1,0 +1,20 @@
+{
+  "sip": {
+    "addr": "0.0.0.0:5060",
+    "users": { "201": "change-me-201" }
+  },
+  "unistim": {
+    "phones": [
+      { "mac": "00:1b:ba:11:22:33", "title": "Front desk",
+        "lines": [ { "user": "220", "label": "Reception" }, { "user": "221" } ],
+        "speeddials": [ { "number": "600", "label": "Echo test" } ] },
+      { "mac": "00:1b:ba:44:55:66", "lines": [ { "user": "222" } ], "ring": 2 }
+    ],
+    "digitmap": ["911", "_2XX", "_NXXNXXXXXX", "_1NXXNXXXXXX"]
+  },
+  "routes": {
+    "600": { "app": "app.echo" },
+    "201": { "app": "app.dial", "args": ["sip:201", "30"] },
+    "_22[0-2]": { "app": "app.dial", "args": ["unistim:${EXTEN}", "30"] }
+  }
+}

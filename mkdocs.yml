@@ -29,6 +29,7 @@ nav:
   - R2 trunks: r2.md
   - Analog phones (FXS): fxs.md
   - Cisco SCCP phones: sccp.md
+  - Nortel UNISTIM phones: unistim.md
   - MGCP gateways: mgcp.md
   - H.323 endpoints: h323.md
   - Mobile network trunks: gsm.md

@@ -37,6 +37,7 @@ import (
 	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
+	unistimch "github.com/D-Modem/pbx/modules/unistim"
 	"github.com/D-Modem/pbx/modules/worker"
 	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/protocol/ss7"
@@ -118,6 +119,8 @@ type fileConfig struct {
 	FXS *fxsch.Config `json:"fxs"`
 	// SCCP are the Cisco SCCP (Skinny) phones; nil for none.
 	SCCP *sccpch.Config `json:"sccp"`
+	// UNISTIM are the Nortel and Avaya UNISTIM phones; nil for none.
+	UNISTIM *unistimch.Config `json:"unistim"`
 	// MGCP are the MGCP media gateways and their lines; nil for none.
 	MGCP *mgcpch.Config `json:"mgcp"`
 	// H323 are the H.323 endpoints; nil for none.
@@ -847,6 +850,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	if cfg.SCCP != nil {
 		ch, err := sccpch.New(*cfg.SCCP, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
+	if cfg.UNISTIM != nil {
+		ch, err := unistimch.New(*cfg.UNISTIM, log)
 		if err != nil {
 			return err
 		}
