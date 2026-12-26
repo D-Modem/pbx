@@ -51,6 +51,8 @@ exactly as it arrives. Fax can also go as T.38.
   and the call ends when the balance is used.
 - Branch offices: bandwidth limits on the WAN link, and a small branch
   server that keeps the phones working when the link stops.
+- Quality of service: D-PBX marks its voice and SIP packets, so that
+  the network gives them priority.
 
 ### Connects to what you have
 

@@ -121,6 +121,12 @@ type Config struct {
 	BanFailures   int `json:"ban_failures"`    // failed authentications before a ban; default 5
 	BanWindow     int `json:"ban_window"`      // seconds in which the failures count; default 600
 	BanTime       int `json:"ban_time"`        // seconds of a ban; default 3600
+
+	// DSCP is the DSCP marking of the SIP and RTP packets (qos.go).
+	// Trunks and lines can change it.
+	DSCP DSCPConfig `json:"dscp"`
+	// LineDSCP is the DSCP marking of a line, by user, over DSCP.
+	LineDSCP map[string]DSCPConfig `json:"line_dscp"`
 }
 
 // setDefaults puts the default values in the fields that are zero.
@@ -296,6 +302,9 @@ func (c *Channel) parseConfig() error {
 	}
 	if c.trusted, err = parsePrefixes(c.cfg.Trusted); err != nil {
 		return fmt.Errorf("trusted: %w", err)
+	}
+	if err := c.cfg.checkDSCP(); err != nil {
+		return err
 	}
 	if c.prefer, err = parseCodecs(c.cfg.Codecs); err != nil {
 		return err
@@ -940,8 +949,13 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	defer dlg.Close()
 	dlg.Respond(100, "Trying", nil)
 
+	line := ""
+	if caller.Authenticated && caller.Trunk == "" {
+		line = caller.User
+	}
 	call := &call{ch: c, ep: ep, dlg: dlg, offer: offer, srtp: srtpMode, trusted: trusted, caller: caller, local: ep.mediaAddr(req), prefer: c.prefer,
-		ref: newReferable(caller, caller.Authenticated && caller.Trunk == ""), sca: app, undoSCA: undoSCA, replaces: replaces, grant: grant, site: site}
+		ref: newReferable(caller, caller.Authenticated && caller.Trunk == ""), sca: app, undoSCA: undoSCA, replaces: replaces, grant: grant, site: site,
+		marks: c.marks(from, line)}
 	defer call.endAppearance()
 	defer call.releaseGrant() // a grant for a modem replaces the first grant
 	if from != nil && from.prefer != nil {

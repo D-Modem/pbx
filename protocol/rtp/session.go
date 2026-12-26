@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/D-Modem/pbx/media"
+	"github.com/D-Modem/pbx/system/qos"
 )
 
 // Session is one RTP stream on a UDP socket. It implements
@@ -85,6 +86,9 @@ type SessionConfig struct {
 	// Checker answers the ICE connectivity checks (STUN) that arrive
 	// on the socket, or is nil if ICE is not negotiated.
 	Checker Checker
+	// DSCP is the DSCP value (RFC 2474) of the packets that the
+	// session sends, for example 46 (EF) for voice; 0 for none.
+	DSCP int
 }
 
 // Checker answers the STUN connectivity checks of ICE on the RTP
@@ -131,6 +135,10 @@ func Listen(local netip.AddrPort, cfg SessionConfig) (*Session, error) {
 	conn, err := net.ListenUDP("udp", net.UDPAddrFromAddrPort(local))
 	if err != nil {
 		return nil, err
+	}
+	if cfg.DSCP > 0 {
+		// A mark that cannot be set does not stop the call.
+		qos.SetConn(conn, cfg.DSCP)
 	}
 	s := &Session{
 		conn: conn, format: cfg.Format, pt: cfg.PT, evPT: cfg.EventPT, cnPT: cfg.CNPT, latch: cfg.Latch,
