@@ -30,7 +30,6 @@ The top folders group the packages by their job:
 | `cmd/` | The programs: `dpbx` and `dpbx-setup` |
 | `core/`, `module/`, `modules/` | The switch and the dialplan, the module system, and the modules (channels and apps) |
 | `protocol/` | Wire protocols: SIP media (SDP, RTP, SRTP, DTLS-SRTP, ICE), IAX2, ISDN, SS7, DAHDI, cellular modems, PPP, the media bus and packet capture |
-| `protocol/r2/` | MFC-R2 signalling: the line signals in the ABCD bits, the variants of the countries, and the compelled register cycle of the calling side (`Dial`) and of the called side (`Receive`) |
 | `media/` | Audio and documents: formats, codecs, tones, prompts, music on hold, speech (TTS and ASR) and fax files |
 | `service/` | Telephony services: call records, routing, screening, voicemail, phonebook, users and their log-ins, cluster, fraud protection, metrics and provisioning |
 | `system/` | The management of the machine: the web GUI, the console, the control API, the installer, updates, backups, the sandbox, networks and the database |
@@ -65,6 +64,7 @@ The packages in each folder:
 | `media/mfr2/` | The tones of MFC-R2 register signals: a generator and a detector (Goertzel filters) for the forward and the backward tones |
 | `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
 | `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
+| `protocol/r2/` | MFC-R2 signalling: the line signals in the ABCD bits, the variants of the countries, and the compelled register cycle of the calling side (`Dial`) and of the called side (`Receive`) |
 | `protocol/sccp/`, `modules/sccp/` | Cisco SCCP (Skinny) phones: the messages, and the `sccp` channel. The read loop of the TCP session answers the requests about the buttons, and gives the hook and the keys to the station of the phone ([sccp.md](sccp.md), [sccp-details.md](sccp-details.md)) |
 | `protocol/mgcp/`, `modules/mgcp/` | MGCP gateways: the messages, the retransmission of commands and the responses to repeated commands, and the `mgcp` channel. Each line has a station; a sender goroutine sends the last request of the line ([mgcp.md](mgcp.md), [mgcp-details.md](mgcp-details.md)) |
 | `modules/internal/station/` | The call logic of a phone that sends its hook and its keys one at a time: the dial tone, the digits, the route, the ring and the answer. One goroutine of each phone owns the state. A channel gives the signals of its protocol (a `Device`) and the audio of each call (a `Media`) ([sccp.md](sccp.md)) |
