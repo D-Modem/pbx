@@ -94,6 +94,7 @@ pages, for example the alarms that no operator acknowledged.
 | Trunks | All trunk settings ([sip.md](sip.md#trunks)) and the toll fraud limits |
 | Routes | The routes of each context ([dialplan.md](dialplan.md#contexts)) |
 | Changed numbers | The old and new numbers of the intercept messages ([intercept.md](intercept.md#changed-numbers)). The page is there only when a route uses `app.intercept`. |
+| Voice menus | Call flows that you make with boxes and links on a canvas ([ivr.md](ivr.md#visual-editor)) |
 | Fax | Sends PDF or TIFF files as one fax, and shows the last 50 faxes with their state ([fax.md](fax.md#fax-from-the-web-gui)). The page is there only when `app.worker` can send faxes. |
 | Devices | The phones, ATAs and gateways that get their configuration from D-PBX ([provisioning.md](provisioning.md#devices-page)): add a device or adopt an unknown device, set its lines and settings, make extensions for the empty lines, see and download its files, resync it, and change its token. The page is there only with a `"provision"` object. |
 | Key labels | Makes a PDF of the paper key labels of a phone, with the company brand, on a paper size that you select ([key-labels.md](key-labels.md)). The page of a device has a link that fills in the labels of its lines. |
