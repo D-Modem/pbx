@@ -203,7 +203,9 @@ func TestConfig(t *testing.T) {
 		func(s *SpanConfig) { s.BChannels = "1-40" },
 		func(s *SpanConfig) { s.PTMP = true },
 		func(s *SpanConfig) { s.Side, s.CallCompletion = "network", true },
-		func(s *SpanConfig) { s.Protocol = "dpnss" },
+		func(s *SpanConfig) { s.Protocol = "ss7" },
+		func(s *SpanConfig) { s.Type, s.Protocol = "bri", "dpnss" },
+		func(s *SpanConfig) { s.Protocol, s.MWI = "dpnss", map[string]string{"201": "4201"} },
 		func(s *SpanConfig) { s.Protocol, s.CallCompletion = "qsig", true },
 		func(s *SpanConfig) { s.MWI = map[string]string{"201": "4201"} },
 	} {

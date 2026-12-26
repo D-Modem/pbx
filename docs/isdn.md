@@ -12,8 +12,8 @@ D-PBX can be either side of a line:
 - The network side: D-PBX is the exchange of the line, for example
   for an old ISDN PBX or an ISDN terminal adapter.
 
-A line can also be a QSIG tie line to another PBX. Refer to
-[QSIG tie lines](#qsig-tie-lines).
+A line can also be a tie line to another PBX: QSIG or DPNSS. Refer to
+[QSIG tie lines](#qsig-tie-lines) and [DPNSS tie lines](#dpnss-tie-lines).
 
 ## Before you start
 
@@ -50,7 +50,7 @@ Add an `"isdn"` object to the configuration file of `dpbx serve`:
 | `name` | | A unique name. Dial targets and incoming calls use it. |
 | `type` | `pri` | `pri` or `bri` |
 | `side` | `user` | `user` or `network` |
-| `protocol` | `etsi` | `etsi` (a line from a telephone company or to an ISDN device) or `qsig` (a tie line to another PBX). See [QSIG tie lines](#qsig-tie-lines). |
+| `protocol` | `etsi` | `etsi` (a line from a telephone company or to an ISDN device), `qsig` or `dpnss` (a tie line to another PBX). See [QSIG tie lines](#qsig-tie-lines) and [DPNSS tie lines](#dpnss-tie-lines). |
 | `call_completion` | false | On the user side of an `etsi` line, accept the call completion offers of the network (CCBS-T and CCNR-T). See [call completion](#call-completion). |
 | `mwi` | | Only `qsig`. Voicemail boxes of D-PBX and the numbers of phones on the other PBX, for example `{"201": "4201"}`. D-PBX sends the message waiting lamp of each box to its phone. |
 | `ptmp` | false | On the user side of a basic rate line, ask the network for a TEI (point-to-multipoint). Without it, the TEI is 0 (point-to-point). |
@@ -184,6 +184,40 @@ Then send the call to the box of the user that forwarded it:
 Add the boxes to `mwi`, so that the lamps of the phones show the
 messages.
 
+## DPNSS tie lines
+
+DPNSS 1 is the tie line protocol of many PBXs in the United Kingdom,
+for example older BT, Siemens, Mitel and Ericsson systems. D-PBX uses
+it on an E1 line. The D channel is timeslot 16, as for ISDN.
+
+1. On the other PBX, set the E1 line to DPNSS. Make one PBX "A" and
+   the other PBX "B". The "X" and "Y" ends of the channels are the same
+   as "A" and "B".
+2. Set the span of D-PBX. The `network` side is PBX A. The `user`
+   side is PBX B:
+
+        "isdn": {
+          "spans": [
+            {"name": "tie", "channel": 1, "protocol": "dpnss",
+             "side": "network", "context": "from-old-pbx"}
+          ]
+        }
+
+3. Add routes from the numbers of the other PBX to
+   `isdn:<number>@tie`, and add the `from-old-pbx` context.
+
+D-PBX supports these DPNSS services:
+
+| Service | What D-PBX does |
+| --- | --- |
+| Simple telephony calls (section 6) | Calls in the two directions on the 30 real channels. D-PBX sends all the digits at once, and accepts digits in more than one message. PBX A takes the first free channels, PBX B the last ones. If both PBXs take the same channel at the same time, PBX A keeps it. |
+| Caller number and name | D-PBX sends the number of the caller (OLI) and the name (TEXT, 24 characters or fewer). A name loses its accents. If the caller hides the caller ID, D-PBX does not send the name. D-PBX reads the number and the name of an incoming caller. |
+| Diversion (section 11) | A forwarded call tells the other PBX the user that forwarded it and the reason (DVG). D-PBX reads it into `${DIVERTED}`. When the other PBX diverts a call from D-PBX (DVT in the NAM), D-PBX calls the new number on a new channel, three times or fewer. |
+
+D-PBX refuses data calls and calls on virtual channels. It refuses a
+call with a string that it does not know, if the string must be known
+(the string suffixes B, E, H, K, N, Q, T, W and Z).
+
 ## Limits
 
 - D-PBX sends all digits in SETUP. It does not do overlap sending.
@@ -192,6 +226,10 @@ messages.
   [QSIG tie lines](#qsig-tie-lines). For example, there is no call
   transfer information (ECMA-178) yet. A transferred call continues,
   but the other PBX does not get the new name and number.
+- DPNSS has no transfer, hold, three-party, call back or message
+  waiting services yet. A transferred call continues, but the other
+  PBX does not get the new name and number. DPNSS works only on E1
+  lines, not on the DASS 2 or X.21 links.
 - On a basic rate line, the network side supports one terminal with
   TEI 0 (point-to-point).
 - Early media (tones before the answer) is not connected.
