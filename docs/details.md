@@ -66,6 +66,8 @@ The packages in each folder:
 | `protocol/sccp/`, `modules/sccp/` | Cisco SCCP (Skinny) phones: the messages, and the `sccp` channel. The read loop of the TCP session answers the requests about the buttons, and gives the hook and the keys to the station of the phone ([sccp.md](sccp.md), [sccp-details.md](sccp-details.md)) |
 | `protocol/mgcp/`, `modules/mgcp/` | MGCP gateways: the messages, the retransmission of commands and the responses to repeated commands, and the `mgcp` channel. Each line has a station; a sender goroutine sends the last request of the line ([mgcp.md](mgcp.md), [mgcp-details.md](mgcp-details.md)) |
 | `modules/internal/station/` | The call logic of a phone that sends its hook and its keys one at a time: the dial tone, the digits, the route, the ring and the answer. One goroutine of each phone owns the state. A channel gives the signals of its protocol (a `Device`) and the audio of each call (a `Media`) ([sccp.md](sccp.md)) |
+| `protocol/per/` | The aligned Packed Encoding Rules of ASN.1 (X.691), with Go structs that have `per` tags ([h323-details.md](h323-details.md)) |
+| `protocol/h323/`, `modules/h323/` | H.323 endpoints: the H.225.0 and H.245 messages, and the `h323` channel with Fast Start, H.245 tunnelling and a separate H.245 connection ([h323.md](h323.md), [h323-details.md](h323-details.md)) |
 | `modules/internal/digitmap/` | The digit map of the phones that send one key at a time: tells when a number is complete ([fxs.md](fxs.md), [sccp.md](sccp.md)) |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
@@ -301,6 +303,7 @@ Other benchmarks:
 | Encode and decode one Q.921 I frame (`./protocol/isdn/q921`) | 20 ns | 0 |
 | Read one SCCP message (`./protocol/sccp`) | 24 ns | 0 |
 | Parse one MGCP NTFY (`./protocol/mgcp`) | 1.2 µs | 10 |
+| Decode and encode one H.323 Setup (`./protocol/h323`) | 6.3 µs | 32 |
 | Decode one received SMS (`./protocol/mobile/pdu`) | 355 ns | 5 |
 | Screen one trunk call against 1,000 blocked numbers and two prefixes (`./screen`) | 186 ns | 2 |
 | Check if a dialled number is an emergency number (`./core`) | 26 ns | 0 |

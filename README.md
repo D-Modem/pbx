@@ -106,6 +106,7 @@ exactly as it arrives. Fax can also go as T.38.
   speed dials and message lamp, and their configuration file.
 - The lines of MGCP gateways: ATAs and the FXS ports of Cisco IOS
   voice gateways.
+- H.323 video phones, room systems and gateways, with G.711 audio.
 - ISDN terminal adapters (V.110, V.120, X.75) dial in to the BBS and
   dial-up internet.
 - SMS on the numbers of your Telnyx or Twilio trunk, to and from the
