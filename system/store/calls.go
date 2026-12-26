@@ -37,6 +37,7 @@ type CallFilter struct {
 	Number      string    // a part of src, dst or peer
 	User        string    // only the calls of this user: src or dst is the user, or peer is "sip:" and the user
 	Disposition string    // for example "answered"
+	ID          int64     // only the row with this id
 	Before      int64     // only rows with a smaller id, for the next page
 	Limit       int       // the most rows; default 50
 	Transcripts bool      // read the summaries; the database must be at TranscriptVersion
@@ -82,6 +83,9 @@ func (s *Store) ListCalls(ctx context.Context, tenant int64, f CallFilter) ([]Ca
 	}
 	if f.Before > 0 {
 		add("c.id < ?", f.Before)
+	}
+	if f.ID > 0 {
+		add("c.id = ?", f.ID)
 	}
 	if f.Number != "" {
 		like := "%" + likeEscape(f.Number) + "%"

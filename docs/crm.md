@@ -2,18 +2,18 @@
 
 D-PBX connects to these CRM systems:
 
-| CRM | Caller lookup | Call log |
-| --- | --- | --- |
-| HubSpot | Yes | Yes: a call activity on the contact |
-| Salesforce | Yes: contacts and accounts | Yes: a completed task of the type call |
-| Zoho CRM | Yes | Yes: a record in the module Calls |
-| Microsoft 365 contacts | Yes | No |
-| Pipedrive | Yes: persons | Yes: a call log on the person |
-| Zoho Desk | Yes: contacts | Yes: a call activity on the contact, if you set `department_id` |
-| Dynamics 365 | Yes: contacts | Yes: a phone call activity about the contact |
-| Odoo | Yes: contacts (partners) | Yes: a note on the contact |
-| SuiteCRM | Yes: contacts | Yes: a held call on the contact |
-| vtiger CRM | Yes: contacts | Yes: a held call event on the contact |
+| CRM | Caller lookup | Call log | Call notes |
+| --- | --- | --- | --- |
+| HubSpot | Yes | Yes: a call activity on the contact | Yes: a note on the contact |
+| Salesforce | Yes: contacts and accounts | Yes: a completed task of the type call | Yes: a completed task |
+| Zoho CRM | Yes | Yes: a record in the module Calls | Yes: a note on the contact |
+| Microsoft 365 contacts | Yes | No | No |
+| Pipedrive | Yes: persons | Yes: a call log on the person | No |
+| Zoho Desk | Yes: contacts | Yes: a call activity on the contact, if you set `department_id` | No |
+| Dynamics 365 | Yes: contacts | Yes: a phone call activity about the contact | No |
+| Odoo | Yes: contacts (partners) | Yes: a note on the contact | No |
+| SuiteCRM | Yes: contacts | Yes: a held call on the contact | No |
+| vtiger CRM | Yes: contacts | Yes: a held call event on the contact | No |
 
 - **Caller lookup**: for an incoming call from a trunk, D-PBX finds
   the contact of the caller. The phones show the name of the contact
@@ -21,6 +21,9 @@ D-PBX connects to these CRM systems:
 - **Call log**: at the end of each call with a number outside, D-PBX
   writes the call to the CRM, with the contact, the direction, the
   result, the talk time and the user.
+- **Call notes**: after the transcript of a call, D-PBX attaches the
+  summary, the transcript and the link to the recording to the
+  contact. See [Call notes](#call-notes).
 - **Click to call**: a link in the CRM rings the phone of the user, and
   then calls the number. See [Click to call](#click-to-call).
 - **Screen pop**: the user portal opens the page of the caller in the
@@ -45,6 +48,7 @@ D-PBX writes each call to each connector that has a call log.
 | `no_log` | `false` | Write no calls; only the caller lookup works |
 | `timeout` | `1500` | The longest wait for a caller lookup, in milliseconds. The caller waits for the lookup. |
 | `cache` | `10` | The time in minutes that D-PBX keeps a lookup result |
+| `notes` | none | The call notes. See [Call notes](#call-notes). |
 | `screen_pop` | | The page that the screen pop opens, with `{number}`, `{id}` and `{name}`. See [Screen pop](#screen-pop). |
 
 A change to the `crm` object needs a restart of `dpbx serve`.
@@ -290,6 +294,37 @@ D-PBX writes these calls:
 D-PBX does not write calls between users. It writes the calls in the
 background. If the CRM fails, the log tells it, and D-PBX does not try
 again.
+
+### Call notes
+
+The call notes need the transcripts ([cdr.md](cdr.md#transcripts-and-summaries)).
+Add a `"notes"` object to the `"crm"` object:
+
+    "crm": {
+      "hubspot": {"token": "pat-na1-..."},
+      "notes": {"link": "https://pbx.example.com"}
+    }
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `link` | none | The address of the web GUI. A note of a call with a recording then has the link to it. The link opens only for an administrator that is logged in. |
+| `no_transcript` | `false` | Leave the transcript out of the notes |
+
+After the transcript of a call (or after the call analytics, if the
+configuration has them), D-PBX writes a note with these parts:
+
+1. The summary of the call.
+2. The link to the recording.
+3. The analytics: the sentiment, the topics and the keyword rules that
+   matched ([analytics.md](analytics.md)).
+4. The transcript. D-PBX cuts a transcript that is longer than about
+   28000 characters.
+5. The result, the user, the talk time and the call ID.
+
+D-PBX writes a note only for a number with a contact in the CRM, and
+only for the calls of the call log (a call with a number outside). The
+CRM gets the text of the transcript, so make sure that your privacy
+rules permit it.
 
 ## Screen pop
 

@@ -86,13 +86,25 @@ func startWorker(ctx context.Context, cfg *fileConfig, name string, version int,
 //   - pool: the AI servers; the transcripts need them.
 //   - hub: gets the "call.transcript" and "call.analytics" events; nil
 //     for none.
-func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, pool *ai.Pool, hub *api.Hub, log *slog.Logger) error {
+//   - notes: gets the notes of each call after the last worker; nil for
+//     none.
+func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, pool *ai.Pool, hub *api.Hub, notes noteSink, log *slog.Logger) error {
 	if cfg.Analytics != nil && cfg.Transcripts == nil {
 		return errors.New(`analytics: it needs "transcripts"`)
 	}
+	if notes != nil && cfg.Transcripts == nil {
+		return errors.New(`crm: the notes need "transcripts"`)
+	}
+	// withNotes adds the call notes to the events of the last worker.
+	withNotes := func(e workerEnv, last bool) func(string, any) {
+		if notes == nil || !last {
+			return e.events
+		}
+		return fanOut(e.events, callNotes(notes, e.st, e.tenant, log))
+	}
 	if cfg.Transcripts != nil {
 		err := startWorker(ctx, cfg, "transcripts", store.TranscriptVersion, dp, hub, func(e workerEnv) (runner, error) {
-			return transcript.New(*cfg.Transcripts, e.st, e.tenant, pool, e.dir, e.events, log)
+			return transcript.New(*cfg.Transcripts, e.st, e.tenant, pool, e.dir, withNotes(e, cfg.Analytics == nil), log)
 		})
 		if err != nil {
 			return err
@@ -100,7 +112,7 @@ func startTranscripts(ctx context.Context, cfg *fileConfig, dp *core.Dialplan, p
 	}
 	if cfg.Analytics != nil {
 		return startWorker(ctx, cfg, "analytics", store.AnalyticsVersion, dp, hub, func(e workerEnv) (runner, error) {
-			w, err := analytics.New(*cfg.Analytics, e.st, e.tenant, pool, e.dir, e.events, log)
+			w, err := analytics.New(*cfg.Analytics, e.st, e.tenant, pool, e.dir, withNotes(e, true), log)
 			if err == nil {
 				cfg.analytics = func(ctx context.Context, from, to time.Time) (analytics.Summary, error) {
 					calls, err := e.st.AnalyzedCalls(ctx, e.tenant, from, to)

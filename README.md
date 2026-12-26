@@ -99,7 +99,9 @@ exactly as it arrives. Fax can also go as T.38.
 - CRMs and dialers with CTI (CSTA): screen pop and click to dial.
 - Caller names and call logs in HubSpot, Salesforce, Zoho, Pipedrive,
   Dynamics 365, Odoo, SuiteCRM and vtiger. The user portal opens the page
-  of the caller in the CRM when the phone rings.
+  of the caller in the CRM when the phone rings. Call notes with the
+  summary, the transcript and the recording link on the contact in
+  HubSpot, Salesforce and Zoho CRM.
 - Workflows with no code in Zapier, Make and n8n: a missed call, a
   voicemail or an alarm starts a workflow, and a workflow can call a
   number or open a door.

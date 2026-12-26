@@ -941,6 +941,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		wait := helpdesk.Start(deskCtx, hub, cfg.Helpdesk, log)
 		defer func() { deskCancel(); wait() }()
 	}
+	var notes noteSink // the CRM, for the call notes; nil for none
 	var crmc *crm.CRM
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
@@ -952,6 +953,9 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		crmc = c
 		recorders = append(recorders, c)
 		dp.SetCallerLookup(c)
+		if cfg.CRM.Notes != nil {
+			notes = c
+		}
 	}
 	// app.hotel gives the rooms their class of service and gets the
 	// calls of the guests for their charges.
@@ -959,7 +963,7 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	dp.SetRestrictor(hotels)
 	recorders = append(recorders, hotels)
 	dp.SetRecorder(module.Recorders(recorders...))
-	if err := startTranscripts(ctx, cfg, dp, pool, hub, log); err != nil {
+	if err := startTranscripts(ctx, cfg, dp, pool, hub, notes, log); err != nil {
 		return err
 	}
 
