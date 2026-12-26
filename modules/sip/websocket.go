@@ -1,7 +1,6 @@
 package sip
 
 import (
-	"crypto/tls"
 	"fmt"
 	"net"
 
@@ -31,23 +30,12 @@ func (c *Channel) webSocketSpecs(nets network.Set) ([]endpointSpec, error) {
 	var out []endpointSpec
 	for i, w := range c.cfg.WebSocket {
 		sp := endpointSpec{name: fmt.Sprintf("websocket%d", i), addr: w.Addr, host: c.host, auto: c.cfg.Host == hostAuto, transport: "ws"}
-		if (w.TLSCert == "") != (w.TLSKey == "") {
-			return nil, fmt.Errorf("websocket[%d]: give tls_cert and tls_key together", i)
+		get, err := c.certSource(fmt.Sprintf("websocket[%d]", i), w.TLSCert, w.TLSKey, w.ACME)
+		if err != nil {
+			return nil, err
 		}
-		switch {
-		case w.ACME && w.TLSCert != "":
-			return nil, fmt.Errorf("websocket[%d]: give acme or tls_cert, not both", i)
-		case w.ACME:
-			if c.certs == nil {
-				return nil, fmt.Errorf("websocket[%d]: acme needs \"acme\" in the configuration", i)
-			}
-			sp.transport, sp.getCert = "wss", c.certs.GetCertificate
-		case w.TLSCert != "":
-			cert, err := tls.LoadX509KeyPair(w.TLSCert, w.TLSKey)
-			if err != nil {
-				return nil, fmt.Errorf("websocket[%d]: %w", i, err)
-			}
-			sp.transport, sp.getCert = "wss", func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }
+		if get != nil {
+			sp.transport, sp.getCert = "wss", get
 		}
 		if w.Network != "" {
 			_, port, err := net.SplitHostPort(w.Addr)

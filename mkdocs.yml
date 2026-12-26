@@ -16,6 +16,8 @@ nav:
   - Database: store.md
   - SIP: sip.md
   - Encrypted media (SRTP): srtp.md
+  - Microsoft Teams Direct Routing: teams.md
+  - Zoom Phone BYOC: zoom.md
   - Browser phones (WebRTC): webrtc.md
   - Fax over IP (T.38): fax.md
   - Video calls: video.md

@@ -165,6 +165,12 @@ func TestDNSTrunks(t *testing.T) {
 	if r := Trunks(func() []Trunk { return ts }).Run(context.Background()); r[0].Severity != alarm.Critical {
 		t.Errorf("all down: %+v", r)
 	}
+	// A keepalive trunk (Microsoft Teams) is down when it does not
+	// answer OPTIONS.
+	ts = []Trunk{{Name: "a", Registered: true}, {Name: "teams", Keepalive: true, Error: "timeout"}}
+	if r := Trunks(func() []Trunk { return ts }).Run(context.Background()); r[1].Severity != alarm.Major || r[1].Text != "no answer to OPTIONS: timeout" {
+		t.Errorf("keepalive down: %+v", r)
+	}
 }
 
 // TestRegistrations checks the fall of the registrations.

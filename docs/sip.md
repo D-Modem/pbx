@@ -104,10 +104,47 @@ trunk in `"trunks"` has these fields:
 | `allow`, `deny` | the defaults of `guard` | Number prefixes that can or cannot go out ([security.md](security.md)) |
 | `max_calls`, `max_calls_hour`, `max_spend_day` | no limit | The limits of the trunk |
 | `network` | the first `listen` entry | The network of the trunk, usually the internet network. See [networks.md](networks.md). |
+| `contact_host` | the IP address of D-PBX | The DNS name of D-PBX in the Contact of the requests and responses of the trunk, and the default of `from_domain`. Microsoft Teams and Zoom need it. The name must agree with the TLS certificate of D-PBX. |
+| `fallback` | none | More hosts after `host`, in sequence. D-PBX uses their servers when the servers of `host` do not answer. A trunk with `proxy` does not use them. |
+| `headers` | none | Headers to add to the `INVITE` and `OPTIONS` requests of the trunk, for example `{"X-MS-SBC": "D-Modem/D-PBX"}` |
+| `keepalive` | 0 (off) | Send `OPTIONS` to the current server at this interval in seconds. See [Keepalive](#keepalive). |
 
 The `"sip"` object also has `tls_ca`: a PEM file of more CA
 certificates for `tls` trunks. Use it for a provider with a private
 CA. D-PBX always uses the CA certificates of the system too.
+
+### The TLS socket
+
+Some providers open TLS connections to D-PBX, for example Microsoft
+Teams and Zoom. For these providers, add `"tls"` to the `"sip"`
+object:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `port` | 5061 | The TCP port. D-PBX opens it on the address of each UDP socket. |
+| `tls_cert`, `tls_key` | none | The PEM certificate file (with the chain) and its private key |
+| `acme` | false | Use the certificate of `"acme"` ([certificates.md](certificates.md)), in place of `tls_cert` and `tls_key` |
+
+```json
+"tls": {"port": 5061, "acme": true}
+```
+
+D-PBX also sends this certificate as the client certificate on the
+`tls` trunks (mutual TLS). A `tls` trunk then gives the port of the
+TLS socket in its Contact, so that the provider connects to that port.
+D-PBX asks for the certificate of a client, but it does not need one:
+the address of the trunk is the check.
+
+### Keepalive
+
+With `keepalive`, D-PBX sends `OPTIONS` to the current server of the
+trunk at each interval. Any response tells that the server is up. If
+the server does not answer, the next server becomes the current
+server, and the next calls go to it.
+
+The state shows in the health checks ([alarms.md](alarms.md)): a trunk
+that does not answer `OPTIONS` is a major alarm. If no trunk answers,
+the alarm is critical.
 
 ### Incoming calls from a trunk
 
@@ -174,21 +211,34 @@ If a check fails, the caller gets `403 Forbidden` (checks 1 and 2) or
 ### Provider presets
 
 A preset gives the host, the outbound proxy, the transport, the
-registration, the codecs and the media encryption of a provider. A
+registration, the codecs and the media encryption of a provider. The
+presets of cloud phone systems also give the `fallback` hosts, the
+`match` ranges, the `headers` and the `keepalive`, and they need
+`contact_host`. A
 field that the trunk sets replaces the field of the preset. The preset
 sets `register` only if the trunk has a `password`: a trunk with IP
 authentication does not register.
 
 | `provider` | Host | Notes |
 | --- | --- | --- |
+| `aaisp` | `voiceless.aa.net.uk` | Andrews & Arnold (UK). The user is the full number in international format. PCMA first. Registers. |
+| `anveo` | `sbc.anveo.com` | Anveo Direct. IP authentication from a static public address. Numbers start with the dialing prefix of the account. |
 | `bandwidth` | `account` | IP authentication. Set `account` (or `host`) to the SIP peer address, and set `match`. |
+| `callcentric` | `sip.callcentric.net` | Registers. `match` is the Callcentric ranges, because Callcentric sends calls from all its servers. |
+| `easybell` | `secure.sip.easybell.de` | easybell (Germany). TLS with SRTP required. Registers. |
 | `flowroute` | `<region>.sip.flowroute.com` | Regions: `us-east-va` (default), `us-west-or`, `eu-west-ldn`, `sa-east-sp`, `ap-southeast-sg`. Registers. |
+| `plivo` | `<account>.zt.plivo.com` | Plivo Zentrunk. `account` is the first part of the termination SIP domain. |
+| `signalwire` | `<account>.sip.signalwire.com` | `account` is the name of the space. The user and password are of a SIP endpoint. Registers. |
 | `sipgate` | `sipgate.de`, proxy `sip.sipgate.de:5061` | sipgate trunking in Germany. TLS with SRTP required. Registers. |
 | `sipgate-uk` | `sipconnect.sipgate.co.uk` | Registers |
 | `telnyx` | `sip.telnyx.com` | Transport `auto`. Registers with a credentials connection. |
 | `twilio` | `<account>.pstn.twilio.com` | Elastic SIP Trunking. `account` is the name of the termination URI. Set `match` to the Twilio signaling ranges. |
 | `voipms` | `<region>.voip.ms` | Set `region` to the server, for example `montreal`. Registers. |
+| `teams` | `sip.pstnhub.microsoft.com:5061`, then `sip2` and `sip3` | Microsoft Teams Direct Routing. See [teams.md](teams.md). |
+| `voipfone` | `sip.voipfone.net` | Voipfone (UK). The user is the account number. Registers. |
 | `vonage` | `<account>.sip-<region>.vonage.com` | Regions: `us` (default), `eu`, `ap`. SRTP required. |
+| `zadarma` | `sip.zadarma.com` | The user is the SIP number. Registers. |
+| `zoom` | `account` | Zoom Phone BYOC. `account` is the Zoom SBC address. See [zoom.md](zoom.md). |
 
 ```json
 "pstn": {"provider": "flowroute", "region": "us-west-or", "user": "12345678", "password": "change-me"}

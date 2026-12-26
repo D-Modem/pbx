@@ -5,6 +5,7 @@
 {{else if $.TrunkTest}}<div class="actions"><a href="/trunks/{{.ID}}/test">Test the servers</a></div>
 {{end}}<form class="grid" method="post" action="{{if $.New}}/trunks{{else}}/trunks/{{.ID}}{{end}}">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{if .Provider}}<input type="hidden" name="provider" value="{{.Provider}}">{{end}}
   <label for="name">Name</label><input id="name" name="name" value="{{.Name}}" required>
   <p class="hint">Routes use it: sip:number@name.</p>
   <label for="host">Host</label><input id="host" name="host" value="{{.Host}}" placeholder="sip.example.net" required>
@@ -23,6 +24,10 @@
   <p class="hint">Empty for IP authentication.{{if not $.New}} Empty: no change.{{end}}</p>
   <label for="from_user">Caller ID</label><input id="from_user" name="from_user" value="{{.FromUser}}" placeholder="+15550001111">
   <label for="from_domain">From domain</label><input id="from_domain" name="from_domain" value="{{.FromDomain}}">
+  <label for="contact_host">Contact host</label><input id="contact_host" name="contact_host" value="{{.ContactHost}}" placeholder="sbc.example.com">
+  <p class="hint">The DNS name of D-PBX in its TLS certificate. Microsoft Teams and Zoom need it. Empty: the IP address.</p>
+  <label for="keepalive">Keepalive (s)</label><input id="keepalive" name="keepalive" value="{{if .Keepalive}}{{.Keepalive}}{{end}}" inputmode="numeric" placeholder="{{if .Provider}}from the preset{{else}}off{{end}}">
+  <p class="hint">Send OPTIONS at this interval and show the state of the trunk.</p>
   <label for="register">Register</label><input id="register" name="register" type="checkbox" {{if .Register}}checked{{end}}>
   <label for="gin">Register all numbers</label><input id="gin" name="gin" type="checkbox" {{if .GIN}}checked{{end}}>
   <p class="hint">SIPconnect 2.0 (RFC 6140): one registration for all numbers of the account. Use it only if the provider asks for it.</p>

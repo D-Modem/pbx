@@ -137,8 +137,14 @@ func diagnosticChecks(cfg *fileConfig, ac *alarmsConfig, ch module.Module, node 
 		health.Trunks(func() []health.Trunk {
 			var out []health.Trunk
 			for _, t := range trunks() {
-				if t.Register && !t.Standby {
+				switch {
+				case t.Standby:
+				case t.Register:
 					out = append(out, health.Trunk{Name: t.Name, Registered: t.Registered, Error: t.Error, Fails: t.Fails})
+				case t.Keepalive && !t.UpSince.IsZero():
+					// A trunk with no registration (Microsoft Teams, Zoom) is
+					// up while it answers the keepalive OPTIONS.
+					out = append(out, health.Trunk{Name: t.Name, Registered: t.Up, Error: t.UpError, Keepalive: true})
 				}
 			}
 			return out

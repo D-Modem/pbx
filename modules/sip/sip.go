@@ -104,6 +104,10 @@ type Config struct {
 	// the "siprec" option or its "siprec" setting.
 	SIPREC *SIPRECConfig `json:"siprec"`
 	TLSCA  string        `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// TLS is a SIP over TLS socket for the trunks that connect to
+	// D-PBX with TLS; nil for none. Its certificate is also the client
+	// certificate of the TLS trunks (mutual TLS).
+	TLS *TLSConfig `json:"tls"`
 	// SharedLines are the users that are a line on more than one
 	// phone (shared call appearances), by user. See docs/shared-lines.md.
 	SharedLines map[string]SharedLine `json:"shared_lines"`
@@ -170,6 +174,7 @@ type Channel struct {
 	pubChanged chan struct{}      // closed when the public address changes
 	stopPublic func()             // ends the subscription to the public address; nil if none
 	certs      module.Certificate // the ACME certificate of the host; nil if the host has none
+	clientCert certFunc           // the certificate of the TLS socket, for mutual TLS to the trunks; nil for none
 
 	auth    *auth
 	reg     *registrar
@@ -239,6 +244,9 @@ func (c *Channel) Provision(host module.Host) error {
 	}
 	if cs, ok := host.(module.Certificate); ok {
 		c.certs = cs
+	}
+	if err := c.tlsSocket(specs); err != nil {
+		return err
 	}
 	ws, err := c.webSocketSpecs(nets)
 	if err != nil {
@@ -324,6 +332,9 @@ func (c *Channel) parseConfig() error {
 // CA certificates and the certificates of Config.TLSCA.
 func (c *Channel) tlsConfig() (*tls.Config, error) {
 	conf := &tls.Config{MinVersion: tls.VersionTLS12}
+	if get := c.clientCert; get != nil {
+		conf.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return get(nil) }
+	}
 	if c.cfg.TLSCA == "" {
 		return conf, nil
 	}
@@ -433,8 +444,8 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 	return nil
 }
 
-// startLoops starts a registration loop for each trunk with register
-// that has none. The caller holds c.loopsMu, and c.ctx is set.
+// startLoops starts a registration loop for each trunk with register,
+// and a keepalive loop for each trunk with keepalive, that has none. The caller holds c.loopsMu, and c.ctx is set.
 func (c *Channel) startLoops() {
 	if c.standby {
 		return
@@ -443,12 +454,17 @@ func (c *Channel) startLoops() {
 		c.loops = make(map[*trunk]context.CancelCauseFunc)
 	}
 	for _, t := range *c.trunks.Load() {
-		if _, ok := c.loops[t]; ok || !t.cfg.Register {
+		if _, ok := c.loops[t]; ok || (!t.cfg.Register && t.cfg.Keepalive == 0) {
 			continue
 		}
 		ctx, cancel := context.WithCancelCause(c.ctx)
 		c.loops[t] = cancel
-		go c.registerLoop(ctx, t)
+		if t.cfg.Keepalive > 0 {
+			go c.keepaliveLoop(ctx, t)
+		}
+		if t.cfg.Register {
+			go c.registerLoop(ctx, t)
+		}
 	}
 }
 
@@ -932,7 +948,11 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	if grant.Release != nil {
 		defer grant.Release() // also when the call cannot start
 	}
-	dlg, err := ep.dialogs.ReadInvite(req, tx)
+	var contact *sip.ContactHeader
+	if from != nil {
+		contact = from.contactHeader(ep)
+	}
+	dlg, err := ep.dialogs.ReadInvite(req, tx, contact)
 	if err != nil {
 		c.respond(req, tx, 400, "Bad Request")
 		return

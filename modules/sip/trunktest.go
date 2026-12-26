@@ -60,6 +60,10 @@ func (c *Channel) probe(ctx context.Context, ep *endpoint, t *trunk, s server) T
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
 	req.AppendHeader(&sip.ToHeader{Address: t.uri("")})
+	// Microsoft Teams sends its OPTIONS to the host of this Contact,
+	// and refuses a Contact with an IP address.
+	req.AppendHeader(&sip.ContactHeader{Address: t.contact(ep, "dpbx")})
+	t.addHeaders(req)
 	req.SetDestination(s.addr.String())
 	if s.transport != "udp" {
 		req.SetTransport(s.transport)

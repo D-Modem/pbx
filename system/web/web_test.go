@@ -877,4 +877,33 @@ func TestTrunkPresetAndTest(t *testing.T) {
 	if page := body(t, res); res.StatusCode != http.StatusOK || !strings.Contains(page, "192.0.2.10:5060") || !strings.Contains(page, "12ms") {
 		t.Errorf("the test page: %s\n%s", res.Status, page)
 	}
+
+	// A Microsoft Teams trunk keeps its preset and needs the SBC name.
+	res, err = c.Get(srv.URL + "/trunks/new?provider=teams")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, `name="provider" value="teams"`) || !strings.Contains(page, `value="sip.pstnhub.microsoft.com:5061"`) {
+		t.Errorf("the teams form has no preset fields")
+	}
+	teams := url.Values{"csrf": {csrf}, "name": {"teams"}, "host": {"sip.pstnhub.microsoft.com:5061"}, "provider": {"teams"},
+		"transport": {"tls"}, "codecs": {"PCMU"}, "enabled": {"on"}}
+	res, err = c.PostForm(srv.URL+"/trunks", teams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, res); !strings.Contains(page, "needs the SBC name") {
+		t.Error("a teams trunk with no contact host: no error")
+	}
+	teams.Set("contact_host", "sbc.example.com")
+	res, err = c.PostForm(srv.URL+"/trunks", teams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body(t, res)
+	trunks, err = s.ListTrunks(ctx, tenant)
+	i := slices.IndexFunc(trunks, func(t store.Trunk) bool { return t.Name == "teams" })
+	if err != nil || i < 0 || trunks[i].Provider != "teams" || trunks[i].ContactHost != "sbc.example.com" {
+		t.Fatalf("teams trunk %+v %v", trunks, err)
+	}
 }

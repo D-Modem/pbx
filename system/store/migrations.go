@@ -275,6 +275,11 @@ var Migrations = []Migration{
 		{Name: "modem_handshake_ms", Type: TypeInt, Null: true},   // the time from the answer to the connect
 		{Name: "modem_reason", Type: TypeString, Null: true},      // how the call ended
 	}}}},
+	{Version: 18, Name: "trunk provider presets", Add: []Addition{{"pbx_trunks", []Column{
+		{Name: "provider", Type: TypeString, Null: true},     // the preset of service/sipprov, for example "teams"
+		{Name: "contact_host", Type: TypeString, Null: true}, // the DNS name of D-PBX in Contact (Teams, Zoom)
+		{Name: "keepalive", Type: TypeInt, Null: true},       // seconds between keepalive OPTIONS; NULL: the preset
+	}}}},
 }
 
 // qualityColumns are the media quality of the two legs of a call
