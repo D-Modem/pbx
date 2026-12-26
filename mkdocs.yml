@@ -59,6 +59,7 @@ nav:
   - Metrics (Prometheus): metrics.md
   - Backup and restore: backup.md
   - Least-cost routing: lcr.md
+  - Intercept messages: intercept.md
   - Call billing: billing.md
   - Prepaid accounts and calling cards: prepaid.md
   - Clustering and failover: cluster.md

@@ -60,6 +60,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `POST /api/v1/originate` | Starts a call. See [Originate](#originate). |
 | `GET /api/v1/registrations` | The SIP registrations: `user`, `contact`, `source`, `network`, `expires` |
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
+| `GET /api/v1/changed-numbers`, `PUT /api/v1/changed-numbers/{old}`, `DELETE /api/v1/changed-numbers/{old}` | The changed numbers of the intercept messages: see [intercept.md](intercept.md#control-api). 501 if no route uses `app.intercept`. |
 | `GET /api/v1/prepaid`, `PUT /api/v1/prepaid/{id}`, `POST /api/v1/prepaid/{id}/topup`, `DELETE /api/v1/prepaid/{id}` | The prepaid accounts: see [prepaid.md](prepaid.md#control-api). 501 if no route uses `app.prepaid`. |
 | `GET /api/v1/conferences` | The conference rooms that have members: `name`, `members`. See [conference.md](conference.md). |
 | `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), the live service level (`service_level`, `service_calls`, `service_seconds`, `service_target`, `service_window`), and `members` with `target`, `dynamic`, `busy`, `calls`, `skills`, `state` and `since`. See [queues.md](queues.md). |

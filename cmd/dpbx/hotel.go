@@ -7,6 +7,7 @@ import (
 	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/D-Modem/pbx/modules/hotel"
+	"github.com/D-Modem/pbx/modules/intercept"
 	"github.com/D-Modem/pbx/modules/wakeup"
 	"github.com/D-Modem/pbx/service/prepaid"
 )
@@ -126,6 +127,22 @@ func prepaidStore(dp *core.Dialplan) func() *prepaid.Store {
 		a, _ := dp.App("app.prepaid")
 		if p, ok := a.(interface{ Prepaid() *prepaid.Store }); ok {
 			return p.Prepaid()
+		}
+		return nil
+	}
+}
+
+// changedNumbers returns a function that finds the changed numbers of
+// app.intercept at each use, because a reload can load the app. The
+// function returns nil if no route uses app.intercept.
+//
+//   - dp: the dialplan.
+func changedNumbers(dp *core.Dialplan) func() *intercept.Changes {
+	return func() *intercept.Changes {
+		if a, ok := dp.App("app.intercept"); ok {
+			if i, ok := a.(*intercept.App); ok {
+				return i.Changes()
+			}
 		}
 		return nil
 	}

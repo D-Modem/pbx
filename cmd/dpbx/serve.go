@@ -1219,6 +1219,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	if h := (hotelLink{dp}); h.loaded() {
 		deps.Hotel = h
 	}
+	deps.Changes = changedNumbers(dp)
 	deps.InCall = parts.sw.InCall // the busy lamps of the switchboard
 	// Click to call: ring the phone of the user, then call the number
 	// with the routes of the user.

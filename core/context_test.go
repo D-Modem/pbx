@@ -179,3 +179,21 @@ func TestFallbackAndVariables(t *testing.T) {
 		t.Errorf("offset: %v", r.args)
 	}
 }
+
+// TestInvalidRoute checks that a number with no route goes to the
+// route "i" of the context, with ${EXTEN} as the dialled number.
+func TestInvalidRoute(t *testing.T) {
+	d, err := NewDialplanContexts(map[string]Context{
+		ContextLocal: {Routes: map[string]Target{"i": to("${EXTEN}"), "201": to("phone")}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if r := route(t, d, nil, "5550100"); r.args[0] != "5550100" {
+		t.Errorf("no route: %v", r.args)
+	}
+	if r := route(t, d, nil, "201"); r.args[0] != "phone" {
+		t.Errorf("route: %v", r.args)
+	}
+}
