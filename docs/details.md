@@ -57,7 +57,9 @@ The packages in each folder:
 | `media/gsm/` | GSM 06.10 full rate encode and decode, bit-exact with libgsm |
 | `media/tone/` | Call progress tones and a player that sends sound to a call in real time |
 | `media/baudot/` | The TTY (TDD) signal: encodes text to Baudot FSK tones at 45.45 baud, and decodes them with two tone filters ([tty.md](tty.md)) |
-| `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time |
+| `media/dtmf/` | Reads the keys of a caller from RFC 4733 events, and sends keys as RFC 4733 events in real time. `Detector` finds DTMF keys in audio (Goertzel filters), for analog lines |
+| `media/callerid/` | The data signals of an analog line: Bell 202 and V.23 FSK, the caller ID and message waiting messages (MDMF), ADSI messages, and the SAS and CAS tones ([fxs.md](fxs.md)) |
+| `protocol/dahdi/fxs.go`, `modules/fxs/` | Analog phones on FXS ports: the hook events, the ring cadence and the lamp of DAHDI, and the `fxs` channel. One goroutine of each line owns its state; a second goroutine reads the audio and finds the keys ([fxs.md](fxs.md)) |
 | `media/wav/` | Reads and writes WAV files, and changes the sample rate (polyphase windowed sinc) |
 | `protocol/isdn/q921/`, `protocol/isdn/q931/`, `protocol/dahdi/`, `modules/isdn/` | ISDN: the data link of the D channel (LAPD), the call control, the DAHDI channels, and the `isdn` channel ([isdn.md](isdn.md)) |
 | `core/emergency.go` | Emergency numbers (911): the route on the site, the recording for outside callers, callback numbers and alerts ([emergency.md](emergency.md)) |
@@ -282,6 +284,8 @@ Other benchmarks:
 | RADIUS Access-Request with no password check: parse, Message-Authenticator, password, response (`./radius`) | 3.5 µs | 31 |
 | Comfort noise, one 20 ms G.711 frame from the shared noise table (`./media/cn`) | 39 ns | 0 |
 | Modem and fax tone detector, one 20 ms G.711 frame, 4 Goertzel filters (`./media/tone`) | 1.05 µs | 0 |
+| DTMF detector, one 20 ms frame of speech, 8 Goertzel filters (`./media/dtmf`) | 1.3 µs | 0 |
+| Caller ID sound, one MDMF message with the channel seizure: 4,500 samples (`./media/callerid`) | 165 µs | 0 |
 | Fax watcher, one 20 ms G.711 frame (`./media/tone`, BenchmarkFaxWatcher) | 1.1 µs | 0 |
 | Ring group of 10 phones that answer at once: settings, pickup entry, dials, hang-up of 9 legs (`./modules/dial`, no SIP) | 31 µs | 101 |
 | Music on hold, one 20 ms chunk to 1,000 calls on hold (`./moh`) | 87 µs | 0 |

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	"github.com/D-Modem/pbx/media"
 )
@@ -59,5 +60,49 @@ func TestBChannel(t *testing.T) {
 	b.WriteFrame(ctx, ev)
 	if len(f.writes) != 1 {
 		t.Errorf("%d writes", len(f.writes))
+	}
+}
+
+// fakeFXS is an FXS channel file that records the controls.
+type fakeFXS struct {
+	fake
+	ops  []HookOp
+	cad  [MaxCadence]int32
+	xfer int
+	lamp int
+}
+
+func (f *fakeFXS) hook(op HookOp) error               { f.ops = append(f.ops, op); return nil }
+func (f *fakeFXS) cadence(c *[MaxCadence]int32) error { f.cad = *c; return nil }
+func (f *fakeFXS) onHookTransfer(ms int) error        { f.xfer = ms; return nil }
+func (f *fakeFXS) vmwi(n int) error                   { f.lamp = n; return nil }
+
+// TestFXS checks the controls and the events of an FXS port.
+func TestFXS(t *testing.T) {
+	f := &fakeFXS{}
+	p := newFXS(f, media.G711u20)
+	p.Hook(HookRing)
+	p.SetCadence([]time.Duration{2 * time.Second, 4 * time.Second, 300 * time.Microsecond})
+	p.OnHookTransfer(1500 * time.Millisecond)
+	p.SetVMWI(3)
+	if len(f.ops) != 1 || f.ops[0] != HookRing || f.xfer != 1500 || f.lamp != 3 {
+		t.Errorf("controls: %+v", f)
+	}
+	if f.cad[0] != 2000 || f.cad[1] != 4000 || f.cad[2] != 1 || f.cad[3] != 0 {
+		t.Errorf("cadence %v", f.cad)
+	}
+	for _, tc := range []struct {
+		v    int
+		want Event
+	}{
+		{1, Event{Kind: EventOnHook}},
+		{2, Event{Kind: EventOffHook}},
+		{3, Event{Kind: EventFlash}},
+		{1<<16 | '7', Event{Kind: EventPulse, Digit: '7'}},
+	} {
+		p.event(tc.v)
+		if got := <-p.Events(); got != tc.want {
+			t.Errorf("event %#x: %+v", tc.v, got)
+		}
 	}
 }

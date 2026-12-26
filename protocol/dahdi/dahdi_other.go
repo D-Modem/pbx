@@ -11,3 +11,6 @@ func OpenD(n int, log *slog.Logger) (*DChannel, error) { return nil, ErrNotSuppo
 func OpenB(n int, ulaw, data bool, log *slog.Logger) (*BChannel, error) {
 	return nil, ErrNotSupported
 }
+
+// OpenFXS is only on Linux.
+func OpenFXS(n int, ulaw bool, log *slog.Logger) (*FXS, error) { return nil, ErrNotSupported }

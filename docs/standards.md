@@ -90,7 +90,11 @@ standards that D-PBX does not implement.
 | 3GPP TS 23.040 | Technical realization of the Short Message Service (SMS) | Part. SMS-DELIVER and SMS-SUBMIT, alphanumeric senders, and long messages with the concatenation header (8-bit and 16-bit references). No status reports, no validity period and no MMS. | `protocol/mobile/pdu` |
 | 3GPP TS 23.038 | Alphabets and language-specific information | The GSM 7-bit default alphabet with its extension table, UCS-2, 8-bit data, and the data coding schemes of SMS and USSD. No national language tables. | `protocol/mobile/pdu` |
 | ITU-T Q.850 | Cause and location in DSS1 and ISUP | The cause codes of hang-ups and dial failures | `core`, `module` |
-| ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones | `media/tone` |
+| ANSI T1.401, Telcordia GR-506 | Call progress tones of the North American plan | Dial tone, ringback, busy, reorder and the other tones. The distinctive ring cadences dr1 to dr5 of an FXS port. | `media/tone`, `modules/fxs` |
+| Telcordia GR-30 | Voiceband Data Transmission Interface | Part. Bell 202 FSK, the channel seizure and mark bits, MDMF call setup and message waiting messages, on hook (Type I) and off hook (Type II, with SAS and CAS). No SDMF. | `media/callerid`, `modules/fxs` |
+| ETSI EN 300 659-1 | Subscriber line protocol over the local loop for display services | Part. V.23 FSK after the first ring, with the same MDMF parameters. No DTMF caller ID and no ring pulse alert. | `media/callerid`, `modules/fxs` |
+| Telcordia SR-3004 | Analog Display Services Interface (ADSI) | Part. The message frame (type, length, number, checksum) and the `A` answer to CAS. No screens yet. | `media/callerid` |
+| ITU-T Q.23, Q.24 | Technical features of push-button telephone sets; multifrequency push-button signal reception | Part. The DTMF frequencies, and a receiver with a frequency error of 1.5 % or less, a twist of 8 dB or less, and keys of 40 ms or more. | `media/dtmf` |
 | ITU-T V.23 | 600/1200-baud modem standardized for use in the general switched telephone network | The Go modem of `app.modem` answers at 1200/75 bit/s (mode 2 with the backward channel) for videotex terminals ([videotex.md](videotex.md)) | `modules/modem`, `dmodem-go` |
 | ITU-T V.25 | Automatic answering equipment | The 2100 Hz answer tone (with no phase reversals) of a test line | `modules/testline` |
 
