@@ -296,6 +296,18 @@ The page gets the calls as server-sent events from
 `/phone/screenpop/events`. The page connects again if the connection
 stops. The page shows only the calls that come in, and the last 20
 calls.
+### Browser phone
+
+The browser phone at `/phone/call` calls a number from the browser,
+with audio and real-time text ([rtt.md](rtt.md#browser-phone)). The
+user types a number and clicks **Call**. The page has two text boxes:
+the text that the other person types, and the text that the user
+types. Each character goes at the time that the user types it.
+
+A link can give the number, for example `/phone/call?number=201`. The
+browser phone uses the `meet` settings below: the SIP WebSocket and
+the TURN servers. It gets a one-time password, as the meeting page
+does.
 
 ### Meeting page
 
@@ -326,7 +338,7 @@ one minute.
 
 | Setting | Default | Function |
 | --- | --- | --- |
-| `websocket` | none | The URL of the SIP WebSocket socket, as the browser sees it. Use `wss://` when the GUI is on HTTPS. Without it, there is no meeting page. |
+| `websocket` | none | The URL of the SIP WebSocket socket, as the browser sees it. Use `wss://` when the GUI is on HTTPS. Without it, there is no meeting page and no browser phone. |
 | `turn` | none | The STUN and TURN servers of the browser, as `RTCIceServer` of the WebRTC API: `urls`, `username`, `credential`. Use a TURN server, for example coturn, when browsers cannot send UDP to D-PBX ([webrtc.md](webrtc.md#nat-and-firewalls)). |
 
 The browser asks for the camera and the microphone only on HTTPS or on

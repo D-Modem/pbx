@@ -149,6 +149,22 @@ type Session struct {
 	// 4103), or nil. Like Video, it is also in Other, and an answer
 	// that accepts it sets Text.
 	Text *Video
+
+	// Data is the WebRTC data channel stream (m=application
+	// UDP/DTLS/SCTP webrtc-datachannel, RFC 8841), or nil. A browser
+	// sends real-time text on it (RFC 8865). Like Video, it is also in
+	// Other, and an answer that accepts it sets Data.
+	Data *Data
+}
+
+// Data is the SCTP stream of WebRTC data channels. It is always on the
+// transport of the audio (BUNDLE): its m= line has the port of the
+// audio, or 0 with a=bundle-only.
+type Data struct {
+	Index      int    // the position in the m= lines
+	MID        string // the a=mid
+	SCTPPort   int    // the a=sctp-port; 0 is 5000
+	MaxMessage int    // the a=max-message-size; 0 is not given
 }
 
 // Video is a video stream, or a real-time text stream. D-PBX does not
@@ -324,6 +340,7 @@ func Parse(b []byte) (*Session, error) {
 	var image *Image // the current m= line if it is the T.38 stream
 	var imageAddr netip.Addr
 	var video *Video        // the current m= line if it is a video or text stream
+	var data *Data          // the current m= line if it is the data channel stream
 	index := 0              // the number of m= lines before this one
 	byPT := map[uint8]int{} // payload type to index in Codecs
 
@@ -358,7 +375,7 @@ func Parse(b []byte) (*Session, error) {
 		case 'm':
 			f := strings.Fields(val)
 			index++
-			image, video = nil, nil
+			image, video, data = nil, nil, nil
 			if s.Image == nil && len(f) >= 4 && f[0] == "image" && f[1] != "0" && strings.EqualFold(f[2], "udptl") && strings.EqualFold(f[3], "t38") {
 				port, err := strconv.ParseUint(f[1], 10, 16)
 				if err != nil {
@@ -378,6 +395,10 @@ func Parse(b []byte) (*Session, error) {
 				}
 				s.Other = append(s.Other, o)
 				other = &s.Other[len(s.Other)-1]
+				if s.Data == nil && len(f) >= 4 && f[0] == "application" && f[2] == DataProto && f[3] == "webrtc-datachannel" {
+					s.Data = &Data{Index: index - 1}
+					data = s.Data
+				}
 				if v := parseVideoLine(f, index-1); v != nil {
 					switch {
 					case v.Media == "text":
@@ -423,6 +444,9 @@ func Parse(b []byte) (*Session, error) {
 				}
 				if video != nil {
 					video.attr(name, arg)
+				}
+				if data != nil {
+					data.attr(name, arg)
 				}
 				continue
 			}
@@ -610,6 +634,9 @@ func (s *Session) Marshal() []byte {
 				b.WriteString(" " + v.MID)
 			}
 		}
+		if s.Data != nil && s.Data.MID != "" {
+			b.WriteString(" " + s.Data.MID)
+		}
 		b.WriteString("\r\n")
 	}
 	// The m= lines in the order of their index: the audio stream (if
@@ -633,6 +660,10 @@ func (s *Session) Marshal() []byte {
 	for _, v := range videos {
 		accepted[v.Index] = true
 		secs = append(secs, section{v.Index, func() { v.marshal(&b, s) }})
+	}
+	if s.Data != nil {
+		accepted[s.Data.Index] = true
+		secs = append(secs, section{s.Data.Index, func() { s.Data.marshal(&b, s) }})
 	}
 	for _, o := range s.Other {
 		if accepted[o.Index] {
@@ -934,4 +965,44 @@ func TextCodecs(pt, red uint8) []VideoCodec {
 	r.PT = red
 	r.Fmtp = fmt.Sprintf("%d/%d/%d", pt, pt, pt)
 	return []VideoCodec{r, t}
+}
+
+// DataProto is the transport of a WebRTC data channel stream.
+const DataProto = "UDP/DTLS/SCTP"
+
+// attr reads one attribute of the data channel stream.
+func (d *Data) attr(name, arg string) {
+	switch name {
+	case "mid":
+		d.MID = arg
+	case "sctp-port":
+		d.SCTPPort, _ = strconv.Atoi(arg)
+	case "max-message-size":
+		d.MaxMessage, _ = strconv.Atoi(arg)
+	}
+}
+
+// marshal writes the data channel m= line and its attributes. It is on
+// the transport of the audio.
+//
+//   - s: the session, for the port and the transport attributes.
+func (d *Data) marshal(b *strings.Builder, s *Session) {
+	fmt.Fprintf(b, "m=application %d %s webrtc-datachannel\r\n", s.Addr.Port(), DataProto)
+	if d.MID != "" {
+		b.WriteString("a=mid:" + d.MID + "\r\n")
+	}
+	port := d.SCTPPort
+	if port == 0 {
+		port = 5000
+	}
+	fmt.Fprintf(b, "a=sctp-port:%d\r\n", port)
+	if d.MaxMessage > 0 {
+		fmt.Fprintf(b, "a=max-message-size:%d\r\n", d.MaxMessage)
+	}
+	if s.ICEUfrag != "" {
+		fmt.Fprintf(b, "a=ice-ufrag:%s\r\na=ice-pwd:%s\r\n", s.ICEUfrag, s.ICEPwd)
+	}
+	if s.Fingerprint != "" {
+		fmt.Fprintf(b, "a=fingerprint:%s\r\na=setup:%s\r\n", s.Fingerprint, s.Setup)
+	}
 }

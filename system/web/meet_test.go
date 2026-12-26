@@ -96,3 +96,51 @@ func TestMeetOff(t *testing.T) {
 		t.Errorf("the meeting page: %d", res.StatusCode)
 	}
 }
+
+// TestBrowserPhone checks the browser phone: the link from the portal,
+// the number of a link, the scripts, the security header, and the
+// one-time password.
+func TestBrowserPhone(t *testing.T) {
+	meet := &fakeMeet{}
+	srv, st, tenant, _ := testGUIConfig(t, func(d *Deps) { d.Meet = meet }, func(c *Config) {
+		c.Meet = MeetConfig{WebSocket: "wss://pbx.example.com:8089"}
+	})
+	if _, err := st.AddExtension(context.Background(), tenant, store.Extension{Number: "201", SIPUser: "ann", SIPSecret: "x", PIN: "4711", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	_, _, csrf := phoneLogIn(t, c, srv.URL, "201", "4711")
+	if page := getOK(t, c, srv.URL+"/phone"); !strings.Contains(page, `href="/phone/call"`) {
+		t.Fatal("the portal has no link to the browser phone")
+	}
+	res, err := c.Get(srv.URL + "/phone/call?number=%2B1%20555-0100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, res)
+	for _, want := range []string{`value="&#43;15550100"`, `data-ws="wss://pbx.example.com:8089"`, `/static/sip.js`, `/static/call.js`, `id="rtt-out"`, `data-csrf="` + csrf + `"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "connect-src 'self' wss://pbx.example.com:8089;") {
+		t.Errorf("CSP %q", csp)
+	}
+	if page := getOK(t, c, srv.URL+"/phone/call?number=<x>"); strings.Contains(page, "&lt;x&gt;") {
+		t.Error("a bad number is in the page")
+	}
+	res, err = c.PostForm(srv.URL+"/phone/call/pass", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil || got["user"] != "201" || got["password"] != "one-time" || meet.user != "ann" {
+		t.Fatalf("pass %v %v", got, err)
+	}
+	res.Body.Close()
+	for _, js := range []string{"sip.js", "call.js", "meet.js"} {
+		if res, _ := c.Get(srv.URL + "/static/" + js); res.StatusCode != http.StatusOK {
+			t.Errorf("%s: %d", js, res.StatusCode)
+		}
+	}
+}

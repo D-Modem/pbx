@@ -263,6 +263,7 @@ func (c *call) Answer(ctx context.Context) error {
 		c.reject(500, "Server Internal Error")
 		return err
 	}
+	c.startText(answer, tr)
 	var remoteFP string
 	if tr != nil {
 		sess.SetCipher(tr)
