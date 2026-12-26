@@ -58,9 +58,7 @@ func (p packet) encode() []byte {
 	if p.d {
 		gfi |= 0x40
 	}
-	b := make([]byte, 0, 3+len(p.body))
-	b = append(b, gfi|byte(p.lcn>>8&0x0f), byte(p.lcn), p.typ)
-	return append(b, p.body...)
+	return append([]byte{gfi | byte(p.lcn>>8&0x0f), byte(p.lcn), p.typ}, p.body...)
 }
 
 // decode reads one packet.

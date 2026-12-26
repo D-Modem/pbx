@@ -29,10 +29,13 @@ const maxPacket = 4096 + 3
 //   - w: the TCP connection.
 //   - p: the packet.
 func writePacket(w io.Writer, p packet) error {
+	if len(p.body) > maxPacket-3 {
+		return fmt.Errorf("x25: packet of %d octets is too long", len(p.body)+3)
+	}
 	b := p.encode()
-	frame := make([]byte, xotHeaderLen, xotHeaderLen+len(b))
-	binary.BigEndian.PutUint16(frame[2:], uint16(len(b)))
-	_, err := w.Write(append(frame, b...))
+	var h [xotHeaderLen]byte
+	binary.BigEndian.PutUint16(h[2:], uint16(len(b)))
+	_, err := w.Write(append(h[:], b...))
 	return err
 }
 

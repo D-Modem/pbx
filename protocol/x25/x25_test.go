@@ -151,3 +151,12 @@ func TestCallRefused(t *testing.T) {
 		t.Error("an address with a letter was accepted")
 	}
 }
+
+// TestWriteTooLong checks that writePacket refuses a packet that is
+// longer than the reader takes.
+func TestWriteTooLong(t *testing.T) {
+	var buf bytes.Buffer
+	if err := writePacket(&buf, packet{typ: typeInterrupt, body: make([]byte, maxPacket)}); err == nil || buf.Len() != 0 {
+		t.Errorf("long packet: err %v, %d octets written", err, buf.Len())
+	}
+}
