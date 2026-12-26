@@ -328,6 +328,41 @@ A user that does not press `1` goes on to the next step of the route,
 for example voicemail with `vm`. The forwards of the extension come
 first.
 
+### Outside numbers (call completion)
+
+A call to an outside number can also get a call back, if the far
+network offers call completion. Set `call_completion` on the SIP trunk
+([sip.md](sip.md#trunks)) and add `campon` to the route:
+
+    "_NXXNXXXXXX": { "app": "app.dial", "args": ["sip:${EXTEN}@pstn", "campon"] }
+
+1. The far network answers the call with busy (486) and a `Call-Info`
+   header with `purpose=call-completion` (RFC 6910).
+2. The user hears "The number ... is busy. To get a call back when it
+   is free, press 1."
+3. D-PBX sends a `SUBSCRIBE` with the event `call-completion` to the
+   address in `Call-Info`, through the trunk.
+4. When the far network sends a `NOTIFY` with `cc-state: ready`, and
+   the user is not in a call, the phone of the user rings.
+5. The user answers. D-PBX calls the number again, to the `cc-URI` of
+   the `NOTIFY`, with the same `Call-Info`. The far network gives this
+   call to the number before other calls.
+
+A far network can also offer call completion on no answer (`m=NR`) in
+the ringing response (18x). Then the offer comes when the ring time
+ends.
+
+| Rule | Value |
+| --- | --- |
+| Who gets the offer | A user that logged in, for a call to one outside number. The trunk must have `call_completion`. |
+| Longest wait | 30 minutes. Then D-PBX removes the subscription. |
+| Recall | One. If the user does not answer the call back, the call completion ends. |
+| `NOTIFY` | D-PBX accepts it only from an address of the trunk (`match`), and only for its own subscription |
+
+Few SIP providers offer call completion. Ask the provider before you
+set `call_completion`. ISDN call completion (CCBS and CCNR in Q.931
+facility messages) is planned.
+
 D-PBX knows the state of the line from the SIP calls of the phone. A
 restart of `dpbx serve` cancels the call backs.
 

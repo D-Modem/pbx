@@ -150,6 +150,28 @@ type DialError struct {
 	// for example with the decline key (SIP 603 from a phone). The
 	// routes treat it as busy, so that the call goes to voicemail.
 	Declined bool
+	// Completion is the call completion that the far network offers,
+	// or nil (CCBS, CCNR).
+	Completion Completion
+}
+
+// Completion is the call completion that the far network offers for an
+// outside call that got busy (CCBS) or no answer (CCNR). The far network
+// watches the number and tells when it is free.
+type Completion interface {
+	// NoAnswer tells if the offer is for no answer. Else it is for busy.
+	NoAnswer() bool
+	// Wait asks the far network to watch the number. It returns nil
+	// when the number is free. When ctx ends, it stops the watch.
+	Wait(ctx context.Context) error
+	// Recall calls the number again, after Wait. The far network gives
+	// the call to the number before other calls. The leg has the
+	// options of the first call, with other formats.
+	//
+	//   - formats: the formats that the leg can use.
+	Recall(ctx context.Context, formats []media.Format) (Leg, error)
+	// Cancel stops the watch, if Recall did not come.
+	Cancel()
 }
 
 // Error returns the cause and the reason.

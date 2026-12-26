@@ -40,6 +40,9 @@ type answerOpts struct {
 	fax       *net.UDPConn                      // if set, accept a re-INVITE to T.38 on this socket; else 488
 	video     *net.UDPConn                      // if set, accept video on this socket
 	videoPT   uint8                             // the payload type of the video answer; 0 keeps the offer's
+	codeFor   func(*sip.Request) int            // if set, the final response of each INVITE, in place of code
+	onSub     sipgo.RequestHandler              // if set, handles each SUBSCRIBE
+	ccOffer   bool                              // a failure response offers call completion (RFC 6910)
 }
 
 // answer makes the phone answer each INVITE. A 200 answer echoes the
@@ -62,6 +65,9 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
 			o.gotNotify <- req
 		})
+	}
+	if o.onSub != nil {
+		p.srv.OnSubscribe(o.onSub)
 	}
 	if o.gotMsg != nil {
 		p.srv.OnMessage(func(req *sip.Request, tx sip.ServerTransaction) {
@@ -122,8 +128,17 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 			return
 		}
 		defer dlg.Close()
-		if o.code != 200 {
-			dlg.Respond(o.code, "Test", nil)
+		code := o.code
+		if o.codeFor != nil {
+			code = o.codeFor(req)
+		}
+		if code != 200 {
+			var hs []sip.Header
+			if o.ccOffer {
+				m := sip.Uri{Scheme: "sip", User: "cc", Host: req.Recipient.Host, Port: req.Recipient.Port}
+				hs = append(hs, sip.NewHeader("Call-Info", "<"+m.String()+">;purpose=call-completion;m=BS"))
+			}
+			dlg.Respond(code, "Test", nil, hs...)
 			return
 		}
 		offer, err := sdp.Parse(req.Body())
