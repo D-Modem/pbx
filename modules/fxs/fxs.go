@@ -16,6 +16,7 @@ import (
 	"github.com/D-Modem/pbx/media"
 	"github.com/D-Modem/pbx/media/callerid"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/internal/digitmap"
 	"github.com/D-Modem/pbx/protocol/dahdi"
 )
 
@@ -199,7 +200,7 @@ func (c *Channel) resolve(lc LineConfig) (*line, error) {
 			l.cadence = append(l.cadence, time.Duration(ms)*time.Millisecond)
 		}
 	}
-	dm, err := newDigitMap(lc.DigitMap)
+	dm, err := digitmap.New(lc.DigitMap)
 	if err != nil {
 		return bad("%v", err)
 	}

@@ -16,6 +16,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,6 +50,40 @@ type Message struct {
 	Date        time.Time
 	Text        string // the body, plain text; lines end with "\n" or "\r\n"
 	Attachments []Attachment
+	// Kind is the kind of the email for the templates of the site, for
+	// example "voicemail"; empty for none (SetTemplates).
+	Kind string
+	// Fields are the values of the email for the templates, for example
+	// "from" and "box".
+	Fields map[string]string
+}
+
+// Templates change the subject and the text of the emails of a kind,
+// for the brand of a site (service/brand).
+type Templates interface {
+	// Mail returns the subject and the text of an email of a kind.
+	Mail(kind string, fields map[string]string, subject, text string) (string, string)
+}
+
+// templates are the email templates of the process; nil for none.
+var templates atomic.Pointer[Templates]
+
+// SetTemplates sets the email templates of the process; nil for none.
+func SetTemplates(t Templates) {
+	if t == nil {
+		templates.Store(nil)
+		return
+	}
+	templates.Store(&t)
+}
+
+// applyTemplates changes the subject and the text of a message with a
+// Kind by the templates of the process.
+func applyTemplates(m Message) Message {
+	if t := templates.Load(); t != nil && m.Kind != "" {
+		m.Subject, m.Text = (*t).Mail(m.Kind, m.Fields, m.Subject, m.Text)
+	}
+	return m
 }
 
 // Validate checks the addresses of the server configuration.
@@ -72,7 +107,7 @@ func (c *SMTP) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return fmt.Errorf("smtp to: %w", err)
 	}
-	msg, err := Build(from, rcpt, m)
+	msg, err := Build(from, rcpt, applyTemplates(m))
 	if err != nil {
 		return err
 	}

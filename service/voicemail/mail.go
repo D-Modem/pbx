@@ -34,7 +34,9 @@ func mailMessage(to string, m module.VoicemailMessage, box string, wavBytes []by
 	if m.Transcript != "" {
 		fmt.Fprintf(&text, "\nTranscript (made by a machine, can have errors):\n%s\n", m.Transcript)
 	}
-	msg := mailer.Message{To: to, Subject: "New voicemail from " + who, Date: m.Time}
+	msg := mailer.Message{To: to, Subject: "New voicemail from " + who, Date: m.Time, Kind: "voicemail",
+		Fields: map[string]string{"From": who, "Box": box, "Time": m.Time.Format("Mon 2 Jan 2006 15:04 MST"),
+			"Length": m.Duration.Round(time.Second).String(), "Transcript": m.Transcript}}
 	if attach {
 		msg.Attachments = []mailer.Attachment{{Name: "voicemail-" + m.ID + ".wav", Type: "audio/wav", Data: wavBytes}}
 	} else {

@@ -53,14 +53,28 @@ var (
 	ErrDestination = errors.New("guard: calls to this number are not permitted")
 )
 
+// The reasons of a forwarded call (Caller.DivertReason).
+const (
+	DivertUnconditional = "unconditional"
+	DivertBusy          = "busy"
+	DivertNoAnswer      = "no-answer"
+)
+
 // Caller is who makes a call.
 type Caller struct {
 	Authenticated bool   // the caller passed SIP digest authentication
 	User          string // the SIP user name, for the logs
 	Name          string // the caller ID name (the SIP display name); empty if none
-	Trunk         string // the trunk that the call came in on; empty if none
-	Context       string // the dialplan context of the call; empty for the default (core.Dialplan)
-	Tenant        string // the tenant of the user; empty for none
+	// Diverted is the user or number that forwarded the call, for
+	// example a phone of another PBX that sends its calls to the
+	// voicemail of D-PBX; empty if the call was not forwarded.
+	Diverted string
+	// DivertReason tells why: DivertUnconditional, DivertBusy,
+	// DivertNoAnswer, or "" if not known.
+	DivertReason string
+	Trunk        string // the trunk that the call came in on; empty if none
+	Context      string // the dialplan context of the call; empty for the default (core.Dialplan)
+	Tenant       string // the tenant of the user; empty for none
 	// Attest is the STIR/SHAKEN result that the trunk gives for the
 	// caller ID: "A", "B" or "C" (passed, at that level), "failed",
 	// "none" (not signed), or "" (the trunk tells nothing).

@@ -26,6 +26,7 @@ nav:
   - SS7 signalling: ss7.md
   - ISDN lines: isdn.md
   - Analog phones (FXS): fxs.md
+  - Cisco SCCP phones: sccp.md
   - Mobile network trunks: gsm.md
   - IAX2: iax.md
   - Networks and VLANs: networks.md
@@ -45,6 +46,8 @@ nav:
   - AI receptionist: receptionist.md
   - Music on hold: moh.md
   - Dialplan scripts: scripting.md
+  - Lookups and data scripts: lookups.md
+  - Self-service templates: selfservice.md
   - Time services: time.md
   - Web GUI: web.md
   - Setup wizard: setup.md
@@ -70,6 +73,7 @@ nav:
   - Payphones: payphone.md
   - Clustering and failover: cluster.md
   - Control API: api.md
+  - Branding: branding.md
   - Zapier, Make and n8n: integrations.md
   - Call me web form: callme.md
   - Device provisioning: provisioning.md

@@ -62,6 +62,9 @@ func (l liveApps) Queues() []web.Queue {
 			wq.Members = append(wq.Members, web.QueueMember{Target: m.Target, Agent: m.Dynamic, Busy: m.Busy, Calls: m.Calls,
 				State: m.State, Since: m.Since})
 		}
+		for _, c := range s.Callers {
+			wq.Callers = append(wq.Callers, web.QueueCaller{ID: c.ID, Number: c.Number, Name: c.Name, Wait: time.Duration(c.Wait) * time.Second, Picked: c.Picked})
+		}
 		out = append(out, wq)
 	}
 	return out
@@ -89,6 +92,15 @@ func (l liveApps) SetPaused(target string, paused bool) error {
 		return errNoQueues
 	}
 	return q.SetPaused(target, paused)
+}
+
+// Pick gives a waiting caller to a member (web.Queues).
+func (l liveApps) Pick(queue string, id int64, target string) error {
+	q, ok := l.queueApp()
+	if !ok {
+		return errNoQueues
+	}
+	return q.Pick(queue, id, target)
 }
 
 // SetAgent logs a member in or out of a queue (web.Queues).

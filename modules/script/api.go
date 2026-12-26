@@ -22,11 +22,12 @@ const (
 	kindString kind = iota
 	kindInt
 	kindBool
+	kindMap // a dict (Starlark) or a table (Lua) of text, numbers and booleans
 )
 
 // String returns the name of the kind, for error messages.
 func (k kind) String() string {
-	return [...]string{"string", "int", "bool"}[k]
+	return [...]string{"string", "int", "bool", "dict"}[k]
 }
 
 // param is a parameter of a builtin. A nil def makes it required.
@@ -46,6 +47,8 @@ type builtin struct {
 	// of the param. The result is nil, a string, an int, a bool, a
 	// []string or a map[string]any.
 	fn func(s *session, args []any) (any, error)
+	// event: the builtin works in an event script, which has no call.
+	event bool
 }
 
 // errStopped tells a runtime that the script must stop: it went to
@@ -65,6 +68,19 @@ type session struct {
 	stop error // why the script stopped: a *module.Goto, errHungUp or the context error
 
 	verified string // the last user whose PIN check_pin accepted on this call
+
+	// event is the data of an event script, which has no call (call is
+	// nil); nil on a call.
+	event map[string]any
+}
+
+// id returns the call ID of the session, for the log; "event" for an
+// event script.
+func (s *session) id() string {
+	if s.call == nil {
+		return "event"
+	}
+	return s.call.ID()
 }
 
 // errHungUp is session.stop after hangup(). The app returns nil.
@@ -163,6 +179,9 @@ func seconds(name string, n, lo, hi int) (time.Duration, error) {
 
 // callerInfo returns the caller of the call for the "caller" global.
 func (s *session) callerInfo() map[string]any {
+	if s.call == nil {
+		return s.event
+	}
 	c := s.call.Caller()
 	client := ""
 	if s.env.clients != nil {
@@ -289,12 +308,50 @@ var builtins = []builtin{
 		}
 		return ok, nil
 	}},
-	{name: "digits", params: []param{{"s", kindString, nil}}, fn: func(_ *session, a []any) (any, error) {
+	{name: "digits", event: true, params: []param{{"s", kindString, nil}}, fn: func(_ *session, a []any) (any, error) {
 		return prompt.Digits(a[0].(string)), nil
 	}},
-	{name: "log", params: []param{{"message", kindString, nil}}, fn: func(s *session, a []any) (any, error) {
-		s.env.log.Info("script: "+a[0].(string), "call", s.call.ID())
+	{name: "log", event: true, params: []param{{"message", kindString, nil}}, fn: func(s *session, a []any) (any, error) {
+		s.env.log.Info("script: "+a[0].(string), "call", s.id())
 		return nil, nil
+	}},
+	{name: "lookup", event: true, params: []param{{"source", kindString, nil}, {"key", kindString, nil}}, fn: func(s *session, a []any) (any, error) {
+		if s.env.lookups == nil {
+			return nil, module.ErrNoLookups
+		}
+		rec, err := s.env.lookups.Lookup(s.ctx, a[0].(string), a[1].(string))
+		if err != nil || rec == nil {
+			return nil, err
+		}
+		out := make(map[string]any, len(rec))
+		for k, v := range rec {
+			out[k] = v
+		}
+		return out, nil
+	}},
+	{name: "verify", params: []param{{"source", kindString, nil}, {"key", kindString, nil}, {"entry", kindString, nil}}, fn: func(s *session, a []any) (any, error) {
+		if s.env.lookups == nil {
+			return nil, module.ErrNoLookups
+		}
+		source, key := a[0].(string), a[1].(string)
+		rec, err := s.env.lookups.Lookup(s.ctx, source, key)
+		if err != nil {
+			return nil, err
+		}
+		// A key with no record gets the same check and lockout, so
+		// that the caller does not learn which keys exist.
+		c := module.Credentials{PIN: rec["pin"], TOTP: rec["totp"]}
+		return s.env.pin.Check("lookup:"+source+":"+key, c, a[2].(string), time.Now()), nil
+	}},
+	{name: "store", event: true, params: []param{{"source", kindString, nil}, {"record", kindMap, nil}}, fn: func(s *session, a []any) (any, error) {
+		if s.env.lookups == nil {
+			return nil, module.ErrNoLookups
+		}
+		rec := map[string]string{}
+		for k, v := range a[1].(map[string]any) {
+			rec[k] = fmt.Sprint(v)
+		}
+		return nil, s.env.lookups.Store(s.ctx, a[0].(string), rec)
 	}},
 }
 
@@ -307,6 +364,9 @@ var builtins = []builtin{
 func (s *session) callBuiltin(b *builtin, pos []any, named map[string]any) (any, error) {
 	if err := s.check(); err != nil {
 		return nil, err
+	}
+	if s.call == nil && !b.event {
+		return nil, fmt.Errorf("%s: an event script has no call", b.name)
 	}
 	if len(pos) > len(b.params) {
 		return nil, fmt.Errorf("%s: %d arguments, want at most %d", b.name, len(pos), len(b.params))
@@ -347,6 +407,8 @@ func kindOf(v any, k kind) bool {
 		return k == kindInt
 	case bool:
 		return k == kindBool
+	case map[string]any:
+		return k == kindMap
 	}
 	return false
 }

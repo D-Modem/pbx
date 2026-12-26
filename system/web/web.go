@@ -26,6 +26,7 @@ import (
 	"github.com/D-Modem/pbx/protocol/siptrace"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/clients"
 	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
@@ -209,6 +210,9 @@ type Deps struct {
 	// ScreenPop returns the caller name and the CRM page of a number,
 	// for the screen pop page. nil: the page shows only the number.
 	ScreenPop func(ctx context.Context, number string) (name, link string)
+	// Brand is the look of each site: the name, the logo, the colors
+	// and the layout. nil: the standard look.
+	Brand *brand.Brand
 	// DeskPairs logs users in at hot desk phones from their computers.
 	// nil: no desk pairs page and no desk agent endpoint.
 	DeskPairs *deskpair.Manager
@@ -410,7 +414,7 @@ func parsePages() (map[string]*template.Template, error) {
 		"money":   billing.Money, "maid": hotel.MaidText, "rate": billing.PerMinute}
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"login", "status", "extensions", "extension", "trunks", "trunk", "trunk-test", "routes", "route", "calls", "switchboard", "billing", "invoice", "hotel", "folio", "changed-numbers", "payments", "pay", "pay-done", "clients", "client", "online", "portal-login", "portal", "devices", "device", "wallboard", "fax", "fax-broadcast", "updates", "alarms", "status-log", "sip-trace", "sip-ladder", "captures", "trunk-tests",
-		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "meet", "desk-pairs", "screenpop", "phone-call", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
+		"history", "voicemail", "mailbox", "queues", "queue-report", "analytics", "modem-report", "conferences", "phone", "phone-login", "phone-dial", "team", "agent", "meet", "desk-pairs", "screenpop", "phone-call", "flow", "flows", "passkey-second", "passkeys", "addon", "addon-folder", "addon-edit", "labels"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/usage.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("web: template %s: %w", name, err)

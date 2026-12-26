@@ -258,6 +258,7 @@ type fakeLive struct {
 	pin    string   // the PIN of "ops", which user 201 owns
 	locked bool     // "ops" is locked
 	paused bool     // sip:201 is paused
+	picked string   // the member that picked caller 7
 }
 
 func (f *fakeLive) Campaigns() []Campaign {
@@ -294,7 +295,8 @@ func (f *fakeLive) Queues() []Queue {
 		state = "paused"
 	}
 	q := Queue{Name: "support", Waiting: 2, Longest: 75 * time.Second, Level: 62, LevelCalls: 8, Target: 80, Seconds: 30, Goal: &module.TeamGoal{Calls: 10, Score: 4},
-		Members: []QueueMember{{Target: "sip:201", Busy: true, Calls: 4, State: state, Since: time.Now().Add(-90 * time.Second)}}}
+		Members: []QueueMember{{Target: "sip:201", Busy: true, Calls: 4, State: state, Since: time.Now().Add(-90 * time.Second)}},
+		Callers: []QueueCaller{{ID: 7, Number: "+15551234567", Name: "Ada Lovelace (Acme)", Wait: 75 * time.Second, Picked: f.picked}, {ID: 8, Number: "5550002", Wait: 10 * time.Second}}}
 	for _, a := range f.agents {
 		q.Members = append(q.Members, QueueMember{Target: a, Agent: true})
 	}
@@ -308,6 +310,16 @@ func (f *fakeLive) SetPaused(target string, paused bool) error {
 		return errors.New("not a member")
 	}
 	f.paused = paused
+	return nil
+}
+
+func (f *fakeLive) Pick(queue string, id int64, target string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if queue != "support" || id != 7 {
+		return errors.New("the caller does not wait in the queue")
+	}
+	f.picked = target
 	return nil
 }
 

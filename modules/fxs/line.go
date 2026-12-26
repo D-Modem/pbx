@@ -15,6 +15,7 @@ import (
 	"github.com/D-Modem/pbx/media/g711"
 	"github.com/D-Modem/pbx/media/tone"
 	"github.com/D-Modem/pbx/module"
+	"github.com/D-Modem/pbx/modules/internal/digitmap"
 	"github.com/D-Modem/pbx/protocol/dahdi"
 	"github.com/D-Modem/pbx/service/guard"
 )
@@ -113,7 +114,7 @@ type line struct {
 	mwiLamp     bool
 	callWaiting bool
 	cadence     []time.Duration
-	digits      digitMap
+	digits      digitmap.Map
 	firstDigit  time.Duration
 	nextDigit   time.Duration
 
@@ -394,7 +395,7 @@ func (l *line) onKey(k byte) {
 		l.dialled += string(k)
 		// Start at once when no longer number can match the digit
 		// map: the number is complete, or no pattern takes it.
-		if _, more := l.digits.check(l.dialled); !more {
+		if _, more := l.digits.Check(l.dialled); !more {
 			l.route()
 			return
 		}

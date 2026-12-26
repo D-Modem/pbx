@@ -1,0 +1,21 @@
+{
+  "vendor": "Cisco",
+  "status": "untested",
+  "models": ["7940", "7960", "7941", "7961", "7942", "7962", "7945", "7965", "7970", "7971", "7975"],
+  "oui": ["000d28", "0011bb", "001364", "0017e0", "001b54", "001d45", "0021a0", "002290", "0024c4", "00260b"],
+  "lines": {"kind": "key", "count": 6},
+  "identify": ["path-mac"],
+  "transports": ["tftp"],
+  "files": [
+    {"path": "SEP{MAC}.cnf.xml", "template": "sep.cnf.xml.tmpl", "content_type": "text/xml"}
+  ],
+  "resync": {"method": "none"},
+  "settings": [
+    {"key": "sccp_port", "label": "TCP port of channel.sccp", "default": "2000"},
+    {"key": "load", "label": "Firmware image name (loadInformation); empty keeps the firmware of the phone", "default": ""},
+    {"key": "date_template", "label": "Date format: M/D/Y, D/M/Y or Y/M/D", "default": "M/D/Y"},
+    {"key": "timezone", "label": "Time zone name of the phone, for example Pacific Standard/Daylight Time", "default": ""},
+    {"key": "locale", "label": "User locale, for example English_United_States", "default": "English_United_States"},
+    {"key": "network_locale", "label": "Network locale (tones), for example United_States", "default": "United_States"}
+  ]
+}

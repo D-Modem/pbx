@@ -31,6 +31,7 @@ import (
 	isdnch "github.com/D-Modem/pbx/modules/isdn"
 	isupch "github.com/D-Modem/pbx/modules/isup"
 	"github.com/D-Modem/pbx/modules/multicast"
+	sccpch "github.com/D-Modem/pbx/modules/sccp"
 	"github.com/D-Modem/pbx/modules/sip"
 	smsch "github.com/D-Modem/pbx/modules/sms"
 	"github.com/D-Modem/pbx/modules/worker"
@@ -40,6 +41,7 @@ import (
 	"github.com/D-Modem/pbx/service/ai"
 	"github.com/D-Modem/pbx/service/analytics"
 	"github.com/D-Modem/pbx/service/billing"
+	"github.com/D-Modem/pbx/service/brand"
 	"github.com/D-Modem/pbx/service/calendar"
 	"github.com/D-Modem/pbx/service/cdr"
 	"github.com/D-Modem/pbx/service/clients"
@@ -48,6 +50,8 @@ import (
 	"github.com/D-Modem/pbx/service/deskpair"
 	"github.com/D-Modem/pbx/service/guard"
 	"github.com/D-Modem/pbx/service/ldapdir"
+	"github.com/D-Modem/pbx/service/lookup"
+	"github.com/D-Modem/pbx/service/mailer"
 	"github.com/D-Modem/pbx/service/mdns"
 	"github.com/D-Modem/pbx/service/metrics"
 	"github.com/D-Modem/pbx/service/modempool"
@@ -106,6 +110,8 @@ type fileConfig struct {
 	// FXS are the analog phones on the FXS ports of DAHDI cards; nil for
 	// none.
 	FXS *fxsch.Config `json:"fxs"`
+	// SCCP are the Cisco SCCP (Skinny) phones; nil for none.
+	SCCP *sccpch.Config `json:"sccp"`
 	// Screen checks the calls from trunks: block lists, caller names and
 	// STIR/SHAKEN; nil for none.
 	Screen *screen.Config `json:"screen"`
@@ -220,6 +226,12 @@ type fileConfig struct {
 	// computer of the desk (docs/features.md#desk-pairs); nil for none.
 	// They need the web GUI.
 	DeskPairs *deskpair.Config `json:"desk_pairs"`
+	// Lookups are the named SQL, HTTP and LDAP sources of the site for
+	// caller names, routing and scripts (docs/lookups.md); nil for none.
+	Lookups *lookup.Config `json:"lookups"`
+	// Branding is the look of the web pages and the texts of the emails
+	// of each site (docs/branding.md); nil for the standard look.
+	Branding *brand.Config `json:"branding"`
 	// Helpdesk opens tickets for missed calls and voicemail in
 	// Zendesk, Freshdesk, ServiceNow or Jira (docs/helpdesk.md).
 	Helpdesk []helpdesk.Config `json:"helpdesk"`
@@ -287,6 +299,9 @@ type fileConfig struct {
 	// analytics reads the call analytics for the control API (set by
 	// startTranscripts); nil for none.
 	analytics func(ctx context.Context, from, to time.Time) (analytics.Summary, error)
+	// brand is the look of Branding; nil for the standard look. Validate
+	// makes it.
+	brand *brand.Brand
 	// trunkTests runs the trunk tests (set by serve); nil for none.
 	trunkTests *trunkmon.Monitor
 	// trace and captures are the SIP trace and the packet captures
@@ -368,6 +383,17 @@ func prepare(ctx context.Context, cfg *fileConfig, log *slog.Logger) error {
 		if err := cfg.ChatBridge.Validate(); err != nil {
 			return err
 		}
+	}
+	if cfg.Lookups != nil {
+		if err := cfg.Lookups.Validate(); err != nil {
+			return err
+		}
+	}
+	if cfg.Branding != nil {
+		if err := cfg.Branding.Validate(); err != nil {
+			return err
+		}
+		cfg.brand = brand.New(*cfg.Branding)
 	}
 	if cfg.DeskPairs != nil {
 		if cfg.Web == nil {
@@ -801,6 +827,14 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		sw.AddChannel(ch)
 		receivers = append(receivers, ch)
 	}
+	if cfg.SCCP != nil {
+		ch, err := sccpch.New(*cfg.SCCP, log)
+		if err != nil {
+			return err
+		}
+		sw.AddChannel(ch)
+		receivers = append(receivers, ch)
+	}
 	if cfg.GSM != nil {
 		ch, err := gsmch.New(*cfg.GSM, sw, log)
 		if err != nil {
@@ -910,7 +944,8 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		recorders = append(recorders, records)
 	}
 	var hub *api.Hub
-	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || len(cfg.Helpdesk) > 0 || cfg.MQTT != nil {
+	if cfg.API != nil || len(cfg.Webhooks) > 0 || len(cfg.ChatAlerts) > 0 || len(cfg.Helpdesk) > 0 || cfg.MQTT != nil ||
+		(cfg.Lookups != nil && cfg.Lookups.Events != nil) {
 		hub = api.NewHub()
 		recorders = append(recorders, hub)
 		dp.SetObserver(hub)
@@ -948,6 +983,23 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 	}
 	var notes noteSink // the CRM, for the call notes; nil for none
 	var crmc *crm.CRM
+	// The caller names of trunk calls: the lookup sources of the site
+	// first, then the CRM.
+	var names callerChain
+	// The email templates of the brand apply to all the emails.
+	if cfg.brand != nil {
+		mailer.SetTemplates(cfg.brand)
+	}
+	lookups, err := startLookups(ctx, cfg, sw, hub, log)
+	if err != nil {
+		return err
+	}
+	if lookups != nil {
+		defer lookups.Close()
+		if cfg.Lookups.Caller != nil {
+			names = append(names, lookups)
+		}
+	}
 	if cfg.CRM != nil {
 		// The CRM gives the caller names and gets the call records.
 		c, err := crm.New(*cfg.CRM, log)
@@ -957,10 +1009,13 @@ func serve(ctx context.Context, cfg *fileConfig, log *slog.Logger, reload <-chan
 		defer c.Close()
 		crmc = c
 		recorders = append(recorders, c)
-		dp.SetCallerLookup(c)
+		names = append(names, c)
 		if cfg.CRM.Notes != nil {
 			notes = c
 		}
+	}
+	if len(names) > 0 {
+		dp.SetCallerLookup(names)
 	}
 	// app.hotel gives the rooms their class of service and gets the
 	// calls of the guests for their charges.
@@ -1314,7 +1369,7 @@ func startGUI(ctx context.Context, cfg *fileConfig, parts guiParts, reload func(
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	deps := web.Deps{Store: s, Tenant: tenant, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
+	deps := web.Deps{Store: s, Tenant: tenant, Brand: cfg.brand, Reload: reload, Log: log, Calls: guiCalls(dp), EndCall: dp.EndCall, Wallboard: parts.collector.Snapshot,
 		Login: ldapLogin(cfg, log), Features: parts.features,
 		// The switchboard moves calls in the default context of the call.
 		Redirect: func(id, exten string) bool { return dp.Redirect(id, "", exten) },
