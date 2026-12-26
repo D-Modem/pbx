@@ -70,7 +70,10 @@ func newSRS(t *testing.T) *fakeSRS {
 			"m=audio %d RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\na=recvonly\r\na=label:2\r\n"+
 			"m=audio %d RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\na=recvonly\r\na=label:1\r\n",
 			f.rtp[1].LocalAddr().Port(), f.rtp[0].LocalAddr().Port())
-		if err := dlg.RespondSDP([]byte(ans)); err != nil {
+		// sipgo handles each request in its own goroutine, so the BYE at
+		// the end of a short test can come before the ACK. A dialog that
+		// the BYE ended is not an error.
+		if err := dlg.RespondSDP([]byte(ans)); err != nil && dlg.Context().Err() == nil {
 			t.Error(err)
 		}
 	})
