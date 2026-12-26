@@ -58,10 +58,10 @@ func TestParseCCBody(t *testing.T) {
 func TestCallCompletion(t *testing.T) {
 	subs := make(chan *sip.Request, 4)
 	invites := make(chan *sip.Request, 4)
-	// The handler runs on a goroutine of the SIP server, so it reads
-	// the phone through an atomic pointer.
-	var provider atomic.Pointer[phone]
-	provider.Store(newPhone(t, "itsp", &answerOpts{
+	// The handler of the provider runs in another goroutine: it reads
+	// the provider through an atomic pointer.
+	var self atomic.Pointer[phone]
+	provider := newPhone(t, "itsp", &answerOpts{
 		gotReq: invites, ccOffer: true,
 		codeFor: func(req *sip.Request) int {
 			if req.GetHeader("Call-Info") != nil {
@@ -78,10 +78,11 @@ func TestCallCompletion(t *testing.T) {
 			if req.GetHeader("Expires").Value() == "0" {
 				return
 			}
-			go notifyReady(t, provider.Load(), req)
+			go notifyReady(t, self.Load(), req)
 		},
-	}))
-	cfg := trunkConfig(provider.Load())
+	})
+	self.Store(provider)
+	cfg := trunkConfig(provider)
 	tc := cfg.Trunks["itsp"]
 	tc.CallCompletion, tc.Match = true, []string{"127.0.0.1"}
 	cfg.Trunks["itsp"] = tc
