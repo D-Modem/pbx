@@ -43,8 +43,17 @@ func (d *dialogCache) setContact(contact sip.ContactHeader) {
 
 // ReadInvite makes the dialog of an incoming INVITE. The dialog leaves
 // the cache when it ends.
-func (d *dialogCache) ReadInvite(req *sip.Request, tx sip.ServerTransaction) (*sipgo.DialogServerSession, error) {
-	dlg, err := d.ua.Load().ReadInvite(req, tx)
+//
+//   - contact: the Contact of the responses; nil for the Contact of
+//     the endpoint.
+func (d *dialogCache) ReadInvite(req *sip.Request, tx sip.ServerTransaction, contact *sip.ContactHeader) (*sipgo.DialogServerSession, error) {
+	ua := d.ua.Load()
+	if contact != nil {
+		with := *ua
+		with.ContactHDR = *contact
+		ua = &with
+	}
+	dlg, err := ua.ReadInvite(req, tx)
 	if err != nil {
 		return nil, err
 	}

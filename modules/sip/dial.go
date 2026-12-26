@@ -130,6 +130,10 @@ func (c *Channel) Dial(ctx context.Context, target string, opts module.DialOptio
 //   - opts: the options of the leg.
 func (c *Channel) trunkInvite(t *trunk, user string, opts module.DialOptions) *sip.Request {
 	req := c.newInvite(t.uri(user), t.fromUri(fromOrAnonymous(t.callerID(opts))))
+	if h := t.contactHeader(c.endpointNamed(t.cfg.Network)); h != nil {
+		req.AppendHeader(h)
+	}
+	t.addHeaders(req)
 	t.route(req)
 	if opts.Hide {
 		hideCaller(req, true)

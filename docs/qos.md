@@ -59,6 +59,7 @@ then `"dscp"` of `"sip"`, then the default.
 | SIP to other addresses | The value of `"sip"` |
 | SIP over TCP or TLS that D-PBX opens, for example to a TLS trunk | The value of the address, as for UDP |
 | SIP over WebSocket (browser phones) | The value of `"sip"` |
+| SIP over TLS that a trunk opens, for example Microsoft Teams ([teams.md](teams.md)) | The value of `"sip"` |
 
 ## Limits
 

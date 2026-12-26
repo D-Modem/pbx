@@ -26,3 +26,24 @@ func (s *Switch) Event(kind string, data any) {
 func (h *host) Event(kind string, data any) { h.sw.Event(kind, data) }
 
 var _ module.EventSink = (*host)(nil)
+
+// SetSurveys sets what keeps the late answers of surveys
+// (module.Surveys), for example the call records in the database. nil
+// drops them.
+func (s *Switch) SetSurveys(v module.Surveys) {
+	if v == nil {
+		s.surveys.Store(nil)
+		return
+	}
+	s.surveys.Store(&v)
+}
+
+// RecordSurvey gives a survey to the keeper of the switch
+// (module.Surveys). With no keeper, it does nothing.
+func (h *host) RecordSurvey(callID string, v module.SurveyNote) {
+	if k := h.sw.surveys.Load(); k != nil {
+		(*k).RecordSurvey(callID, v)
+	}
+}
+
+var _ module.Surveys = (*host)(nil)

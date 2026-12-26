@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"strconv"
@@ -49,6 +50,8 @@ type endpoint struct {
 	pub        atomic.Pointer[netip.Addr]
 	bind       netip.Addr // the address of the RTP sockets
 	noRegister bool
+	tlsLn      net.Listener // the SIP over TLS socket; nil for none
+	tlsPort    int          // the port of tlsLn
 }
 
 // advertised returns the address for Contact and SDP: host, or with
@@ -110,8 +113,9 @@ type endpointSpec struct {
 	host       netip.Addr // the advertised address; not valid for none
 	auto       bool       // the advertised address is the public address
 	noRegister bool
-	transport  string                                               // "" or "udp", "ws" or "wss"
-	getCert    func(*tls.ClientHelloInfo) (*tls.Certificate, error) // the certificate of a "wss" endpoint
+	transport  string   // "" or "udp", "ws" or "wss"
+	getCert    certFunc // the certificate of a "wss" endpoint or of tlsAddr
+	tlsAddr    string   // the SIP over TLS socket of a UDP endpoint; empty for none
 }
 
 // specs returns the endpoints of the configuration. With no Listen
@@ -184,6 +188,11 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		ep.close()
 		return nil, err
 	}
+	if s.tlsAddr != "" && ep.transport == "udp" {
+		if err := ep.listenTLS(s.tlsAddr, s.getCert, c.marks(nil, "").sip); err != nil {
+			return fail(fmt.Errorf("tls: %w", err))
+		}
+	}
 	// The TCP and TLS connections that D-PBX opens, for example to a
 	// TLS trunk, get the DSCP mark of their address.
 	dialer := func(laddr net.Addr) net.Dialer {
@@ -255,6 +264,15 @@ func (ep *endpoint) serve(ctx context.Context) error {
 	default:
 		stop := context.AfterFunc(ctx, func() { ep.conn.Close() })
 		defer stop()
+		if ep.tlsLn != nil {
+			stopTLS := context.AfterFunc(ctx, func() { ep.tlsLn.Close() })
+			defer stopTLS()
+			go func() {
+				if err := ep.srv.ServeTLS(ep.tlsLn); err != nil && ctx.Err() == nil {
+					slog.Error("sip: TLS socket stopped", "err", err)
+				}
+			}()
+		}
 		err = ep.srv.ServeUDP(ep.conn)
 	}
 	if ctx.Err() != nil {
@@ -271,8 +289,11 @@ func (ep *endpoint) close() error {
 			errs = append(errs, err)
 		}
 	}
-	if ep.ln != nil {
-		if err := ep.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+	for _, ln := range []net.Listener{ep.ln, ep.tlsLn} {
+		if ln == nil {
+			continue
+		}
+		if err := ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, err)
 		}
 	}

@@ -272,6 +272,13 @@ func (c *Channel) deliver(a *account, in Incoming) {
 	c.mu.Lock()
 	c.last[in.From] = a
 	c.mu.Unlock()
+	// A one-key reply goes to the app that waits for an answer from
+	// the number, for example a post-call survey.
+	if ib, ok := c.texts.(module.Inboxes); ok && module.IsAnswer(in.Body) &&
+		ib.TakeText(module.AnswerInbox(in.From), module.Text{From: in.From, To: in.To, Body: in.Body}) {
+		c.log.Info("sms: answer to an app", "account", a.Name, "from", in.From)
+		return
+	}
 	if len(a.SMSTo) == 0 || c.texts == nil {
 		c.log.Info("sms: SMS with no target", "account", a.Name, "from", in.From, "chars", len([]rune(in.Body)))
 		return

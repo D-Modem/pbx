@@ -108,3 +108,15 @@ func TestLoadLifecycle(t *testing.T) {
 		t.Fatal("Load of a missing module: no error")
 	}
 }
+
+// TestAnswerInbox checks the inbox address and the short answers.
+func TestAnswerInbox(t *testing.T) {
+	if got := AnswerInbox("+1 (555) 123-4567"); got != "answer-15551234567" {
+		t.Errorf("inbox %q", got)
+	}
+	for body, want := range map[string]bool{"4": true, " 9\n": true, "0": false, "10": false, "yes": false, "": false} {
+		if IsAnswer(body) != want {
+			t.Errorf("IsAnswer(%q) is %v", body, !want)
+		}
+	}
+}

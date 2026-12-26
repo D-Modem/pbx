@@ -56,6 +56,8 @@ type App struct {
 	recorder module.SessionRecorder // the SIPREC client; nil for none
 	texts    module.Texter          // app.alert: sends the texts; nil if not
 	events   module.EventSink       // app.alert: the event of each alert; nil if not
+	surveys  module.Surveys         // app.queue: keeps the SMS survey answers; nil if not
+	inboxes  module.Inboxes         // app.queue: gets the SMS survey answers; nil if not
 	speaker  module.Speaker         // nil: beeps in place of the queue texts
 	log      *slog.Logger
 	cfg      Config
@@ -173,6 +175,8 @@ func (a *App) Provision(host module.Host) error {
 	a.speaker, _ = host.(module.Speaker)
 	a.texts, _ = host.(module.Texter)
 	a.events, _ = host.(module.EventSink)
+	a.surveys, _ = host.(module.Surveys)
+	a.inboxes, _ = host.(module.Inboxes)
 	switch a.info.ID {
 	case alertInfo.ID:
 		return checkAlerts(a.cfg.Alerts)

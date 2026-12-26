@@ -13,6 +13,11 @@ func TestHostFor(t *testing.T) {
 		{"flowroute", "", "", "us-east-va.sip.flowroute.com"},
 		{"voipms", "", "montreal", "montreal.voip.ms"},
 		{"vonage", "acme", "eu", "acme.sip-eu.vonage.com"},
+		{"signalwire", "acme", "", "acme.sip.signalwire.com"},
+		{"plivo", "21784177241578", "", "21784177241578.zt.plivo.com"},
+		{"teams", "", "", "sip.pstnhub.microsoft.com:5061"},
+		{"zoom", "203.0.113.10", "", "203.0.113.10"},
+		{"callcentric", "", "", "sip.callcentric.net"},
 	} {
 		p, ok := Find(c.name)
 		if !ok {
@@ -43,6 +48,11 @@ func TestPresets(t *testing.T) {
 		}
 		if !slices.Contains([]string{"udp", "tcp", "tls", "auto"}, p.Transport) {
 			t.Errorf("%s: transport %q", p.Name, p.Transport)
+		}
+		// A cloud phone system connects to D-PBX with TLS and checks it
+		// with OPTIONS.
+		if p.FQDN && (p.Transport != "tls" || p.Keepalive == 0) {
+			t.Errorf("%s: an FQDN preset needs tls and a keepalive", p.Name)
 		}
 	}
 }

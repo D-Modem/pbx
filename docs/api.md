@@ -60,6 +60,7 @@ All bodies are JSON. An error has the body `{"error": "<text>"}`.
 | `POST /api/v1/originate` | Starts a call. See [Originate](#originate). |
 | `GET /api/v1/registrations` | The SIP registrations: `user`, `contact`, `source`, `network`, `expires` |
 | `GET /api/v1/voicemail/{box}` | The message counts: `{"box": "201", "new": 2, "old": 5}` |
+| `GET /api/v1/changed-numbers`, `PUT /api/v1/changed-numbers/{old}`, `DELETE /api/v1/changed-numbers/{old}` | The changed numbers of the intercept messages: see [intercept.md](intercept.md#control-api). 501 if no route uses `app.intercept`. |
 | `GET /api/v1/prepaid`, `PUT /api/v1/prepaid/{id}`, `POST /api/v1/prepaid/{id}/topup`, `DELETE /api/v1/prepaid/{id}` | The prepaid accounts: see [prepaid.md](prepaid.md#control-api). 501 if no route uses `app.prepaid`. |
 | `GET /api/v1/conferences` | The conference rooms that have members: `name`, `members`. See [conference.md](conference.md). |
 | `GET /api/v1/queues` | The call queues: `name`, `waiting`, `longest` (seconds), the live service level (`service_level`, `service_calls`, `service_seconds`, `service_target`, `service_window`), and `members` with `target`, `dynamic`, `busy`, `calls`, `skills`, `state` and `since`. See [queues.md](queues.md). |
@@ -132,7 +133,8 @@ a type and one line of JSON:
 | `call.transcript` | `data`: the transcript of a call recording: `id` (the call record), `call_id`, `state` (`done`, `failed` or `skipped`) and `summary` ([cdr.md](cdr.md#transcripts-and-summaries)) |
 | `hotel.room` | `data`: a room of `app.hotel` changed, with the fields of `GET /api/v1/rooms` and no charges ([hotel.md](hotel.md#control-api)) |
 | `voicemail.message` | `data`: a new voicemail message: `mailbox`, `from`, `from_name`, `time` and `seconds` |
-| `queue.survey` | `data`: a caller answered the post-call survey of a queue: `call_id`, `queue`, `member`, `caller` and `scores`, one key for each question (0 is no answer) ([queues.md](queues.md#post-call-survey)) |
+| `queue.survey` | `data`: a caller answered the post-call survey of a queue: `call_id`, `queue`, `member`, `caller`, `scores`, one key for each question (0 is no answer), and `via` (`keys` or `sms`) ([queues.md](queues.md#post-call-survey)) |
+| `queue.survey_low` | `data`: a survey with a mean score under `below` of the survey `alert`, with the fields of `queue.survey` ([queues.md](queues.md#low-score-alerts)) |
 | `alert.sent` | `data`: a mass notification ended: `name`, `text`, `by`, `time`, `paged`, `texted` and `answered` ([alerts.md](alerts.md)) |
 | `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` | `data`: the alarm ([alarms.md](alarms.md)): `id`, `source`, `object`, `severity` (`critical`, `major`, `minor`, `warning` or `cleared`), `text`, `raised`, `changed`, `cleared`, `acked`, `acked_by`, `acked_at`, `severest`, and `from`, the level before the change |
 | `espa.call` | `data`: a call from a nurse call system: `link`, `address`, `message`, `priority` (`alarm`, `high` or `normal`), `reset` and `delivered` ([espa.md](espa.md)) |
@@ -158,7 +160,7 @@ configuration file:
 | Key | Default | Description |
 | --- | --- | --- |
 | `url` | none | The address that gets the events (`http` or `https`) |
-| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `queue.survey`, `espa.call`, `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` |
+| `events` | all | The event types to send: `call.start`, `call.end`, `reminder.result`, `call.transcript`, `hotel.room`, `voicemail.message`, `emergency.call`, `alert.sent`, `queue.survey`, `queue.survey_low`, `espa.call`, `alarm.raise`, `alarm.change`, `alarm.clear`, `alarm.ack` |
 | `secret` | none | Signs each body. See [Signature](#signature). |
 | `timeout` | 5 | The time of one POST in seconds |
 | `queue` | 256 | The number of events that wait to be sent |

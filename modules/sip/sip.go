@@ -104,6 +104,10 @@ type Config struct {
 	// the "siprec" option or its "siprec" setting.
 	SIPREC *SIPRECConfig `json:"siprec"`
 	TLSCA  string        `json:"tls_ca"` // a PEM file of more CA certificates for TLS trunks; the system ones are always used
+	// TLS is a SIP over TLS socket for the trunks that connect to
+	// D-PBX with TLS; nil for none. Its certificate is also the client
+	// certificate of the TLS trunks (mutual TLS).
+	TLS *TLSConfig `json:"tls"`
 	// SharedLines are the users that are a line on more than one
 	// phone (shared call appearances), by user. See docs/shared-lines.md.
 	SharedLines map[string]SharedLine `json:"shared_lines"`
@@ -176,6 +180,7 @@ type Channel struct {
 	pubChanged chan struct{}      // closed when the public address changes
 	stopPublic func()             // ends the subscription to the public address; nil if none
 	certs      module.Certificate // the ACME certificate of the host; nil if the host has none
+	clientCert certFunc           // the certificate of the TLS socket, for mutual TLS to the trunks; nil for none
 
 	auth    *auth
 	reg     *registrar
@@ -187,6 +192,8 @@ type Channel struct {
 	standby bool                                         // a standby node of a cluster: no trunk registrations; under loopsMu
 	onReg   atomic.Pointer[func(user string, b Binding)] // gets each REGISTER, for a cluster
 	bg      sync.WaitGroup                               // the work after a REGISTER, for Close
+	bgMu    sync.Mutex                                   // guards bgDone against a new task while Close waits
+	bgDone  bool                                         // Close started: no new tasks
 	idle    atomic.Bool                                  // a branch node that does not serve its site (branch.go)
 	passes  sync.Map                                     // user name to the *meetPass of the meeting page (meet.go)
 	streams sync.Map                                     // dialog ID to the *stream of an answered call or leg
@@ -245,6 +252,9 @@ func (c *Channel) Provision(host module.Host) error {
 	}
 	if cs, ok := host.(module.Certificate); ok {
 		c.certs = cs
+	}
+	if err := c.tlsSocket(specs); err != nil {
+		return err
 	}
 	ws, err := c.webSocketSpecs(nets)
 	if err != nil {
@@ -333,6 +343,9 @@ func (c *Channel) parseConfig() error {
 // CA certificates and the certificates of Config.TLSCA.
 func (c *Channel) tlsConfig() (*tls.Config, error) {
 	conf := &tls.Config{MinVersion: tls.VersionTLS12}
+	if get := c.clientCert; get != nil {
+		conf.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return get(nil) }
+	}
 	if c.cfg.TLSCA == "" {
 		return conf, nil
 	}
@@ -442,8 +455,8 @@ func (c *Channel) Reconfigure(users map[string]string, trunks map[string]TrunkCo
 	return nil
 }
 
-// startLoops starts a registration loop for each trunk with register
-// that has none. The caller holds c.loopsMu, and c.ctx is set.
+// startLoops starts a registration loop for each trunk with register,
+// and a keepalive loop for each trunk with keepalive, that has none. The caller holds c.loopsMu, and c.ctx is set.
 func (c *Channel) startLoops() {
 	if c.standby {
 		return
@@ -452,12 +465,17 @@ func (c *Channel) startLoops() {
 		c.loops = make(map[*trunk]context.CancelCauseFunc)
 	}
 	for _, t := range *c.trunks.Load() {
-		if _, ok := c.loops[t]; ok || !t.cfg.Register {
+		if _, ok := c.loops[t]; ok || (!t.cfg.Register && t.cfg.Keepalive == 0) {
 			continue
 		}
 		ctx, cancel := context.WithCancelCause(c.ctx)
 		c.loops[t] = cancel
-		go c.registerLoop(ctx, t)
+		if t.cfg.Keepalive > 0 {
+			go c.keepaliveLoop(ctx, t)
+		}
+		if t.cfg.Register {
+			go c.registerLoop(ctx, t)
+		}
 	}
 }
 
@@ -582,8 +600,23 @@ func (c *Channel) Close() error {
 	for _, ep := range c.eps {
 		errs = append(errs, ep.close())
 	}
+	c.bgMu.Lock()
+	c.bgDone = true // a REGISTER that comes now starts no task
+	c.bgMu.Unlock()
 	c.bg.Wait() // the held messages are saved before Close returns
 	return errors.Join(errs...)
+}
+
+// goBg runs a task after a REGISTER in its own goroutine. Close waits
+// for the tasks. After Close starts, goBg does not run the task, so
+// that no task starts while Close waits.
+func (c *Channel) goBg(f func()) {
+	c.bgMu.Lock()
+	defer c.bgMu.Unlock()
+	if c.bgDone {
+		return
+	}
+	c.bg.Go(f)
 }
 
 // hostAuto is the Host value that follows the public address.
@@ -805,7 +838,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	if fn := c.onReg.Load(); fn != nil {
 		(*fn)(user, b)
 	}
-	c.bg.Go(func() { c.notifyEvent(user, evPresence) }) // online or offline
+	c.goBg(func() { c.notifyEvent(user, evPresence) }) // online or offline
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if contact != nil && expires > 0 {
@@ -818,7 +851,7 @@ func (c *Channel) onRegister(ep *endpoint, req *sip.Request, tx sip.ServerTransa
 	c.log.Info("sip: register", "user", user, "source", b.Source, "expires", expires)
 	if expires > 0 {
 		go c.notifyRegistered(user)
-		c.bg.Go(func() { c.deliverHeld(user) })
+		c.goBg(func() { c.deliverHeld(user) })
 	}
 }
 
@@ -941,7 +974,11 @@ func (c *Channel) onInvite(ep *endpoint, req *sip.Request, tx sip.ServerTransact
 	if grant.Release != nil {
 		defer grant.Release() // also when the call cannot start
 	}
-	dlg, err := ep.dialogs.ReadInvite(req, tx)
+	var contact *sip.ContactHeader
+	if from != nil {
+		contact = from.contactHeader(ep)
+	}
+	dlg, err := ep.dialogs.ReadInvite(req, tx, contact)
 	if err != nil {
 		c.respond(req, tx, 400, "Bad Request")
 		return

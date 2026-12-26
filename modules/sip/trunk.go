@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -48,6 +49,14 @@ type TrunkConfig struct {
 	Network    string     `json:"network"`     // the network (a "listen" entry) to use, usually the internet network; default the first
 	DSCP       DSCPConfig `json:"dscp"`        // the DSCP marking of the SIP and RTP packets of the trunk, over that of channel.sip
 
+	// ContactHost is the DNS name of D-PBX for the Contact and From of
+	// the trunk, in place of its IP address. Microsoft Teams and Zoom
+	// need it: the name must agree with the TLS certificate.
+	ContactHost string            `json:"contact_host"`
+	Fallback    []string          `json:"fallback"`  // more hosts after Host, in order, for failover
+	Headers     map[string]string `json:"headers"`   // headers to add to the INVITE and OPTIONS requests of the trunk
+	Keepalive   int               `json:"keepalive"` // send OPTIONS each so many seconds and show the state; 0: no keepalive
+
 	MaxCalls     int   `json:"max_calls"`      // calls at the same time; 0: no limit
 	MaxCallsHour int   `json:"max_calls_hour"` // new calls in 60 minutes; 0: no limit
 	MaxSpendDay  int64 `json:"max_spend_day"`  // see guard.TrunkLimits
@@ -64,8 +73,9 @@ type trunk struct {
 	prefer []sdp.Codec    // nil: the codecs of the channel
 	policy guard.Policy
 	limits *guard.Trunk
-	hops   *hops                    // the servers to send requests to
-	reg    atomic.Pointer[regState] // the last REGISTER; nil before the first
+	hops   *hops                      // the servers to send requests to
+	reg    atomic.Pointer[regState]   // the last REGISTER; nil before the first
+	alive  atomic.Pointer[aliveState] // the last keepalive OPTIONS; nil before the first
 }
 
 // regState is the result of the last REGISTER of a trunk.
@@ -87,6 +97,12 @@ type TrunkStatus struct {
 	Fails      int       // the failures in a row
 	Since      time.Time // when the state started; zero before the first REGISTER
 	Standby    bool      // a standby node of a cluster: the trunk does not register here
+
+	Keepalive bool          // the trunk sends OPTIONS as a keepalive
+	Up        bool          // the last keepalive OPTIONS got a response
+	UpError   string        // why the last keepalive failed
+	UpSince   time.Time     // when the keepalive state started; zero before the first OPTIONS
+	RTT       time.Duration // the time to the last response
 }
 
 // TrunkStatus returns the registration state of each trunk, sorted by
@@ -100,6 +116,10 @@ func (c *Channel) TrunkStatus() []TrunkStatus {
 		s := TrunkStatus{Name: name, Host: t.host, Register: t.cfg.Register, Standby: standby}
 		if r := t.reg.Load(); r != nil {
 			s.Registered, s.Error, s.Fails, s.Since = r.ok, r.err, r.fails, r.since
+		}
+		s.Keepalive = t.cfg.Keepalive > 0
+		if a := t.alive.Load(); a != nil {
+			s.Up, s.UpError, s.UpSince, s.RTT = a.up, a.err, a.since, a.rtt
 		}
 		out = append(out, s)
 	}
@@ -173,7 +193,7 @@ func newTrunk(name string, tc TrunkConfig, l locator) (*trunk, error) {
 		t.cfg.AuthUser = tc.User
 	}
 	if t.cfg.FromDomain == "" {
-		t.cfg.FromDomain = t.host
+		t.cfg.FromDomain = cmp.Or(tc.ContactHost, t.host)
 	}
 	if t.cfg.Expires == 0 {
 		t.cfg.Expires = 600
@@ -216,6 +236,23 @@ func withPreset(tc TrunkConfig) (TrunkConfig, error) {
 	tc.SRTP = cmp.Or(tc.SRTP, p.SRTP)
 	if len(tc.Codecs) == 0 {
 		tc.Codecs = p.Codecs
+	}
+	if len(tc.Fallback) == 0 && tc.Host == p.Host {
+		// The failover hosts belong to the host of the preset only.
+		tc.Fallback = p.Fallback
+	}
+	if len(tc.Match) == 0 {
+		tc.Match = p.Match
+	}
+	tc.Keepalive = cmp.Or(tc.Keepalive, p.Keepalive)
+	if len(p.Headers) > 0 {
+		// The headers of the trunk replace the headers of the preset.
+		h := maps.Clone(p.Headers)
+		maps.Copy(h, tc.Headers)
+		tc.Headers = h
+	}
+	if p.FQDN && tc.ContactHost == "" {
+		return tc, fmt.Errorf("%s needs contact_host: the DNS name of D-PBX in its TLS certificate", p.Name)
 	}
 	if p.Register && tc.Password != "" {
 		tc.Register = true
@@ -271,10 +308,12 @@ func (c *Channel) tlsServerName(req *sip.Request) string {
 	if p == nil {
 		return ""
 	}
+	dest, _ := netip.ParseAddrPort(req.Destination())
 	for _, t := range *p {
 		if t.host == host {
-			if _, err := netip.ParseAddr(t.hops.host); err != nil {
-				return t.hops.host
+			name := t.hops.nameOf(dest)
+			if _, err := netip.ParseAddr(name); err != nil {
+				return name
 			}
 			return ""
 		}
@@ -296,6 +335,45 @@ func (t *trunk) uri(user string) sip.Uri {
 // fromUri returns the From address for a caller ID user.
 func (t *trunk) fromUri(user string) sip.Uri {
 	return sip.Uri{Scheme: "sip", User: user, Host: t.cfg.FromDomain}
+}
+
+// contact returns the Contact address of D-PBX for a request of the
+// trunk: the contact_host of the trunk or the address of the endpoint,
+// and the port of the socket of the transport.
+//
+//   - ep: the endpoint of the trunk.
+//   - user: the user part of the address.
+func (t *trunk) contact(ep *endpoint, user string) sip.Uri {
+	u := sip.Uri{Scheme: "sip", User: user, Host: cmp.Or(t.cfg.ContactHost, ep.contactHost()),
+		Port: int(ep.localAddr().Port()), UriParams: sip.NewParams()}
+	if t.cfg.Transport == "tls" && ep.tlsPort != 0 {
+		u.Port = ep.tlsPort // the far end connects to the TLS socket
+	}
+	if t.cfg.Transport != "udp" {
+		u.UriParams.Add("transport", t.cfg.Transport)
+	}
+	return u
+}
+
+// contactHeader returns the Contact of the dialogs of the trunk, or nil
+// if the Contact of the endpoint is correct: the trunk has no
+// contact_host, and it does not use the TLS socket.
+//
+//   - ep: the endpoint of the trunk.
+func (t *trunk) contactHeader(ep *endpoint) *sip.ContactHeader {
+	if t.cfg.ContactHost == "" && (t.cfg.Transport != "tls" || ep.tlsPort == 0) {
+		return nil
+	}
+	return &sip.ContactHeader{Address: t.contact(ep, "dpbx")}
+}
+
+// addHeaders adds the headers of the trunk configuration to a request.
+// They are in the order of their names, so that the requests are the
+// same each time.
+func (t *trunk) addHeaders(req *sip.Request) {
+	for _, name := range slices.Sorted(maps.Keys(t.cfg.Headers)) {
+		req.AppendHeader(sip.NewHeader(name, t.cfg.Headers[name]))
+	}
 }
 
 // digest returns the credentials of the trunk.
@@ -392,11 +470,7 @@ func (c *Channel) registerHop(ctx context.Context, t *trunk, expires int) (int, 
 	from.Params.Add("tag", sip.GenerateTagN(16))
 	req.AppendHeader(from)
 	ep := c.endpointNamed(t.cfg.Network)
-	local := ep.localAddr()
-	contact := sip.Uri{Scheme: "sip", User: t.cfg.User, Host: ep.contactHost(), Port: int(local.Port()), UriParams: sip.NewParams()}
-	if t.cfg.Transport != "udp" {
-		contact.UriParams.Add("transport", t.cfg.Transport)
-	}
+	contact := t.contact(ep, t.cfg.User)
 	if t.cfg.GIN {
 		// RFC 6140: a contact with no user and the "bnc" parameter
 		// registers all the numbers of the account. Incoming calls

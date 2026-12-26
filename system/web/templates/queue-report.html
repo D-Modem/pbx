@@ -11,28 +11,29 @@
   <div class="buttons"><button class="primary">Show</button> <a href="/queues/report">Today</a></div>
 </form>
 <table>
-  <thead><tr><th>Queue</th><th>Calls</th><th>Answered</th><th>Abandoned</th><th>Timeout</th><th>Full</th><th>Callback</th><th>Answered in {{.Level}} s</th><th>Average wait</th><th>Longest wait</th><th>Average talk</th></tr></thead>
+  <thead><tr><th>Queue</th><th>Calls</th><th>Answered</th><th>Abandoned</th><th>Timeout</th><th>Full</th><th>Callback</th><th>Answered in {{.Level}} s</th><th>Average wait</th><th>Longest wait</th><th>Average talk</th><th>Survey score</th></tr></thead>
   <tbody>
   {{range .Stats}}
     <tr>
       <td>{{.Queue}}</td><td>{{.Calls}}</td><td>{{.Answered}}</td><td>{{.Abandoned}}</td><td>{{.Timeout}}</td><td>{{.Full}}</td><td>{{.Callback}}</td>
       <td>{{printf "%.0f" .ServicePct}}%</td><td>{{secs .AvgWait}}</td><td>{{secs .MaxWait}}</td><td>{{secs .AvgTalk}}</td>
+      <td>{{if .Surveys}}{{printf "%.1f" .Score}} ({{.Surveys}}){{else}}-{{end}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="11">No queue calls in this period.</td></tr>
+    <tr><td colspan="12">No queue calls in this period.</td></tr>
   {{end}}
   </tbody>
 </table>
 {{range .Stats}}{{if .Agents}}
 <h2>Members of {{.Queue}}</h2>
 <table>
-  <thead><tr><th>Member</th><th>Calls answered</th><th>Talk time</th><th>Average talk</th></tr></thead>
+  <thead><tr><th>Member</th><th>Calls answered</th><th>Talk time</th><th>Average talk</th><th>Survey score</th></tr></thead>
   <tbody>
-  {{range .Agents}}<tr><td class="mono">{{.Member}}</td><td>{{.Calls}}</td><td>{{secs .Talk}}</td><td>{{secs .AvgTalk}}</td></tr>{{end}}
+  {{range .Agents}}<tr><td class="mono">{{.Member}}</td><td>{{.Calls}}</td><td>{{secs .Talk}}</td><td>{{secs .AvgTalk}}</td><td>{{if .Surveys}}{{printf "%.1f" .Score}} ({{.Surveys}}){{else}}-{{end}}</td></tr>{{end}}
   </tbody>
 </table>
 {{end}}{{end}}
-<p class="hint">"Answered in {{.Level}} s" is the calls that a member answered in {{.Level}} seconds or less, in percent of all calls except callbacks.</p>
+<p class="hint">"Answered in {{.Level}} s" is the calls that a member answered in {{.Level}} seconds or less, in percent of all calls except callbacks. "Survey score" is the mean answer of the post-call surveys, with the count of answers.</p>
 {{end}}
 {{end}}
 {{end}}

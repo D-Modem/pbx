@@ -13,6 +13,7 @@ import (
 	_ "github.com/D-Modem/pbx/modules/features"
 	_ "github.com/D-Modem/pbx/modules/hotel"
 	_ "github.com/D-Modem/pbx/modules/iax"
+	_ "github.com/D-Modem/pbx/modules/intercept"
 	_ "github.com/D-Modem/pbx/modules/ivr"
 	_ "github.com/D-Modem/pbx/modules/jump"
 	_ "github.com/D-Modem/pbx/modules/modem"

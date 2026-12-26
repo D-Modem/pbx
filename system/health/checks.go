@@ -329,13 +329,16 @@ type Trunk struct {
 	Registered bool
 	Error      string // why the last REGISTER failed
 	Fails      int    // the REGISTER failures in a row
+	// Keepalive: the trunk does not register; Registered tells that
+	// it answers the keepalive OPTIONS (Microsoft Teams, Zoom).
+	Keepalive bool
 }
 
 // Trunks checks the registrations of the SIP trunks. A trunk that
 // cannot register is major. When no trunk can register, each one is
 // critical: no call can come in.
 //
-//   - list: the trunks that register.
+//   - list: the trunks that register or send a keepalive.
 func Trunks(list func() []Trunk) Check {
 	return Check{Name: "trunk", Title: "Trunk registrations", Run: func(context.Context) []Result {
 		ts := list()
@@ -343,6 +346,11 @@ func Trunks(list func() []Trunk) Check {
 		down := 0
 		for _, t := range ts {
 			switch {
+			case t.Keepalive && t.Registered:
+				out = append(out, Result{Object: t.Name, Text: "answers OPTIONS"})
+			case t.Keepalive:
+				down++
+				out = append(out, Result{Object: t.Name, Severity: alarm.Major, Text: "no answer to OPTIONS: " + t.Error})
 			case t.Registered:
 				out = append(out, Result{Object: t.Name, Text: "registered"})
 			case t.Fails == 0:
