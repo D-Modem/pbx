@@ -47,7 +47,11 @@ type Deps struct {
 	Originate func(target, dest string, caller guard.Caller, ring time.Duration) (string, <-chan error, error)
 	EndCall   func(id string) bool                 // ends a call (core.Dialplan.EndCall)
 	Redirect  func(id, context, exten string) bool // moves a call (core.Dialplan.Redirect)
-	Log       *slog.Logger
+	// Phone does an action on the call of a desk phone: "answer",
+	// "hold" or "resume" (service/phonectl). Nil refuses AnswerCall,
+	// HoldCall and RetrieveCall.
+	Phone func(ctx context.Context, user, action string) error
+	Log   *slog.Logger
 }
 
 // The limits of the server.
@@ -272,6 +276,11 @@ type (
 	clearConnection struct {
 		Conn connectionID `xml:"connectionToBeCleared"`
 	}
+	// phoneCall is AnswerCall, HoldCall or RetrieveCall: each has one
+	// connection, with a different element name.
+	phoneCall struct {
+		Conns []connectionID `xml:",any"`
+	}
 	singleStep struct {
 		Active connectionID `xml:"activeCall"`
 		To     string       `xml:"transferredTo"`
@@ -336,6 +345,8 @@ func (s *Server) handle(ss *session, body []byte) []byte {
 			return ss.fail("operation", "invalidConnectionID")
 		}
 		return ss.msg("ClearConnectionResponse")
+	case "AnswerCall", "HoldCall", "RetrieveCall":
+		return s.phoneCall(ss, root.XMLName.Local, body)
 	case "SingleStepTransferCall":
 		var r singleStep
 		if xml.Unmarshal(body, &r) != nil || device(r.To) == "" {
@@ -366,6 +377,56 @@ func (s *Server) handle(ss *session, body []byte) []byte {
 	default:
 		return ss.fail("systemResourceAvailibility", "serviceNotSupported")
 	}
+}
+
+// phoneActions are the phone actions of the CSTA services.
+var phoneActions = map[string]string{"AnswerCall": "answer", "HoldCall": "hold", "RetrieveCall": "resume"}
+
+// phoneCall presses a key on the desk phone of a connection: answer,
+// hold or retrieve. The device of the connection is the phone. With no
+// device, the server finds the phone that has the call.
+//
+//   - ss: the session of the client.
+//   - service: "AnswerCall", "HoldCall" or "RetrieveCall".
+//   - body: the request.
+func (s *Server) phoneCall(ss *session, service string, body []byte) []byte {
+	if s.deps.Phone == nil {
+		return ss.fail("systemResourceAvailibility", "serviceNotSupported")
+	}
+	var r phoneCall
+	if xml.Unmarshal(body, &r) != nil || len(r.Conns) == 0 {
+		return ss.fail("operation", "invalidConnectionID")
+	}
+	user := device(r.Conns[0].DeviceID)
+	if user == "" {
+		user = s.userOf(r.Conns[0].CallID)
+	}
+	if user == "" {
+		return ss.fail("operation", "invalidConnectionID")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+	defer cancel()
+	if err := s.deps.Phone(ctx, user, phoneActions[service]); err != nil {
+		s.deps.Log.Info("csta: phone control failed", "service", service, "device", user, "err", err)
+		return ss.fail("stateIncompatibility", "invalidObjectState")
+	}
+	return ss.msg(service + "Response")
+}
+
+// userOf returns the user whose phone has a call, or "".
+//
+//   - id: the call ID (the parent of the line).
+func (s *Server) userOf(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for user, lines := range s.lines {
+		for line, parent := range lines {
+			if id != "" && (parent == id || line == id) {
+				return user
+			}
+		}
+	}
+	return ""
 }
 
 // device returns the user of a device ID: "201", "N<201>" and

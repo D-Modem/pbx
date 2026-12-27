@@ -35,6 +35,7 @@ type answerOpts struct {
 	gotNotify chan<- *sip.Request               // receives each NOTIFY (the result of a transfer)
 	codecs    []sdp.Codec                       // the codecs to answer with; nil is PCMU and PCMA
 	gotMsg    chan<- *sip.Request               // receives each MESSAGE, answered with 200
+	gotInfo   chan<- *sip.Request               // receives each INFO, answered with 200
 	noSRTP    bool                              // answer an SRTP offer with plain RTP
 	gotSRTP   chan<- bool                       // receives true for each call answered with SRTP
 	fax       *net.UDPConn                      // if set, accept a re-INVITE to T.38 on this socket; else 488
@@ -69,6 +70,12 @@ func (p *phone) answer(t *testing.T, o answerOpts) {
 	}
 	if o.onSub != nil {
 		p.srv.OnSubscribe(o.onSub)
+	}
+	if o.gotInfo != nil {
+		p.srv.OnInfo(func(req *sip.Request, tx sip.ServerTransaction) {
+			tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+			o.gotInfo <- req
+		})
 	}
 	if o.gotMsg != nil {
 		p.srv.OnMessage(func(req *sip.Request, tx sip.ServerTransaction) {

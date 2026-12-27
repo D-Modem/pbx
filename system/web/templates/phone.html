@@ -12,6 +12,12 @@
   <button class="primary">Continue</button>
 </form>
 {{end}}
+{{if .Desk}}
+<h2>Desk phone</h2>
+<form class="inline" method="post" action="/phone/desk"><input type="hidden" name="csrf" value="{{$csrf}}">
+  <button name="do" value="answer">Answer</button> <button name="do" value="hold">Hold</button> <button name="do" value="resume">Resume</button> <button class="danger" name="do" value="hangup">Hang up</button>
+</form>
+{{end}}
 {{if .Settings}}
 <h2>Calls to your phone</h2>
 <form class="grid" method="post" action="/phone/features">

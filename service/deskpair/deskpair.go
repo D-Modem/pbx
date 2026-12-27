@@ -359,6 +359,21 @@ func (m *Manager) logoutLocked(p Pair, why string) {
 	}
 }
 
+// DeskOf returns the desk where a pair logged a user in. The user
+// portal controls the calls of that desk phone (service/phonectl).
+//
+//   - user: the user, as the pair logged it in.
+func (m *Manager) DeskOf(user string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.all() {
+		if st := m.state[p.Computer]; st != nil && st.user == user {
+			return p.Desk, true
+		}
+	}
+	return "", false
+}
+
 // List returns the pairs and their log-ins, sorted by computer.
 func (m *Manager) List() []Status {
 	m.mu.Lock()

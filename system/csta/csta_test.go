@@ -21,6 +21,7 @@ type fakePBX struct {
 	originate []string // "target dest user"
 	ended     []string
 	moved     []string
+	phone     []string // "user action"
 }
 
 // deps returns the Deps of the fake.
@@ -52,6 +53,12 @@ func (f *fakePBX) deps() Deps {
 			defer f.mu.Unlock()
 			f.moved = append(f.moved, id+" "+exten)
 			return id == "call-1"
+		},
+		Phone: func(_ context.Context, user, action string) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.phone = append(f.phone, user+" "+action)
+			return nil
 		},
 	}
 }
@@ -182,12 +189,28 @@ func TestControl(t *testing.T) {
 	want(t, c.request("0014", `<SingleStepTransferCall><activeCall><callID>call-1</callID><deviceID>201</deviceID></activeCall><transferredTo>202</transferredTo></SingleStepTransferCall>`),
 		"<SingleStepTransferCallResponse", "<transferredCall><callID>call-1</callID><deviceID>202</deviceID>")
 	want(t, c.request("0015", `<DeflectCall><callToBeDiverted><callID>call-1</callID></callToBeDiverted><newDestination><deviceID>700</deviceID></newDestination></DeflectCall>`), "<DeflectCallResponse")
-	want(t, c.request("0016", `<HoldCall><callToBeHeld><callID>call-1</callID></callToBeHeld></HoldCall>`), "<systemResourceAvailibility>serviceNotSupported")
+	want(t, c.request("0016", `<GenerateDigits/>`), "<systemResourceAvailibility>serviceNotSupported")
 	want(t, c.request("0017", `not xml`), "<operation>generic</operation>")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if strings.Join(f.originate, ",") != "sip:201 15552234567 201" || strings.Join(f.moved, ",") != "call-1 202,call-1 700" || len(f.ended) != 2 {
 		t.Fatalf("%v %v %v", f.originate, f.moved, f.ended)
+	}
+}
+
+// TestPhone checks AnswerCall, HoldCall and RetrieveCall on a desk
+// phone, by device and by call ID.
+func TestPhone(t *testing.T) {
+	f, c := start(t)
+	want(t, c.request("0020", `<AnswerCall><callToBeAnswered><callID>x</callID><deviceID>201</deviceID></callToBeAnswered></AnswerCall>`), "<AnswerCallResponse")
+	f.emit(module.LineEvent{User: "202", ID: "line-9", Parent: "call-9", State: module.LineConnected})
+	want(t, c.request("0021", `<HoldCall><callToBeHeld><callID>call-9</callID></callToBeHeld></HoldCall>`), "<HoldCallResponse")
+	want(t, c.request("0022", `<RetrieveCall><callToBeRetrieved><callID>call-9</callID></callToBeRetrieved></RetrieveCall>`), "<RetrieveCallResponse")
+	want(t, c.request("0023", `<HoldCall><callToBeHeld><callID>nope</callID></callToBeHeld></HoldCall>`), "invalidConnectionID")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.Join(f.phone, ",") != "201 answer,202 hold,202 resume" {
+		t.Fatal(f.phone)
 	}
 }
 
