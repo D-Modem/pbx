@@ -108,7 +108,7 @@ call.
 | Encode and decode a value with most PER forms (`./protocol/per`) | 2.6 µs | 20 |
 | Decode and encode the Setup of the capture (`./protocol/h323`) | 6.3 µs | 32 |
 
-A call has approximately ten messages. These times do not limit the
+A call has about ten messages. These times do not limit the
 calls.
 
 ## Test
