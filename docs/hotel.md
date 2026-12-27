@@ -297,7 +297,7 @@ the PMS.
 | `tax_code` | none | The tax rate code of the charges, for example `US-DC-G` |
 | `poll` | 30 | The seconds between two polls |
 
-D-PBX finds if the property has gross or net prices, and sends the
+D-PBX checks if the property has gross or net prices, and sends the
 price in the correct field. The maid status sets the room state:
 `Dirty`, `Clean` or `Inspected`.
 

@@ -284,7 +284,7 @@ Results on a 4-core Intel Xeon at 2.1 GHz (Go 1.27):
 
 2,000 calls in two directions at 50 frames per second are 200,000
 frames each second. At 1,200 ns for each frame, the relays use
-approximately 0.24 CPU seconds each second, or 6% of 4 cores. The
+about 0.24 CPU seconds each second, or 6% of 4 cores. The
 benchmark has no 20 ms pacing. Thus, it measures the CPU cost and not
 the delay. The phase 1 gate also measures the delay of each frame
 (p99.9) under load.
