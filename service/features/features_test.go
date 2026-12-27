@@ -2,6 +2,7 @@ package features
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/D-Modem/pbx/module"
@@ -71,5 +72,20 @@ func TestStore(t *testing.T) {
 	}
 	if err := old.SetUserFeatures(ctx, "201", module.UserFeatures{ForwardAll: "202"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestWatched checks that a change tells the watchers, and that a save
+// with no change does not.
+func TestWatched(t *testing.T) {
+	w := &Watched{Features: new(Memory)}
+	var got []string
+	w.Watch(func(user string, f module.UserFeatures) { got = append(got, user+" "+f.ForwardAll) })
+	ctx := context.Background()
+	w.SetUserFeatures(ctx, "201", module.UserFeatures{ForwardAll: "300"})
+	w.SetUserFeatures(ctx, "201", module.UserFeatures{ForwardAll: "300"})
+	w.SetUserFeatures(ctx, "201", module.UserFeatures{})
+	if strings.Join(got, ",") != "201 300,201 " {
+		t.Fatalf("%q", got)
 	}
 }

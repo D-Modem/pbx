@@ -51,7 +51,7 @@ const (
 )
 
 // allowEvents is the Allow-Events header of D-PBX.
-const allowEvents = evMWI + ", " + evDialog + ", " + evPresence + ", " + evCallInfo + ", " + evLineSeize
+const allowEvents = evMWI + ", " + evDialog + ", " + evPresence + ", " + evCallInfo + ", " + evLineSeize + ", " + evFeature
 
 // contentTypes are the body types of the NOTIFY of each event package.
 var contentTypes = map[string]string{evMWI: "application/simple-message-summary", evDialog: "application/dialog-info+xml", evPresence: pidfType}
@@ -242,8 +242,9 @@ func (c *Channel) notifyRegistered(user string) {
 }
 
 // onSubscribe handles SUBSCRIBE (RFC 6665) for message-summary (RFC
-// 3842), dialog (RFC 4235), presence (RFC 3856, status.go), and call-info and line-seize of a shared
-// line (sca.go). The user must log in. A user can subscribe only to its
+// 3842), dialog (RFC 4235), presence (RFC 3856, status.go), call-info
+// and line-seize of a shared line (sca.go), and the DND and forward
+// keys (as-feature-event, featureevent.go). The user must log in. A user can subscribe only to its
 // own box, to the dialogs of the users of its own tenant, and to its
 // own shared line. Other event packages get 489.
 func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTransaction) {
@@ -261,6 +262,11 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	}
 	switch event {
 	case evMWI, evDialog, evPresence, evCallInfo, evLineSeize:
+	case evFeature:
+		if c.features == nil {
+			c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", allowEvents))
+			return
+		}
 	default:
 		c.respond(req, tx, 489, "Bad Event", sip.NewHeader("Allow-Events", allowEvents))
 		return
@@ -279,8 +285,8 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	case event == evMWI && watched != user && to.Address.User != "":
 		c.respond(req, tx, 403, "Forbidden") // only the own box
 		return
-	case event == evMWI:
-		watched = user
+	case event == evMWI || event == evFeature:
+		watched = user // the own settings only
 	case event == evCallInfo || event == evLineSeize:
 		// A phone of a shared line logs in as the line.
 		if watched != user || !c.isShared(user) {
@@ -341,6 +347,12 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	s.cseq++
 	cseq := s.cseq
 	c.mwi.mu.Unlock()
+	if event == evFeature && len(req.Body()) > 0 && expires > 0 {
+		// A press of the DND or forward key of the phone.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		c.applyFeature(ctx, user, req.Body())
+		cancel()
+	}
 
 	res := sip.NewResponseFromRequest(req, 200, "OK", nil)
 	if to := res.To(); to != nil {
@@ -361,7 +373,8 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		state = "terminated;reason=timeout"
 	}
 	var body []byte
-	var info string // the Call-Info header of a shared line
+	var info string   // the Call-Info header of a shared line
+	var rest [][]byte // the forward states of as-feature-event
 	switch event {
 	case evMWI:
 		n, o := 0, 0
@@ -373,6 +386,10 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 		body = c.dialogInfo(watched, cseq-1)
 	case evPresence:
 		body = c.presenceDoc(watched)
+	case evFeature:
+		if st := c.featureState(user); len(st) > 0 {
+			body, rest = st[0], st[1:]
+		}
 	case evCallInfo:
 		info = c.callInfo(watched)
 	case evLineSeize:
@@ -387,6 +404,9 @@ func (c *Channel) onSubscribe(ep *endpoint, req *sip.Request, tx sip.ServerTrans
 	c.mwi.mu.Lock()
 	c.queueNotify(s, first)
 	c.mwi.mu.Unlock()
+	if expires > 0 {
+		c.queueFeatureState(s, state, rest)
+	}
 	c.log.Info("sip: subscribe", "event", event, "user", user, "watched", watched, "expires", expires)
 }
 

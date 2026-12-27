@@ -23,6 +23,8 @@ are written last, so that the sysop can set any parameter.
 {{- end}}
   <!-- A check-sync NOTIFY fetches the files again with no reboot -->
   <voIpProt voIpProt.SIP.specialEvent.checkSync.alwaysReboot="0"/>
+  <!-- The DND and forward keys follow D-PBX (as-feature-event) -->
+  <voIpProt voIpProt.SIP.serverFeatureControl.dnd="1" voIpProt.SIP.serverFeatureControl.cf="1"/>
 {{- if .Server.NTP}}
   <tcpIpApp tcpIpApp.sntp.address="{{xml .Server.NTP}}"/>
 {{- end}}

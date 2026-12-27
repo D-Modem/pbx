@@ -162,6 +162,31 @@ The user portal shows the block list and sets the four on and off
 settings. With a database, D-PBX keeps the new settings in the table
 `pbx_features` after migration 13. Run `dpbx -migrate`.
 
+### DND and forward keys on the phone
+
+The DND and forward keys of a Poly, Yealink or Cisco phone show the
+settings of D-PBX. A press of a key changes the settings of D-PBX. A
+change in the web GUI, the user portal or a feature code shows on the
+keys at once.
+
+The phone subscribes to the event `as-feature-event` (the feature key
+synchronization of BroadSoft). D-PBX sends four NOTIFY requests: DND,
+then the forward of all calls, of busy calls and of calls with no
+answer.
+
+Turn on the synchronization on the phone:
+
+- **Yealink:** `features.feature_key_sync.enable = 1`
+- **Poly:** `voIpProt.SIP.serverFeatureControl.dnd = 1` and
+  `voIpProt.SIP.serverFeatureControl.cf = 1`
+- **Cisco:** set "Feature Key Sync" to "Yes" for the line.
+
+The provisioning files of D-PBX for Yealink and Poly set these keys.
+
+A forward number from a phone can have only digits, `+`, `*` and `#`,
+and at most 32 characters. D-PBX refuses other numbers and keeps the
+old setting.
+
 ## Trace a malicious call
 
 After a call with threats or abuse, the user hangs up and dials `*57`.
