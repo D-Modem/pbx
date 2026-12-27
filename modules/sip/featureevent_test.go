@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/D-Modem/pbx/core"
 	"github.com/D-Modem/pbx/module"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -34,6 +35,15 @@ func (m *memFeatures) SetUserFeatures(_ context.Context, user string, f module.U
 	return nil
 }
 
+// startFeatures starts a PBX with user 201 whose switch keeps the
+// settings of the users in store.
+func startFeatures(t *testing.T, store module.Features) *Channel {
+	t.Helper()
+	return startPBXSwitch(t, Config{Users: map[string]string{"201": "a"}},
+		map[string]core.Context{core.ContextLocal: {Routes: testRoutes}},
+		func(sw *core.Switch) { sw.SetFeatures(store) })
+}
+
 // featureNotifies reads the four NOTIFY requests of a feature state
 // and returns their bodies, joined.
 func featureNotifies(t *testing.T, c <-chan *sip.Request) string {
@@ -57,9 +67,10 @@ func featureNotifies(t *testing.T, c <-chan *sip.Request) string {
 // phone changes the settings, and a change of the settings goes to the
 // phone.
 func TestFeatureEvent(t *testing.T) {
-	ch := startPBX(t, Config{Users: map[string]string{"201": "a"}})
+	// The switch gets the settings before the channel starts: the
+	// SIP handlers read them on other goroutines.
 	store := &memFeatures{by: map[string]module.UserFeatures{"201": {ForwardBusy: "500"}}}
-	ch.features = store
+	ch := startFeatures(t, store)
 	notify := make(chan *sip.Request, 16)
 	p := newPhone(t, "201", &answerOpts{code: 486, gotNotify: notify})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -109,9 +120,8 @@ func TestFeatureEvent(t *testing.T) {
 
 // TestApplyFeature checks the forward requests of a phone.
 func TestApplyFeature(t *testing.T) {
-	ch := startPBX(t, Config{Users: map[string]string{"201": "a"}})
 	store := &memFeatures{by: map[string]module.UserFeatures{}}
-	ch.features = store
+	ch := startFeatures(t, store)
 	ctx := context.Background()
 	set := func(typ, on, to string) bool {
 		return ch.applyFeature(ctx, "201", []byte(`<SetForwarding xmlns="`+featureNS+`"><device>201</device><forwardingType>`+typ+
