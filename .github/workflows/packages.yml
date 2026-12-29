@@ -67,6 +67,8 @@ jobs:
           names = [r["rel_branch"] for r in rel
                    if r["rel_branch"] != "edge" and r.get("eol_date", "9999") >= today]
           print(json.dumps(names + ["edge"]))')
+          # The build and publish jobs do nothing without a branch.
+          [ "$(echo "$branches" | jq length)" -gt 0 ] || { echo "::error::No Alpine branches"; exit 1; }
           stable=$(echo "$branches" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])')
           # The version comes from the commit time, so each commit on main
           # has a newer version: 0_git<YYYYMMDDhhmmss>.
@@ -79,6 +81,7 @@ jobs:
           # each release that is not at end of life (endoflife.date).
           linux_images=$(python3 packaging/linux/distros.py)
           {
+            echo "branches=$branches"
             echo "linux_images=$linux_images"
             echo "stable=$stable"
             echo "version=$version"
@@ -154,6 +157,8 @@ jobs:
           BRANCHES: ${{ needs.plan.outputs.branches }}
           PLATFORM: ${{ matrix.platform }}
         run: |
+          # An empty list would skip the tests and still pass.
+          : "${BRANCHES:?No Alpine branches from the plan job}"
           for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
             image=alpine:${branch#v}
             docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/alpine/test.sh
@@ -319,6 +324,8 @@ jobs:
           APK_BUILD_PRIVATE_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY }}
           BRANCHES: ${{ needs.plan.outputs.branches }}
         run: |
+          # An empty list would publish the old packages again.
+          : "${BRANCHES:?No Alpine branches from the plan job}"
           for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
             docker run --rm -v "$PWD:/work" -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
               "alpine:${branch#v}" /work/packaging/alpine/publish.sh
