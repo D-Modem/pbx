@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/D-Modem/pbx/internal/buildinfo"
 	"github.com/D-Modem/pbx/system/alarm"
 	"github.com/D-Modem/pbx/system/snmp"
 )
@@ -27,7 +28,7 @@ func startSNMP(ctx context.Context, cfg *fileConfig, board *alarm.Board, log *sl
 		return err
 	}
 	host, _ := os.Hostname()
-	sys := snmp.System{Descr: "D-PBX " + buildVersion(), Name: host, Started: time.Now()}
+	sys := snmp.System{Descr: buildinfo.UserAgent(), Name: host, Started: time.Now()}
 	a, err := snmp.New(scfg, sys, board, log)
 	if err != nil {
 		return err

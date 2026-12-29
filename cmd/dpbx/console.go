@@ -8,32 +8,15 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
 
 	"golang.org/x/term"
 
+	"github.com/D-Modem/pbx/internal/buildinfo"
 	"github.com/D-Modem/pbx/system/console"
 )
-
-// version is the version of the package, which the package build sets
-// with -ldflags "-X main.version=...". Empty: the version of the Go
-// module.
-var version string
-
-// buildVersion returns version, or the version of the Go module when
-// the build did not set it.
-func buildVersion() string {
-	if version != "" {
-		return version
-	}
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		return bi.Main.Version
-	}
-	return ""
-}
 
 // consoleFile is the "console" object of the configuration file.
 type consoleFile struct {
@@ -74,7 +57,7 @@ func (f *consoleFile) setting() (console.Home, time.Duration, error) {
 //
 //   - cfg: the configuration file.
 func consoleConfig(cfg *fileConfig) console.Config {
-	c := console.Config{AssetTag: cfg.AssetTag, Version: buildVersion(),
+	c := console.Config{AssetTag: cfg.AssetTag, Version: buildinfo.Version(),
 		Uptime: &console.UptimeRecord{Path: "/var/lib/dpbx/uptime-record"}}
 	if w := cfg.Web; w != nil {
 		addr := w.Addr
