@@ -783,8 +783,8 @@ func (c *Channel) authorize(req *sip.Request, tx sip.ServerTransaction, ip strin
 	case authOK:
 		c.ban.Success(ip)
 		return user, true
-	case authStale:
-		c.respond(req, tx, code, reason, sip.NewHeader(chalHdr, c.auth.challenge(ip, true)))
+	case authStale, authChallenge:
+		c.respond(req, tx, code, reason, sip.NewHeader(chalHdr, c.auth.challenge(ip, res == authStale)))
 	default:
 		if c.ban.Fail(ip) {
 			c.log.Warn("sip: banned after failed authentication", "ip", ip, "user", user)
