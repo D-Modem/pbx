@@ -64,7 +64,7 @@ key in the repository.
 
 | Item | Values |
 | --- | --- |
-| Architectures | `x86_64`, `x86`, `aarch64`, `armv7` |
+| Architectures | `x86_64`, `x86`, `aarch64`. The `armv7` build is paused. |
 | Alpine branches | Each branch that is not at end of life, and `edge` |
 | Version | `0_git<time of the commit, UTC>`, for example `0_git20261223142407`. |
 
@@ -89,13 +89,20 @@ The steps for each architecture:
    The Go module cache stays between runs.
 2. `packaging/alpine/build.sh` runs `abuild` in an Alpine container of
    the newest stable branch. The `aarch64` job runs on an ARM runner.
-   QEMU runs the containers of `armv7`.
 3. `packaging/alpine/test.sh` installs the packages in a clean container
    of each branch. `apk` checks the signatures. Then the test runs
    `dpbx -modules`, and checks that `dpbx-setup` stops on a system that
    is not the CD.
-4. For x86_64, the workflow builds the install CD from the packages and
-   boots it in QEMU ([install-details.md](install-details.md#build-the-cd)).
+4. For x86_64, a push to `main` builds the install CD from the packages
+   and boots it in QEMU. A pull request does not build the CD
+   ([install-details.md](install-details.md#build-the-cd)).
 
 `packaging/alpine/publish.sh` adds the packages to the repository of a
 branch, removes old versions, and signs the new index.
+
+## Paused architectures
+
+The `armv7` build is paused. The runners have no 32-bit ARM, and QEMU
+makes the job much slower than the others. The repository does not get
+new `armv7` packages. To start the build again, remove the `#` from the
+`armv7` entry of the `build` matrix in `.github/workflows/packages.yml`.

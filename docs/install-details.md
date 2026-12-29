@@ -252,8 +252,8 @@ The repository on the CD must have a `noarch` folder: apk 3 gets the
 ## Build the CD
 
 The `Packages` workflow (`.github/workflows/packages.yml`) builds the
-x86_64 CD after the packages. A pull request gets a CD that a
-throwaway key signs. A push to `main` signs the CD with
+x86_64 CD after the packages. A pull request does not build the CD,
+because the CD takes a long time. A push to `main` signs the CD with
 `APK_BUILD_PRIVATE_KEY` and puts it on the `iso-latest` release. Each
 push replaces that release.
 

@@ -9,8 +9,11 @@
 #   branch in the gh-pages branch. It starts the shared repository of the
 #   suite, https://d-modem.github.io/apk/, which serves them. It puts the
 #   deb, rpm and Arch Linux packages on the "linux-latest" release.
-# - Both make the x86_64 install CD and boot it in QEMU with BIOS and
-#   UEFI. A push to main puts the CD on the "iso-latest" release.
+# - A push to main also makes the x86_64 install CD, boots it in QEMU
+#   with BIOS and UEFI, and puts it on the "iso-latest" release. A pull
+#   request does not make the CD.
+# - The armv7 build is paused: QEMU makes it too slow. To start it again,
+#   remove the "#" from its matrix entry.
 # - "Run workflow" does the same as a push to main. alpine-watch.yml
 #   starts it when Alpine has a new release.
 name: Packages
@@ -99,17 +102,19 @@ jobs:
             goarm: ''
             platform: linux/386
           # A native ARM runner: QEMU is too slow for the containers of all
-          # the distributions. The runners have no 32-bit ARM, so armv7
-          # stays on QEMU.
+          # the distributions.
           - arch: aarch64
             goarch: arm64
             goarm: ''
             platform: linux/arm64
             runner: ubuntu-24.04-arm
-          - arch: armv7
-            goarch: arm
-            goarm: '7'
-            platform: linux/arm/v7
+          # Paused: the runners have no 32-bit ARM, and on QEMU this job
+          # takes much longer than the others. Remove the "#" to start it
+          # again. The QEMU step and SKIP below are ready for it.
+          # - arch: armv7
+          #   goarch: arm
+          #   goarm: '7'
+          #   platform: linux/arm/v7
     name: ${{ matrix.arch }}
     runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     timeout-minutes: 60
@@ -195,7 +200,8 @@ jobs:
           path: out/linux/
           retention-days: 14
           compression-level: 0
-      - if: matrix.arch == 'x86_64'
+      # Only the iso job uses it, and a pull request does not make the CD.
+      - if: matrix.arch == 'x86_64' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: setup-bin-${{ matrix.arch }}
@@ -204,6 +210,9 @@ jobs:
 
   iso:
     needs: [plan, build]
+    # The CD takes a long time, so only a push to main (or "Run workflow")
+    # makes it.
+    if: github.event_name != 'pull_request'
     name: ISO x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -223,8 +232,8 @@ jobs:
         env:
           STABLE: ${{ needs.plan.outputs.stable }}
           DPBX_PKGVER: ${{ needs.plan.outputs.version }}
-          # A pull request gets no secret: build-iso.sh makes a throwaway key.
-          APK_BUILD_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.APK_BUILD_PRIVATE_KEY || '' }}
+          # Without the secret (a fork), build-iso.sh makes a throwaway key.
+          APK_BUILD_PRIVATE_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY }}
         run: |
           chmod +x out/bin/*
           docker run --rm -v "$PWD:/work" -e DPBX_PKGVER -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \

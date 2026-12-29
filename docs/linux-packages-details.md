@@ -126,8 +126,8 @@ packages in the same job as the Alpine packages, for each architecture:
    container of each distribution of the architecture. It runs one
    container for each CPU at the same time (`JOBS`). The `aarch64` job
    runs on an ARM runner (`ubuntu-24.04-arm`), because QEMU is too slow
-   for all the containers. The runners have no 32-bit ARM, so QEMU runs
-   the `armv7` containers.
+   for all the containers. The `armv7` job is paused
+   ([packages.md](packages.md#paused-architectures)).
 
 `packaging/linux/distros.py` makes the list of test containers in the
 `plan` job. It reads the releases that are not at end of life from the
