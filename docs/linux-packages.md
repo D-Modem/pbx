@@ -52,6 +52,14 @@ package manager, for example `sudo apt install ./dpbx_*_amd64.deb` or
 `sudo dnf install ./dpbx-*.x86_64.rpm`. You must then install new
 versions yourself.
 
+The release also has the Alpine packages. The name of each `.apk` file
+ends with its architecture, for example `dpbx-<version>-r0.x86_64.apk`.
+Put `d-modem-alpine.pub` in `/etc/apk/keys`, then install the files of
+your architecture, for example
+`apk add ./dpbx-*.x86_64.apk ./dpbx-openrc-*.x86_64.apk ./d-modem-keys-*.x86_64.apk`.
+The [apk repository](packages.md) is the better method, because it
+gives you updates.
+
 ## Updates
 
 With the repository, new versions come with your other updates

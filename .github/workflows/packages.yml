@@ -8,7 +8,7 @@
 #   APK_BUILD_PRIVATE_KEY, then stores them for each supported Alpine
 #   branch in the gh-pages branch. It starts the shared repository of the
 #   suite, https://d-modem.github.io/apk/, which serves them. It puts the
-#   deb, rpm and Arch Linux packages on the "linux-latest" release.
+#   deb, rpm, Arch Linux and apk packages on the "linux-latest" release.
 # - A push to main also makes the x86_64 install CD, boots it in QEMU
 #   with BIOS and UEFI, and puts it on the "iso-latest" release. A pull
 #   request does not make the CD.
@@ -67,6 +67,8 @@ jobs:
           names = [r["rel_branch"] for r in rel
                    if r["rel_branch"] != "edge" and r.get("eol_date", "9999") >= today]
           print(json.dumps(names + ["edge"]))')
+          # The build and publish jobs do nothing without a branch.
+          [ "$(echo "$branches" | jq length)" -gt 0 ] || { echo "::error::No Alpine branches"; exit 1; }
           stable=$(echo "$branches" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0])')
           # The version comes from the commit time, so each commit on main
           # has a newer version: 0_git<YYYYMMDDhhmmss>.
@@ -79,6 +81,7 @@ jobs:
           # each release that is not at end of life (endoflife.date).
           linux_images=$(python3 packaging/linux/distros.py)
           {
+            echo "branches=$branches"
             echo "linux_images=$linux_images"
             echo "stable=$stable"
             echo "version=$version"
@@ -154,6 +157,8 @@ jobs:
           BRANCHES: ${{ needs.plan.outputs.branches }}
           PLATFORM: ${{ matrix.platform }}
         run: |
+          # An empty list would skip the tests and still pass.
+          : "${BRANCHES:?No Alpine branches from the plan job}"
           for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
             image=alpine:${branch#v}
             docker run --rm --platform "$PLATFORM" -v "$PWD:/work" "$image" /work/packaging/alpine/test.sh
@@ -319,6 +324,8 @@ jobs:
           APK_BUILD_PRIVATE_KEY: ${{ secrets.APK_BUILD_PRIVATE_KEY }}
           BRANCHES: ${{ needs.plan.outputs.branches }}
         run: |
+          # An empty list would publish the old packages again.
+          : "${BRANCHES:?No Alpine branches from the plan job}"
           for branch in $(echo "$BRANCHES" | jq -r '.[]'); do
             docker run --rm -v "$PWD:/work" -e APK_BUILD_PRIVATE_KEY -e ABUILD_KEY_NAME \
               "alpine:${branch#v}" /work/packaging/alpine/publish.sh
@@ -372,6 +379,12 @@ jobs:
           pattern: linux-packages-*
           path: out
           merge-multiple: true
+      # The apk packages of each arch (out/apk/<arch>/) and the public key.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: apk
+          merge-multiple: true
       - name: Put the packages on the linux-latest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -380,10 +393,21 @@ jobs:
         run: |
           mkdir release
           find out -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' \) -exec mv {} release/ \;
+          # The apk files of all the arches have the same names, so each
+          # name gets its arch: dpbx-<version>-r0.x86_64.apk.
+          for dir in apk/apk/*/; do
+            arch=$(basename "$dir")
+            for f in "$dir"*.apk; do
+              name=$(basename "$f" .apk)
+              mv "$f" "release/$name.$arch.apk"
+            done
+          done
+          cp apk/keys/"$ABUILD_KEY_NAME".pub release/
+          ls release/*.apk > /dev/null || { echo "::error::No apk packages"; exit 1; }
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
           # One release that each push to main replaces: old packages do not stay.
           gh release delete linux-latest --yes --cleanup-tag || true
           gh release create linux-latest release/* --prerelease --target "$GITHUB_SHA" \
             --title "D-PBX Linux packages $VERSION" \
-            --notes "The deb, rpm and Arch Linux packages of D-PBX $VERSION, from commit $GITHUB_SHA. See docs/linux-packages.md."
+            --notes "The deb, rpm, Arch Linux and Alpine (apk) packages of D-PBX $VERSION, from commit $GITHUB_SHA. See docs/linux-packages.md."
