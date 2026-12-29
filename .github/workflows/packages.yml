@@ -129,9 +129,11 @@ jobs:
           GOOS: linux
           GOARCH: ${{ matrix.goarch }}
           GOARM: ${{ matrix.goarm }}
-          VERSION: ${{ needs.plan.outputs.version }}
+        # dpbx gets its version from the commit that Go records in the
+        # binary (internal/buildinfo). A release build of a tag sets it
+        # with -X github.com/D-Modem/pbx/internal/buildinfo.version=<tag>.
         run: |
-          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
+          go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-${{ matrix.arch }}" ./cmd/dpbx
           go build -trimpath -ldflags "-s -w" -o "out/bin/dpbx-setup-${{ matrix.arch }}" ./cmd/dpbx-setup
       - if: matrix.arch == 'armv7'
         uses: docker/setup-qemu-action@v4

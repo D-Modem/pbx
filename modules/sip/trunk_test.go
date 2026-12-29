@@ -21,6 +21,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
+	"github.com/D-Modem/pbx/internal/buildinfo"
 	"github.com/D-Modem/pbx/protocol/rtp"
 	"github.com/D-Modem/pbx/protocol/sdp"
 )
@@ -134,6 +135,7 @@ func TestTrunkTCPDial(t *testing.T) {
 	if h := req.From().Address.Host; h != "pbx.example.net" {
 		t.Errorf("From host %q, want pbx.example.net", h)
 	}
+	checkUserAgent(t, req)
 	echoFrames(t, m, 20)
 }
 
@@ -158,6 +160,19 @@ func TestTrunkTLSRegister(t *testing.T) {
 	}
 	if to := req.To().Address.User; to != "15550001111" {
 		t.Errorf("To user %q, want 15550001111", to)
+	}
+	checkUserAgent(t, req)
+}
+
+// checkUserAgent checks that a request of D-PBX has one User-Agent
+// header with the product and the version.
+//
+//   - req: the request that the provider got.
+func checkUserAgent(t *testing.T, req *sip.Request) {
+	t.Helper()
+	hs := req.GetHeaders("User-Agent")
+	if want := buildinfo.UserAgent(); len(hs) != 1 || hs[0].Value() != want {
+		t.Errorf("%s User-Agent %v, want one %q", req.Method, hs, want)
 	}
 }
 

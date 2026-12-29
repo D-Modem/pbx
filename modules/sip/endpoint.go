@@ -220,6 +220,7 @@ func (c *Channel) newEndpoint(s endpointSpec, tlsConf *tls.Config) (*endpoint, e
 		sipgo.WithClientPort(int(local.Port()))); err != nil {
 		return fail(err)
 	}
+	ep.client.TxRequester = newAgentRequester(ep.ua)
 	ep.setContact(contactHost)
 	ep.dialogs = newDialogCache(ep.client, *ep.contact.Load(), ep.webRTC())
 

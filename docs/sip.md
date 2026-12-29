@@ -115,6 +115,20 @@ The `"sip"` object also has `tls_ca`: a PEM file of more CA
 certificates for `tls` trunks. Use it for a provider with a private
 CA. D-PBX always uses the CA certificates of the system too.
 
+### The User-Agent header
+
+Each SIP request of D-PBX has a `User-Agent` header with the name
+and the version of D-PBX:
+
+| Build | Example |
+| --- | --- |
+| A release | `D-PBX 1.2.3` |
+| Other builds, for example the apk packages | `D-PBX e681312`: the short ref of the commit |
+| A build from a work tree with changes | `D-PBX e681312-dirty` |
+
+The console and the SNMP sysDescr show the same version. To send a
+different value on a trunk, put `User-Agent` in `headers`.
+
 ### The TLS socket
 
 Some providers open TLS connections to D-PBX, for example Microsoft
