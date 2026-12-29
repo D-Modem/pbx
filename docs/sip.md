@@ -370,8 +370,18 @@ HMAC of the time and the IP address of the client. Thus:
 - A nonce is good for 5 minutes. After 5 minutes, D-PBX sends a new
   challenge with `stale=true`, and the client tries again with no
   failure.
-- The HMAC key changes when D-PBX starts. Clients get a new challenge
-  after a restart.
+- The HMAC key changes when D-PBX starts. After a restart, a client
+  with the correct password gets a new challenge with `stale=true`.
+
+D-PBX ignores a credential that it did not ask for (RFC 3261 section
+22.4). The client gets a new challenge, and D-PBX does not count a
+failure. These credentials are in this group:
+
+- A credential for a different realm.
+- A credential with an empty nonce. For example, the Grandstream DP752
+  sends this credential in its first REGISTER.
+- A credential with a nonce that D-PBX did not make, or that D-PBX made
+  for a different address.
 
 D-PBX does not check the nonce count (`nc`). Thus, a captured request
 can be sent again from the same address for 5 minutes. Use TLS or a
@@ -385,8 +395,9 @@ Each request goes through the guards of the `guard` package
 1. A banned IP address gets no response. A scanner thus cannot see that
    a SIP server is there.
 2. An IP address over the rate limit gets `503` with `Retry-After: 60`.
-3. A wrong password counts as one failure for the ban list. A correct
-   password clears the failures of that address.
+3. A wrong password for a nonce from D-PBX counts as one failure for
+   the ban list. A correct password clears the failures of that
+   address. A credential that D-PBX ignores does not count.
 
 ## Media
 

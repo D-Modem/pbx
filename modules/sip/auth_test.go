@@ -36,7 +36,8 @@ func TestAuth(t *testing.T) {
 		{"good", "201", "secret", "192.0.2.1", 0, authOK},
 		{"wrong password", "201", "nope", "192.0.2.1", 0, authBad},
 		{"unknown user", "202", "secret", "192.0.2.1", 0, authBad},
-		{"nonce from another address", "201", "secret", "192.0.2.2", 0, authBad},
+		{"good response, nonce from another address", "201", "secret", "192.0.2.2", 0, authStale},
+		{"wrong password, nonce from another address", "201", "nope", "192.0.2.2", 0, authChallenge},
 		{"old nonce", "201", "secret", "192.0.2.1", nonceLife + time.Second, authStale},
 	}
 	for _, tc := range tests {
@@ -47,6 +48,46 @@ func TestAuth(t *testing.T) {
 				t.Fatalf("got %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+// dp752Authorization is the Authorization header of the first REGISTER
+// of a Grandstream DP752 (firmware 1.0.21.33): the realm is the server
+// address, and the nonce and response are empty.
+const dp752Authorization = `Digest username="3002", realm="172.16.4.10", nonce="", uri="sip:172.16.4.10", response=""`
+
+// TestAuthNoUsableCredential checks that credentials that D-PBX did not
+// ask for get a new challenge and do not count as failures.
+func TestAuthNoUsableCredential(t *testing.T) {
+	a := newAuth("dpbx", func(u string) (string, bool) { return "secret", u == "3002" })
+	tests := []struct{ name, header string }{
+		{"DP752 first REGISTER", dp752Authorization},
+		{"empty nonce in our realm", `Digest username="3002", realm="dpbx", nonce="", uri="sip:pbx", response=""`},
+		{"another realm", `Digest username="3002", realm="other", nonce="abc", uri="sip:pbx", response="0123"`},
+		{"nonce that is not ours", `Digest username="3002", realm="dpbx", nonce="abc", uri="sip:pbx", response="0123"`},
+		{"not a digest", `Basic MzAwMjpzZWNyZXQ=`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, got := a.check(tc.header, "REGISTER", "172.16.4.60", ""); got != authChallenge {
+				t.Fatalf("got %d, want %d (authChallenge)", got, authChallenge)
+			}
+		})
+	}
+}
+
+// TestAuthAfterRestart checks that a nonce from before a restart (an
+// old key) gets stale=true for the right password, and a new
+// challenge with no failure for a wrong password.
+func TestAuthAfterRestart(t *testing.T) {
+	users := func(u string) (string, bool) { return "secret", u == "201" }
+	chal := newAuth("dpbx", users).challenge("192.0.2.1", false)
+	a := newAuth("dpbx", users) // the new key after the restart
+	if _, got := a.check(respond(t, chal, "201", "secret"), "INVITE", "192.0.2.1", ""); got != authStale {
+		t.Fatalf("right password: got %d, want %d (authStale)", got, authStale)
+	}
+	if _, got := a.check(respond(t, chal, "201", "nope"), "INVITE", "192.0.2.1", ""); got != authChallenge {
+		t.Fatalf("wrong password: got %d, want %d (authChallenge)", got, authChallenge)
 	}
 }
 
