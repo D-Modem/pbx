@@ -202,6 +202,46 @@ func TestBanAfterFailures(t *testing.T) {
 	}
 }
 
+// TestRegisterDP752 sends the first REGISTER of a Grandstream DP752,
+// which has an Authorization header for the server address as realm
+// and an empty nonce. D-PBX must answer each one with a challenge, not
+// 403, and must not ban the phone.
+func TestRegisterDP752(t *testing.T) {
+	ch := startPBX(t, Config{Users: map[string]string{"3002": "secret"}, BanFailures: 3})
+	p := newPhone(t, "3002", nil)
+	a := ch.LocalAddr().Addr().String()
+	req := sip.NewRequest(sip.REGISTER, uri(ch, p.user))
+	req.AppendHeader(sip.NewHeader("Contact", fmt.Sprintf("<sip:%s@127.0.0.1:%d>;reg-id=2", p.user, p.port)))
+	req.AppendHeader(sip.NewHeader("Authorization", fmt.Sprintf(
+		`Digest username="3002", realm=%q, nonce="", uri="sip:%s", response=""`, a, a)))
+	req.AppendHeader(sip.NewHeader("Expires", "3600"))
+	req.AppendHeader(sip.NewHeader("User-Agent", "Grandstream DP752 1.0.21.33 ec74d76f744c"))
+
+	// More tries than BanFailures: each must get a 401 challenge.
+	var res *sip.Response
+	var sent *sip.Request // the last request, with the Via and CSeq that sipgo added
+	for i := range 5 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var err error
+		sent = req.Clone()
+		res, err = p.cli.Do(ctx, sent)
+		cancel()
+		if err != nil || res.StatusCode != 401 {
+			t.Fatalf("try %d: %v %v, want 401", i, res, err)
+		}
+	}
+	// The phone answers the challenge and registers.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := p.cli.DoDigestAuth(ctx, sent, res, sipgo.DigestAuth{Username: p.user, Password: "secret"})
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("REGISTER after challenge: %v %v, want 200", res, err)
+	}
+	if _, ok := ch.Registered("3002"); !ok {
+		t.Fatal("no binding for 3002")
+	}
+}
+
 // dataCall makes a call to dest with a PCMU offer, sends frames and
 // returns the echoed payloads.
 func dataCall(t *testing.T, ch *Channel, p *phone, dest, password string) (*sipgo.DialogClientSession, *rtp.Session, error) {
