@@ -11,8 +11,8 @@ wizard in the web GUI.
 | Arch Linux | `.pkg.tar.zst` |
 | Alpine Linux | `.apk`, from the signed repository ([packages.md](packages.md)) |
 
-Each package is available for 64-bit PCs (x86_64), 32-bit PCs (x86),
-64-bit ARM (aarch64) and 32-bit ARM (armv7). The CI tests the packages
+Each package is available for 64-bit PCs (x86_64), 32-bit PCs (x86)
+and 64-bit ARM (aarch64). The CI tests the packages
 on each release of these distributions that is not at end of life.
 
 The package manager also installs the programs that D-PBX uses: ffmpeg,
