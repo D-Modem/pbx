@@ -9,7 +9,8 @@
 # /work. The script reads:
 #   /work/out/apk/<arch>/*.apk        the new packages (from build.sh)
 #   /work/site/<branch>/dpbx/<arch>/  the published repository
-# and writes the result to the published repository.
+# and writes the result to the published repository. It removes the
+# folders of the arches that this build did not make.
 #
 # Environment:
 #   APK_BUILD_PRIVATE_KEY  The private signing key (PEM text). Required.
@@ -81,4 +82,12 @@ for new in "$WORK"/out/apk/*/; do
 		--description "D-PBX $branch $(date -u +%Y-%m-%d)" \
 		-o "$dest"/APKINDEX.tar.gz "$dest"/*.apk
 	abuild-sign -k /root/.abuild/"$keyname" "$dest"/APKINDEX.tar.gz
+done
+
+# An arch that this build did not make (a paused one, such as armv7)
+# must not keep old packages in the repository.
+for old in "$WORK"/site/"$branch"/dpbx/*/; do
+	[ -d "$WORK/out/apk/$(basename "$old")" ] && continue
+	echo "publish.sh: removing $branch/$(basename "$old"): not built"
+	rm -rf "$old"
 done
